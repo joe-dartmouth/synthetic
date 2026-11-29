@@ -41,7 +41,7 @@ Relate findings to E9, E12 and E13 under
   `hb-marginals`' cell.
 - It reads the primary and secondary contrasts as RESEARCH section 11's
   [matched-control reading](../docs/RESEARCH.md#matched-control-reading) and E19's
-  Configuration fix them, and no K contrast at full removal (ADR
+  Configuration fix them, leaving only `bko-direct` minus `bko-nomap` unread at full removal (ADR
   [`research/no-mapping-ablation`](../docs/adr/research/no-mapping-ablation.md),
   Consequences).
 - It first reads `real` minus `none` on the supported runs; where that contrast is below the

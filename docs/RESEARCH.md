@@ -695,10 +695,10 @@ either fraction keeps the family-wise error at its level.
 
 Each control contrast read within one run (E12, E13) is read under the regression and the boosting
 model. It is `below` if either model's interval is, `above` or `equivalent` only if both models'
-are, and `inconclusive` otherwise. The 0.0480 margin applies to each model's recall. The endpoint
-choice from the `prior-shift` contrast needs both models at confidence 0.975 at a fraction. A
-contrast read across two runs (E22) is branched on the regression alone, since no reader pairs the
-boosting model across runs.
+are, and `inconclusive` otherwise; for Brier, `above` and `below` swap as the table's do. The
+0.0480 margin applies to each model's recall. The endpoint choice from the `prior-shift` contrast
+needs both models at confidence 0.975 at a fraction. A contrast read across two runs (E22) is
+branched on the regression alone, since no reader pairs the boosting model across runs.
 
 ### Matched-control reading
 
@@ -709,15 +709,16 @@ on `diabetes`. The claim that K's choice of which fields to pool adds recall is 
 regression's and the boosting model's 0.95 intervals both lie wholly above 0; `equivalent` uses the
 margin of the [control reading rule](#control-reading-rule), 0.0480, and the branches are read as
 that rule reads them. Every other E19 contrast is secondary and descriptive, and a secondary claim
-is Holm-adjusted within its fraction. No K contrast, one between two arms that differ in what they
-read of K, is read at full removal, where `bko-direct` and `bko-nomap` draw one distribution on E6's
-frame (ADR [`research/no-mapping-ablation`](adr/research/no-mapping-ablation.md), Consequences).
+is Holm-adjusted within its fraction. At full removal only `bko-direct` minus `bko-nomap` is left
+unread, since there the two arms draw one distribution on E6's frame (ADR
+[`research/no-mapping-ablation`](adr/research/no-mapping-ablation.md), Consequences).
 
-The Holm family of a fraction is every secondary regression recall contrast on the removed cell at
-that fraction, across both frames; the boosting model's contrasts are reported unadjusted. At full
-removal only `bko-direct` minus `bko-nomap` is left unread. The supported runs' contrasts carry no
-Holm-adjusted claim unless `real` minus `none`'s regression recall interval lies wholly above
-+0.0480.
+The Holm family of a fraction, 0.985 or 1.0, is every secondary regression recall contrast on the
+removed cell at that fraction, across both of E19's frames, `diabetes` and `diabetes-supported`;
+the boosting model's contrasts are reported unadjusted. The supported runs, `e19-supported-thin`
+and `e19-supported-empty` on `diabetes-supported`, carry no Holm-adjusted claim at a fraction
+unless that run's `real` minus `none` regression recall interval on the removed cell, at 0.95, lies
+wholly above +0.0480.
 
 ### Variant inclusion rule
 
@@ -733,16 +734,14 @@ measure improves on `bko-capped`'s (interval excludes 0) with removed-cell recal
 `bko-capped`'s within the margin above. The closed arm `bko-hier-closed` is an ablation and
 registers no value.
 
-"Improves" means the interval lies wholly on the measure's better side (below 0 for Brier). Each
-variant's target measure is the one its register entry names, and no correction is made across
-variants beyond each interval's own.
-
-A variant passes only if it passes at each removal fraction of each frame it runs on. The
-regression decides; the boosting model is reported. Improves means the target's own interval lies
-wholly on the better side of 0: `privacy`'s line for a match-attack target, and for a count or a
-classifier measure the corrected resampled t interval `compare` uses, at 0.95, family 1. The better
-side is below 0 for match AUC, counts and `code-share-error`, and above 0 for recall.
-Non-inferior means the regression's recall interval lies wholly above -0.0480.
+Each variant's target measure is the one its register entry names. A variant passes only if it
+passes at each removal fraction of each frame it runs on. The regression decides; the boosting
+model is reported. "Improves" means the target's own interval lies wholly on the measure's better
+side of 0: `privacy`'s line for a match-attack target, and for a count or a classifier measure the
+corrected resampled t interval `compare` uses, at 0.95, family 1. The better side is below 0 for
+match AUC, counts, `code-share-error` and Brier, and above 0 for recall. Non-inferior means the
+regression's recall interval lies wholly above -0.0480. No correction is made across variants or
+fractions beyond each interval's own.
 
 [acs-nd]: https://www.census.gov/data/developers/about/terms-of-service.html
 [borisov-2023]: https://arxiv.org/abs/2210.06280
