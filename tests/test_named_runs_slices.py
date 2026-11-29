@@ -6,6 +6,7 @@ import dataclasses
 
 import pytest
 
+from bko.evaluate import runs_published
 from bko.evaluate.data import Dataset
 from bko.evaluate.named_runs import RUNS, NamedRun, sliced, wholes_of
 
@@ -13,6 +14,7 @@ from bko.evaluate.named_runs import RUNS, NamedRun, sliced, wholes_of
 pytestmark = pytest.mark.filterwarnings("error::FutureWarning")
 
 LETTERS = "abcdefghij"
+P1_LETTERS = "abcde"
 
 
 KEYS = [
@@ -432,6 +434,7 @@ KEYS = [
         for fraction in ("thin", "empty")
         for letter in ("", *LETTERS)
     ),
+    *(f"p1-{domain}-partial{letter}" for domain in ("id", "ood") for letter in P1_LETTERS),
     "p1-id",
     "p1-ood",
     "p1-id-partial",
@@ -442,8 +445,8 @@ KEYS = [
 E10's pilots, E10's PRAM-only runs, the control runs E12 and E13, the donor-limit runs E14, the
 tree-share runs E15, the conditional `is_a` runs E16, the coherent free-field runs E17, P3's
 removal fractions, the synthetic-share runs E18, the matched knowledge controls E19, the
-microaggregation runs E20, the quota sweep E21, the automatic-mapping runs E22, P1's runs, P1's
-partial-replica runs and P2's."""
+microaggregation runs E20, the quota sweep E21, the automatic-mapping runs E22, P1's partial
+runs' two-holdout slices, P1's runs, P1's partial-replica runs and P2's."""
 
 
 def test_the_runs_keys_are_the_literal_list():
@@ -554,6 +557,30 @@ def test_a_slice_with_other_settings_or_another_dataset_is_no_slice():
     assert not sliced(NamedRun(part.experiment, settings, part.dataset), whole)
     dataset = next(d for d in Dataset if d is not part.dataset)
     assert not sliced(NamedRun(part.experiment, part.settings, dataset), whole)
+
+
+@pytest.mark.parametrize("domain", ["id", "ood"])
+@pytest.mark.parametrize("letter", list(P1_LETTERS))
+def test_each_p1_slice_maps_to_its_partial_run(domain, letter):
+    assert wholes_of(f"p1-{domain}-partial{letter}") == {f"p1-{domain}-partial"}
+
+
+@pytest.mark.parametrize("domain", ["id", "ood"])
+def test_p1s_slices_partition_its_holdouts_in_pairs(domain):
+    whole = RUNS[f"p1-{domain}-partial"]
+    parts = [RUNS[f"p1-{domain}-partial{letter}"] for letter in P1_LETTERS]
+    seeds = tuple(seed for part in parts for seed in part.experiment.holdout_seeds)
+    assert seeds == tuple(range(10)) == whole.experiment.holdout_seeds
+    assert all(len(part.experiment.holdout_seeds) == 2 for part in parts)
+    ceilings = sum(part.experiment.spend_ceiling for part in parts)
+    assert ceilings == pytest.approx(whole.experiment.spend_ceiling)
+    assert all((p.settings, p.dataset) == (whole.settings, whole.dataset) for p in parts)
+
+
+def test_p1_slices_refuse_holdouts_that_do_not_divide(monkeypatch):
+    monkeypatch.setattr(runs_published, "P1_SLICES", 3)
+    with pytest.raises(ValueError, match="10 holdouts do not divide into 3 slices"):
+        runs_published.p1_slices("p1-id-partial", Dataset.TABLESHIFT_ID)
 
 
 def test_a_slice_of_two_wholes_maps_to_both():
