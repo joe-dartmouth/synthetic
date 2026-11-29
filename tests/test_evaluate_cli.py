@@ -518,3 +518,31 @@ def test_the_experiment_line_names_replica_rows_only_when_set(caplog):
     assert "replica_rows" not in lines[None]
     assert " threshold=20 fill_to=20 budget=3 " in lines[None]
     assert " replica_rows=2000 threshold=20 " in lines[2000]
+
+
+def test_a_method_that_prints_keeps_stdout_for_the_csv(tmp_path, capsys):
+    smote = FAST_ARMS["smote"]
+
+    def printing(train, request):
+        print("PerformanceAlert: fake")  # ruff: ignore[print]
+        return smote(train, request)
+
+    data = archive(TEXT)
+    arms = {**FAST_ARMS, "smote": printing}
+    context = Context(open_url=FakeOpener(data), uci=pin(data), experiment=LIGHT, arms=arms)
+    assert main(["score", "--data-dir", str(tmp_path)], context=context) == 0
+    out, err = capsys.readouterr()
+    assert tuple(pd.read_csv(io.StringIO(out)).columns) == SCORE_COLUMNS
+    assert "PerformanceAlert: fake" not in out
+    assert "PerformanceAlert: fake" in err
+
+
+def test_a_reader_that_prints_keeps_stdout_for_the_csv(monkeypatch, capsys):
+    def printing(seeds, paths):
+        print("PerformanceAlert: fake")  # ruff: ignore[print]
+        return "holdout\n"
+
+    monkeypatch.setattr("bko.evaluate.__main__.merge", printing)
+    assert main(["merge", "e1", "scores.csv"]) == 0
+    out, _ = capsys.readouterr()
+    assert out == "holdout\n"

@@ -11,7 +11,7 @@ every contrast of E1's criteria, with each criterion's verdict, to stdout as CSV
 each BKO arm's counts per fill and each replica arm's mean replica utility and fidelity.
 `--candidate` judges another arm, a dry run whose verdict is not E1's; `--beside SCORES` logs the
 judged arm read beside another file's arm, with no verdict (`bko.evaluate.beside`). Logs go to
-stderr.
+stderr, and so does anything a library prints while a command runs.
 `launch RUN_ID [RUN]` starts a paid `score` detached under `supervise` (`bko.evaluate.launch`);
 RUN defaults to the run id's entry; `--rehearse` starts its rehearsal instead, `--resume STOPPED`
 resumes a stopped run into the new folder (`--ceiling USD` raises a ceiling or projection stop's
@@ -93,6 +93,7 @@ contradicts its contract, or a `shared`, `rows`, `panel`, `privacy`, `truth`,
 from __future__ import annotations
 
 import argparse
+import contextlib
 import hashlib
 import logging
 import sys
@@ -156,7 +157,10 @@ def main(
         context: The outside world; the real one when omitted.
         out: Where the CSV goes; stdout when omitted. `score` writes nothing unless the run
             succeeds; `compare` writes its table before it reads validity, so a validity it
-            cannot read still leaves the interval criteria's table.
+            cannot read still leaves the interval criteria's table. The sink is bound before the
+            command runs, and anything else written to stdout while it runs, such as a library's
+            print, goes to stderr, so the sink carries only the CSV; `--help` still prints to
+            stdout.
 
     Returns:
         0 done, 2 the command could not run, 3 an input contradicts its contract; `supervise`
@@ -168,9 +172,10 @@ def main(
     args = parser(__doc__).parse_args(argv)
     sink = out or sys.stdout
     try:
-        if args.command != "score":
-            return _other(args, context, sink)
-        text = score(args, named_run(args.run, context))
+        with contextlib.redirect_stdout(sys.stderr):
+            if args.command != "score":
+                return _other(args, context, sink)
+            text = score(args, named_run(args.run, context))
     except (EvaluationError, BaselineError, DatasetError, GenerationError, BKBError) as exc:
         # The message is the diagnosis; a traceback would read as a crash.
         logger.error("%s", exc)  # ruff: ignore[error-instead-of-exception]
