@@ -79,7 +79,8 @@ must list every file; a counts reading needs the run's scores file as well as it
 
 ## Enforcement
 
-- Owner: `src/bko/evaluate/paired.py`, reusing `corrected_interval` and `held_out_ratio_of` of
+- Owner: `src/bko/evaluate/paired.py`, its counts, ratio and `--holm-with` files read in
+  `src/bko/evaluate/paired_inputs.py`, reusing `corrected_interval` and `held_out_ratio_of` of
   `src/bko/evaluate/criteria.py`
 - Pinned by: `tests/test_evaluate_paired.py`
 

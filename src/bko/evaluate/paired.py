@@ -4,33 +4,43 @@
 corrected resampled t interval as `compare` reads it (`bko.evaluate.criteria.corrected_interval`,
 family 1, at the held-out ratio `held_out_ratio_of` gives), a two-sided p from the same scale, and
 Holm's step-down adjusted p over the invocation's defined contrasts and the `p` values of the
-`paired.csv` files `--holm-with` names (ADR `research/paired-contrast-reading`). A holdout where
-either value is absent or blank is left out and counted. It writes no verdict and makes no API
-call.
+`paired.csv` files `--holm-with` names (ADR `research/paired-contrast-reading`). With `--kind`
+it reads a `contradictions --rows` CSV instead, by kind or by the sum of kinds, at the held-out
+ratio of a scores file of the same run (`bko.evaluate.paired_inputs`). A holdout where either
+value is absent or blank is left out and counted. It writes no verdict and makes no API call.
 """
 
 from __future__ import annotations
 
 import argparse
-import csv
 import hashlib
-import io
 import logging
 import math
-import re
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
-from itertools import starmap
 from pathlib import Path
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING
 
 import numpy as np
 import pandas as pd
 from scipy.stats import t as student
 
+from bko.evaluate.added_contradictions import ADDED_KINDS
 from bko.evaluate.criteria import Interval, corrected_interval, held_out_ratio_of, series_of
-from bko.evaluate.errors import EvaluationError, ScoresFormatError
+from bko.evaluate.errors import EvaluationError
 from bko.evaluate.named_runs import DEFAULT_RUN
+from bko.evaluate.paired_inputs import (
+    COUNTS_SCOPE,
+    COUNTS_SOURCE,
+    PAIRED_COLUMNS,
+    SeriesKey,
+    check_holdouts,
+    check_series,
+    count_series,
+    joined,
+    log_sizes,
+    ratio_from,
+)
 from bko.evaluate.provenance import log_versions
 from bko.evaluate.scores import Measure, Scope, Score, Source, decoded, parse
 
@@ -40,30 +50,6 @@ if TYPE_CHECKING:
 
 
 logger = logging.getLogger("bko.evaluate")
-
-type SeriesKey = tuple[str, str, str, str]
-"""One series of values across holdouts: arm, source, measure and scope."""
-
-PAIRED_COLUMNS: Final = (
-    "arm",
-    "against",
-    "source",
-    "measure",
-    "scope",
-    "confidence",
-    "mean",
-    "low",
-    "high",
-    "holdouts",
-    "differing",
-    "undefined",
-    "p",
-    "p_holm",
-)
-"""The paired CSV's columns, in order."""
-
-RUN_LINE: Final = re.compile(r"\bpaired run=(\S+) input=")
-"""The opening line of a `paired.log`, which names its run."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -157,15 +143,7 @@ def read(
     Raises:
         EvaluationError: If `series` lacks a key of a pair.
     """
-    for pair in pairs:
-        for key in pair:
-            if key not in series:
-                arm, source, measure, scope = key
-                msg = (
-                    f"the file holds no series arm={arm} source={source} measure={measure} "
-                    f"scope={scope}"
-                )
-                raise EvaluationError(msg)
+    check_series(series, pairs)
     parts = []
     for left, right in pairs:
         ours, theirs = [], []
@@ -243,52 +221,43 @@ def run_paired(args: argparse.Namespace, named: Context) -> str:
         The paired CSV.
 
     Raises:
-        EvaluationError: If a pair names one arm twice, a pair or measure repeats, `--measure`
-            comes without `--scope`, the file's holdouts are not the run's, it lacks a series a
-            pair reads or holds no held-out ratio, or a `--holm-with` file has no sibling log,
-            is another run's or repeats a contrast.
-        ScoresFormatError: If the file is not a scores CSV, or a `--holm-with` file's columns are
-            not `PAIRED_COLUMNS` or its `p` is not a number.
+        EvaluationError: As `_counts`, if the file's holdouts are not the run's, it lacks a series
+            a pair reads or holds no held-out ratio, or as `joined` and `ratio_from`.
+        ScoresFormatError: If the file is not a scores CSV, or with `--kind` a counts CSV
+            (`count_series`), or as `joined` and `ratio_from`.
         OSError: If a file cannot be read.
     """
     log_versions()
-    _check_usage(args)
-    experiment = named.experiment
-    confidence = experiment.confidence if args.confidence is None else args.confidence
+    counts = _counts(args)
+    holdouts = list(named.experiment.holdout_seeds)
+    confidence = named.experiment.confidence if args.confidence is None else args.confidence
     path: Path = args.file
     raw = path.read_bytes()
-    scores = parse(decoded(raw))
-    holdouts = list(experiment.holdout_seeds)
-    _check_holdouts({score.holdout for score in scores}, holdouts, args.run)
+    series, sizes, scores = _series(args, decoded(raw), holdouts, counts=counts)
     logger.info(
         "paired run=%s input=%s path=%s sha256=%s holdouts=%d confidence=%s",
         args.run,
-        "scores",
+        "counts" if counts else "scores",
         path,
         hashlib.sha256(raw).hexdigest(),
         len(holdouts),
         confidence,
     )
-    ratio = held_out_ratio_of(series_of(scores))
-    source = str(args.source or Source.AUGMENTED)
-    pairs = [
-        (
-            (arm, source, str(measure), str(args.scope)),
-            (against, source, str(measure), str(args.scope)),
-        )
-        for arm, against in args.pairs
-        for measure in args.measures
-    ]
-    joined = _joined(args.holm_with, args.run, list(starmap(_contrast, pairs)))
-    found = read(
-        score_series(scores),
-        pairs,
-        holdouts=holdouts,
-        ratio=ratio,
-        confidence=confidence,
-        joined=joined,
+    ratio = (
+        ratio_from(args.ratio_from, holdouts, args.run)
+        if counts
+        else held_out_ratio_of(series_of(scores))
     )
-    family = sum(f.interval is not None for f in found) + len(joined)
+    pairs = _pairs(args, counts=counts)
+    check_series(series, pairs)
+    if counts:
+        log_sizes(sizes, args.pairs)
+    own = [(left[0], right[0], *left[1:]) for left, right in pairs]
+    others = joined(args.holm_with, args.run, own)
+    found = read(
+        series, pairs, holdouts=holdouts, ratio=ratio, confidence=confidence, joined=others
+    )
+    family = sum(f.interval is not None for f in found) + len(others)
     for f in found:
         _log(f, family=family)
     out = table(found, confidence=confidence)
@@ -302,11 +271,47 @@ def run_paired(args: argparse.Namespace, named: Context) -> str:
     return out
 
 
-def _check_usage(args: argparse.Namespace) -> None:
-    """Refuse a pair naming one arm twice, a repeated pair or measure, or a measure with no scope.
+def _series(
+    args: argparse.Namespace, text: str, holdouts: Sequence[int], *, counts: bool
+) -> tuple[dict[SeriesKey, dict[int, float]], dict[str, dict[int, int]], list[Score]]:
+    """The file's series, its fills' sizes (counts) and its scores (scores), holdouts checked.
 
     Raises:
-        EvaluationError: If one holds.
+        EvaluationError: If the file's holdouts are not the run's.
+        ScoresFormatError: As `count_series` with `counts`, else as `parse`.
+    """
+    if counts:
+        series, sizes = count_series(text, args.kinds, total=args.total)
+        check_holdouts({h for held in sizes.values() for h in held}, holdouts, args.run)
+        return series, sizes, []
+    scores = parse(text)
+    check_holdouts({score.holdout for score in scores}, holdouts, args.run)
+    return score_series(scores), {}, scores
+
+
+def _pairs(args: argparse.Namespace, *, counts: bool) -> list[tuple[SeriesKey, SeriesKey]]:
+    """Each contrast's keys, each pair's in turn, its measures or kinds in the order given."""
+    if counts:
+        measures = ["+".join(args.kinds)] if args.total else list(args.kinds)
+        source, scope = COUNTS_SOURCE, COUNTS_SCOPE
+    else:
+        measures = [str(measure) for measure in args.measures]
+        source, scope = str(args.source or Source.AUGMENTED), str(args.scope)
+    return [
+        ((arm, source, measure, scope), (against, source, measure, scope))
+        for arm, against in args.pairs
+        for measure in measures
+    ]
+
+
+def _counts(args: argparse.Namespace) -> bool:
+    """Whether `args` read counts (`--kind`) rather than scores (`--measure`), once checked.
+
+    Raises:
+        EvaluationError: If a pair names one arm twice, a pair, measure or kind repeats,
+            `--measure` comes without `--scope` or with `--ratio-from` or `--total`, or `--kind`
+            comes with `--scope` or `--source`, without `--ratio-from`, or with `--total` and
+            one kind.
     """
     for arm, against in args.pairs:
         if arm == against:
@@ -315,100 +320,30 @@ def _check_usage(args: argparse.Namespace) -> None:
     if len(set(args.pairs)) != len(args.pairs):
         msg = "a --pair is given twice"
         raise EvaluationError(msg)
-    if len(set(args.measures)) != len(args.measures):
-        msg = "a --measure is given twice"
+    if args.measures is not None:
+        if len(set(args.measures)) != len(args.measures):
+            msg = "a --measure is given twice"
+            raise EvaluationError(msg)
+        if args.scope is None:
+            msg = "--measure reads its scores in one scope, so it needs --scope"
+            raise EvaluationError(msg)
+        if args.ratio_from is not None or args.total:
+            msg = "--ratio-from and --total read counts, so they need --kind, not --measure"
+            raise EvaluationError(msg)
+        return False
+    if len(set(args.kinds)) != len(args.kinds):
+        msg = "a --kind is given twice"
         raise EvaluationError(msg)
-    if args.scope is None:
-        msg = "--measure reads its scores in one scope, so it needs --scope"
+    if args.scope is not None or args.source is not None:
+        msg = "--kind reads counts of added rows in scope all, so it takes no --scope or --source"
         raise EvaluationError(msg)
-
-
-def _check_holdouts(held: Collection[int], holdouts: Sequence[int], run: str) -> None:
-    """Refuse `held` unless it is the run's `holdouts`.
-
-    Raises:
-        EvaluationError: If it is not.
-    """
-    missing = sorted(set(holdouts) - set(held))
-    extra = sorted(set(held) - set(holdouts))
-    if missing or extra:
-        msg = (
-            f"the file's holdouts are not the run's: missing {missing}, not the run's {extra} "
-            f"(run {run!r})"
-        )
+    if args.total and len(args.kinds) < 2:
+        msg = "--total reads the sum of two or more kinds"
         raise EvaluationError(msg)
-
-
-def _contrast(left: SeriesKey, right: SeriesKey) -> tuple[str, ...]:
-    """A contrast's identity: arm, against, source, measure and scope."""
-    return (left[0], right[0], *left[1:])
-
-
-def _joined(paths: Sequence[Path], run: str, own: Sequence[tuple[str, ...]]) -> list[float]:
-    """The defined `p` values of each `--holm-with` file, logged per file.
-
-    Raises:
-        EvaluationError: If a file has no sibling `.log`, its log names no run or another run, or
-            a contrast is read twice across the invocation and the files.
-        ScoresFormatError: If a file's columns are not `PAIRED_COLUMNS`, a row's width differs,
-            or a `p` is not a number.
-        OSError: If a file cannot be read.
-    """
-    seen = set(own)
-    found: list[float] = []
-    for path in paths:
-        raw = path.read_bytes()
-        rows = list(csv.reader(io.StringIO(decoded(raw))))
-        if not rows or tuple(rows[0]) != PAIRED_COLUMNS:
-            msg = f"{path}'s columns are {rows[0] if rows else []}, not {list(PAIRED_COLUMNS)}"
-            raise ScoresFormatError(msg)
-        _check_run(path, run)
-        defined = 0
-        for row in rows[1:]:
-            if len(row) != len(PAIRED_COLUMNS):
-                msg = f"{path} holds a row of {len(row)} fields, not {len(PAIRED_COLUMNS)}"
-                raise ScoresFormatError(msg)
-            fields = dict(zip(PAIRED_COLUMNS, row, strict=True))
-            contrast = tuple(fields[c] for c in ("arm", "against", "source", "measure", "scope"))
-            if contrast in seen:
-                msg = f"the contrast {' '.join(contrast)} is read twice; {path} holds it again"
-                raise EvaluationError(msg)
-            seen.add(contrast)
-            if not fields["p"]:
-                continue
-            try:
-                p = float(fields["p"])
-            except ValueError as exc:
-                msg = f"{path} holds a p that is not a number: {fields['p']!r}"
-                raise ScoresFormatError(msg) from exc
-            found.append(p)
-            defined += 1
-        logger.info(
-            "paired holm-with path=%s sha256=%s defined=%d",
-            path,
-            hashlib.sha256(raw).hexdigest(),
-            defined,
-        )
-    return found
-
-
-def _check_run(path: Path, run: str) -> None:
-    """Refuse `path` unless its sibling `.log` opens one `paired` reading of the run `run`.
-
-    Raises:
-        EvaluationError: If the log is missing, names no run or several, or names another run.
-    """
-    log = path.with_suffix(".log")
-    if not log.is_file():
-        msg = f"{path} has no sibling {log.name}, so its run cannot be checked"
+    if args.ratio_from is None:
+        msg = "--kind reads counts, which hold no held-out ratio, so it needs --ratio-from"
         raise EvaluationError(msg)
-    runs = RUN_LINE.findall(log.read_text(encoding="utf-8", errors="replace"))
-    if len(runs) != 1:
-        msg = f"{log} holds {len(runs)} `paired run=` lines, not 1"
-        raise EvaluationError(msg)
-    if runs[0] != run:
-        msg = f"{path} is the run {runs[0]}'s reading, not {run}'s"
-        raise EvaluationError(msg)
+    return True
 
 
 def _log(f: Paired, *, family: int) -> None:
@@ -473,7 +408,12 @@ def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
         "paired", help="read any pair's contrast of a run's scores, with p and Holm's p"
     )
     reading.add_argument("run", nargs="?", default=DEFAULT_RUN, help="the named run; default: e1")
-    reading.add_argument("file", type=Path, help="a CSV that `score` or `merge` wrote")
+    reading.add_argument(
+        "file",
+        type=Path,
+        help="a CSV that `score` or `merge` wrote, or with --kind one that "
+        "`contradictions --rows` wrote",
+    )
     reading.add_argument(
         "--pair",
         dest="pairs",
@@ -483,15 +423,35 @@ def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
         metavar="ARM:AGAINST",
         help="the arm read and the arm subtracted; repeat for more pairs",
     )
-    reading.add_argument(
+    reading_of = reading.add_mutually_exclusive_group(required=True)
+    reading_of.add_argument(
         "--measure",
         dest="measures",
         type=Measure,
         action="append",
-        required=True,
         help="a measure of the scores; repeat for more",
     )
-    reading.add_argument("--scope", type=Scope, default=None, help="the scores' scope")
+    reading_of.add_argument(
+        "--kind",
+        dest="kinds",
+        choices=ADDED_KINDS,
+        action="append",
+        help="a kind of a contradictions --rows CSV, read in place of scores; repeat for more",
+    )
+    reading.add_argument(
+        "--total", action="store_true", help="with --kind: read the kinds' sum as one series"
+    )
+    reading.add_argument(
+        "--ratio-from",
+        dest="ratio_from",
+        type=Path,
+        default=None,
+        metavar="SCORES",
+        help="with --kind: the run's scores file, whose held-out ratio the counts are read at",
+    )
+    reading.add_argument(
+        "--scope", type=Scope, default=None, help="with --measure: the scores' scope"
+    )
     reading.add_argument(
         "--source", type=Source, default=None, help="the scores' source; default: augmented"
     )

@@ -407,7 +407,7 @@ def test_other_holdouts_exit_two(tmp_path, caplog):
     assert "holdouts" in caplog.messages[-1]
 
 
-@pytest.mark.parametrize("which", ["scores", "holm-with"])
+@pytest.mark.parametrize("which", ["scores", "holm-with", "counts"])
 def test_a_file_of_other_columns_exits_three(tmp_path, caplog, which):
     path = two_pairs(tmp_path)
     other = tmp_path / "other.csv"
@@ -416,6 +416,9 @@ def test_a_file_of_other_columns_exits_three(tmp_path, caplog, which):
     argv = ["--pair", "smote:none", "--measure", "recall", "--scope", "all"]
     if which == "scores":
         argv = ["paired", str(other), *argv]
+    elif which == "counts":
+        counts = ["--kind", "code-overlap", "--ratio-from", str(path)]
+        argv = ["paired", str(path), "--pair", "smote:none", *counts]
     else:
         argv = ["paired", str(path), *argv, "--holm-with", str(other)]
     code, out = run(argv, caplog=caplog)
@@ -486,3 +489,208 @@ def test_scores_with_no_held_out_ratio_exit_two(tmp_path, caplog):
     )
     assert code == 2
     assert "held-out ratio" in caplog.messages[-1]
+
+
+COUNTS: dict[tuple[str, str], list[int | None]] = {
+    ("smote", "narrow-without-broad"): [3, 4, 2, 5],
+    ("none", "narrow-without-broad"): [1, 1, 2, 1],
+    ("smote", "code-overlap"): [0, 2, 1, 1],
+    ("none", "code-overlap"): [0, 0, 0, 1],
+}
+"""Each arm and kind's count by holdout 0 to 3."""
+
+ROWS = {"smote": [10, 10, 12, 10], "none": [0, 0, 0, 0]}
+"""Each arm's fill size by holdout."""
+
+
+def counts_file(tmp_path: Path, counts=COUNTS, rows=ROWS) -> Path:
+    """A `contradictions --rows` CSV of `counts`; None writes a blank count."""
+    lines = ["holdout,arm,rows,kind,count"]
+    for holdout in range(4):
+        for (arm, kind), values in counts.items():
+            value = values[holdout]
+            lines.append(
+                f"{holdout},{arm},{rows[arm][holdout]},{kind},{'' if value is None else value}"
+            )
+    path = tmp_path / "contradictions.csv"
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return path
+
+
+def ratio_file(tmp_path: Path) -> Path:
+    return write(tmp_path, "scores.csv", held(FOUR.holdout_seeds))
+
+
+def counted(tmp_path: Path, caplog, *argv: str, counts=COUNTS) -> tuple[int, str]:
+    path = counts_file(tmp_path, counts)
+    ratio = ratio_file(tmp_path)
+    return run(
+        ["paired", str(path), "--pair", "smote:none", *argv, "--ratio-from", str(ratio)],
+        caplog=caplog,
+    )
+
+
+def test_counts_read_a_kinds_contrast_at_the_scores_ratio(tmp_path, caplog):
+    code, out = counted(tmp_path, caplog, "--kind", "narrow-without-broad")
+    assert code == 0
+    row = frame(out).iloc[0]
+    assert (row["source"], row["measure"], row["scope"]) == (
+        "added",
+        "narrow-without-broad",
+        "all",
+    )
+    expected = corrected_interval([2, 3, 0, 4], ratio=RATIO, confidence=0.95, family=1)
+    assert (row["mean"], row["low"], row["high"]) == pytest.approx(
+        (expected.mean, expected.low, expected.high)
+    )
+    assert row["p"] == pytest.approx(two_sided_p([2, 3, 0, 4], ratio=RATIO))
+    assert (row["holdouts"], row["differing"], row["undefined"]) == (4, 3, 0)
+    ratio = tmp_path / "scores.csv"
+    sha = hashlib.sha256(ratio.read_bytes()).hexdigest()
+    assert f"paired ratio=0.25 path={ratio} sha256={sha}" in caplog.messages
+    assert "paired sizes arm=smote against=none holdouts=4 differing=4" in caplog.messages
+    assert caplog.messages[1].startswith("paired run=e1 input=counts ")
+
+
+def test_total_reads_the_sum_of_the_kinds(tmp_path, caplog):
+    code, out = counted(
+        tmp_path, caplog, "--kind", "narrow-without-broad", "--kind", "code-overlap", "--total"
+    )
+    assert code == 0
+    found = frame(out)
+    assert found["measure"].tolist() == ["narrow-without-broad+code-overlap"]
+    assert found["mean"].tolist() == pytest.approx([(2 + 5 + 1 + 4) / 4])
+
+
+def test_a_blank_count_is_left_out_and_counted(tmp_path, caplog):
+    counts = dict(COUNTS)
+    counts["smote", "code-overlap"] = [0, None, 1, 1]
+    code, out = counted(tmp_path, caplog, "--kind", "code-overlap", counts=counts)
+    assert code == 0
+    row = frame(out).iloc[0]
+    assert (row["holdouts"], row["undefined"]) == (3, 1)
+    assert row["mean"] == pytest.approx((0 + 1 + 0) / 3)
+    code, out = counted(
+        tmp_path,
+        caplog,
+        "--kind",
+        "narrow-without-broad",
+        "--kind",
+        "code-overlap",
+        "--total",
+        counts=counts,
+    )
+    assert code == 0
+    assert frame(out)["undefined"].tolist() == [1]
+
+
+def test_counts_need_a_ratio_file_and_scores_refuse_one(tmp_path, caplog):
+    path = counts_file(tmp_path)
+    ratio = ratio_file(tmp_path)
+    code, out = run(
+        ["paired", str(path), "--pair", "smote:none", "--kind", "code-overlap"], caplog=caplog
+    )
+    assert (code, out) == (2, "")
+    assert "--ratio-from" in caplog.messages[-1]
+    (tmp_path / "scores").mkdir()
+    scores_path = two_pairs(tmp_path / "scores")
+    code, out = run(
+        [
+            "paired",
+            str(scores_path),
+            "--pair",
+            "smote:none",
+            "--measure",
+            "recall",
+            "--scope",
+            "all",
+            "--ratio-from",
+            str(ratio),
+        ],
+        caplog=caplog,
+    )
+    assert (code, out) == (2, "")
+    assert "--ratio-from" in caplog.messages[-1]
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["--kind", "code-overlap", "--scope", "all"],
+        ["--kind", "code-overlap", "--source", "added"],
+        ["--kind", "code-overlap", "--total"],
+        ["--kind", "code-overlap", "--kind", "code-overlap"],
+        ["--measure", "recall", "--scope", "all", "--total"],
+    ],
+    ids=["scope", "source", "total-of-one", "repeated-kind", "total-with-measure"],
+)
+def test_scope_with_kind_exits_two(tmp_path, caplog, argv):
+    code, out = counted(tmp_path, caplog, *argv)
+    assert (code, out) == (2, "")
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["--kind", "nonsense"],
+        ["--kind", "code-overlap", "--measure", "recall", "--scope", "all"],
+    ],
+    ids=["unknown-kind", "kind-and-measure"],
+)
+def test_counts_usage_errors_exit_two(tmp_path, caplog, argv):
+    with pytest.raises(SystemExit) as exc:
+        counted(tmp_path, caplog, *argv)
+    assert exc.value.code == 2
+
+
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        ("0,smote,10,code-overlap,0\n", "0,smote,10,code-overlap,0\n0,smote,10,code-overlap,0\n"),
+        ("0,smote,10,code-overlap,0\n", "0,smote,10,code-overlap,0.5\n"),
+        ("0,smote,10,code-overlap,0\n", "0,smote,10,code-overlap,x\n"),
+        ("0,smote,10,code-overlap,0\n", "0,smote,10,code-overlap,-1\n"),
+        ("0,smote,10,code-overlap,0\n", "0,smote,10,no-such-kind,0\n"),
+        ("0,smote,10,code-overlap,0\n", "zero,smote,10,code-overlap,0\n"),
+        ("0,smote,10,code-overlap,0\n", "0,smote,11,code-overlap,0\n"),
+    ],
+    ids=["repeated", "fraction", "text", "negative", "kind", "holdout", "rows-differ"],
+)
+def test_a_malformed_counts_file_exits_three(tmp_path, caplog, old, new):
+    path = counts_file(tmp_path)
+    text = path.read_text(encoding="utf-8")
+    assert old in text
+    path.write_text(text.replace(old, new), encoding="utf-8")
+    code, out = run(
+        [
+            "paired",
+            str(path),
+            "--pair",
+            "smote:none",
+            "--kind",
+            "narrow-without-broad",
+            "--ratio-from",
+            str(ratio_file(tmp_path)),
+        ],
+        caplog=caplog,
+    )
+    assert (code, out) == (3, "")
+
+
+def test_counts_of_other_holdouts_exit_two(tmp_path, caplog):
+    path = counts_file(tmp_path)
+    code, out = run(
+        [
+            "paired",
+            str(path),
+            "--pair",
+            "smote:none",
+            "--kind",
+            "code-overlap",
+            "--ratio-from",
+            str(ratio_file(tmp_path)),
+        ],
+        UNJUDGED,
+        caplog,
+    )
+    assert (code, out) == (2, "")

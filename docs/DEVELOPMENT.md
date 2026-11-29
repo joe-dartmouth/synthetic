@@ -1724,8 +1724,9 @@ empty cells and stays out of the Holm family. It writes no verdict and makes no 
 
 Over a `contradictions --rows` CSV, `--kind` names a kind of its `kind` column, repeatable, and
 `--ratio-from` the run's scores file, which gives the held-out ratio; `--total` reads the
-per-holdout sum of two or more kinds as one series. A counts row has source `added` and scope
-`all`, and a blank count is left out and counted as a blank score is:
+per-holdout sum of two or more kinds as one series, its measure the kinds joined by `+`. A
+counts row has source `added` and scope `all`, and a blank count, which `contradictions --rows`
+writes for a fill it cannot count, is left out and counted as a blank score is:
 
     mkdir -p runs/<run-id> && test ! -e runs/<run-id>/paired.csv && test ! -e runs/<run-id>/paired.log && uv run --no-sync python -m bko.evaluate paired <run> runs/<counts-id>/contradictions.csv --pair <arm>:<against> --kind <kind> [--kind <kind>]... [--total] --ratio-from runs/<scores-id>/scores.csv [--holm-with runs/<paired-id>/paired.csv]... > runs/<run-id>/paired.csv 2> runs/<run-id>/paired.log </dev/null
 
@@ -1745,15 +1746,19 @@ per-holdout sum of two or more kinds as one series. A counts row has source `add
   and last `paired rows=%d sha256=%s family=%d undefined=%d`, the CSV's rows, its sha256, the
   Holm family's size and the contrasts with no interval.
 - **Exit codes**: 0 the CSV is written; 1 an unexpected error, with its traceback; 2 a usage
-  error, a pair naming one arm twice, a repeated pair, measure or kind, `--measure` without
-  `--scope`, `--scope`, `--source` or `--total` with one kind given with `--kind`, `--kind`
-  without `--ratio-from` or `--ratio-from` with `--measure`, holdouts that are not the run's, a
-  series the file lacks (named by arm, source, measure and scope), no held-out ratio, a missing
-  file, or a `--holm-with` file with no sibling `paired.log`, of another run, or holding a
-  contrast this invocation or another `--holm-with` file reads; 3 a file that is not a scores
-  CSV or a counts CSV, a counts file with a repeated holdout, arm and kind or a count that is not
-  an integer, or a `--holm-with` file whose columns are not the ones above or whose `p` is not a
-  number.
+  error (no `--pair`, both or neither of `--measure` and `--kind`, a measure, scope or source
+  the scores do not name, a kind `contradictions --rows` does not write, or a confidence outside
+  (0, 1)), a pair naming one arm twice, a repeated pair, measure or kind, `--measure` without
+  `--scope` or with `--ratio-from` or `--total`, `--kind` with `--scope` or `--source`, without
+  `--ratio-from` or with `--total` and one kind, a file or `--ratio-from` file whose holdouts are
+  not the run's, a series the file lacks (named by arm, source, measure and scope), no held-out
+  ratio, a missing file, or a `--holm-with` file with no sibling `paired.log`, of another run, or
+  holding a contrast this invocation or another `--holm-with` file reads; 3 a file that is not
+  UTF-8, a scores file or `--ratio-from` file that breaks the scores' format, a counts file whose
+  columns are not `holdout,arm,rows,kind,count`, whose holdout, fill size or non-blank count is
+  not a whole number, whose kind is not one it writes, that repeats a holdout, arm and kind or
+  gives one holdout's fill of an arm two sizes, or a `--holm-with` file whose columns are not the
+  ones above or whose `p` is not a number.
 
 **`accuracy`** writes accuracy at the 0.5 cutoff for a run on a fixed test split, such as P1's,
 from its `scores.csv` (ADR

@@ -57,7 +57,9 @@ as the prevalence, to stdout as CSV, with no API call (`bko.evaluate.accuracy`).
 `paired [RUN] SCORES --pair ARM:AGAINST... --measure M... --scope S` reads each pair's contrast
 in each measure with `compare`'s corrected interval, a two-sided p and Holm's adjusted p over the
 invocation and its `--holm-with` files, to stdout as CSV, with no API call
-(`bko.evaluate.paired`).
+(`bko.evaluate.paired`); `paired [RUN] COUNTS --pair ARM:AGAINST... --kind K... [--total]
+--ratio-from SCORES` reads a `contradictions --rows` CSV's kinds the same way, at the held-out
+ratio of the run's scores file.
 `likelihood [RUN] --candidates FILE...` reads one run's candidates files, one per slice of a sliced
 run, as one, and logs G7's gate (`bko.evaluate.likelihood`).
 `score --in-flight N` keeps at most N BKO calls in flight at once (`bko.generate.flight`).
@@ -91,17 +93,19 @@ environment or whose script fails or runs past its timeout, a `trace` of a holdo
 record the folder does not hold or over a call log line it cannot read, an `accuracy` run with
 no fixed test split, one that sets `decontaminate` or whose test split is empty, `accuracy`
 scores whose holdouts or arms are not the run's or that hold no recall and precision, a `paired`
-reading of a pair naming one arm twice, a repeated pair or measure, a measure with no scope, a
-file whose holdouts are not the run's or that lacks a series a pair reads, or a `--holm-with`
-file with no sibling log, of another run or repeating a contrast, and scores
-whose validity cannot be read;
+reading of a pair naming one arm twice, a repeated pair, measure or kind, a measure with no scope
+or with `--ratio-from` or `--total`, a kind with a scope or source, with no `--ratio-from` or with
+`--total` and one kind, a file whose holdouts are not the run's or that lacks a series a pair
+reads, or a `--holm-with` file with no sibling log, of another run or repeating a contrast, and
+scores whose validity cannot be read;
 3 the data, a method's output, a scores file, a replay or a stopped log that cannot be resumed
 contradicts its contract, or a `shared`, `rows`, `panel`, `privacy`, `truth`,
 `representativeness`, `syntheval` or `trace` run folder or store fails an identity check, a
 `trace` re-draw and a `representativeness` folder's `scores.csv` whose sha256 is not its
 `scores` line's included, or a `contradictions --rows` store does, or an `accuracy` scores file
 holds a recall without its precision, or the reverse, or a recall and precision no calls give,
-or a `paired --holm-with` file's columns are not the paired CSV's.
+or a `paired` counts file breaks the `contradictions --rows` CSV's format, or a `paired
+--holm-with` file's columns are not the paired CSV's.
 """
 
 from __future__ import annotations
