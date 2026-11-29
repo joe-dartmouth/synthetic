@@ -47,7 +47,7 @@ LETTERS = "abcdefghij"
 E19_FAMILIES = ("e19-thin", "e19-empty", "e19-supported-thin", "e19-supported-empty")
 """E19's runs that slice no other run."""
 
-WHOLES = ("e12-thin", "e12-empty", "e13", *E19_FAMILIES)
+WHOLES = ("e12-thin", "e12-empty", "e13", "e13-controls", *E19_FAMILIES)
 """The control runs that slice no other run."""
 
 NAMES = (
@@ -153,6 +153,54 @@ def test_e13_is_e3_with_the_control_arms_and_bko_logic():
     assert E13.fill_to == 20
     assert E13.spend_ceiling == pytest.approx(1.0)
     assert (RUNS["e13"].experiment, RUNS["e13"].dataset) == (E13, Dataset.SYNTHEA)
+
+
+def test_e13_controls_is_e13_without_bko_logic():
+    whole, controls = RUNS["e13"], RUNS["e13-controls"]
+    assert "bko-logic" not in controls.experiment.arms
+    assert "bko-logic" not in controls.experiment.comparators
+    assert controls.experiment == dataclasses.replace(
+        whole.experiment,
+        arms=tuple(arm for arm in whole.experiment.arms if arm != "bko-logic"),
+        comparators=tuple(arm for arm in whole.experiment.comparators if arm != "bko-logic"),
+    )
+    assert controls.experiment.removal == whole.experiment.removal
+    assert controls.experiment.holdout_seeds == whole.experiment.holdout_seeds
+    assert controls.dataset == whole.dataset == Dataset.SYNTHEA
+    assert controls.settings == whole.settings
+
+
+def test_e13_controls_holds_its_arms_candidate_and_ceiling():
+    controls = RUNS["e13-controls"]
+    assert controls.experiment.arms == (
+        "none",
+        "class-weight",
+        "smote",
+        "adasyn",
+        "ctgan",
+        "tvae",
+        "real",
+        "bayes-net",
+        "bko-direct",
+        "bko-nomap",
+        "label-bootstrap",
+        "prior-shift",
+    )
+    assert controls.experiment.candidate == "bko-direct"
+    assert controls.experiment.comparators == (
+        "none",
+        "class-weight",
+        "smote",
+        "adasyn",
+        "ctgan",
+        "tvae",
+        "bayes-net",
+        "bko-nomap",
+        "label-bootstrap",
+        "prior-shift",
+    )
+    assert controls.experiment.spend_ceiling == pytest.approx(1.0)
+    assert controls.dataset is Dataset.SYNTHEA
 
 
 @pytest.mark.parametrize("seed", [0, 1, 2])

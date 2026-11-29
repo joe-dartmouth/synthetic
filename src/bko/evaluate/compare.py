@@ -25,11 +25,19 @@ from bko.evaluate.criteria import (
     series_of,
     table,
 )
-from bko.evaluate.errors import EvaluationError, ScoresFormatError
+from bko.evaluate.errors import EvaluationError
 from bko.evaluate.experiment import CRITERION_NAMES, PAID_ARMS, Experiment
 from bko.evaluate.fidelity import MEASURES as FIDELITY
 from bko.evaluate.logs import log_copies, log_means
-from bko.evaluate.scores import CALIBRATION_MEASURES, Measure, Score, Source, parse, suffixed
+from bko.evaluate.scores import (
+    CALIBRATION_MEASURES,
+    Measure,
+    Score,
+    Source,
+    decoded,
+    parse,
+    suffixed,
+)
 from bko.evaluate.unjudged import Unjudged, judged_of, models_in, unjudged
 from bko.evaluate.validity import Validity, reported, validity, verdict
 
@@ -94,7 +102,7 @@ def compare(
         msg = "--beside-arm names an arm of the --beside scores, so it needs --beside"
         raise EvaluationError(msg)
     data = scores.read_bytes()
-    text = _text(data)
+    text = decoded(data)
     candidate = experiment.candidate if candidate is None else candidate
     logger.info(
         "compare candidate=%s dry_run=%s scores_sha256=%s run=%s level=%s training_fraction=%s",
@@ -166,14 +174,6 @@ def _log_replica_short(scores: Sequence[Score]) -> None:
             )
 
 
-def _text(data: bytes) -> str:
-    try:
-        return data.decode("utf-8")
-    except UnicodeDecodeError as exc:
-        msg = f"the scores are not UTF-8: {exc}"
-        raise ScoresFormatError(msg) from exc
-
-
 def _prepare(
     path: Path,
     ours: Sequence[Score],
@@ -193,7 +193,7 @@ def _prepare(
         ScoresFormatError: If the file is not UTF-8 or breaks the scores' format.
     """
     data = path.read_bytes()
-    theirs = parse(_text(data))
+    theirs = parse(decoded(data))
     pairing = pairable(ours, theirs, allow_copies=allow_copies)
     found = _Reading(theirs, hashlib.sha256(data).hexdigest(), arm, against, pairing)
     try:

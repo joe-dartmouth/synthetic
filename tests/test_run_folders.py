@@ -32,6 +32,10 @@ def test_the_development_roles_table_mirrors_roles():
     assert ROW.findall(_section(DEVELOPMENT, "Runs")) == list(ROLES.items())
 
 
+def test_the_accuracy_reading_has_its_roles():
+    assert {"accuracy.csv", "accuracy.log"} <= set(ROLES)
+
+
 def test_every_run_path_in_the_docs_names_a_role():
     for path in (DEVELOPMENT, AGENTS):
         named = set(RUN_PATH.findall(path.read_text(encoding="utf-8")))

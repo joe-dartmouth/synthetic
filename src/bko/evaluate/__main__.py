@@ -2,7 +2,7 @@
 
 The subcommands are `score`, `compare`, `merge`, `shared`, `rows`, `panel`, `privacy`, `truth`,
 `representativeness`, `likelihood`, `contradictions`, `trace`, `attribution`, `syntheval`,
-`launch` and `supervise`.
+`accuracy`, `launch` and `supervise`.
 
 `score` loads the named run's dataset (`bko.evaluate.data`; for UCI it fetches UCI Heart Disease
 into the data root if it is absent), runs every arm of E1 on each of its holdouts and writes the
@@ -11,7 +11,7 @@ every contrast of E1's criteria, with each criterion's verdict, to stdout as CSV
 each BKO arm's counts per fill and each replica arm's mean replica utility and fidelity.
 `--candidate` judges another arm, a dry run whose verdict is not E1's; `--beside SCORES` logs the
 judged arm read beside another file's arm, with no verdict (`bko.evaluate.beside`). Logs go to
-stderr.
+stderr, and so does anything a library prints through Python's `sys.stdout` while a command runs.
 `launch RUN_ID [RUN]` starts a paid `score` detached under `supervise` (`bko.evaluate.launch`);
 RUN defaults to the run id's entry; `--rehearse` starts its rehearsal instead, `--resume STOPPED`
 resumes a stopped run into the new folder (`--ceiling USD` raises a ceiling or projection stop's
@@ -51,6 +51,9 @@ attributed to, as CSV, with no API call (`bko.evaluate.attribution`).
 `syntheval RUN --folder FOLDER --rows PATH [--bench-dir DIR]` scores each replica fill of the store
 at PATH under SynthEval's metrics in DIR's `.venv`, by default this checkout's `bench/syntheval/`,
 to stdout as CSV (`bko.evaluate.syntheval_reading`).
+`accuracy RUN SCORES` derives each holdout's accuracy at the 0.5 cutoff per arm, source and
+model from the scores of a run on a fixed test split, with the label mean over its held records
+as the prevalence, to stdout as CSV, with no API call (`bko.evaluate.accuracy`).
 `likelihood [RUN] --candidates FILE...` reads one run's candidates files, one per slice of a sliced
 run, as one, and logs G7's gate (`bko.evaluate.likelihood`).
 `score --in-flight N` keeps at most N BKO calls in flight at once (`bko.generate.flight`).
@@ -81,24 +84,29 @@ run, a `privacy` run with no reference arm or removed cell, a `truth` run with n
 `representativeness` run with no `real` arm or whose store's folder holds no `scores.csv`, a
 `contradictions` run without `--rows`, a `syntheval` run with no `make syntheval-env`
 environment or whose script fails or runs past its timeout, a `trace` of a holdout, arm or
-record the folder does not hold or over a call log line it cannot read, and scores whose
-validity cannot be read;
+record the folder does not hold or over a call log line it cannot read, an `accuracy` run with
+no fixed test split, one that sets `decontaminate` or whose test split is empty, `accuracy`
+scores whose holdouts or arms are not the run's or that hold no recall and precision, and scores
+whose validity cannot be read;
 3 the data, a method's output, a scores file, a replay or a stopped log that cannot be resumed
 contradicts its contract, or a `shared`, `rows`, `panel`, `privacy`, `truth`,
 `representativeness`, `syntheval` or `trace` run folder or store fails an identity check, a
 `trace` re-draw and a `representativeness` folder's `scores.csv` whose sha256 is not its
-`scores` line's included, or a `contradictions --rows` store does.
+`scores` line's included, or a `contradictions --rows` store does, or an `accuracy` scores file
+holds a recall without its precision, or the reverse, or a recall and precision no calls give.
 """
 
 from __future__ import annotations
 
 import argparse
+import contextlib
 import hashlib
 import logging
 import sys
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from pathlib import Path
-from typing import TextIO
+from types import MappingProxyType
+from typing import Final, TextIO
 
 from bko.baselines.errors import BaselineError
 from bko.baselines.synthesizers import QUIET_LOGGERS
@@ -106,6 +114,7 @@ from bko.bkb.errors import BKBError
 from bko.core.logs import configure
 from bko.datasets.errors import DatasetError
 from bko.datasets.run_folders import RUN_ID
+from bko.evaluate.accuracy import run_accuracy
 from bko.evaluate.arguments import parser
 from bko.evaluate.attribution import run_attribution
 from bko.evaluate.compare import compare
@@ -156,7 +165,11 @@ def main(
         context: The outside world; the real one when omitted.
         out: Where the CSV goes; stdout when omitted. `score` writes nothing unless the run
             succeeds; `compare` writes its table before it reads validity, so a validity it
-            cannot read still leaves the interval criteria's table.
+            cannot read still leaves the interval criteria's table. The sink is bound before the
+            command runs, and anything a library prints through Python's `sys.stdout` while it
+            runs goes to stderr, so the sink carries only the CSV; output written to file
+            descriptor 1 below Python is not redirected. `--help` still prints to stdout, and
+            `sys.stdout` is restored when the command returns or fails.
 
     Returns:
         0 done, 2 the command could not run, 3 an input contradicts its contract; `supervise`
@@ -168,9 +181,10 @@ def main(
     args = parser(__doc__).parse_args(argv)
     sink = out or sys.stdout
     try:
-        if args.command != "score":
-            return _other(args, context, sink)
-        text = score(args, named_run(args.run, context))
+        with contextlib.redirect_stdout(sys.stderr):
+            if args.command != "score":
+                return _other(args, context, sink)
+            text = score(args, named_run(args.run, context))
     except (EvaluationError, BaselineError, DatasetError, GenerationError, BKBError) as exc:
         # The message is the diagnosis; a traceback would read as a crash.
         logger.error("%s", exc)  # ruff: ignore[error-instead-of-exception]
@@ -180,6 +194,17 @@ def main(
         return 2
     sink.write(text)
     return 0
+
+
+_NAMED: Final[Mapping[str, Callable[[argparse.Namespace, Context], str]]] = MappingProxyType(
+    {
+        "trace": run_trace,
+        "attribution": run_attribution,
+        "syntheval": run_syntheval,
+        "accuracy": run_accuracy,
+    }
+)
+"""The subcommands that read their named run's context alone, by name."""
 
 
 def _other(args: argparse.Namespace, context: Context, sink: TextIO) -> int:
@@ -207,12 +232,8 @@ def _other(args: argparse.Namespace, context: Context, sink: TextIO) -> int:
         sink.write(_representativeness(args, context))
     elif args.command == "contradictions":
         sink.write(_contradictions(args, context))
-    elif args.command == "trace":
-        sink.write(run_trace(args, named_run(args.run, context)))
-    elif args.command == "attribution":
-        sink.write(run_attribution(args, named_run(args.run, context)))
-    elif args.command == "syntheval":
-        sink.write(run_syntheval(args, named_run(args.run, context)))
+    elif args.command in _NAMED:
+        sink.write(_NAMED[args.command](args, named_run(args.run, context)))
     else:
         _compare(args, context, sink)
     return 0

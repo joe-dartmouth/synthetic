@@ -220,6 +220,19 @@ def render(scores: Iterable[Score]) -> str:
     return pd.DataFrame(rows, columns=list(SCORE_COLUMNS)).to_csv(index=False, lineterminator="\n")
 
 
+def decoded(data: bytes) -> str:
+    """A scores file's bytes as text.
+
+    Raises:
+        ScoresFormatError: If the bytes are not UTF-8.
+    """
+    try:
+        return data.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        msg = f"the scores are not UTF-8: {exc}"
+        raise ScoresFormatError(msg) from exc
+
+
 def parse(text: str) -> list[Score]:
     """Read a scores CSV back.
 

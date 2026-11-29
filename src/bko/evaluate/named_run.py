@@ -1,11 +1,13 @@
 """`NamedRun`, one run fixed in code, and the experiments both the run table and its families read.
 
 `E3` is the Synthea removal experiment that E6's runs build on; `NEW_METHODS` and `BAYES_NET` are
-arms beside the comparison set. `bko.evaluate.named_runs.RUNS` holds every named run.
+arms beside the comparison set; `holdout_slices` cuts a whole run into its holdout slices.
+`bko.evaluate.named_runs.RUNS` holds every named run.
 """
 
 from __future__ import annotations
 
+import string
 from dataclasses import dataclass, replace
 from typing import Final
 
@@ -58,3 +60,39 @@ class NamedRun:
     experiment: Experiment
     settings: Settings = SETTINGS
     dataset: Dataset = Dataset.UCI
+
+
+def holdout_slices(
+    whole: Experiment, count: int, settings: Settings, dataset: Dataset, name: str
+) -> dict[str, NamedRun]:
+    """The `count` slices `<name>a`, `<name>b` and on of the run `name` of experiment `whole`.
+
+    Each slice takes the next `1/count` of `whole`'s holdouts in order, at that share of its
+    ceiling, at `settings` on `dataset`. The whole run is not among them, so each caller places
+    its entry.
+
+    Raises:
+        ValueError: If `count` exceeds the 26 letters or does not divide the holdouts, which would
+            drop the last ones.
+    """
+    letters = string.ascii_lowercase
+    if count > len(letters):
+        msg = f"{count} slices need more than {len(letters)} letters"
+        raise ValueError(msg)
+    seeds = whole.holdout_seeds
+    size, left = divmod(len(seeds), count)
+    if left:
+        msg = f"{len(seeds)} holdouts do not divide into {count} slices"
+        raise ValueError(msg)
+    return {
+        f"{name}{letter}": NamedRun(
+            replace(
+                whole,
+                holdout_seeds=seeds[index * size : (index + 1) * size],
+                spend_ceiling=whole.spend_ceiling / count,
+            ),
+            settings,
+            dataset,
+        )
+        for index, letter in enumerate(letters[:count])
+    }

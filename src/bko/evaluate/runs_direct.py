@@ -1,11 +1,11 @@
 """The direct-method study's runs: the control runs on E6's and E3's frames, and its variants.
 
-`E12_THIN` and `E12_EMPTY` are E6's runs with `CONTROL_ARMS`, and `E13` is E3's with them and
-`bko-logic`; `E14_THIN` and `E14_EMPTY` hold `bko-capped`, `E15_THIN` and `E15_EMPTY` `bko-tree`,
-`E16_THIN` and `E16_EMPTY` the three `bko-hier` arms, `E17_THIN` and `E17_EMPTY`
-`bko-coherent`, `E18` the synthetic-share sweep, `E19_THIN`, `E19_EMPTY`, `E19_SUPPORTED_THIN`
-and `E19_SUPPORTED_EMPTY` the matched knowledge controls, `E20_THIN` and `E20_EMPTY`
-`bko-micro`, `E21` the quota sweep, and `E22` the automatic-mapping runs.
+`E12_THIN` and `E12_EMPTY` are E6's runs with `CONTROL_ARMS`, `E13` is E3's with them and
+`bko-logic`, and `E13_CONTROLS` is `E13` without `bko-logic`; `E14_THIN` and `E14_EMPTY` hold
+`bko-capped`, `E15_THIN` and `E15_EMPTY` `bko-tree`, `E16_THIN` and `E16_EMPTY` the three `bko-hier`
+arms, `E17_THIN` and `E17_EMPTY` `bko-coherent`, `E18` the synthetic-share sweep, `E19_THIN`,
+`E19_EMPTY`, `E19_SUPPORTED_THIN` and `E19_SUPPORTED_EMPTY` the matched knowledge controls,
+`E20_THIN` and `E20_EMPTY` `bko-micro`, `E21` the quota sweep, and `E22` the automatic-mapping runs.
 `bko.evaluate.named_runs.RUNS` names them (`docs/EVIDENCE.md`, E12 to E22).
 """
 
@@ -77,6 +77,10 @@ E13: Final = replace(_controls(E3, (*CONTROL_ARMS, LOGIC_ARM)), spend_ceiling=1.
 """E13's run: `E3` with `CONTROL_ARMS` and `bko-logic`, `bko-direct` the candidate, no replica and
 E3's removal, holdouts and copy rule, so `compare --beside` pairs it with E3's runs. No arm calls
 the API, so its $1.00 ceiling is inert."""
+
+E13_CONTROLS: Final = replace(_controls(E3, CONTROL_ARMS), spend_ceiling=1.0)
+"""`E13` without `bko-logic`, whose draw refuses a holdout of E3's removal. It pairs with E3's runs
+under `compare --beside` as `E13` does."""
 
 
 E14_THIN: Final = replace(

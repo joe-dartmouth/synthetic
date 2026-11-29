@@ -3,9 +3,11 @@
 P1 is TableShift's readmission partition, P2 UCI Heart Disease under SynthEval's metrics, and P3
 Juwara et al.'s removal fractions on E6's cell. `bko.evaluate.named_runs.RUNS` names P1's four
 runs, `p1-id` and `p1-ood`, one per test split, and their partial-replica runs `p1-id-partial` and
-`p1-ood-partial` (ADR `research/tableshift-comparison`; `docs/EVIDENCE.md`, P1), P2's run `p2`
-(ADR `research/syntheval-reading`; `docs/EVIDENCE.md`, P2) and P3's runs `p3-<fraction>` with
-their slices (ADR `research/covariate-bias-comparison`; `docs/EVIDENCE.md`, P3).
+`p1-ood-partial`, with those two runs' `P1_SLICES` two-holdout slices
+(`bko.evaluate.named_run.holdout_slices`; ADR `research/tableshift-comparison`;
+`docs/EVIDENCE.md`, P1), P2's run `p2` (ADR `research/syntheval-reading`; `docs/EVIDENCE.md`, P2)
+and P3's runs `p3-<fraction>` with their slices (ADR `research/covariate-bias-comparison`;
+`docs/EVIDENCE.md`, P3).
 """
 
 from __future__ import annotations
@@ -64,6 +66,11 @@ interval, with no Nadeau and Bengio test-overlap term."""
 P1_PARTIAL: Final = replace(P1, partial_replica=True)
 """P1 with `partial_replica` set, as TVAE's replica of TableShift's rare cells needs (ADR
 `research/tableshift-comparison`); ADR `research/e1-evaluation-protocol` holds the rule."""
+
+P1_SLICES: Final = 5
+"""The slices each P1 partial run is scored in: two consecutive holdouts each, the fewest an
+`Experiment` holds."""
+
 
 P2: Final = replace(
     E1,

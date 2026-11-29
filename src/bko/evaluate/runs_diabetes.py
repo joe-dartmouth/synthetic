@@ -31,6 +31,7 @@ from bko.evaluate.named_run import (
     E3,
     NEW_METHODS,
     NamedRun,
+    holdout_slices,
 )
 from bko.generate.messages import SETTINGS
 
@@ -171,21 +172,14 @@ def _slices(
 
     `whole` is the run's experiment; `dataset` is Diabetes 130's frame or another over its cohort.
 
-    Each slice takes the next tenth of the holdouts in order, at that share of the ceiling.
+    Each slice takes the next tenth of the holdouts in order, at that share of the ceiling
+    (`holdout_slices`).
 
     Raises:
         ValueError: If `E6_SLICES` does not divide the holdouts, which would drop the last ones.
     """
-    size, left = divmod(len(whole.holdout_seeds), E6_SLICES)
-    if left:
-        msg = f"{len(whole.holdout_seeds)} holdouts do not divide into {E6_SLICES} slices"
-        raise ValueError(msg)
-    runs = {f"{prefix}-{name}": NamedRun(whole, E6_SETTINGS, dataset)}
-    for index, letter in enumerate("abcdefghij"[:E6_SLICES]):
-        sliced = replace(
-            whole,
-            holdout_seeds=whole.holdout_seeds[index * size : (index + 1) * size],
-            spend_ceiling=whole.spend_ceiling / E6_SLICES,
-        )
-        runs[f"{prefix}-{name}{letter}"] = NamedRun(sliced, E6_SETTINGS, dataset)
-    return runs
+    run = f"{prefix}-{name}"
+    return {
+        run: NamedRun(whole, E6_SETTINGS, dataset),
+        **holdout_slices(whole, E6_SLICES, E6_SETTINGS, dataset, run),
+    }

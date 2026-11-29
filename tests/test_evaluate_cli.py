@@ -24,6 +24,7 @@ from bko.evaluate.__main__ import (
 )
 from bko.evaluate.classifier import MODELS
 from bko.evaluate.criteria import CONTRAST_COLUMNS
+from bko.evaluate.errors import EvaluationError
 from bko.evaluate.experiment import CRITERION_NAMES, E1, MESSAGES_ARMS
 from bko.evaluate.logs import log_copies, log_means
 from bko.evaluate.named_runs import DEFAULT_RUN, E3, RUNS, NamedRun
@@ -394,12 +395,46 @@ def test_the_experiment_line_names_a_cutoff_only_when_it_is_not_0_5(caplog):
     assert f" fill_to={E1.fill_to} cutoff=0.25 budget={E1.budget} " in named
 
 
-def test_the_commit_is_unknown_without_git(monkeypatch):
+def test_the_commit_is_unknown_without_git(monkeypatch, caplog):
     def absent(*args, **kwargs):
         raise FileNotFoundError("git")
 
     monkeypatch.setattr(subprocess, "run", absent)
-    assert commit() == ("unknown", "unknown")
+    with caplog.at_level(logging.WARNING):
+        assert commit() == ("unknown", "unknown")
+    assert len(caplog.records) == 1
+    assert caplog.records[0].levelno == logging.WARNING
+    assert caplog.messages[0].startswith("versions commit unknown: git rev-parse HEAD failed: ")
+    assert "git" in caplog.messages[0].removeprefix("versions commit unknown: git rev-parse HEAD")
+
+
+def test_the_commit_is_unknown_when_git_times_out(monkeypatch, caplog):
+    def slow(command, **kwargs):
+        raise subprocess.TimeoutExpired(command, 30)
+
+    monkeypatch.setattr(subprocess, "run", slow)
+    with caplog.at_level(logging.WARNING):
+        assert commit() == ("unknown", "unknown")
+    assert caplog.messages == [
+        (
+            "versions commit unknown: git rev-parse HEAD failed: "
+            "Command '['git', 'rev-parse', 'HEAD']' timed out after 30 seconds"
+        )
+    ]
+
+
+def test_the_commit_is_unknown_when_git_exits_nonzero(monkeypatch, caplog):
+    def failing(command, **kwargs):
+        if command[1] == "rev-parse":
+            return subprocess.CompletedProcess(command, 0, stdout="abc\n", stderr="")
+        return subprocess.CompletedProcess(command, 128, stdout="", stderr="fatal: not a repo\n")
+
+    monkeypatch.setattr(subprocess, "run", failing)
+    with caplog.at_level(logging.WARNING):
+        assert commit() == ("unknown", "unknown")
+    assert caplog.messages == [
+        "versions commit unknown: git status --porcelain failed: exit 128: fatal: not a repo"
+    ]
 
 
 def test_stderr_lines_carry_their_time():
@@ -518,3 +553,62 @@ def test_the_experiment_line_names_replica_rows_only_when_set(caplog):
     assert "replica_rows" not in lines[None]
     assert " threshold=20 fill_to=20 budget=3 " in lines[None]
     assert " replica_rows=2000 threshold=20 " in lines[2000]
+
+
+def test_a_method_that_prints_keeps_stdout_for_the_csv(tmp_path, capsys):
+    smote = FAST_ARMS["smote"]
+
+    def printing(train, request):
+        print("PerformanceAlert: fake")  # ruff: ignore[print]
+        return smote(train, request)
+
+    data = archive(TEXT)
+    arms = {**FAST_ARMS, "smote": printing}
+    context = Context(open_url=FakeOpener(data), uci=pin(data), experiment=LIGHT, arms=arms)
+    assert main(["score", "--data-dir", str(tmp_path)], context=context) == 0
+    out, err = capsys.readouterr()
+    assert tuple(pd.read_csv(io.StringIO(out)).columns) == SCORE_COLUMNS
+    assert "PerformanceAlert: fake" not in out
+    assert "PerformanceAlert: fake" in err
+
+
+def test_a_reader_that_prints_keeps_stdout_for_the_csv(monkeypatch, capsys):
+    def printing(seeds, paths):
+        print("PerformanceAlert: fake")  # ruff: ignore[print]
+        return "holdout\n"
+
+    monkeypatch.setattr("bko.evaluate.__main__.merge", printing)
+    assert main(["merge", "e1", "scores.csv"]) == 0
+    out, _ = capsys.readouterr()
+    assert out == "holdout\n"
+
+
+@pytest.mark.parametrize("argv", [["--help"], ["accuracy", "--help"]])
+def test_help_still_prints_to_stdout(argv, capsys):
+    with pytest.raises(SystemExit) as stopped:
+        main(argv)
+    assert stopped.value.code == 0
+    out, err = capsys.readouterr()
+    assert out.startswith("usage: ")
+    assert err == ""
+
+
+def test_stdout_is_restored_after_the_command_returns(monkeypatch, capsys):
+    monkeypatch.setattr("bko.evaluate.__main__.merge", lambda seeds, paths: "holdout\n")
+    before = sys.stdout
+    assert main(["merge", "e1", "scores.csv"]) == 0
+    assert sys.stdout is before
+    assert capsys.readouterr().out == "holdout\n"
+
+
+def test_stdout_is_restored_after_an_error_exit(monkeypatch, capsys):
+    def refusing(seeds, paths):
+        msg = "refused"
+        raise EvaluationError(msg)
+
+    monkeypatch.setattr("bko.evaluate.__main__.merge", refusing)
+    before = sys.stdout
+    assert main(["merge", "e1", "scores.csv"]) == 2
+    assert sys.stdout is before
+    print("after")  # ruff: ignore[print]
+    assert capsys.readouterr().out == "after\n"

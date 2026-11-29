@@ -43,7 +43,11 @@ def log_versions() -> None:
 
 
 def commit() -> tuple[str, str]:
-    """The checkout's HEAD and whether its tree differs from it, or `unknown` for each."""
+    """The checkout's HEAD and whether its tree differs from it, or `unknown` for each.
+
+    A git command that cannot start, times out or exits nonzero logs a warning naming the
+    command and why, then gives `unknown` for each.
+    """
     here = Path(__file__).parent
     found: list[str] = []
     for command in (["git", "rev-parse", "HEAD"], ["git", "status", "--porcelain"]):
@@ -57,9 +61,16 @@ def commit() -> tuple[str, str]:
                 timeout=30,
                 check=False,
             )
-        except OSError, subprocess.TimeoutExpired:
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            logger.warning("versions commit unknown: %s failed: %s", " ".join(command), exc)
             return "unknown", "unknown"
         if result.returncode != 0:
+            logger.warning(
+                "versions commit unknown: %s failed: exit %d: %s",
+                " ".join(command),
+                result.returncode,
+                result.stderr.strip(),
+            )
             return "unknown", "unknown"
         found.append(result.stdout.strip())
     head, status = found

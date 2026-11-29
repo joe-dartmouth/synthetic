@@ -19,9 +19,11 @@ from bko.baselines.request import Request
 from bko.datasets.uci import UCI_FRAME
 from bko.evaluate.experiment import E1
 from bko.evaluate.filling import fill_arm
+from bko.evaluate.merge import SLICE_KEYS
+from bko.evaluate.named_runs import RUNS
 from bko.evaluate.provenance import experiment_line
 from bko.evaluate.run import run
-from bko.evaluate.run_folder import ASSUMED
+from bko.evaluate.run_folder import ASSUMED, keys
 from bko.evaluate.runs_published import P1, P1_PARTIAL
 from bko.evaluate.scores import Measure, Scope, Source, render
 from bko.evaluate.trace_lines import Fill, trace_baseline
@@ -176,6 +178,20 @@ def test_the_experiment_line_names_partial_replica_only_when_set():
         "run=p1-id ", "run=p1-id-partial "
     )
     assert line != P1_LINE.replace("run=p1-id ", "run=p1-id-partial ")
+
+
+@pytest.mark.parametrize("domain", ["id", "ood"])
+@pytest.mark.parametrize("letter", list("abcde"))
+def test_a_p1_slices_experiment_line_differs_from_its_wholes_only_in_slice_keys(domain, letter):
+    whole, name = f"p1-{domain}-partial", f"p1-{domain}-partial{letter}"
+
+    def line(run):
+        found = keys(
+            experiment_line(run, RUNS[run].experiment, ["lr", "hgb"], frame="tableshift"), run
+        )
+        return {key: value for key, value in found.items() if key not in SLICE_KEYS}
+
+    assert line(name) == line(whole)
 
 
 def test_an_older_experiment_line_reads_at_the_assumed_partial_replica(tmp_path, caplog):

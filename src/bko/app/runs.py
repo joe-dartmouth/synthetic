@@ -43,6 +43,8 @@ ROLES: Final[Mapping[str, str]] = MappingProxyType(
         "trace.log": "its stderr",
         "attribution.csv": "`python -m bko.evaluate attribution`'s stdout",
         "attribution.log": "its stderr",
+        "accuracy.csv": "`python -m bko.evaluate accuracy`'s stdout",
+        "accuracy.log": "its stderr",
         "candidates.jsonl": "`python -m bko.generate`'s stdout",
         "candidates.log": "its stderr",
         "draws.jsonl": "`python -m bko.generate direct`'s draw log",

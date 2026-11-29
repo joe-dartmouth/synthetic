@@ -380,7 +380,7 @@ arm fits:
 
 The no-mapping direct arm `bko-nomap` draws as `bko-direct` does with an empty mapping table (ADR
 [`research/no-mapping-ablation`](adr/research/no-mapping-ablation.md)); the control runs
-`e12-thin`, `e12-empty` and `e13` hold it. Its `direct` and `fallback` lines read
+`e12-thin`, `e12-empty`, `e13` and `e13-controls` hold it. Its `direct` and `fallback` lines read
 ` mapped=false presence=shares`, its `arm` line's params add `"mapped": false`, and its
 `direct arm=` line ends in `fallback_draws=%d`.
 
@@ -991,8 +991,10 @@ start or the supervisor cannot run.
 - **What it logs**: every `python -m bko.*` command's stderr line starts with its local time and
   UTC offset, `YYYY-MM-DD HH:MM:SS,mmm+HHMM` or `-HHMM` (two whitespace-free tokens), then its
   level and logger name, and Python warnings arrive as log lines; `bko.core.logs.configure` sets
-  this up. `bko.evaluate.run_folder.LINE` reads such a line and a line stamped without the
-  offset. For a Diabetes 130 run, `score` first logs the cohort line as it loads the records,
+  this up. `python -m bko.evaluate` sends anything a library prints through Python's `sys.stdout`
+  to stderr, so stdout carries only its CSV. `bko.evaluate.run_folder.LINE` reads such a line and
+  a line stamped without the offset. For a Diabetes 130 run, `score` first logs the cohort line
+  as it loads the records,
   `cohort encounters=%d repeat_encounters=%d excluded_discharges=%d unknown_gender=%d under_20=%d records=%d readmitted_under_30=%d`, which
   accounts for every encounter: `encounters` = `repeat_encounters` + `excluded_discharges` +
   `unknown_gender` + `under_20` + `records` ([Data](#data), The Diabetes frame). `score` logs a
@@ -1025,8 +1027,9 @@ start or the supervisor cannot run.
   that asks each flagged cell for a count read from the cell (ADR
   [`research/share-based-quota`](adr/research/share-based-quota.md)); `spend_ceiling=` is the named
   run's own, a resume under `--ceiling` included), and a
-  `versions` line (the checkout's commit and whether its tree is dirty, `unknown` without git,
-  then Python, the platform, the evaluation stack, the SDK and the ontology parser), with `--resume`
+  `versions` line (the checkout's commit and whether its tree is dirty, `unknown` when a git
+  command cannot start, times out or fails, after a `versions commit unknown:` warning naming the
+  command and why, then Python, the platform, the evaluation stack, the SDK and the ontology parser), with `--resume`
   a `resume` line (`log=`, `sha256=`, `answered=`, `dropped=`, `carried_usd=`) before any call,
   and for a resumed ceiling or projection stop a
   `resume ceiling=%.2f inherited=true` line after it for a resume under the raised ceiling its
@@ -1249,7 +1252,8 @@ start or the supervisor cannot run.
   `bko-nomap`, `label-bootstrap` and `prior-shift`, the candidate `bko-direct` and no replica) and
   their slices `e12-thina` to `e12-thinj` and `e12-emptya` to `e12-emptyj`, sliced as E6's are,
   and `e13` (`E13`: `E3` with those arms and `bko-logic`, the candidate `bko-direct`, no replica and
-  a $1.00 ceiling that no arm's call reaches). `docs/EVIDENCE.md`, E12 and E13, describes them.
+  a $1.00 ceiling that no arm's call reaches) and `e13-controls` (`E13_CONTROLS`: `E13` without
+  `bko-logic`, E13's registered run). `docs/EVIDENCE.md`, E12 and E13, describes them.
   `RUNS` holds the donor-limit runs, `e14-thin` and `e14-empty`
   (`bko.evaluate.runs_direct.E14_THIN` and `E14_EMPTY`: `E9_THIN` and `E9_EMPTY` with `none`,
   `real`, `bko-direct` and the candidate `bko-capped`, no replica, the ceiling inert) and their
@@ -1318,7 +1322,9 @@ start or the supervisor cannot run.
   split; ADR [`research/tableshift-comparison`](adr/research/tableshift-comparison.md)), then
   `p1-id-partial` and `p1-ood-partial` on the same datasets
   (`bko.evaluate.runs_published.P1_PARTIAL`: P1 with `partial_replica` set, so a replica a
-  generator cannot complete is scored on the rows it kept). It holds
+  generator cannot complete is scored on the rows it kept), with their slices `p1-id-partiala` to
+  `p1-id-partiale` and `p1-ood-partiala` to `p1-ood-partiale`, two consecutive holdouts each at a
+  fifth of the ceiling (`bko.evaluate.named_run.holdout_slices`). It holds
   P2's run, `p2` (`bko.evaluate.runs_published.P2`: E1 on UCI Heart Disease with P1's arms, the
   candidate `bko-direct`, a replica for every row-adding arm and the candidate and no criterion),
   whose replica fills `syntheval` scores (ADR
@@ -1698,6 +1704,38 @@ takes one or more files:
   and hyphens; a holdout, arm and record id that two lines across the files name; a record whose
   fields are not `<run>`'s frame columns; a fill whose lines are of two kinds; a `perturb` key
   under an arm that is not a perturbation arm; or a direct line whose arm is not a direct arm.
+
+**`accuracy`** writes accuracy at the 0.5 cutoff for a run on a fixed test split, such as P1's,
+from its `scores.csv` (ADR
+[`research/tableshift-comparison`](adr/research/tableshift-comparison.md), decision 9). It checks
+that the file's holdouts are the run's and its arms among the run's, loads the run's data, takes
+the prevalence as the label mean over the fixed test split that scoring reads
+(`bko.evaluate.data.held_split`), and per holdout, arm, source (`augmented` and `replica`) and
+model whose `recall` and `precision` the file holds in scope `all`, writes
+`1 - prevalence + recall * prevalence * (2 - 1/precision)`: `1 - prevalence` where precision is
+empty and recall 0 (no record called), and empty where both are 0 (records called, none
+correct). It makes no API call:
+
+    mkdir -p runs/<run-id> && test ! -e runs/<run-id>/accuracy.csv && test ! -e runs/<run-id>/accuracy.log && uv run --no-sync python -m bko.evaluate accuracy <run> runs/<scores-id>/scores.csv [--data-dir DIR] > runs/<run-id>/accuracy.csv 2> runs/<run-id>/accuracy.log </dev/null
+
+- **What it writes**: the columns
+  `holdout,arm,source,model,recall,precision,prevalence,accuracy`, one row per holdout, arm,
+  source and model in the scores' order.
+- **Log lines**: `versions commit=` first; the dataset loader's lines; then
+  `accuracy run=%s scores_sha256=%s data=%s held=%d positives=%d prevalence=%.6f`, one
+  `accuracy arm=%s source=%s model=%s mean=%.6f holdouts=%d undefined=%d` line per arm, source and
+  model, the mean over its defined holdouts, and last
+  `accuracy rows=%d sha256=%s undefined=%d`, the CSV's rows, sha256 and undefined rows.
+- **Exit codes**: 0 the CSV is written; 1 an unexpected error, with its traceback; 2 a run with no
+  fixed test split, a run that sets `decontaminate` (its test split differs per holdout), data
+  whose fixed test split holds no record, scores whose holdouts are not the run's or that name an
+  arm the run lacks, scores with no recall and precision to derive from, a missing scores file,
+  or a prevalence outside (0, 1); 3 a scores file that is not UTF-8 or breaks its format, a model
+  with a recall but no precision or the reverse, or a recall and precision no calls give (a
+  recall that is empty or outside [0, 1], a recall above 0 beside an empty, 0 or above-1
+  precision, a recall of 0 beside a precision above 0, or false positives,
+  `recall * prevalence * (1/precision - 1)`, above the negatives, `1 - prevalence`); a format
+  error names its holdout, arm, source and model.
 
 ## BKB fixtures
 
@@ -2535,6 +2573,8 @@ home; this table mirrors it, and `tests/test_run_folders.py` holds the two equal
 | `trace.log` | its stderr |
 | `attribution.csv` | `python -m bko.evaluate attribution`'s stdout |
 | `attribution.log` | its stderr |
+| `accuracy.csv` | `python -m bko.evaluate accuracy`'s stdout |
+| `accuracy.log` | its stderr |
 | `candidates.jsonl` | `python -m bko.generate`'s stdout |
 | `candidates.log` | its stderr |
 | `draws.jsonl` | `python -m bko.generate direct`'s draw log |
