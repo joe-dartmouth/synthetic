@@ -170,6 +170,39 @@ def test_e13_controls_is_e13_without_bko_logic():
     assert controls.settings == whole.settings
 
 
+def test_e13_controls_holds_its_arms_candidate_and_ceiling():
+    controls = RUNS["e13-controls"]
+    assert controls.experiment.arms == (
+        "none",
+        "class-weight",
+        "smote",
+        "adasyn",
+        "ctgan",
+        "tvae",
+        "real",
+        "bayes-net",
+        "bko-direct",
+        "bko-nomap",
+        "label-bootstrap",
+        "prior-shift",
+    )
+    assert controls.experiment.candidate == "bko-direct"
+    assert controls.experiment.comparators == (
+        "none",
+        "class-weight",
+        "smote",
+        "adasyn",
+        "ctgan",
+        "tvae",
+        "bayes-net",
+        "bko-nomap",
+        "label-bootstrap",
+        "prior-shift",
+    )
+    assert controls.experiment.spend_ceiling == pytest.approx(1.0)
+    assert controls.dataset is Dataset.SYNTHEA
+
+
 @pytest.mark.parametrize("seed", [0, 1, 2])
 def test_e13s_gap_request_asks_the_removed_cell(tmp_path, seed):
     """The removed cell alone is asked for, 15 rows.

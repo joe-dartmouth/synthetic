@@ -76,8 +76,8 @@ split per run.
    `(<1, female, 1)` with 4 rows, `(<1, male, 0)` with 15 and `(<1, male, 1)` with 7;
    `(<1, female, 0)` holds 20 (measured 2026-11-24).
 9. **Runs.** Experiment P1, runs `p1-id` and `p1-ood`, with `decontaminate=False`, since the
-   partition is TableShift's. A replica fill under P1 refuses a shortfall, so `p1-id` and
-   `p1-ood` stop on holdout 0, where TVAE's replica lacks rows of the rare cells after 1,000,000 drawn rows
+   partition is TableShift's. A replica fill under P1 refuses a shortfall, so `p1-id` and `p1-ood`
+   stop on holdout 0, where TVAE's replica lacks rows of the rare cells after 1,000,000 drawn rows
    (`docs/EVIDENCE.md`, P1). `P1_PARTIAL` is P1 with `Experiment.partial_replica` set, run as
    `p1-id-partial` on `tableshift-id` and `p1-ood-partial` on `tableshift-ood`, under ADR
    [`research/e1-evaluation-protocol`](e1-evaluation-protocol.md)'s partial-replica rule. Each

@@ -993,7 +993,8 @@ start or the supervisor cannot run.
   level and logger name, and Python warnings arrive as log lines; `bko.core.logs.configure` sets
   this up. `python -m bko.evaluate` sends anything a library prints through Python's `sys.stdout`
   to stderr, so stdout carries only its CSV. `bko.evaluate.run_folder.LINE` reads such a line and
-  a line stamped without the offset. For a Diabetes 130 run, `score` first logs the cohort line as it loads the records,
+  a line stamped without the offset. For a Diabetes 130 run, `score` first logs the cohort line
+  as it loads the records,
   `cohort encounters=%d repeat_encounters=%d excluded_discharges=%d unknown_gender=%d under_20=%d records=%d readmitted_under_30=%d`, which
   accounts for every encounter: `encounters` = `repeat_encounters` + `excluded_discharges` +
   `unknown_gender` + `under_20` + `records` ([Data](#data), The Diabetes frame). `score` logs a
@@ -1251,7 +1252,7 @@ start or the supervisor cannot run.
   their slices `e12-thina` to `e12-thinj` and `e12-emptya` to `e12-emptyj`, sliced as E6's are,
   and `e13` (`E13`: `E3` with those arms and `bko-logic`, the candidate `bko-direct`, no replica and
   a $1.00 ceiling that no arm's call reaches) and `e13-controls` (`E13_CONTROLS`: `E13` without
-  `bko-logic`, the run of record). `docs/EVIDENCE.md`, E12 and E13, describes them.
+  `bko-logic`, E13's registered run). `docs/EVIDENCE.md`, E12 and E13, describes them.
   `RUNS` holds the donor-limit runs, `e14-thin` and `e14-empty`
   (`bko.evaluate.runs_direct.E14_THIN` and `E14_EMPTY`: `E9_THIN` and `E9_EMPTY` with `none`,
   `real`, `bko-direct` and the candidate `bko-capped`, no replica, the ceiling inert) and their
@@ -1704,11 +1705,12 @@ takes one or more files:
   under an arm that is not a perturbation arm; or a direct line whose arm is not a direct arm.
 
 **`accuracy`** writes accuracy at the 0.5 cutoff for a run on a fixed test split, such as P1's,
-from its `scores.csv` (ADR [`research/tableshift-comparison`](adr/research/tableshift-comparison.md),
-decision 9). It checks that the file's holdouts are the run's and its arms among the run's,
-loads the run's data, takes the prevalence as the label mean over the fixed test split that
-scoring reads (`bko.evaluate.data.held_split`), and per holdout, arm, source (`augmented` and
-`replica`) and model whose `recall` and `precision` the file holds in scope `all`, writes
+from its `scores.csv` (ADR
+[`research/tableshift-comparison`](adr/research/tableshift-comparison.md), decision 9). It checks
+that the file's holdouts are the run's and its arms among the run's, loads the run's data, takes
+the prevalence as the label mean over the fixed test split that scoring reads
+(`bko.evaluate.data.held_split`), and per holdout, arm, source (`augmented` and `replica`) and
+model whose `recall` and `precision` the file holds in scope `all`, writes
 `1 - prevalence + recall * prevalence * (2 - 1/precision)`: `1 - prevalence` where precision is
 empty and recall 0 (no record called), and empty where both are 0 (records called, none
 correct). It makes no API call:
@@ -1718,7 +1720,7 @@ correct). It makes no API call:
 - **What it writes**: the columns
   `holdout,arm,source,model,recall,precision,prevalence,accuracy`, one row per holdout, arm,
   source and model in the scores' order.
-- **Log lines**: `versions commit=` first; the data's fetch, cohort and `data` lines; then
+- **Log lines**: `versions commit=` first; the dataset loader's lines; then
   `accuracy run=%s scores_sha256=%s data=%s held=%d positives=%d prevalence=%.6f`, one
   `accuracy arm=%s source=%s model=%s mean=%.6f holdouts=%d undefined=%d` line per arm, source and
   model, the mean over its defined holdouts, and last
