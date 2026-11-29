@@ -37,6 +37,28 @@ passes close enough to pay it.
 key resolves, that each entry names what discharges it and its trigger, and that a blocked entry
 links to where its blocker is tracked.
 
+## app
+
+- **`cleanup:app/judged-criteria-arm-files-unnamed`: per-arm `compare` outputs carry no role.**
+  Judged folders hold one `compare` table per candidate arm, named by the arm:
+
+  ```
+  $ ls runs/*-judged/criteria-*.csv | head -3
+  runs/e10-3-judged/criteria-bko-direct-perturbed.csv
+  runs/e10-3-judged/criteria-bko-direct-pram.csv
+  runs/e10-31-judged/criteria-bko-direct-pram.csv
+  ```
+
+  and `ROLES` (`src/bko/app/runs.py`) names `criteria.csv` and `criteria.log` alone, so these
+  files are artifacts that no role names, which is ADR `tooling/run-folders`' reversal
+  condition. Deferred because the change that found it, the `paired` reading, writes no such
+  file.
+
+  **What discharges it:** a role, or a naming rule for per-arm `compare` outputs in `ROLES` and
+  the Runs table of `docs/DEVELOPMENT.md`, with a test that such a file is named.
+
+  **Trigger:** the next run that writes a per-arm `compare` output.
+
 ## datasets
 
 - **`cleanup:datasets/agreement-sending-placeholder`: any non-blank `sending` text permits

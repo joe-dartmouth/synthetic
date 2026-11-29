@@ -49,7 +49,7 @@ import it (ADR `tooling/agent-config-single-home`).
   `--candidate` judges); `score --replay` rereads a paid run's call log for free, and
   `score --rehearse` runs every BKO call on canned replies for free. Each takes an optional run
   name first (default `e1`).
-- `test ! -e runs/<run-id>/scores.csv && uv run --no-sync python -m bko.evaluate merge <run> <scores>... > runs/<run-id>/scores.csv`:
+- `test ! -e runs/<run-id>/scores.csv && test ! -e runs/<run-id>/merge.log && uv run --no-sync python -m bko.evaluate merge <run> <scores>... > runs/<run-id>/scores.csv 2> runs/<run-id>/merge.log </dev/null`:
   join holdout slices' scores, such as `e3-a`'s and `e3-b`'s for `e3`, into the bytes one run of
   `<run>` writes, refusing overlapping or missing holdouts and slices of other code or
   configuration; `compare <run>` reads the result. It
@@ -96,10 +96,17 @@ import it (ADR `tooling/agent-config-single-home`).
   write the stored or re-derivable facts behind each record of one arm's fill of one holdout,
   refusing a re-draw whose digest differs from the `arm` line's sha256. It makes no API call
   ([`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md#evaluation) holds the paragraph).
-- `mkdir -p runs/<run-id> && test ! -e runs/<run-id>/attribution.csv && test ! -e runs/<run-id>/attribution.log && uv run --no-sync python -m bko.evaluate attribution <run> --trace runs/<trace-id>/trace.jsonl <more>... > runs/<run-id>/attribution.csv 2> runs/<run-id>/attribution.log </dev/null`:
+- `mkdir -p runs/<run-id> && test ! -e runs/<run-id>/attribution.csv && test ! -e runs/<run-id>/attribution.log && uv run --no-sync python -m bko.evaluate attribution <run> --trace runs/<trace-id>/trace.jsonl <more>... [--data-dir DIR] > runs/<run-id>/attribution.csv 2> runs/<run-id>/attribution.log </dev/null`:
   count, per fill of the trace files, what each record field can be attributed to: a knowledge
   fact, a donor mean, a training donor id, a prompt section only, or method and seed only. It
   makes no API call
+  ([`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md#evaluation) holds the paragraph).
+- `mkdir -p runs/<run-id> && test ! -e runs/<run-id>/paired.csv && test ! -e runs/<run-id>/paired.log && uv run --no-sync python -m bko.evaluate paired <run> runs/<scores-id>/scores.csv --pair <arm>:<against> --measure <measure> --scope <scope> [--holm-with runs/<paired-id>/paired.csv]... > runs/<run-id>/paired.csv 2> runs/<run-id>/paired.log </dev/null`:
+  read each pair's contrast in any measure, scope and source of a run's scores, or, with
+  `--kind <kind>... [--total] --ratio-from runs/<scores-id>/scores.csv` in place of `--measure`
+  and `--scope`, in the kinds of a `contradictions --rows` CSV, with `compare`'s corrected
+  interval, a two-sided p and Holm's adjusted p over the invocation and its `--holm-with` files,
+  and no verdict. It makes no API call
   ([`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md#evaluation) holds the paragraph).
 - `mkdir -p runs/<run-id> && test ! -e runs/<run-id>/accuracy.csv && test ! -e runs/<run-id>/accuracy.log && uv run --no-sync python -m bko.evaluate accuracy <run> runs/<scores-id>/scores.csv [--data-dir DIR] > runs/<run-id>/accuracy.csv 2> runs/<run-id>/accuracy.log </dev/null`:
   derive each holdout's accuracy at the 0.5 cutoff per arm, source and model from a
