@@ -1723,7 +1723,9 @@ correct). It makes no API call:
   `accuracy rows=%d sha256=%s undefined=%d`, the CSV's rows, sha256 and undefined rows.
 - **Exit codes**: 0 the CSV is written; 1 an unexpected error, with its traceback; 2 a run with no
   fixed test split, a missing scores file, or a prevalence outside (0, 1); 3 a scores file that
-  is not UTF-8 or breaks its format, or a recall above 0 beside an empty or 0 precision.
+  is not UTF-8 or breaks its format, or a recall and precision no calls give (a recall that is
+  empty or outside [0, 1], a recall above 0 beside an empty or 0 precision, or a recall of 0
+  beside a precision above 0).
 
 ## BKB fixtures
 
