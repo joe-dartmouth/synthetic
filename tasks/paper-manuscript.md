@@ -21,10 +21,12 @@ The contribution type and abstract depend on the measured result.
 ## Scope
 
 Draft the eight-page main paper, impact statement, references and appendix. Tie each claim and
-plotted point to an evidence entry and a reproduction command. Review limitations, privacy,
-negative results and cross-domain scope with coauthors. Consider the General contribution type
-for a supported methodological advance, and Negative Results or Datasets, Evaluations and
-Benchmarks if the evidence fits.
+plotted point to an evidence entry and a reproduction command. State each experiment's held-out
+split exclusion rule (`decontaminate=False` on removal and control runs, union exclusion on E1, and
+`shared-split` on cross-run pairings) and report per-arm exact test-copy counts (`test-copies`)
+beside utility. Review limitations, privacy, negative results and cross-domain scope with
+coauthors. Consider the General contribution type for a supported methodological advance, and
+Negative Results or Datasets, Evaluations and Benchmarks if the evidence fits.
 
 **Findings from planning.**
 

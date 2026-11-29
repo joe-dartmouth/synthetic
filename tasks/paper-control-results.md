@@ -1,8 +1,8 @@
 ---
 id: paper-control-results
 title: Read the matched development contrasts
-status: ready
-depends_on: --
+status: blocked
+depends_on: evaluate-diabetes-control-results, evaluate-synthea-direct-results
 blocks: evaluate-confirmatory-registration, paper-baselines, paper-novelty
 parallel_safe: false
 milestone: direct-method-research
@@ -22,7 +22,7 @@ The matched contrast determines which claim merits a larger study.
 
 Run the registered controls on development holdouts. Report paired differences and uncertainty
 against each empirical and statistical control, plus sample sizes, failed fills and provenance.
-Relate findings to E9 and the existing
+Relate findings to E9, E12 and E13 under
 [RESEARCH section 11](../docs/RESEARCH.md#control-reading-rule), the E12/E13 reading rule.
 
 **Findings from planning.**
@@ -46,9 +46,8 @@ Relate findings to E9 and the existing
   Consequences).
 - It first reads `real` minus `none` on the supported runs; where that contrast is below the
   margin, the supported runs' contrasts are descriptive.
-- Once E12 has run (unit
-  [`evaluate-diabetes-control-results`](evaluate-diabetes-control-results.md)), it checks that
-  E19's `bko-direct`, `none` and `real` scores equal E12's per holdout.
+- It checks that E19's `bko-direct`, `none` and `real` scores equal E12's (unit
+  [`evaluate-diabetes-control-results`](evaluate-diabetes-control-results.md)) per holdout.
 - It reads E6's removed-truth reading beside the downstream contrasts: each arm's added rows in
   the removed cell scored against the removal's dropped records (ADR
   [`research/removed-truth-reading`](../docs/adr/research/removed-truth-reading.md)). E6's
