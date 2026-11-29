@@ -33,11 +33,12 @@ functional. Derive an uncertainty interval or sensitivity bound and give a failu
 
 - Where the definition, the example and the bound are written, a `docs/` document or an ADR, is
   this unit's own first decision.
-- The works it must register in [`docs/literature.md`](../docs/literature.md), none of them there
-  now: CuTS (Vero et al. 2024, [PMLR v235 vero24a](https://proceedings.mlr.press/v235/vero24a.html)),
-  ReTabSyn (Lin 2026), AugMask (Kim 2026), Cai et al. on temporal shift (2025) and Hasny et al. on
-  missing values (2026). Identifiers for the last four have not been read yet, so the unit
-  registers each from its primary source. CLLM is registered as `seedat-2024`.
+- The works it must register in [`docs/literature.md`](../docs/literature.md), where
+  [`paper-baselines`](paper-baselines.md) has not already registered CuTS or ReTabSyn: CuTS (Vero
+  et al. 2024, [PMLR v235 vero24a](https://proceedings.mlr.press/v235/vero24a.html)), ReTabSyn
+  (Lin 2026), AugMask (Kim 2026), Cai et al. on temporal shift (2025) and Hasny et al. on missing
+  values (2026). Identifiers for the last four have not been read yet, so each is registered and
+  checked from its primary source. CLLM is registered as `seedat-2024`.
 
 ## Acceptance
 
