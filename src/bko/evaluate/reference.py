@@ -21,7 +21,7 @@ from bko.evaluate.runs_direct import E18_SHARES, E21, E22
 
 REFERENCE: Final[Mapping[str, str]] = MappingProxyType(
     {"e6-thin": REAL_ARM, "e6-empty": REAL_ARM, "e6-curated": REAL_ARM}
-    | {"e12-thin": REAL_ARM, "e12-empty": REAL_ARM, "e13": REAL_ARM}
+    | {"e12-thin": REAL_ARM, "e12-empty": REAL_ARM, "e13": REAL_ARM, "e13-controls": REAL_ARM}
     | {"e14-thin": DIRECT_ARM, "e14-empty": DIRECT_ARM}
     | {"e20-thin": CAPPED_ARM, "e20-empty": CAPPED_ARM}
     | {f"e21-{name}": REAL_ARM for name in E21}

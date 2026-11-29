@@ -380,7 +380,7 @@ arm fits:
 
 The no-mapping direct arm `bko-nomap` draws as `bko-direct` does with an empty mapping table (ADR
 [`research/no-mapping-ablation`](adr/research/no-mapping-ablation.md)); the control runs
-`e12-thin`, `e12-empty` and `e13` hold it. Its `direct` and `fallback` lines read
+`e12-thin`, `e12-empty`, `e13` and `e13-controls` hold it. Its `direct` and `fallback` lines read
 ` mapped=false presence=shares`, its `arm` line's params add `"mapped": false`, and its
 `direct arm=` line ends in `fallback_draws=%d`.
 
@@ -1250,7 +1250,8 @@ start or the supervisor cannot run.
   `bko-nomap`, `label-bootstrap` and `prior-shift`, the candidate `bko-direct` and no replica) and
   their slices `e12-thina` to `e12-thinj` and `e12-emptya` to `e12-emptyj`, sliced as E6's are,
   and `e13` (`E13`: `E3` with those arms and `bko-logic`, the candidate `bko-direct`, no replica and
-  a $1.00 ceiling that no arm's call reaches). `docs/EVIDENCE.md`, E12 and E13, describes them.
+  a $1.00 ceiling that no arm's call reaches) and `e13-controls` (`E13_CONTROLS`: `E13` without
+  `bko-logic`, the run of record). `docs/EVIDENCE.md`, E12 and E13, describes them.
   `RUNS` holds the donor-limit runs, `e14-thin` and `e14-empty`
   (`bko.evaluate.runs_direct.E14_THIN` and `E14_EMPTY`: `E9_THIN` and `E9_EMPTY` with `none`,
   `real`, `bko-direct` and the candidate `bko-capped`, no replica, the ceiling inert) and their

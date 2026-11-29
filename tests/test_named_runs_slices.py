@@ -435,6 +435,7 @@ KEYS = [
         for letter in ("", *LETTERS)
     ),
     *(f"p1-{domain}-partial{letter}" for domain in ("id", "ood") for letter in P1_LETTERS),
+    "e13-controls",
     "p1-id",
     "p1-ood",
     "p1-id-partial",
@@ -534,6 +535,7 @@ def test_each_e3_slice_maps_to_e3(name):
         "e12-empty",
         "e3",
         "e13",
+        "e13-controls",
         *(f"p3-{name}" for name in ("fifteen", "thirty", "fifty", "eighty", "ninetyfive")),
         *(f"e18-{name}" for name in ("two", "ten", "quarter", "half", "all")),
         "unregistered",

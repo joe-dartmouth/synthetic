@@ -53,6 +53,7 @@ from bko.evaluate.runs_direct import (
     E12_EMPTY,
     E12_THIN,
     E13,
+    E13_CONTROLS,
     E14_EMPTY,
     E14_THIN,
     E15_EMPTY,
@@ -337,6 +338,7 @@ RUNS: Final[Mapping[str, NamedRun]] = MappingProxyType(
         },
         **p1_slices("p1-id-partial", Dataset.TABLESHIFT_ID),
         **p1_slices("p1-ood-partial", Dataset.TABLESHIFT_OOD),
+        "e13-controls": NamedRun(E13_CONTROLS, SETTINGS, Dataset.SYNTHEA),
         "p1-id": NamedRun(P1, SETTINGS, Dataset.TABLESHIFT_ID),
         "p1-ood": NamedRun(P1, SETTINGS, Dataset.TABLESHIFT_OOD),
         "p1-id-partial": NamedRun(P1_PARTIAL, SETTINGS, Dataset.TABLESHIFT_ID),
@@ -344,20 +346,18 @@ RUNS: Final[Mapping[str, NamedRun]] = MappingProxyType(
         "p2": NamedRun(P2, SETTINGS),
     }
 )
-"""Every named run, by family: `e1`, `g2` to `g6-*`, `b1-*` to `b3-*`, `e3` to `e5-*`, the
-Diabetes runs `e6-*`, `e9-*`, the perturbation pilots `e10-pilot-*` and the PRAM-only full runs
-`e10-pram-*`, the control runs `e12-*` and `e13`, the donor-limit runs `e14-*`, the tree-share
-runs `e15-*` on `diabetes-codes`, the conditional `is_a` runs `e16-*`, the coherent free-field
-runs `e17-*`, Juwara et al.'s removal fractions `p3-*`, the synthetic-share sweep `e18-*`,
-the matched knowledge controls `e19-thin*`, `e19-empty*` and, on `diabetes-supported`,
-`e19-supported-*`, the microaggregation runs `e20-*`, the quota sweep `e21-*`, the
-automatic-mapping runs `e22-*`, each family on its own mapping's dataset, the two-holdout slices
-`p1-id-partiala` to `p1-id-partiale` and `p1-ood-partiala` to `p1-ood-partiale` of TableShift's
-partial-replica runs, TableShift's `p1-id` and `p1-ood` and their partial-replica runs
-`p1-id-partial` and `p1-ood-partial`, and
-SynthEval's `p2`, each family's experiment saying what it is. A
-variant adds its own entry in its own change, with its arms, candidate, comparators and
-ceiling."""
+"""Every named run, by family: `e1`, `g2` to `g6-*`, `b1-*` to `b3-*`, `e3` to `e5-*`, the Diabetes
+runs `e6-*`, `e9-*`, the perturbation pilots `e10-pilot-*` and the PRAM-only full runs `e10-pram-*`,
+the control runs `e12-*`, `e13` and `e13-controls`, the donor-limit runs `e14-*`, the tree-share
+runs `e15-*` on `diabetes-codes`, the conditional `is_a` runs `e16-*`, the coherent free-field runs
+`e17-*`, Juwara et al.'s removal fractions `p3-*`, the synthetic-share sweep `e18-*`, the matched
+knowledge controls `e19-thin*`, `e19-empty*` and, on `diabetes-supported`, `e19-supported-*`, the
+microaggregation runs `e20-*`, the quota sweep `e21-*`, the automatic-mapping runs `e22-*`, each
+family on its own mapping's dataset, the two-holdout slices `p1-id-partiala` to `p1-id-partiale` and
+`p1-ood-partiala` to `p1-ood-partiale` of TableShift's partial-replica runs, TableShift's `p1-id`
+and `p1-ood` and their partial-replica runs `p1-id-partial` and `p1-ood-partial`, and SynthEval's
+`p2`, each family's experiment saying what it is. A variant adds its own entry in its own change,
+with its arms, candidate, comparators and ceiling."""
 
 
 def sliced(part: NamedRun, whole: NamedRun) -> bool:

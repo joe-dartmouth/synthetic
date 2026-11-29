@@ -830,6 +830,7 @@ def test_each_run_family_reads_against_its_reference_arm():
         "e12-thin": REAL_ARM,
         "e12-empty": REAL_ARM,
         "e13": REAL_ARM,
+        "e13-controls": REAL_ARM,
         "e14-thin": DIRECT_ARM,
         "e14-empty": DIRECT_ARM,
         "e20-thin": CAPPED_ARM,
