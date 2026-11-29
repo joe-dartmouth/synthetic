@@ -1027,8 +1027,9 @@ start or the supervisor cannot run.
   that asks each flagged cell for a count read from the cell (ADR
   [`research/share-based-quota`](adr/research/share-based-quota.md)); `spend_ceiling=` is the named
   run's own, a resume under `--ceiling` included), and a
-  `versions` line (the checkout's commit and whether its tree is dirty, `unknown` without git,
-  then Python, the platform, the evaluation stack, the SDK and the ontology parser), with `--resume`
+  `versions` line (the checkout's commit and whether its tree is dirty, `unknown` when a git
+  command cannot start, times out or fails, after a `versions commit unknown:` warning naming the
+  command and why, then Python, the platform, the evaluation stack, the SDK and the ontology parser), with `--resume`
   a `resume` line (`log=`, `sha256=`, `answered=`, `dropped=`, `carried_usd=`) before any call,
   and for a resumed ceiling or projection stop a
   `resume ceiling=%.2f inherited=true` line after it for a resume under the raised ceiling its

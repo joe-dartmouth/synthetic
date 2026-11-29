@@ -395,12 +395,46 @@ def test_the_experiment_line_names_a_cutoff_only_when_it_is_not_0_5(caplog):
     assert f" fill_to={E1.fill_to} cutoff=0.25 budget={E1.budget} " in named
 
 
-def test_the_commit_is_unknown_without_git(monkeypatch):
+def test_the_commit_is_unknown_without_git(monkeypatch, caplog):
     def absent(*args, **kwargs):
         raise FileNotFoundError("git")
 
     monkeypatch.setattr(subprocess, "run", absent)
-    assert commit() == ("unknown", "unknown")
+    with caplog.at_level(logging.WARNING):
+        assert commit() == ("unknown", "unknown")
+    assert len(caplog.records) == 1
+    assert caplog.records[0].levelno == logging.WARNING
+    assert caplog.messages[0].startswith("versions commit unknown: git rev-parse HEAD failed: ")
+    assert "git" in caplog.messages[0].removeprefix("versions commit unknown: git rev-parse HEAD")
+
+
+def test_the_commit_is_unknown_when_git_times_out(monkeypatch, caplog):
+    def slow(command, **kwargs):
+        raise subprocess.TimeoutExpired(command, 30)
+
+    monkeypatch.setattr(subprocess, "run", slow)
+    with caplog.at_level(logging.WARNING):
+        assert commit() == ("unknown", "unknown")
+    assert caplog.messages == [
+        (
+            "versions commit unknown: git rev-parse HEAD failed: "
+            "Command '['git', 'rev-parse', 'HEAD']' timed out after 30 seconds"
+        )
+    ]
+
+
+def test_the_commit_is_unknown_when_git_exits_nonzero(monkeypatch, caplog):
+    def failing(command, **kwargs):
+        if command[1] == "rev-parse":
+            return subprocess.CompletedProcess(command, 0, stdout="abc\n", stderr="")
+        return subprocess.CompletedProcess(command, 128, stdout="", stderr="fatal: not a repo\n")
+
+    monkeypatch.setattr(subprocess, "run", failing)
+    with caplog.at_level(logging.WARNING):
+        assert commit() == ("unknown", "unknown")
+    assert caplog.messages == [
+        "versions commit unknown: git status --porcelain failed: exit 128: fatal: not a repo"
+    ]
 
 
 def test_stderr_lines_carry_their_time():
