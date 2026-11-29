@@ -3,7 +3,7 @@ id: evaluate-synthea-direct-results
 title: Run bko-direct and the controls on Synthea beside E3
 status: ready
 depends_on: --
-blocks: evaluate-confirmatory-registration
+blocks: evaluate-confirmatory-registration, paper-control-results
 parallel_safe: true
 milestone: direct-method-research
 paid: false

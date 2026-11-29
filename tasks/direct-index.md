@@ -14,9 +14,9 @@ unit's `milestone` is `direct-method-research`, the
    registration, [`evaluate-variant-dev-results`](evaluate-variant-dev-results.md) runs the
    E14 to E17 and E20 families,
    [`evaluate-tableshift-results`](evaluate-tableshift-results.md) runs `p1-id-partial` and
-   `p1-ood-partial`, [`ontology-auto-mapping-results`](ontology-auto-mapping-results.md)
-   runs E22's families, and [`paper-control-results`](paper-control-results.md) runs E19's;
-   every one of these families is in `RUNS`.
+   `p1-ood-partial`, and [`ontology-auto-mapping-results`](ontology-auto-mapping-results.md)
+   runs E22's families; then [`paper-control-results`](paper-control-results.md) runs E19's once
+   E12 and E13 land; every one of these families is in `RUNS`.
 2. After this batch: [`datasets-generalised-cell-axes`](datasets-generalised-cell-axes.md) lands
    alone; then [`evaluate-crc-acs-benchmark`](evaluate-crc-acs-benchmark.md),
    [`slm-lora-day-budget`](slm-lora-day-budget.md),
@@ -101,7 +101,7 @@ composite chain.
 | Unit | Status | Depends on | Milestone |
 |---|---|---|---|
 | [`paper-novelty`](paper-novelty.md) | blocked | evaluate-diabetes-control-results, evaluate-quota-sweep-results, evaluate-tableshift-results, evaluate-variant-dev-results, ontology-auto-mapping-results, paper-control-results | direct-method-research |
-| [`paper-control-results`](paper-control-results.md) | ready | -- | direct-method-research |
+| [`paper-control-results`](paper-control-results.md) | blocked | evaluate-diabetes-control-results, evaluate-synthea-direct-results | direct-method-research |
 | [`paper-baselines`](paper-baselines.md) | blocked | paper-control-results | direct-method-research |
 | [`paper-scarcity`](paper-scarcity.md) | blocked | evaluate-confirmatory-registration, paper-baselines | direct-method-research |
 | [`paper-scarcity-results`](paper-scarcity-results.md) | blocked | paper-scarcity, evaluate-confirmatory-results | direct-method-research |
@@ -137,6 +137,8 @@ flowchart LR
     u21[evaluate-quota-sweep-results] --> p0[paper-novelty]
     u55[evaluate-tableshift-results] --> p0[paper-novelty]
     u33[ontology-auto-mapping-results] --> p0[paper-novelty]
+    u7[evaluate-diabetes-control-results] --> p2[paper-control-results]
+    u8[evaluate-synthea-direct-results] --> p2[paper-control-results]
 ```
 
 ## What every unit relies on

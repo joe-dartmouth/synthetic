@@ -34,14 +34,16 @@ functional. Derive an uncertainty interval or sensitivity bound and give a failu
 - Where the definition, the example and the bound are written, a `docs/` document or an ADR, is
   this unit's own first decision.
 - The works it must register in [`docs/literature.md`](../docs/literature.md), none of them there
-  now: ReTabSyn (Lin 2026), AugMask (Kim 2026), Cai et al. on temporal shift (2025) and Hasny et
-  al. on missing values (2026). No identifier for any of them has been read yet, so the unit
+  now: CuTS (Vero et al. 2024, [PMLR v235 vero24a](https://proceedings.mlr.press/v235/vero24a.html)),
+  ReTabSyn (Lin 2026), AugMask (Kim 2026), Cai et al. on temporal shift (2025) and Hasny et al. on
+  missing values (2026). Identifiers for the last four have not been read yet, so the unit
   registers each from its primary source. CLLM is registered as `seedat-2024`.
 
 ## Acceptance
 
-Compare CLLM (Seedat 2024), ReTabSyn (Lin 2026), AugMask (Kim 2026), Cai et al. on temporal shift
-(2025) and Hasny et al. on missing values (2026) against the protocol. Verify each primary source in
-the literature registry. Distinguish missing cells, scarce rows, missing values and temporal shift.
-Compare knowledge source, learned correlations, prediction target, provenance, compute and API use.
+Compare CLLM (Seedat 2024), CuTS (Vero et al. 2024), ReTabSyn (Lin 2026), AugMask (Kim 2026), Cai
+et al. on temporal shift (2025) and Hasny et al. on missing values (2026) against the protocol.
+Verify each primary source in the literature registry. Distinguish missing cells, scarce rows,
+missing values, temporal shift and declarative constraint fine-tuning on observed support. Compare
+knowledge source, learned correlations, prediction target, provenance, compute and API use.
 Document the search scope and the closest competing claim.
