@@ -991,9 +991,9 @@ start or the supervisor cannot run.
 - **What it logs**: every `python -m bko.*` command's stderr line starts with its local time and
   UTC offset, `YYYY-MM-DD HH:MM:SS,mmm+HHMM` or `-HHMM` (two whitespace-free tokens), then its
   level and logger name, and Python warnings arrive as log lines; `bko.core.logs.configure` sets
-  this up. `python -m bko.evaluate` sends anything a library prints to stdout to stderr, so stdout
-  carries only its CSV. `bko.evaluate.run_folder.LINE` reads such a line and a line stamped without the
-  offset. For a Diabetes 130 run, `score` first logs the cohort line as it loads the records,
+  this up. `python -m bko.evaluate` sends anything a library prints through Python's `sys.stdout`
+  to stderr, so stdout carries only its CSV. `bko.evaluate.run_folder.LINE` reads such a line and
+  a line stamped without the offset. For a Diabetes 130 run, `score` first logs the cohort line as it loads the records,
   `cohort encounters=%d repeat_encounters=%d excluded_discharges=%d unknown_gender=%d under_20=%d records=%d readmitted_under_30=%d`, which
   accounts for every encounter: `encounters` = `repeat_encounters` + `excluded_discharges` +
   `unknown_gender` + `under_20` + `records` ([Data](#data), The Diabetes frame). `score` logs a

@@ -11,7 +11,7 @@ every contrast of E1's criteria, with each criterion's verdict, to stdout as CSV
 each BKO arm's counts per fill and each replica arm's mean replica utility and fidelity.
 `--candidate` judges another arm, a dry run whose verdict is not E1's; `--beside SCORES` logs the
 judged arm read beside another file's arm, with no verdict (`bko.evaluate.beside`). Logs go to
-stderr, and so does anything a library prints while a command runs.
+stderr, and so does anything a library prints through Python's `sys.stdout` while a command runs.
 `launch RUN_ID [RUN]` starts a paid `score` detached under `supervise` (`bko.evaluate.launch`);
 RUN defaults to the run id's entry; `--rehearse` starts its rehearsal instead, `--resume STOPPED`
 resumes a stopped run into the new folder (`--ceiling USD` raises a ceiling or projection stop's
@@ -166,9 +166,10 @@ def main(
         out: Where the CSV goes; stdout when omitted. `score` writes nothing unless the run
             succeeds; `compare` writes its table before it reads validity, so a validity it
             cannot read still leaves the interval criteria's table. The sink is bound before the
-            command runs, and anything else written to stdout while it runs, such as a library's
-            print, goes to stderr, so the sink carries only the CSV; `--help` still prints to
-            stdout.
+            command runs, and anything a library prints through Python's `sys.stdout` while it
+            runs goes to stderr, so the sink carries only the CSV; output written to file
+            descriptor 1 below Python is not redirected. `--help` still prints to stdout, and
+            `sys.stdout` is restored when the command returns or fails.
 
     Returns:
         0 done, 2 the command could not run, 3 an input contradicts its contract; `supervise`

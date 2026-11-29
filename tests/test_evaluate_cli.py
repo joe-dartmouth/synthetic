@@ -24,6 +24,7 @@ from bko.evaluate.__main__ import (
 )
 from bko.evaluate.classifier import MODELS
 from bko.evaluate.criteria import CONTRAST_COLUMNS
+from bko.evaluate.errors import EvaluationError
 from bko.evaluate.experiment import CRITERION_NAMES, E1, MESSAGES_ARMS
 from bko.evaluate.logs import log_copies, log_means
 from bko.evaluate.named_runs import DEFAULT_RUN, E3, RUNS, NamedRun
@@ -546,3 +547,34 @@ def test_a_reader_that_prints_keeps_stdout_for_the_csv(monkeypatch, capsys):
     assert main(["merge", "e1", "scores.csv"]) == 0
     out, _ = capsys.readouterr()
     assert out == "holdout\n"
+
+
+@pytest.mark.parametrize("argv", [["--help"], ["accuracy", "--help"]])
+def test_help_still_prints_to_stdout(argv, capsys):
+    with pytest.raises(SystemExit) as stopped:
+        main(argv)
+    assert stopped.value.code == 0
+    out, err = capsys.readouterr()
+    assert out.startswith("usage: ")
+    assert err == ""
+
+
+def test_stdout_is_restored_after_the_command_returns(monkeypatch, capsys):
+    monkeypatch.setattr("bko.evaluate.__main__.merge", lambda seeds, paths: "holdout\n")
+    before = sys.stdout
+    assert main(["merge", "e1", "scores.csv"]) == 0
+    assert sys.stdout is before
+    assert capsys.readouterr().out == "holdout\n"
+
+
+def test_stdout_is_restored_after_an_error_exit(monkeypatch, capsys):
+    def refusing(seeds, paths):
+        msg = "refused"
+        raise EvaluationError(msg)
+
+    monkeypatch.setattr("bko.evaluate.__main__.merge", refusing)
+    before = sys.stdout
+    assert main(["merge", "e1", "scores.csv"]) == 2
+    assert sys.stdout is before
+    print("after")  # ruff: ignore[print]
+    assert capsys.readouterr().out == "after\n"
