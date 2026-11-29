@@ -2,7 +2,7 @@
 status: accepted
 topic: research
 created: 2026-11-24
-updated: 2026-11-26
+updated: 2026-11-27
 ---
 # TableShift's readmission split, rebuilt in numpy on the pinned Diabetes 130 archive as two datasets
 
@@ -76,12 +76,17 @@ split per run.
    `(<1, female, 1)` with 4 rows, `(<1, male, 0)` with 15 and `(<1, male, 1)` with 7;
    `(<1, female, 0)` holds 20 (measured 2026-11-24).
 9. **Runs.** Experiment P1, runs `p1-id` and `p1-ood`, with `decontaminate=False`, since the
-   partition is TableShift's. Accuracy at the 0.5 cutoff is derived from recall, precision and the
-   test prevalence. A replica fill under P1 refuses a shortfall, so `p1-id` and `p1-ood` stop on
-   holdout 0, where TVAE's replica lacks rows of the rare cells after 1,000,000 drawn rows
+   partition is TableShift's. A replica fill under P1 refuses a shortfall, so `p1-id` and
+   `p1-ood` stop on holdout 0, where TVAE's replica lacks rows of the rare cells after 1,000,000 drawn rows
    (`docs/EVIDENCE.md`, P1). `P1_PARTIAL` is P1 with `Experiment.partial_replica` set, run as
    `p1-id-partial` on `tableshift-id` and `p1-ood-partial` on `tableshift-ood`, under ADR
-   [`research/e1-evaluation-protocol`](e1-evaluation-protocol.md)'s partial-replica rule.
+   [`research/e1-evaluation-protocol`](e1-evaluation-protocol.md)'s partial-replica rule. Each
+   partial run is scored as five slices of two consecutive holdouts, `<run>a` to `<run>e`
+   (`p1_slices`), each at a fifth of the ceiling, and `merge` joins their scores into the whole
+   run's. Accuracy at the 0.5 cutoff is derived from recall, precision and the test prevalence by
+   the `accuracy` reader, `1 - prevalence + recall * prevalence * (2 - 1/precision)` per holdout,
+   arm, source and model: `1 - prevalence` where no record is called, undefined where records are
+   called and none is correct.
 
 **Differences from TableShift.** No tuning on validation; our classifiers and encodings; one-hot
 coding without its 0.01 frequency floor (`PreprocessorConfig(min_frequency=0.01)`); partition
@@ -119,13 +124,14 @@ variance. The diagnosis columns carry no ontology concept.
 | The code rows of `diabetes-codes` as field rows | `bko-direct` finds no donor for a draw naming two codes for one field | 2026-11-24 |
 | Partial replicas under the names `p1-id` and `p1-ood` | An existing `RUNS` entry never changes, so a folder scored under a name keeps its identity checks; the rule runs under new names | 2026-11-26 |
 | Dropping `tvae` from P1's replica arms | Changes P1's arms and loses TVAE's replica reading on every holdout to save the rare cells' rows | 2026-11-26 |
+| One-holdout slices | An `Experiment` needs two holdout seeds, so the smallest slice holds two | 2026-11-27 |
 | A new accuracy `Measure` | Accuracy at the cutoff follows from recall, precision and the test prevalence | 2026-11-24 |
 
 ## Enforcement
 
 - Owner: `src/bko/datasets/tableshift.py`, `src/bko/datasets/tableshift_frame.py`,
   `src/bko/datasets/diabetes.py`, `src/bko/datasets/split.py`, `src/bko/evaluate/data.py`,
-  `src/bko/evaluate/runs_published.py`
+  `src/bko/evaluate/runs_published.py`, `src/bko/evaluate/accuracy.py`
 - Pinned by: `tests/test_datasets_tableshift.py` (the dropped rows, the label, the domains, the
   ceil rule, membership equal to scikit-learn's `train_test_split` in TableShift's three calls,
   `sex` and `race` against every other value, the 46 features without the domain column, the text
@@ -140,7 +146,12 @@ variance. The diagnosis columns carry no ontology concept.
   to P1 but for `partial_replica`, `p1-id` and `p1-ood` unchanged),
   `tests/test_evaluate_partial_replica.py` (P1's `experiment` line unchanged and
   `P1_PARTIAL`'s naming `partial_replica=true`),
-  `tests/test_named_runs_slices.py` (the run names in order),
+  `tests/test_named_runs_slices.py` (the run names in order, each P1 slice mapping to its partial
+  run, the slices partitioning its holdouts in pairs at ceilings summing to its own),
+  `tests/test_evaluate_accuracy.py` (accuracy equal to the confusion matrix's and scikit-learn's,
+  `1 - prevalence` with no record called, undefined with none correct, a prevalence outside
+  (0, 1) refused, prevalence read from the held records, a seed-split run refused, every model
+  the scores hold derived),
   `tests/test_datasets_diabetes_pinned.py`
 
 ## Reversal Conditions

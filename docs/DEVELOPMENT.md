@@ -991,7 +991,8 @@ start or the supervisor cannot run.
 - **What it logs**: every `python -m bko.*` command's stderr line starts with its local time and
   UTC offset, `YYYY-MM-DD HH:MM:SS,mmm+HHMM` or `-HHMM` (two whitespace-free tokens), then its
   level and logger name, and Python warnings arrive as log lines; `bko.core.logs.configure` sets
-  this up. `bko.evaluate.run_folder.LINE` reads such a line and a line stamped without the
+  this up. `python -m bko.evaluate` sends anything a library prints to stdout to stderr, so stdout
+  carries only its CSV. `bko.evaluate.run_folder.LINE` reads such a line and a line stamped without the
   offset. For a Diabetes 130 run, `score` first logs the cohort line as it loads the records,
   `cohort encounters=%d repeat_encounters=%d excluded_discharges=%d unknown_gender=%d under_20=%d records=%d readmitted_under_30=%d`, which
   accounts for every encounter: `encounters` = `repeat_encounters` + `excluded_discharges` +
@@ -1318,7 +1319,9 @@ start or the supervisor cannot run.
   split; ADR [`research/tableshift-comparison`](adr/research/tableshift-comparison.md)), then
   `p1-id-partial` and `p1-ood-partial` on the same datasets
   (`bko.evaluate.runs_published.P1_PARTIAL`: P1 with `partial_replica` set, so a replica a
-  generator cannot complete is scored on the rows it kept). It holds
+  generator cannot complete is scored on the rows it kept), with their slices `p1-id-partiala` to
+  `p1-id-partiale` and `p1-ood-partiala` to `p1-ood-partiale`, two consecutive holdouts each at a
+  fifth of the ceiling (`bko.evaluate.runs_published.p1_slices`). It holds
   P2's run, `p2` (`bko.evaluate.runs_published.P2`: E1 on UCI Heart Disease with P1's arms, the
   candidate `bko-direct`, a replica for every row-adding arm and the candidate and no criterion),
   whose replica fills `syntheval` scores (ADR
@@ -1698,6 +1701,29 @@ takes one or more files:
   and hyphens; a holdout, arm and record id that two lines across the files name; a record whose
   fields are not `<run>`'s frame columns; a fill whose lines are of two kinds; a `perturb` key
   under an arm that is not a perturbation arm; or a direct line whose arm is not a direct arm.
+
+**`accuracy`** writes accuracy at the 0.5 cutoff for a run on a fixed test split, such as P1's,
+from its `scores.csv` (ADR [`research/tableshift-comparison`](adr/research/tableshift-comparison.md),
+decision 9). It loads the run's data, takes the prevalence as the label mean over the held test
+records, and per holdout, arm, source (`augmented` and `replica`) and model whose `recall` and
+`precision` the file holds in scope `all`, writes
+`1 - prevalence + recall * prevalence * (2 - 1/precision)`: `1 - prevalence` where precision is
+empty and recall 0 (no record called), and empty where both are 0 (records called, none
+correct). It makes no API call:
+
+    mkdir -p runs/<run-id> && test ! -e runs/<run-id>/accuracy.csv && test ! -e runs/<run-id>/accuracy.log && uv run --no-sync python -m bko.evaluate accuracy <run> runs/<scores-id>/scores.csv [--data-dir DIR] > runs/<run-id>/accuracy.csv 2> runs/<run-id>/accuracy.log </dev/null
+
+- **What it writes**: the columns
+  `holdout,arm,source,model,recall,precision,prevalence,accuracy`, one row per holdout, arm,
+  source and model in the scores' order.
+- **Log lines**: `versions commit=` first; the data's fetch, cohort and `data` lines; then
+  `accuracy run=%s scores_sha256=%s data=%s held=%d positives=%d prevalence=%.6f`, one
+  `accuracy arm=%s source=%s model=%s mean=%.6f holdouts=%d undefined=%d` line per arm, source and
+  model, the mean over its defined holdouts, and last
+  `accuracy rows=%d sha256=%s undefined=%d`, the CSV's rows, sha256 and undefined rows.
+- **Exit codes**: 0 the CSV is written; 1 an unexpected error, with its traceback; 2 a run with no
+  fixed test split, a missing scores file, or a prevalence outside (0, 1); 3 a scores file that
+  is not UTF-8 or breaks its format, or a recall above 0 beside an empty or 0 precision.
 
 ## BKB fixtures
 
@@ -2535,6 +2561,8 @@ home; this table mirrors it, and `tests/test_run_folders.py` holds the two equal
 | `trace.log` | its stderr |
 | `attribution.csv` | `python -m bko.evaluate attribution`'s stdout |
 | `attribution.log` | its stderr |
+| `accuracy.csv` | `python -m bko.evaluate accuracy`'s stdout |
+| `accuracy.log` | its stderr |
 | `candidates.jsonl` | `python -m bko.generate`'s stdout |
 | `candidates.log` | its stderr |
 | `draws.jsonl` | `python -m bko.generate direct`'s draw log |
