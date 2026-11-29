@@ -79,8 +79,9 @@ must list every file; a counts reading needs the run's scores file as well as it
 
 ## Enforcement
 
-- Owner: `src/bko/evaluate/criteria.py` (`corrected_interval`, `held_out_ratio_of`)
-- Pinned by: nothing -- convention only
+- Owner: `src/bko/evaluate/paired.py`, reusing `corrected_interval` and `held_out_ratio_of` of
+  `src/bko/evaluate/criteria.py`
+- Pinned by: `tests/test_evaluate_paired.py`
 
 ## Reversal Conditions
 

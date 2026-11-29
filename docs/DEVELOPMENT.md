@@ -1731,7 +1731,7 @@ per-holdout sum of two or more kinds as one series. A counts row has source `add
 
 - **What it writes**: the columns
   `arm,against,source,measure,scope,confidence,mean,low,high,holdouts,differing,undefined,p,p_holm`,
-  one row per pair and measure or kind, in the order given; `holdouts` counts the defined
+  one row per pair and measure or kind, each pair's in turn in the order given; `holdouts` counts the defined
   holdouts and `differing` those whose two values differ.
 - **Log lines**: `versions commit=` first; then
   `paired run=%s input=%s path=%s sha256=%s holdouts=%d confidence=%s`, `input` `scores` or
@@ -1749,9 +1749,11 @@ per-holdout sum of two or more kinds as one series. A counts row has source `add
   `--scope`, `--scope`, `--source` or `--total` with one kind given with `--kind`, `--kind`
   without `--ratio-from` or `--ratio-from` with `--measure`, holdouts that are not the run's, a
   series the file lacks (named by arm, source, measure and scope), no held-out ratio, a missing
-  file, or a `--holm-with` file of another run or one repeating a contrast; 3 a file that is not
-  a scores CSV or a counts CSV, a counts file with a repeated holdout, arm and kind or a count
-  that is not an integer, or a `--holm-with` file whose columns are not the ones above.
+  file, or a `--holm-with` file with no sibling `paired.log`, of another run, or holding a
+  contrast this invocation or another `--holm-with` file reads; 3 a file that is not a scores
+  CSV or a counts CSV, a counts file with a repeated holdout, arm and kind or a count that is not
+  an integer, or a `--holm-with` file whose columns are not the ones above or whose `p` is not a
+  number.
 
 **`accuracy`** writes accuracy at the 0.5 cutoff for a run on a fixed test split, such as P1's,
 from its `scores.csv` (ADR
