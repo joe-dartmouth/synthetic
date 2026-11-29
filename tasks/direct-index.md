@@ -8,7 +8,7 @@ unit's `milestone` is `direct-method-research`, the
 
 ## Order of work
 
-1. Free runs that need no code:
+1. Free runs:
    [`evaluate-diabetes-control-results`](evaluate-diabetes-control-results.md) and
    [`evaluate-synthea-direct-results`](evaluate-synthea-direct-results.md) both gate the
    registration, [`evaluate-variant-dev-results`](evaluate-variant-dev-results.md) runs the
