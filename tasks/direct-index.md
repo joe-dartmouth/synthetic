@@ -15,7 +15,8 @@ unit's `milestone` is `direct-method-research`, the
    E14 to E17 and E20 families,
    [`evaluate-tableshift-results`](evaluate-tableshift-results.md) runs `p1-id-partial` and
    `p1-ood-partial`, and [`ontology-auto-mapping-results`](ontology-auto-mapping-results.md)
-   runs E22's families; then [`paper-control-results`](paper-control-results.md) runs E19's once
+   runs E22's families; then [`evaluate-quota-sweep-results`](evaluate-quota-sweep-results.md) runs
+   E21's once E12 lands, and [`paper-control-results`](paper-control-results.md) runs E19's once
    E12 and E13 land; every one of these families is in `RUNS`.
 2. After this batch: [`datasets-generalised-cell-axes`](datasets-generalised-cell-axes.md) lands
    alone; then [`evaluate-crc-acs-benchmark`](evaluate-crc-acs-benchmark.md),

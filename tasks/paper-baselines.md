@@ -22,12 +22,15 @@ predictors on scarce real data can also close or bound the observed gap.
 ## Scope
 
 Reuse TabDDPM. Pin TabSyn and ReTabSyn implementations and weights. When `paper-control-results`
-finds external knowledge improves on the matched data-only controls, also pin CuTS (Vero et al.
-2024) with declarative constraints restricted to the same mapped subgroup and implication facts, or
-record why its specification language cannot express a frame. Add TabPFN trained or conditioned on
-the same retained real examples without augmentation. Document limits, constraint inputs, tuning
-budget, training time and compute. Keep test outcomes out of reward design, constraint
-specification, model selection and preprocessing.
+reads `above` on E19's primary contrast under
+[RESEARCH section 11](../docs/RESEARCH.md#matched-control-reading) or on E13's `bko-nomap` recall
+contrast under the [control reading rule](../docs/RESEARCH.md#control-reading-rule), also pin CuTS
+(Vero et al. 2024) with declarative constraints restricted to K (ADR
+[`research/matched-knowledge-controls`](../docs/adr/research/matched-knowledge-controls.md),
+Decision 1), or record why its specification language cannot express a frame. Add TabPFN trained or
+conditioned on the same retained real examples without augmentation. Document limits, constraint
+inputs, tuning budget, training time and compute. Keep test outcomes out of reward design,
+constraint specification, model selection and preprocessing.
 
 **Findings from planning.**
 
@@ -35,6 +38,12 @@ specification, model selection and preprocessing.
   benchmark environments of [`docs/DEVELOPMENT.md`](../docs/DEVELOPMENT.md#benchmark-environments)
   and needs an ADR, under ADR
   [`tooling/benchmark-tools-outside-the-lock`](../docs/adr/tooling/benchmark-tools-outside-the-lock.md).
+- This unit runs before `paper-novelty`, so its ADR and `docs/EVIDENCE.md` Configuration register
+  ReTabSyn (Lin 2026), TabPFN and CuTS (Vero et al. 2024,
+  [PMLR v235 vero24a](https://proceedings.mlr.press/v235/vero24a.html)) in
+  [`docs/literature.md`](../docs/literature.md) from their primary sources (`TabDDPM` is
+  `kotelnikov-2023` and `TabSyn` is `zhang-2024`).
+- Its `RUNS` entries go before `p1-id` ([`direct-index.md`](direct-index.md#order-of-work)).
 - It retires the TabSyn entry of [`docs/IDEAS.md`](../docs/IDEAS.md#diffusion-generators-tabsyn)
   or links it to this unit.
 

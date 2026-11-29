@@ -20,8 +20,21 @@ A cross-dataset curve can show where outside knowledge helps and where its error
 
 ## Scope
 
-Score the named development baseline runs on prediction and correlation fidelity. Run the registered scarcity matrix after the tagged confirmatory results have been recorded. Preserve split and mask identities, per-cell counts, compute, skipped comparisons and uncertainty. Compare reconstruction against removed records only after fitting. Separate knowledge uncertainty from variation across splits.
+Score the named development baseline runs on prediction and correlation fidelity. Run the
+registered scarcity matrix after the tagged confirmatory results have been recorded. Preserve split
+and mask identities, per-cell counts, compute, skipped comparisons and uncertainty. Compare
+reconstruction against removed records only after fitting. Separate knowledge uncertainty from
+variation across splits.
+
+**Findings from planning.**
+
+- Reconstruction against removed records uses `python -m bko.evaluate truth` over each run's `rows`
+  stores (ADR [`research/removed-truth-reading`](../docs/adr/research/removed-truth-reading.md);
+  [`docs/DEVELOPMENT.md`](../docs/DEVELOPMENT.md#evaluation)), rather than a new distance measure.
 
 ## Acceptance
 
-Produce a reproducible figure of performance versus remaining cell count with paired intervals and a full-data reference. Show dataset and subgroup variation, calibration and false-positive costs. Report crossover regions or the absence of one and compare corruption and deletion at matched severity.
+Produce a reproducible figure of performance versus remaining cell count with paired intervals and
+a full-data reference. Show dataset and subgroup variation, calibration and false-positive costs.
+Report crossover regions or the absence of one and compare corruption and deletion at matched
+severity.
