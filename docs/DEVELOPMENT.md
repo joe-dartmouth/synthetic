@@ -1705,9 +1705,10 @@ takes one or more files:
 
 **`accuracy`** writes accuracy at the 0.5 cutoff for a run on a fixed test split, such as P1's,
 from its `scores.csv` (ADR [`research/tableshift-comparison`](adr/research/tableshift-comparison.md),
-decision 9). It loads the run's data, takes the prevalence as the label mean over the held test
-records, and per holdout, arm, source (`augmented` and `replica`) and model whose `recall` and
-`precision` the file holds in scope `all`, writes
+decision 9). It checks that the file's holdouts are the run's and its arms among the run's,
+loads the run's data, takes the prevalence as the label mean over the fixed test split that
+scoring reads (`bko.evaluate.data.held_split`), and per holdout, arm, source (`augmented` and
+`replica`) and model whose `recall` and `precision` the file holds in scope `all`, writes
 `1 - prevalence + recall * prevalence * (2 - 1/precision)`: `1 - prevalence` where precision is
 empty and recall 0 (no record called), and empty where both are 0 (records called, none
 correct). It makes no API call:
@@ -1723,10 +1724,15 @@ correct). It makes no API call:
   model, the mean over its defined holdouts, and last
   `accuracy rows=%d sha256=%s undefined=%d`, the CSV's rows, sha256 and undefined rows.
 - **Exit codes**: 0 the CSV is written; 1 an unexpected error, with its traceback; 2 a run with no
-  fixed test split, a missing scores file, or a prevalence outside (0, 1); 3 a scores file that
-  is not UTF-8 or breaks its format, or a recall and precision no calls give (a recall that is
-  empty or outside [0, 1], a recall above 0 beside an empty or 0 precision, or a recall of 0
-  beside a precision above 0).
+  fixed test split, a run that sets `decontaminate` (its test split differs per holdout), data
+  whose fixed test split holds no record, scores whose holdouts are not the run's or that name an
+  arm the run lacks, scores with no recall and precision to derive from, a missing scores file,
+  or a prevalence outside (0, 1); 3 a scores file that is not UTF-8 or breaks its format, a model
+  with a recall but no precision or the reverse, or a recall and precision no calls give (a
+  recall that is empty or outside [0, 1], a recall above 0 beside an empty, 0 or above-1
+  precision, a recall of 0 beside a precision above 0, or false positives,
+  `recall * prevalence * (1/precision - 1)`, above the negatives, `1 - prevalence`); a format
+  error names its holdout, arm, source and model.
 
 ## BKB fixtures
 

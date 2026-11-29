@@ -104,7 +104,8 @@ import it (ADR `tooling/agent-config-single-home`).
 - `mkdir -p runs/<run-id> && test ! -e runs/<run-id>/accuracy.csv && test ! -e runs/<run-id>/accuracy.log && uv run --no-sync python -m bko.evaluate accuracy <run> runs/<scores-id>/scores.csv [--data-dir DIR] > runs/<run-id>/accuracy.csv 2> runs/<run-id>/accuracy.log </dev/null`:
   derive each holdout's accuracy at the 0.5 cutoff per arm, source and model from a
   fixed-partition run's recall, precision and held test prevalence, refusing a run with no fixed
-  test split. It makes no API call
+  test split, one that sets `decontaminate`, and scores whose holdouts or arms are not the run's.
+  It makes no API call
   ([`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md#evaluation) holds the paragraph).
 - `uv run --no-sync python -m bko.evaluate launch <run-id> [<run>] [--runs-dir DIR] [--dry-run] [--in-flight N] [--retries R] [--rehearse | --resume <calls.jsonl> [--ceiling USD]]`:
   start a new paid `score` run detached, kept awake and refused on battery power, into

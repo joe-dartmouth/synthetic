@@ -3,7 +3,8 @@
 A run on a published partition's fixed test split, such as P1's, is read beside published
 accuracy, which the scores do not hold. With recall `r`, precision `p` and the test prevalence
 `pi`, the true positives are `r * pi` of the records and the false positives `r * pi * (1/p - 1)`,
-so accuracy is `1 - pi + r * pi * (2 - 1/p)`. No record called (recall 0, precision NaN) reads
+so accuracy is `1 - pi + r * pi * (2 - 1/p)`, and the false positives can be no more than the
+negatives, `1 - pi`. No record called (recall 0, precision NaN) reads
 `1 - pi`; records called with none correct (recall and precision 0) leave the false positives
 unknown, so accuracy is undefined (ADR `research/tableshift-comparison`, Decision 9).
 """
@@ -24,11 +25,11 @@ import pandas as pd
 from bko.datasets.cells import LABEL
 from bko.evaluate.classifier import Model
 from bko.evaluate.context import Context
-from bko.evaluate.data import load
+from bko.evaluate.data import held_split, load
 from bko.evaluate.errors import EvaluationError, ScoresFormatError
-from bko.evaluate.named_runs import DEFAULT_RUN
+from bko.evaluate.experiment import Experiment
 from bko.evaluate.provenance import log_versions
-from bko.evaluate.scores import Measure, Scope, Score, Source, parse, suffixed
+from bko.evaluate.scores import Measure, Scope, Score, Source, decoded, parse, suffixed
 from bko.evaluate.scoring import data_dir
 
 
@@ -45,6 +46,10 @@ ACCURACY_COLUMNS: Final = (
     "accuracy",
 )
 """The accuracy CSV's columns, in order."""
+
+TOLERANCE: Final = 1e-9
+"""How far the implied false positives may exceed the negatives before `accuracy` refuses them, so
+a float rounding of a possible pair is not refused."""
 
 SOURCES: Final = (Source.AUGMENTED, Source.REPLICA)
 """The sources whose scores accuracy is derived for: each arm's fill and each replica."""
@@ -79,15 +84,16 @@ def accuracy(recall: float, precision: float, prevalence: float) -> float:
     """Accuracy at the cutoff from `recall`, `precision` and the test `prevalence`.
 
     Returns:
-        `1 - prevalence + recall * prevalence * (2 - 1/precision)`; `1 - prevalence` when no
-        record is called (recall 0, precision NaN); NaN when records are called and none is
-        correct (recall and precision 0).
+        `1 - prevalence + recall * prevalence * (2 - 1/precision)`, a share in [0, 1]; `1 -
+        prevalence` when no record is called (recall 0, precision NaN); NaN when records are
+        called and none is correct (recall and precision 0).
 
     Raises:
         EvaluationError: If `prevalence` is not strictly between 0 and 1.
-        ScoresFormatError: If recall is NaN or outside [0, 1], or recall and precision are a pair
-            no calls give: recall above 0 with precision NaN or 0, or recall 0 with precision
-            above 0.
+        ScoresFormatError: If recall is NaN or outside [0, 1], recall and precision are a pair
+            no calls give (recall above 0 with precision NaN, 0 or above 1, or recall 0 with
+            precision above 0), or the false positives they imply,
+            `recall * prevalence * (1/precision - 1)`, exceed the negatives, `1 - prevalence`.
     """
     if not 0 < prevalence < 1:
         msg = f"the prevalence {prevalence} must lie strictly between 0 and 1"
@@ -101,6 +107,14 @@ def accuracy(recall: float, precision: float, prevalence: float) -> float:
         if precision == 0:
             return math.nan
     elif 0 < precision <= 1:
+        false_positives = recall * prevalence * (1 / precision - 1)
+        if false_positives > 1 - prevalence + TOLERANCE:
+            msg = (
+                f"the recall {recall} and precision {precision} imply false positives "
+                f"{false_positives} of the records, more than the {1 - prevalence} negatives at "
+                f"the prevalence {prevalence}"
+            )
+            raise ScoresFormatError(msg)
         return 1 - prevalence + recall * prevalence * (2 - 1 / precision)
     msg = f"the recall {recall} and precision {precision} are not a pair any calls give"
     raise ScoresFormatError(msg)
@@ -114,6 +128,9 @@ def derived(scores: Sequence[Score], *, prevalence: float) -> list[Derived]:
 
     Raises:
         EvaluationError: As `accuracy`.
+        ScoresFormatError: If a model's recall is held without its precision or the reverse, as a
+            scores file never writes them, or as `accuracy`; each names the holdout, arm, source
+            and model.
     """
     values: dict[tuple[int, str, Source], dict[Measure, float]] = {}
     for score in scores:
@@ -125,9 +142,17 @@ def derived(scores: Sequence[Score], *, prevalence: float) -> list[Derived]:
         for model in Model:
             recall = measures.get(suffixed(Measure.RECALL, model))
             precision = measures.get(suffixed(Measure.PRECISION, model))
-            if recall is None or precision is None:
+            if recall is None and precision is None:
                 continue
-            value = accuracy(recall, precision, prevalence)
+            where = f"holdout={holdout} arm={arm} source={source} model={model}"
+            if recall is None or precision is None:
+                msg = f"{where}: the scores hold one of recall and precision without the other"
+                raise ScoresFormatError(msg)
+            try:
+                value = accuracy(recall, precision, prevalence)
+            except ScoresFormatError as exc:
+                msg = f"{where}: {exc}"
+                raise ScoresFormatError(msg) from exc
             found.append(
                 Derived(holdout, arm, str(source), str(model), recall, precision, prevalence, value)
             )
@@ -137,26 +162,27 @@ def derived(scores: Sequence[Score], *, prevalence: float) -> list[Derived]:
 def run_accuracy(args: argparse.Namespace, named: Context) -> str:
     """Read the scores at `args.scores` for the run `args.run`, whose context is `named`.
 
-    The prevalence is the label mean over the data's held records, so the run's dataset must be
-    a fixed partition.
+    The prevalence is the label mean over the test records of the run's fixed partition, the
+    split scoring reads (`bko.evaluate.data.held_split`), so the run's dataset must hold one and
+    the run must keep copied test records, as every holdout's test split is then the same.
 
     Returns:
         The accuracy CSV.
 
     Raises:
-        EvaluationError: If the run splits each holdout by its seed, or as `accuracy`.
-        ScoresFormatError: If the scores file is not UTF-8 or breaks the scores' format.
+        EvaluationError: If the scores' holdouts are not the run's or name an arm the run lacks,
+            the run splits each holdout by its seed, removes copied test records
+            (`Experiment.decontaminate`) or holds no test record, or the scores hold no recall and
+            precision to derive from.
+        ScoresFormatError: If the scores file is not UTF-8, breaks the scores' format, or as
+            `derived`.
         OSError: If the scores file cannot be read.
     """
     log_versions()
     path: Path = args.scores
     raw = path.read_bytes()
-    try:
-        text = raw.decode("utf-8")
-    except UnicodeDecodeError as exc:
-        msg = f"the scores are not UTF-8: {exc}"
-        raise ScoresFormatError(msg) from exc
-    scores = parse(text)
+    scores = parse(decoded(raw))
+    _check_run(scores, args.run, named.experiment)
     data = load(named.dataset, data_dir(args), named)
     if data.held is None:
         msg = (
@@ -164,7 +190,16 @@ def run_accuracy(args: argparse.Namespace, named: Context) -> str:
             f"to read a prevalence over"
         )
         raise EvaluationError(msg)
-    labels = data.records.loc[sorted(data.held), LABEL]
+    if named.experiment.decontaminate:
+        msg = (
+            f"the run {args.run!r} sets decontaminate, so each holdout's test split loses the "
+            f"records its arms copy and no one prevalence holds"
+        )
+        raise EvaluationError(msg)
+    if not data.held:
+        msg = f"the data of the run {args.run!r} holds no test record to read a prevalence over"
+        raise EvaluationError(msg)
+    labels = held_split(data, 0).test[LABEL]
     positives = int(labels.sum())
     prevalence = positives / len(labels)
     logger.info(
@@ -177,6 +212,12 @@ def run_accuracy(args: argparse.Namespace, named: Context) -> str:
         prevalence,
     )
     rows = derived(scores, prevalence=prevalence)
+    if not rows:
+        msg = (
+            f"the scores hold no recall and precision in scope all for sources "
+            f"{', '.join(map(str, SOURCES))}, so there is no accuracy to derive"
+        )
+        raise EvaluationError(msg)
     _log_means(rows)
     out = pd.DataFrame([astuple(row) for row in rows], columns=list(ACCURACY_COLUMNS)).to_csv(
         index=False, lineterminator="\n"
@@ -188,6 +229,27 @@ def run_accuracy(args: argparse.Namespace, named: Context) -> str:
         sum(math.isnan(row.accuracy) for row in rows),
     )
     return out
+
+
+def _check_run(scores: Sequence[Score], run: str, experiment: Experiment) -> None:
+    """Refuse `scores` unless their holdouts are `experiment`'s and their arms among its arms.
+
+    Raises:
+        EvaluationError: If they are not.
+    """
+    held = {score.holdout for score in scores}
+    missing = sorted(set(experiment.holdout_seeds) - held)
+    extra = sorted(held - set(experiment.holdout_seeds))
+    if missing or extra:
+        msg = (
+            f"the scores' holdouts are not the run's: missing {missing}, not the run's {extra} "
+            f"(run {run!r})"
+        )
+        raise EvaluationError(msg)
+    stray = sorted({score.arm for score in scores} - set(experiment.arms))
+    if stray:
+        msg = f"the scores name {stray}, which are not arms of the run {run!r}"
+        raise EvaluationError(msg)
 
 
 def _log_means(rows: Sequence[Derived]) -> None:
@@ -213,7 +275,7 @@ def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
     reading = commands.add_parser(
         "accuracy", help="derive accuracy at the 0.5 cutoff from a fixed-partition run's scores"
     )
-    reading.add_argument("run", nargs="?", default=DEFAULT_RUN, help="the named run; default: e1")
+    reading.add_argument("run", help="the named run, which scores a fixed test split")
     reading.add_argument("scores", type=Path, help="a CSV that `score` or `merge` wrote")
     reading.add_argument(
         "--data-dir", type=Path, default=None, help="the data root; default: the repository's"

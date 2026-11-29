@@ -51,7 +51,7 @@ attributed to, as CSV, with no API call (`bko.evaluate.attribution`).
 `syntheval RUN --folder FOLDER --rows PATH [--bench-dir DIR]` scores each replica fill of the store
 at PATH under SynthEval's metrics in DIR's `.venv`, by default this checkout's `bench/syntheval/`,
 to stdout as CSV (`bko.evaluate.syntheval_reading`).
-`accuracy [RUN] SCORES` derives each holdout's accuracy at the 0.5 cutoff per arm, source and
+`accuracy RUN SCORES` derives each holdout's accuracy at the 0.5 cutoff per arm, source and
 model from the scores of a run on a fixed test split, with the label mean over its held records
 as the prevalence, to stdout as CSV, with no API call (`bko.evaluate.accuracy`).
 `likelihood [RUN] --candidates FILE...` reads one run's candidates files, one per slice of a sliced
@@ -85,13 +85,15 @@ run, a `privacy` run with no reference arm or removed cell, a `truth` run with n
 `contradictions` run without `--rows`, a `syntheval` run with no `make syntheval-env`
 environment or whose script fails or runs past its timeout, a `trace` of a holdout, arm or
 record the folder does not hold or over a call log line it cannot read, an `accuracy` run with
-no fixed test split, and scores whose validity cannot be read;
+no fixed test split, one that sets `decontaminate` or whose test split is empty, `accuracy`
+scores whose holdouts or arms are not the run's or that hold no recall and precision, and scores
+whose validity cannot be read;
 3 the data, a method's output, a scores file, a replay or a stopped log that cannot be resumed
 contradicts its contract, or a `shared`, `rows`, `panel`, `privacy`, `truth`,
 `representativeness`, `syntheval` or `trace` run folder or store fails an identity check, a
 `trace` re-draw and a `representativeness` folder's `scores.csv` whose sha256 is not its
 `scores` line's included, or a `contradictions --rows` store does, or an `accuracy` scores file
-holds a recall and precision no calls give.
+holds a recall without its precision, or the reverse, or a recall and precision no calls give.
 """
 
 from __future__ import annotations
