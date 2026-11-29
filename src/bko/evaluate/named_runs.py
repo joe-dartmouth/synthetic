@@ -29,6 +29,7 @@ from bko.evaluate.named_run import (
     E3,
     NEW_METHODS,
     NamedRun,
+    holdout_slices,
 )
 from bko.evaluate.runs_diabetes import (
     E6_ARMS,  # ruff: ignore[unused-import]  (re-exported)
@@ -72,7 +73,7 @@ from bko.evaluate.runs_direct import (
     E21,
     E22,
 )
-from bko.evaluate.runs_published import P1, P1_PARTIAL, P2, P3, p1_slices
+from bko.evaluate.runs_published import P1, P1_PARTIAL, P1_SLICES, P2, P3
 from bko.generate.messages import LEVELS, SETTINGS, Level, Settings
 
 
@@ -336,8 +337,8 @@ RUNS: Final[Mapping[str, NamedRun]] = MappingProxyType(
             for name, (e22, dataset) in E22.items()
             for key, run in _slices("e22", name, e22, dataset).items()
         },
-        **p1_slices("p1-id-partial", Dataset.TABLESHIFT_ID),
-        **p1_slices("p1-ood-partial", Dataset.TABLESHIFT_OOD),
+        **holdout_slices(P1_PARTIAL, P1_SLICES, SETTINGS, Dataset.TABLESHIFT_ID, "p1-id-partial"),
+        **holdout_slices(P1_PARTIAL, P1_SLICES, SETTINGS, Dataset.TABLESHIFT_OOD, "p1-ood-partial"),
         "e13-controls": NamedRun(E13_CONTROLS, SETTINGS, Dataset.SYNTHEA),
         "p1-id": NamedRun(P1, SETTINGS, Dataset.TABLESHIFT_ID),
         "p1-ood": NamedRun(P1, SETTINGS, Dataset.TABLESHIFT_OOD),

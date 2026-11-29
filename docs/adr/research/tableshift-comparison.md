@@ -82,7 +82,7 @@ split per run.
    `p1-id-partial` on `tableshift-id` and `p1-ood-partial` on `tableshift-ood`, under ADR
    [`research/e1-evaluation-protocol`](e1-evaluation-protocol.md)'s partial-replica rule. Each
    partial run is scored as five slices of two consecutive holdouts, `<run>a` to `<run>e`
-   (`p1_slices`), each at a fifth of the ceiling, and `merge` joins their scores into the whole
+   (`holdout_slices`), each at a fifth of the ceiling, and `merge` joins their scores into the whole
    run's. Accuracy at the 0.5 cutoff is derived from recall, precision and the test prevalence by
    the `accuracy` reader, `1 - prevalence + recall * prevalence * (2 - 1/precision)` per holdout,
    arm, source and model: `1 - prevalence` where no record is called, undefined where records are

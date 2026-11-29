@@ -25,9 +25,9 @@ as their ten two-holdout slices, joins each run's slices with `merge`, reads acc
 `RUNS` holds `p1-id-partial` (dataset `tableshift-id`) and `p1-ood-partial` (dataset
 `tableshift-ood`), both `bko.evaluate.runs_published.P1_PARTIAL`, P1 with
 `Experiment.partial_replica` set, and each one's slices `<run>a` to `<run>e`, two consecutive
-holdouts each (`bko.evaluate.runs_published.p1_slices`). The registered runs `p1-id` and `p1-ood` cannot complete: runs
-`p1-1` and `p1-2` each exit 2 on holdout 0, when TVAE's replica fill falls short of TableShift's
-rare cells on all 5 attempts and is refused (P1 Runs). ADR
+holdouts each (`bko.evaluate.named_run.holdout_slices`). The registered runs `p1-id` and `p1-ood`
+cannot complete: runs `p1-1` and `p1-2` each exit 2 on holdout 0, when TVAE's replica fill falls
+short of TableShift's rare cells on all 5 attempts and is refused (P1 Runs). ADR
 [`research/e1-evaluation-protocol`](../docs/adr/research/e1-evaluation-protocol.md) holds the
 partial-replica rule and what each reader does with a partial replica, and
 [`docs/DEVELOPMENT.md`](../docs/DEVELOPMENT.md#evaluation) the `shortfall` and `replica-short`

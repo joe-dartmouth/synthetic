@@ -6,9 +6,11 @@ import dataclasses
 
 import pytest
 
-from bko.evaluate import runs_published
 from bko.evaluate.data import Dataset
+from bko.evaluate.named_run import holdout_slices
 from bko.evaluate.named_runs import RUNS, NamedRun, sliced, wholes_of
+from bko.evaluate.runs_published import P1, P1_PARTIAL
+from bko.generate.messages import SETTINGS
 
 
 pytestmark = pytest.mark.filterwarnings("error::FutureWarning")
@@ -579,10 +581,34 @@ def test_p1s_slices_partition_its_holdouts_in_pairs(domain):
     assert all((p.settings, p.dataset) == (whole.settings, whole.dataset) for p in parts)
 
 
-def test_p1_slices_refuse_holdouts_that_do_not_divide(monkeypatch):
-    monkeypatch.setattr(runs_published, "P1_SLICES", 3)
+def test_slices_refuse_holdouts_that_do_not_divide():
     with pytest.raises(ValueError, match="10 holdouts do not divide into 3 slices"):
-        runs_published.p1_slices("p1-id-partial", Dataset.TABLESHIFT_ID)
+        holdout_slices(P1_PARTIAL, 3, SETTINGS, Dataset.TABLESHIFT_ID, "p1-id-partial")
+
+
+def test_slices_refuse_more_slices_than_letters():
+    many = dataclasses.replace(P1_PARTIAL, holdout_seeds=tuple(range(54)))
+    with pytest.raises(ValueError, match="27 slices need more than 26 letters"):
+        holdout_slices(many, 27, SETTINGS, Dataset.TABLESHIFT_ID, "p1-id-partial")
+
+
+def test_ten_slices_of_twenty_holdouts_are_ten_runs():
+    whole = dataclasses.replace(P1_PARTIAL, holdout_seeds=tuple(range(20)))
+    found = holdout_slices(whole, 10, SETTINGS, Dataset.TABLESHIFT_OOD, "p1-ood-partial")
+    assert list(found) == [f"p1-ood-partial{letter}" for letter in "abcdefghij"]
+    assert [run.experiment.holdout_seeds for run in found.values()] == [
+        (2 * index, 2 * index + 1) for index in range(10)
+    ]
+    assert all(run.experiment.spend_ceiling == whole.spend_ceiling / 10 for run in found.values())
+    assert all(run.dataset is Dataset.TABLESHIFT_OOD for run in found.values())
+
+
+def test_slices_cut_the_whole_they_are_given():
+    found = holdout_slices(P1, 5, SETTINGS, Dataset.TABLESHIFT_ID, "p1-id")
+    assert all(not run.experiment.partial_replica for run in found.values())
+    assert found["p1-ida"].experiment == dataclasses.replace(
+        P1, holdout_seeds=(0, 1), spend_ceiling=P1.spend_ceiling / 5
+    )
 
 
 def test_a_slice_of_two_wholes_maps_to_both():

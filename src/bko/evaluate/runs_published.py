@@ -3,10 +3,11 @@
 P1 is TableShift's readmission partition, P2 UCI Heart Disease under SynthEval's metrics, and P3
 Juwara et al.'s removal fractions on E6's cell. `bko.evaluate.named_runs.RUNS` names P1's four
 runs, `p1-id` and `p1-ood`, one per test split, and their partial-replica runs `p1-id-partial` and
-`p1-ood-partial`, with those two runs' two-holdout slices (`p1_slices`; ADR
-`research/tableshift-comparison`; `docs/EVIDENCE.md`, P1), P2's run `p2` (ADR
-`research/syntheval-reading`; `docs/EVIDENCE.md`, P2) and P3's runs `p3-<fraction>` with their
-slices (ADR `research/covariate-bias-comparison`; `docs/EVIDENCE.md`, P3).
+`p1-ood-partial`, with those two runs' `P1_SLICES` two-holdout slices
+(`bko.evaluate.named_run.holdout_slices`; ADR `research/tableshift-comparison`;
+`docs/EVIDENCE.md`, P1), P2's run `p2` (ADR `research/syntheval-reading`; `docs/EVIDENCE.md`, P2)
+and P3's runs `p3-<fraction>` with their slices (ADR `research/covariate-bias-comparison`;
+`docs/EVIDENCE.md`, P3).
 """
 
 from __future__ import annotations
@@ -20,7 +21,6 @@ from typing import Final
 
 from bko.baselines.request import Method
 from bko.datasets.ablation import removed_count
-from bko.evaluate.data import Dataset
 from bko.evaluate.experiment import (
     DIRECT_ARM,
     E1,
@@ -31,9 +31,8 @@ from bko.evaluate.experiment import (
     Experiment,
     Removal,
 )
-from bko.evaluate.named_run import BAYES_NET, NEW_METHODS, NamedRun
+from bko.evaluate.named_run import BAYES_NET, NEW_METHODS
 from bko.evaluate.runs_diabetes import E6_CELL, E6_THIN
-from bko.generate.messages import SETTINGS
 
 
 P1_ARMS: Final = (
@@ -71,34 +70,6 @@ P1_PARTIAL: Final = replace(P1, partial_replica=True)
 P1_SLICES: Final = 5
 """The slices each P1 partial run is scored in: two consecutive holdouts each, the fewest an
 `Experiment` holds."""
-
-
-def p1_slices(name: str, dataset: Dataset) -> dict[str, NamedRun]:
-    """The slices `<name>a` to `<name>e` of the `P1_PARTIAL` run `name` on `dataset`.
-
-    Each slice takes the next fifth of the holdouts in order, at that share of the ceiling, at
-    `SETTINGS`; the whole run is not among them, so its entry keeps its place in `RUNS`.
-
-    Raises:
-        ValueError: If `P1_SLICES` does not divide the holdouts, which would drop the last ones.
-    """
-    seeds = P1_PARTIAL.holdout_seeds
-    size, left = divmod(len(seeds), P1_SLICES)
-    if left:
-        msg = f"{len(seeds)} holdouts do not divide into {P1_SLICES} slices"
-        raise ValueError(msg)
-    return {
-        f"{name}{letter}": NamedRun(
-            replace(
-                P1_PARTIAL,
-                holdout_seeds=seeds[index * size : (index + 1) * size],
-                spend_ceiling=P1_PARTIAL.spend_ceiling / P1_SLICES,
-            ),
-            SETTINGS,
-            dataset,
-        )
-        for index, letter in enumerate("abcde"[:P1_SLICES])
-    }
 
 
 P2: Final = replace(

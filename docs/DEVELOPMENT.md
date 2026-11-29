@@ -1322,7 +1322,7 @@ start or the supervisor cannot run.
   (`bko.evaluate.runs_published.P1_PARTIAL`: P1 with `partial_replica` set, so a replica a
   generator cannot complete is scored on the rows it kept), with their slices `p1-id-partiala` to
   `p1-id-partiale` and `p1-ood-partiala` to `p1-ood-partiale`, two consecutive holdouts each at a
-  fifth of the ceiling (`bko.evaluate.runs_published.p1_slices`). It holds
+  fifth of the ceiling (`bko.evaluate.named_run.holdout_slices`). It holds
   P2's run, `p2` (`bko.evaluate.runs_published.P2`: E1 on UCI Heart Disease with P1's arms, the
   candidate `bko-direct`, a replica for every row-adding arm and the candidate and no criterion),
   whose replica fills `syntheval` scores (ADR
