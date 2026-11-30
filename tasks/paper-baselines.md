@@ -3,7 +3,7 @@ id: paper-baselines
 title: Prepare modern synthesis and prediction comparators
 status: blocked
 depends_on: paper-control-results
-blocks: paper-scarcity
+blocks: evaluate-confirmatory-registration, paper-scarcity
 parallel_safe: false
 milestone: direct-method-research
 paid: false
@@ -19,18 +19,30 @@ The set's graph is [direct-index.md](direct-index.md).
 Predictive utility can survive imperfect joint fidelity. Constraint-guided synthesis and strong
 predictors on scarce real data can also close or bound the observed gap.
 
+The paper compares BKO against old and new methods, so every modern technique is a run baseline.
+The comparator set is split across this unit and three siblings: this unit holds TabSyn, ReTabSyn,
+CuTS and TabPFN beside the built TabDDPM and CLLM arms,
+[`paper-baselines-llm`](paper-baselines-llm.md) holds GReaT and REaLTabFormer,
+[`paper-baselines-trees`](paper-baselines-trees.md) holds ARF and ForestDiffusion, and
+[`paper-baselines-recent`](paper-baselines-recent.md) holds AugMask, Cai et al. and Hasny et al.
+
 ## Scope
 
-Reuse TabDDPM. Pin TabSyn and ReTabSyn implementations and weights. When `paper-control-results`
-reads `above` on E19's primary contrast under
-[RESEARCH section 11](../docs/RESEARCH.md#matched-control-reading) or on E13's `bko-nomap` recall
-contrast under the [control reading rule](../docs/RESEARCH.md#control-reading-rule), also pin CuTS
-(Vero et al. 2024) with declarative constraints restricted to K (ADR
-[`research/matched-knowledge-controls`](../docs/adr/research/matched-knowledge-controls.md),
-Decision 1), or record why its specification language cannot express a frame. Add TabPFN trained or
-conditioned on the same retained real examples without augmentation. Document limits, constraint
-inputs, tuning budget, training time and compute. Keep test outcomes out of reward design,
-constraint specification, model selection and preprocessing.
+Every fit follows the comparator provenance of
+[`direct-index.md`](direct-index.md#what-every-unit-relies-on).
+
+Reuse TabDDPM. Pin TabSyn and ReTabSyn implementations and weights. Run TabSyn, ReTabSyn and
+TabPFN on E6's Diabetes 130 frame at both removal fractions and on E3's Synthea frame at 0.9, the
+frames of the control runs. Pin CuTS (Vero et al. 2024) with declarative constraints restricted to
+K (ADR [`research/matched-knowledge-controls`](../docs/adr/research/matched-knowledge-controls.md),
+Decision 1) and run it on E6's Diabetes 130 frame at both removal fractions, whatever
+`paper-control-results` reads: CuTS fine-tunes a generator under declarative constraints, and its
+full-removal fill shows whether constraint-guided fine-tuning on observed support reaches a cell
+the data lacks. Record any part of K its specification language cannot express, and, where it
+cannot express a whole frame, record why. Add TabPFN trained or conditioned on the same retained
+real examples without augmentation. Document limits, constraint inputs, tuning budget, training
+time and compute. Keep test outcomes out of reward design, constraint specification, model
+selection and preprocessing.
 
 **Findings from planning.**
 
@@ -44,12 +56,14 @@ constraint specification, model selection and preprocessing.
   [`docs/literature.md`](../docs/literature.md) from their primary sources (`TabDDPM` is
   `kotelnikov-2023` and `TabSyn` is `zhang-2024`).
 - Its `RUNS` entries go before `p1-id` ([`direct-index.md`](direct-index.md#order-of-work)).
-- It retires the TabSyn entry of [`docs/IDEAS.md`](../docs/IDEAS.md#diffusion-generators-tabsyn)
-  or links it to this unit.
 
 ## Acceptance
 
-A small common-split fixture exercises each active comparator, or records the
-`paper-control-results` branch that leaves CuTS inactive. Register named development runs and
-specify separate prediction and correlation-fidelity readings, and document unsupported frames and
-short fills.
+Each fit records the comparator provenance of
+[`direct-index.md`](direct-index.md#what-every-unit-relies-on), training time and compute included.
+`python -m bko.baselines <method>` gains the keys `tabsyn`, `retabsyn` and `cuts`, or the bench
+runner of a comparator outside the lock does, and `tests/test_baselines_methods.py` covers each;
+TabPFN joins as `tabpfn` in the classifier reading that scores it (`bko.evaluate.classifier`),
+covered by `tests/test_evaluate_panel.py`. A small common-split fixture exercises each comparator.
+Register named development runs and specify separate prediction and correlation-fidelity readings,
+and document unsupported frames and short fills.

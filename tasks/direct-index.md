@@ -22,8 +22,13 @@ unit's `milestone` is `direct-method-research`, the
    [`slm-lora-day-budget`](slm-lora-day-budget.md),
    [`evaluate-covariate-bias-results`](evaluate-covariate-bias-results.md) and
    [`evaluate-synthetic-share-results`](evaluate-synthetic-share-results.md).
-3. After the results: [`paper-novelty`](paper-novelty.md), whose edges in the graph name the
-   results units it waits for.
+3. The comparators: [`paper-baselines`](paper-baselines.md),
+   [`paper-baselines-llm`](paper-baselines-llm.md),
+   [`paper-baselines-trees`](paper-baselines-trees.md) and
+   [`paper-baselines-recent`](paper-baselines-recent.md) each follow `paper-control-results`;
+   `evaluate-confirmatory-registration` and `paper-scarcity` wait for all four.
+4. After the results and `paper-baselines-recent`: [`paper-novelty`](paper-novelty.md), whose
+   edges in the graph name the units it waits for.
 
 Landing-order constraints that are not dependencies:
 
@@ -70,7 +75,7 @@ Landing-order constraints that are not dependencies:
 |---|---|---|---|
 | [`evaluate-composite-arm`](evaluate-composite-arm.md) | blocked | evaluate-variant-dev-results, evaluate-quota-sweep-results | direct-method-research |
 | [`evaluate-composite-dev-results`](evaluate-composite-dev-results.md) | blocked | evaluate-composite-arm | direct-method-research |
-| [`evaluate-confirmatory-registration`](evaluate-confirmatory-registration.md) | blocked | evaluate-composite-dev-results, evaluate-diabetes-control-results, paper-control-results | direct-method-research |
+| [`evaluate-confirmatory-registration`](evaluate-confirmatory-registration.md) | blocked | evaluate-composite-dev-results, evaluate-diabetes-control-results, paper-baselines, paper-baselines-llm, paper-baselines-recent, paper-baselines-trees, paper-control-results | direct-method-research |
 | [`evaluate-confirmatory-results`](evaluate-confirmatory-results.md) | blocked | evaluate-confirmatory-registration | direct-method-research |
 
 ### Follow-ups
@@ -99,19 +104,33 @@ composite chain.
 
 | Unit | Status | Depends on | Milestone |
 |---|---|---|---|
-| [`paper-novelty`](paper-novelty.md) | blocked | evaluate-diabetes-control-results, evaluate-quota-sweep-results, evaluate-tableshift-results, evaluate-variant-dev-results, ontology-auto-mapping-results, paper-control-results | direct-method-research |
+| [`paper-novelty`](paper-novelty.md) | blocked | evaluate-diabetes-control-results, evaluate-quota-sweep-results, evaluate-tableshift-results, evaluate-variant-dev-results, ontology-auto-mapping-results, paper-baselines-recent, paper-control-results | direct-method-research |
 | [`paper-control-results`](paper-control-results.md) | blocked | evaluate-diabetes-control-results | direct-method-research |
 | [`paper-baselines`](paper-baselines.md) | blocked | paper-control-results | direct-method-research |
-| [`paper-scarcity`](paper-scarcity.md) | blocked | evaluate-confirmatory-registration, paper-baselines | direct-method-research |
+| [`paper-baselines-llm`](paper-baselines-llm.md) | blocked | paper-control-results | direct-method-research |
+| [`paper-baselines-trees`](paper-baselines-trees.md) | blocked | paper-control-results | direct-method-research |
+| [`paper-baselines-recent`](paper-baselines-recent.md) | blocked | paper-control-results | direct-method-research |
+| [`paper-scarcity`](paper-scarcity.md) | blocked | evaluate-confirmatory-registration, paper-baselines, paper-baselines-llm, paper-baselines-recent, paper-baselines-trees | direct-method-research |
 | [`paper-scarcity-results`](paper-scarcity-results.md) | blocked | paper-scarcity, evaluate-confirmatory-results | direct-method-research |
 | [`paper-manuscript`](paper-manuscript.md) | blocked | paper-novelty, paper-scarcity-results | direct-method-research |
 
 ```mermaid
 flowchart LR
     p2[paper-control-results] --> p3[paper-baselines]
+    p2 --> p3l[paper-baselines-llm]
+    p2 --> p3t[paper-baselines-trees]
+    p2 --> p3r[paper-baselines-recent]
     u30[evaluate-confirmatory-registration] --> p4[paper-scarcity]
     u31[evaluate-confirmatory-results] --> p5[paper-scarcity-results]
     p3[paper-baselines] --> p4[paper-scarcity]
+    p3l --> p4
+    p3t --> p4
+    p3r --> p4
+    p3 --> u30
+    p3l --> u30
+    p3t --> u30
+    p3r --> u30
+    p3r --> p0[paper-novelty]
     p4[paper-scarcity] --> p5[paper-scarcity-results]
     p0[paper-novelty] --> p6[paper-manuscript]
     p5[paper-scarcity-results] --> p6[paper-manuscript]
@@ -154,6 +173,19 @@ flowchart LR
   results unit runs it and records Runs, Result and Read against. A free reading over stores that
   already exist lands with its code unit, recorded as a Runs row in the code unit's PR; a
   reading that runs for hours is recorded by a results unit instead.
+- **Every comparator fit records its provenance.** Each fit of an arm that
+  [`paper-baselines`](paper-baselines.md), [`paper-baselines-llm`](paper-baselines-llm.md),
+  [`paper-baselines-trees`](paper-baselines-trees.md) or
+  [`paper-baselines-recent`](paper-baselines-recent.md) adds records its seed; its pinned
+  implementation, a version or a commit; for downloaded weights, their revision and each file's
+  sha256, safetensors preferred and no pickle loaded unhashed; the hardware, thread settings and
+  power state; the fit's wall time; and the `versions` line. The record goes in a named run-folder
+  role that the unit adds to `bko.app.runs.ROLES`, with its row in the
+  [`docs/DEVELOPMENT.md`](../docs/DEVELOPMENT.md#runs) table and in `tests/test_run_folders.py`. A
+  fit that runs for hours starts the way a paid run does, kept awake and refused on battery power,
+  or the unit states why not. A comparator outside the lock runs as a subprocess under ADR
+  [`tooling/benchmark-tools-outside-the-lock`](../docs/adr/tooling/benchmark-tools-outside-the-lock.md),
+  so no credential reaches it, and its version is logged from its own environment.
 - **Which data is development and which is confirmatory is the plan's to say**
   ([`docs/RESEARCH.md`](../docs/RESEARCH.md)).
 

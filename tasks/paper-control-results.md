@@ -3,7 +3,7 @@ id: paper-control-results
 title: Read the matched development contrasts
 status: blocked
 depends_on: evaluate-diabetes-control-results
-blocks: evaluate-confirmatory-registration, paper-baselines, paper-novelty
+blocks: evaluate-confirmatory-registration, paper-baselines, paper-baselines-llm, paper-baselines-recent, paper-baselines-trees, paper-novelty
 parallel_safe: false
 milestone: direct-method-research
 paid: false

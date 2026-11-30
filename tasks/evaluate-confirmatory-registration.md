@@ -2,7 +2,7 @@
 id: evaluate-confirmatory-registration
 title: Register the confirmatory runs, endpoint and contrasts on the new datasets and tag the commit
 status: blocked
-depends_on: evaluate-composite-dev-results, evaluate-diabetes-control-results, paper-control-results
+depends_on: evaluate-composite-dev-results, evaluate-diabetes-control-results, paper-baselines, paper-baselines-llm, paper-baselines-recent, paper-baselines-trees, paper-control-results
 blocks: evaluate-confirmatory-results, paper-scarcity
 parallel_safe: false
 milestone: direct-method-research
@@ -40,7 +40,10 @@ readings are fixed before any score exists on the new datasets.
     [`evaluate-diabetes-control-results`](evaluate-diabetes-control-results.md) reads in the `below`
     branch, or that [E13](../docs/EVIDENCE.md#e13-control-arms-on-the-synthea-removal) records
     there. This is how the control reading rule's `below` branch is applied, `bko-nomap`
-    included;
+    included. The comparators also hold every arm units [`paper-baselines`](paper-baselines.md),
+    [`paper-baselines-llm`](paper-baselines-llm.md),
+    [`paper-baselines-trees`](paper-baselines-trees.md) and
+    [`paper-baselines-recent`](paper-baselines-recent.md) build;
   - ablations `bko-nomap` (unless it joins the comparators), `bko-logic`, and `bko` where the
     dataset's agreement permits sending records. Pay
     `cleanup:generate/logic-draw-refuses-sparse-cell` or drop `bko-logic` before the tag.
@@ -82,13 +85,15 @@ readings are fixed before any score exists on the new datasets.
 **Findings from planning.**
 
 - Its comparator set is fixed after unit [`paper-control-results`](paper-control-results.md)
-  records its decision, and holds each matched control that decision names.
+  records its decision and the four comparator units land, and holds each matched control that
+  decision names and every arm those units build.
 - NVD and VCDB are not registered by it: [RESEARCH section 11](../docs/RESEARCH.md#data) reads
   them as exploratory non-health families, each outside the health family and apart from ACS
   PUMS.
 
 ## Acceptance
 
+- The registered comparators include every arm the four comparator units build.
 - A test constructs every confirmatory `NamedRun` (`bko.evaluate.named_run`) in
   `bko.evaluate.named_runs.RUNS`.
 - `git tag -v <tag>` verifies the signed tag, and each Configuration names the tagged commit.

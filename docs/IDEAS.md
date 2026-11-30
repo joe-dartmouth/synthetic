@@ -134,9 +134,10 @@ on the table.
 **Status.** CLLM is built as two comparison arms, `cllm` with its curation and `cllm-uncurated`
 without it (ADR [`research/cllm-arm-design`](adr/research/cllm-arm-design.md)); their runs and
 measures are [EVIDENCE.md](EVIDENCE.md#b3-cllm-arms) B3. GReaT and
-REaLTabFormer are ruled out: each trains a model on the table, a training cost the brief's GReaT
-figures show and the plan's other arms do not pay, and the CLLM arms already ask an LLM for
-records without the ontology.
+REaLTabFormer run as comparison arms in unit
+[`paper-baselines-llm`](../tasks/paper-baselines-llm.md), because a comparison that omits the
+fine-tuned language-model family is incomplete; the unit measures their training time and compute
+instead of avoiding it.
 
 A curated `bko` arm, `bko-curated`, keeps each cell's highest-scoring records by their likelihood
 under the fused BKB in place of a classifier's confidence. Its gate, fixed in ADR
@@ -162,13 +163,13 @@ built as a baseline (ADR [research/diffusion-baseline](adr/research/diffusion-ba
 brief lists both as its diffusion family
 ([BACKGROUND.md](BACKGROUND.md#tabular-generator-families)).
 
-**Why it is not in the plan.** Deferred. synthcity does not resolve on Python 3.14 (ADR
+**Where it stands.** Unit [`paper-baselines`](../tasks/paper-baselines.md) runs TabSyn as a
+comparison arm. synthcity does not resolve on Python 3.14 (ADR
 [tooling/python-314-without-synthcity](adr/tooling/python-314-without-synthcity.md)), so TabSyn
-needs a standalone implementation, and a second diffusion model beside TabDDPM adds a VAE to train
-on the same split. At UCI's about 240 training records the deep generators get few optimizer
-steps (ADR
+needs a standalone implementation. At UCI's about 240 training records the deep generators get few
+optimizer steps (ADR
 [research/baseline-augmentation-design](adr/research/baseline-augmentation-design.md)); the larger
-Synthea and Diabetes splits are where it would be worth a unit.
+Synthea and Diabetes splits are where the unit runs it.
 
 **Sources.** Brief B4.
 
@@ -180,9 +181,10 @@ sampling from the forest's leaves, and ForestDiffusion
 [`jolicoeur-martineau-2023`][jolicoeur-martineau-2023] trains gradient-boosted trees as the
 diffusion or flow model.
 
-**Why it is not in the plan.** Deferred. B1 runs sequential CART synthesis, the simplest
-tree-based synthesizer, beside `bko` ([`docs/EVIDENCE.md`](EVIDENCE.md#b1-classical-baselines));
-ARF and ForestDiffusion are worth a unit if it reads well there. Each resolves on Python 3.14 under a scratch copy of the lock (checked
+**Where it stands.** B1 runs sequential CART synthesis, the simplest tree-based synthesizer, beside
+`bko` ([`docs/EVIDENCE.md`](EVIDENCE.md#b1-classical-baselines)). Unit
+[`paper-baselines-trees`](../tasks/paper-baselines-trees.md) runs ARF and ForestDiffusion as
+comparison arms. Each resolves on Python 3.14 under a scratch copy of the lock (checked
 2026-10-28); neither has been installed or run.
 
 **Sources.** None in the brief or the 2-pager.
