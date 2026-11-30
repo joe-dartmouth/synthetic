@@ -36,6 +36,10 @@ def test_the_accuracy_reading_has_its_roles():
     assert {"accuracy.csv", "accuracy.log"} <= set(ROLES)
 
 
+def test_the_paired_and_merge_roles_are_named():
+    assert {"paired.csv", "paired.log", "merge.log"} <= set(ROLES)
+
+
 def test_every_run_path_in_the_docs_names_a_role():
     for path in (DEVELOPMENT, AGENTS):
         named = set(RUN_PATH.findall(path.read_text(encoding="utf-8")))

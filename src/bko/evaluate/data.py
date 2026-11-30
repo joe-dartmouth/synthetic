@@ -241,6 +241,10 @@ def records_split(
     return fixed(records, held=held, seed=seed)
 
 
+class RecordBuiltFrameError(ValueError):
+    """`frame`'s refusal of a dataset whose frame is built from its loaded records."""
+
+
 def frame(dataset: Dataset) -> FrameSpec:
     """The frame `load` gives `dataset`'s records, read with no data loaded.
 
@@ -249,8 +253,8 @@ def frame(dataset: Dataset) -> FrameSpec:
     base's.
 
     Raises:
-        ValueError: For `diabetes-codes`, the TableShift datasets and the catalogued datasets,
-            whose frames are built from their records.
+        RecordBuiltFrameError: For `diabetes-codes` and its row-swap variants, the TableShift
+            datasets and the catalogued datasets, whose frames are built from their records.
     """
     match dataset:
         case Dataset.UCI:
@@ -281,7 +285,7 @@ def frame(dataset: Dataset) -> FrameSpec:
             | Dataset.PHYSIONET2012
         ):
             msg = f"the {dataset} frame is built from its records; load them"
-            raise ValueError(msg)
+            raise RecordBuiltFrameError(msg)
         case _:
             assert_never(dataset)
 

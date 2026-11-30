@@ -130,7 +130,7 @@ root or to see the module's own code, run it directly:
   in-domain training split with the in-domain test split held, and `tableshift-ood` the same
   training split with the out-of-domain test split held; every holdout seed holds out the same
   test records (`bko.evaluate.data.held_split`), and the field rows are the lab rows alone.
-  `attribution` refuses both, since it loads no records to build their frame.
+  `attribution` loads the run's records to build either frame.
   `tests/test_datasets_tableshift_pinned.py` checks the partition's sizes against TableShift's
   Table 12 and the flagged cells of the in-domain training split; the gate skips it, and
   `--releases` runs it:
@@ -516,7 +516,7 @@ training fraction, removal fraction, cutoff or commit would. A key an older line
 the value its runs used, as `bko.evaluate.run_folder.ASSUMED` lists for the `experiment` line and
 `agreement=none` for the `data` line:
 
-    test ! -e runs/<run-id>/scores.csv && uv run --no-sync python -m bko.evaluate merge e3 runs/<run-id-a>/scores.csv runs/<run-id-b>/scores.csv > runs/<run-id>/scores.csv
+    test ! -e runs/<run-id>/scores.csv && test ! -e runs/<run-id>/merge.log && uv run --no-sync python -m bko.evaluate merge e3 runs/<run-id-a>/scores.csv runs/<run-id-b>/scores.csv > runs/<run-id>/scores.csv 2> runs/<run-id>/merge.log </dev/null
 
 `compare e3 runs/<run-id>/scores.csv` then reads the merged file as one run's. A merge logs to
 stderr, at INFO, first the `versions` line, then one line per input as it reads it,
@@ -1683,20 +1683,25 @@ names, ranked after `knowledge` and before `donor`; `prompt`, a Messages record'
 rewritten one; `method-seed`, any other, a PRAM-changed field and every field of an `untraced`
 record among them. A pooled field of `bko-donor`, `bko-pool-random` or
 `bko-pool-all` is `donor`, and a `bko-kb` record's mapped fields are `knowledge` and its `age`
-`method-seed`. It reads an arm's kind from each line, reads no data and
-makes no API call. Each record arm's fill gets one row per class, zeros included, in the unit
-`field`, but a `donor-mean` row only for an arm whose spec sets `microaggregate`, so every other
-fill's rows keep their bytes, and a fill naming an averaged field under any other arm exits 2; a
-baseline's fill gets one `method-seed` row in the unit `fill`, since its trace holds no
-record. `<run>` names the dataset whose field rows and frame columns are read, and `--trace`
+`method-seed`. It reads an arm's kind from each line and makes no API call. It reads no data,
+except for a frame built from its records, which it loads from `--data-dir` to build the frame,
+fetching the pinned archive into the data root if absent: `diabetes-codes` and its row-swap
+variants, `tableshift-id`, `tableshift-ood` and the catalogued datasets (SUPPORT2, ACS, NHANES,
+NHAMCS and PhysioNet 2012). Each record arm's fill gets one row per class, zeros included, in
+the unit `field`, but a `donor-mean` row only for an arm whose spec sets `microaggregate`, so
+every other fill's rows keep their bytes, and a fill naming an averaged field under any other
+arm exits 2; a baseline's fill gets one `method-seed` row in the unit `fill`, since its trace
+holds no record. `<run>` names the dataset whose field rows and frame columns are read, and `--trace`
 takes one or more files:
 
-    mkdir -p runs/<run-id> && test ! -e runs/<run-id>/attribution.csv && test ! -e runs/<run-id>/attribution.log && uv run --no-sync python -m bko.evaluate attribution <run> --trace runs/<trace-id>/trace.jsonl <more>... > runs/<run-id>/attribution.csv 2> runs/<run-id>/attribution.log </dev/null
+    mkdir -p runs/<run-id> && test ! -e runs/<run-id>/attribution.csv && test ! -e runs/<run-id>/attribution.log && uv run --no-sync python -m bko.evaluate attribution <run> --trace runs/<trace-id>/trace.jsonl <more>... [--data-dir DIR] > runs/<run-id>/attribution.csv 2> runs/<run-id>/attribution.log </dev/null
 
-- **Log lines**: `versions commit=` first; `attribution spec=` once per fill of a perturbation
-  arm outside the direct arms (`bko-direct-perturbed`) names every field of the `bko-direct`
-  spec its unchanged fields are read over, so it gains each field the spec gains; `attribution trace=` per file names its sha256, its lines and its
-  `untraced` records; `attribution rows=` closes with the CSV's data rows, its sha256 and the file
+- **Log lines**: `versions commit=` first; for a frame built from its records, the dataset
+  loader's lines and `attribution frame dataset=%s source=records digest=%s`, the loaded data's
+  digest; `attribution spec=` once per fill of a perturbation arm outside the direct arms
+  (`bko-direct-perturbed`) names every field of the `bko-direct` spec its unchanged fields are
+  read over, so it gains each field the spec gains; `attribution trace=` per file names its
+  sha256, its lines and its `untraced` records; `attribution rows=` closes with the CSV's data rows, its sha256 and the file
   count.
 - **Exit codes**: 0 the CSV is written; 1 an unexpected error, with its traceback; 2 a file that
   cannot be read or is not UTF-8; a line that is not a JSON object or not the shape `trace`
@@ -1704,6 +1709,67 @@ takes one or more files:
   and hyphens; a holdout, arm and record id that two lines across the files name; a record whose
   fields are not `<run>`'s frame columns; a fill whose lines are of two kinds; a `perturb` key
   under an arm that is not a perturbation arm; or a direct line whose arm is not a direct arm.
+  For a frame built from its records, the dataset loader's errors exit as they do for `score`.
+
+**`paired`** reads contrasts of one run outside E1's criteria (ADR
+[`research/paired-contrast-reading`](adr/research/paired-contrast-reading.md)). Over a scores CSV,
+each `--pair ARM:AGAINST` and `--measure` is read in one `--scope` and `--source` (default
+`augmented`) as `compare` reads its intervals: `ARM` less `AGAINST` per holdout, the corrected
+resampled t interval at the held-out ratio `compare` reads, family 1, at `--confidence` (default:
+the run's confidence). For the same pair, measure and scope its interval is `compare`'s
+`unjudged` one when every holdout is defined; `compare` reads no contrast with an undefined
+holdout. Each row adds a two-sided p from the same t scale and Holm's step-down adjusted
+p over the invocation's defined contrasts and the defined `p` values of each `--holm-with` file,
+an earlier invocation's `paired.csv` of the same run. Holm's family runs one way: a file's
+`p_holm` is family-wide only when its invocation's `--holm-with` named every other file of the
+family, so an earlier file is read again, into a new folder, with `--holm-with` naming the later
+ones. A holdout where either score is absent or
+blank is left out and counted; a contrast with fewer than 2 defined holdouts is written with
+empty cells and stays out of the Holm family. It writes no verdict and makes no API call:
+
+    mkdir -p runs/<run-id> && test ! -e runs/<run-id>/paired.csv && test ! -e runs/<run-id>/paired.log && uv run --no-sync python -m bko.evaluate paired <run> runs/<scores-id>/scores.csv --pair <arm>:<against> --measure <measure> --scope <scope> [--source <source>] [--confidence <level>] [--holm-with runs/<paired-id>/paired.csv]... > runs/<run-id>/paired.csv 2> runs/<run-id>/paired.log </dev/null
+
+Over a `contradictions --rows` CSV, `--kind` names a kind of its `kind` column, repeatable, and
+`--ratio-from` the run's scores file, which gives the held-out ratio; `--total` reads the
+per-holdout sum of two or more kinds as one series, its measure the kinds joined by `+`. A
+counts row has source `added` and scope `all`, and a blank count, which `contradictions --rows`
+writes for a fill it cannot count, is left out and counted as a blank score is:
+
+    mkdir -p runs/<run-id> && test ! -e runs/<run-id>/paired.csv && test ! -e runs/<run-id>/paired.log && uv run --no-sync python -m bko.evaluate paired <run> runs/<counts-id>/contradictions.csv --pair <arm>:<against> --kind <kind> [--kind <kind>]... [--total] --ratio-from runs/<scores-id>/scores.csv [--confidence <level>] [--holm-with runs/<paired-id>/paired.csv]... > runs/<run-id>/paired.csv 2> runs/<run-id>/paired.log </dev/null
+
+- **What it writes**: the columns
+  `arm,against,source,measure,scope,confidence,mean,low,high,holdouts,differing,undefined,p,p_holm`,
+  one row per pair and measure or kind, each pair's in turn in the order given; `holdouts`
+  counts the defined holdouts and `differing` those whose two values differ.
+- **Log lines**: `versions commit=` first; then
+  `paired run=%s input=%s path=%s sha256=%s holdouts=%d confidence=%s`, `input` `scores` or
+  `counts`; for counts, `paired ratio=%r path=%s sha256=%s` and one
+  `paired sizes arm=%s against=%s holdouts=%d differing=%d` line per pair, the holdouts whose two
+  fills' `rows` differ; one `paired holm-with path=%s sha256=%s defined=%d` line per
+  `--holm-with` file; one
+  `paired arm=%s against=%s source=%s measure=%s scope=%s mean=%.6f low=%.6f high=%.6f holdouts=%d differing=%d undefined=%d p=%.6g p_holm=%.6g family=%d`
+  line per defined contrast, or
+  `paired skip arm=%s against=%s source=%s measure=%s scope=%s reason=undefined defined=%d total=%d`,
+  `total` the run's holdouts;
+  and last `paired rows=%d sha256=%s family=%d undefined=%d`, the CSV's rows, its sha256, the
+  Holm family's size and the contrasts with no interval.
+- **Exit codes**: 0 the CSV is written; 1 an unexpected error, with its traceback; 2 a usage
+  error (no `--pair`, both or neither of `--measure` and `--kind`, a measure, scope or source
+  the scores do not name, a kind `contradictions --rows` does not write, or a confidence outside
+  (0, 1)), a pair naming one arm twice, a repeated pair, measure or kind, `--measure` without
+  `--scope` or with `--ratio-from` or `--total`, `--kind` with `--scope` or `--source`, without
+  `--ratio-from` or with `--total` and one kind, a file or `--ratio-from` file whose holdouts are
+  not the run's, a series the file lacks (named by arm, source, measure and scope), no held-out
+  ratio, a missing file, or a `--holm-with` file with no sibling log (the file's name with
+  `.log`), whose sibling log holds other than exactly one `paired run=` line, of another run, or
+  holding a contrast this invocation or another `--holm-with` file reads; 3 a file that is not
+  UTF-8, a scores file or `--ratio-from` file that breaks the scores' format, a counts file or
+  `--holm-with` file the CSV reader refuses, a counts file whose columns are not
+  `holdout,arm,rows,kind,count`, whose holdout, fill size or non-blank count is not a whole
+  number of at most 15 digits, whose kind is not one it writes, that repeats a holdout, arm and
+  kind or gives one holdout's fill of an arm two sizes, or a `--holm-with` file whose columns are
+  not the ones above, a row of another width, or a non-blank `p` that is not a number in [0, 1];
+  a blank `p` stays out of the family.
 
 **`accuracy`** writes accuracy at the 0.5 cutoff for a run on a fixed test split, such as P1's,
 from its `scores.csv` (ADR
@@ -2552,6 +2618,7 @@ home; this table mirrors it, and `tests/test_run_folders.py` holds the two equal
 | `calls.jsonl` | the call log of a run that calls the Messages API |
 | `scores.csv` | `python -m bko.evaluate score`'s stdout |
 | `scores.log` | its stderr |
+| `merge.log` | `python -m bko.evaluate merge`'s stderr; its stdout is `scores.csv` |
 | `server.log` | the local model server's output, written by the operator's serve command |
 | `holdout-candidates.jsonl` | every candidate a run's BKO arms generated, per holdout |
 | `rows.jsonl` | `python -m bko.evaluate rows`'s store of every fill, per holdout |
@@ -2559,6 +2626,8 @@ home; this table mirrors it, and `tests/test_run_folders.py` holds the two equal
 | `rehearsal` | `python -m bko.evaluate launch --rehearse`'s directory of the run's roles |
 | `criteria.csv` | `python -m bko.evaluate compare`'s stdout |
 | `criteria.log` | its stderr |
+| `paired.csv` | `python -m bko.evaluate paired`'s stdout |
+| `paired.log` | its stderr |
 | `likelihood.csv` | `python -m bko.evaluate likelihood`'s stdout |
 | `likelihood.log` | its stderr |
 | `privacy.csv` | `python -m bko.evaluate privacy`'s stdout |

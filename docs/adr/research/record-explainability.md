@@ -2,7 +2,7 @@
 status: accepted
 topic: research
 created: 2026-11-05
-updated: 2026-11-26
+updated: 2026-11-29
 ---
 # A record's explanation is the stored or re-derivable facts that determine it
 
@@ -126,6 +126,9 @@ is not. A baseline fits a method at a seed. A run folder keeps the call log, the
      lacks (`untraced`) is method and seed only, and the reading counts such records.
    * Baseline: one count per fill, method and seed only, in the unit `fill`, since the trace holds
      no baseline record.
+   * The reading reads no data for a frame built with none. For a frame whose codebook is built
+     from its loaded records, such as `diabetes-codes` and TableShift's, it loads the run's
+     records to build the frame, and reads them for nothing else.
 
 ## Rationale
 
@@ -163,6 +166,7 @@ folder.
 | Per-record attribution counts for a baseline | The trace holds no baseline record, only the fill's method and seed | 2026-11-24 |
 | A sixth attribution class for untraced Messages records | Each class names a value's source; an untraced record's fields are method and seed only, and the log counts the records | 2026-11-26 |
 | A new trace format for the attribution reading | Every class is read from the lines `trace` writes now | 2026-11-24 |
+| Refusing a frame built from its loaded records | E15's `diabetes-codes` runs then get no attribution; loading the records builds the frame and reads nothing else | 2026-11-27 |
 
 ## Enforcement
 

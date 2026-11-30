@@ -1,0 +1,294 @@
+"""The files `python -m bko.evaluate paired` reads besides a scores CSV, and the checks on them.
+
+`count_series` reads a `contradictions --rows` CSV (`bko.evaluate.added_contradictions`) as
+series by kind, or by the sum of kinds; `ratio_from` reads the held-out ratio a counts reading
+takes from a scores file of the same run; `joined` reads the `p` values of other invocations'
+`paired.csv` files of the same run for Holm's family. `bko.evaluate.paired` holds the reading
+(ADR `research/paired-contrast-reading`).
+"""
+
+from __future__ import annotations
+
+import csv
+import hashlib
+import io
+import logging
+import math
+import re
+from collections.abc import Collection, Mapping, Sequence
+from pathlib import Path
+from typing import Final
+
+from bko.evaluate.added_contradictions import ADDED_COLUMNS, ADDED_KINDS
+from bko.evaluate.criteria import held_out_ratio_of, series_of
+from bko.evaluate.errors import EvaluationError, ScoresFormatError
+from bko.evaluate.scores import Source, decoded, parse
+
+
+logger = logging.getLogger("bko.evaluate")
+
+type SeriesKey = tuple[str, str, str, str]
+"""One series of values across holdouts: arm, source, measure and scope."""
+
+PAIRED_COLUMNS: Final = (
+    "arm",
+    "against",
+    "source",
+    "measure",
+    "scope",
+    "confidence",
+    "mean",
+    "low",
+    "high",
+    "holdouts",
+    "differing",
+    "undefined",
+    "p",
+    "p_holm",
+)
+"""The paired CSV's columns, in order."""
+
+CONTRAST: Final = ("arm", "against", "source", "measure", "scope")
+"""The paired CSV's columns that name a contrast."""
+
+COUNTS_SOURCE: Final = str(Source.ADDED)
+"""The source a counts series is written with: the fill's added rows."""
+
+COUNTS_SCOPE: Final = "all"
+"""The scope a counts series is written with."""
+
+RUN_LINE: Final = re.compile(r"\bpaired run=(\S+) input=")
+"""The opening line of a `paired.log`, which names its run."""
+
+WHOLE: Final = re.compile(r"[0-9]{1,15}")
+"""A count, a fill's size or a holdout: a whole number of at most 15 decimal digits, exact as a
+float."""
+
+
+def check_holdouts(held: Collection[int], holdouts: Sequence[int], run: str) -> None:
+    """Refuse `held`, a file's holdouts, unless they are the run's `holdouts`.
+
+    Raises:
+        EvaluationError: If they are not.
+    """
+    missing = sorted(set(holdouts) - set(held))
+    extra = sorted(set(held) - set(holdouts))
+    if missing or extra:
+        msg = (
+            f"the file's holdouts are not the run's: missing {missing}, not the run's {extra} "
+            f"(run {run!r})"
+        )
+        raise EvaluationError(msg)
+
+
+def check_series(
+    series: Mapping[SeriesKey, object], pairs: Sequence[tuple[SeriesKey, SeriesKey]]
+) -> None:
+    """Refuse `pairs` unless `series` holds every key they read.
+
+    Raises:
+        EvaluationError: If it lacks one, named by arm, source, measure and scope.
+    """
+    for pair in pairs:
+        for key in pair:
+            if key not in series:
+                arm, source, measure, scope = key
+                msg = (
+                    f"the file holds no series arm={arm} source={source} measure={measure} "
+                    f"scope={scope}"
+                )
+                raise EvaluationError(msg)
+
+
+def count_series(
+    text: str, kinds: Sequence[str], *, total: bool
+) -> tuple[dict[SeriesKey, dict[int, float]], dict[str, dict[int, int]]]:
+    """A `contradictions --rows` CSV's series of `kinds`, and each arm's fill size by holdout.
+
+    Each kind's series is keyed `(arm, "added", kind, "all")`; with `total`, the kinds' sum per
+    holdout is one series, its measure the kinds joined by `+`, NaN at a holdout where a kind is
+    blank or absent. A blank count is NaN.
+
+    Raises:
+        ScoresFormatError: If the text is not CSV (`rows`), the columns are not
+            `ADDED_COLUMNS`, a row's width differs, its holdout, size or non-blank count is not a
+            whole number (`WHOLE`), its arm is empty, its kind is not one of `ADDED_KINDS`, a
+            holdout, arm and kind repeat, or one holdout's fill of an arm has two sizes.
+    """
+    rows = _rows(text, "the counts")
+    if not rows or tuple(rows[0]) != ADDED_COLUMNS:
+        msg = f"the counts' columns are {rows[0] if rows else []}, not {list(ADDED_COLUMNS)}"
+        raise ScoresFormatError(msg)
+    values: dict[tuple[str, str], dict[int, float]] = {}
+    sizes: dict[str, dict[int, int]] = {}
+    for number, row in enumerate(rows[1:], start=2):
+        if len(row) != len(ADDED_COLUMNS):
+            msg = f"counts line {number} holds {len(row)} fields, not {len(ADDED_COLUMNS)}"
+            raise ScoresFormatError(msg)
+        holdout_text, arm, size_text, kind, count_text = row
+        if not arm or kind not in ADDED_KINDS:
+            msg = f"counts line {number} has an empty arm or a kind not of {list(ADDED_KINDS)}"
+            raise ScoresFormatError(msg)
+        holdout = _whole(holdout_text, number)
+        size = _whole(size_text, number)
+        held = values.setdefault((arm, kind), {})
+        if holdout in held:
+            msg = f"counts line {number} repeats holdout {holdout}, arm {arm} and kind {kind}"
+            raise ScoresFormatError(msg)
+        held[holdout] = math.nan if not count_text else float(_whole(count_text, number))
+        if sizes.setdefault(arm, {}).setdefault(holdout, size) != size:
+            msg = f"counts line {number} gives holdout {holdout}'s fill of {arm} a second size"
+            raise ScoresFormatError(msg)
+    series: dict[SeriesKey, dict[int, float]] = {}
+    if not total:
+        for (arm, kind), held in values.items():
+            if kind in kinds:
+                series[arm, COUNTS_SOURCE, kind, COUNTS_SCOPE] = held
+        return series, sizes
+    for arm, held in sizes.items():
+        parts = [values.get((arm, kind)) for kind in kinds]
+        if any(part is None for part in parts):
+            continue
+        series[arm, COUNTS_SOURCE, "+".join(kinds), COUNTS_SCOPE] = {
+            holdout: sum(part.get(holdout, math.nan) for part in parts if part is not None)
+            for holdout in held
+        }
+    return series, sizes
+
+
+def _rows(text: str, name: str) -> list[list[str]]:
+    """`text`'s CSV rows; `name` names the file in the refusal.
+
+    Raises:
+        ScoresFormatError: If the reader refuses it, as for a field over its limit.
+    """
+    try:
+        return list(csv.reader(io.StringIO(text)))
+    except csv.Error as exc:
+        msg = f"{name} cannot be read as CSV: {exc}"
+        raise ScoresFormatError(msg) from exc
+
+
+def _whole(text: str, number: int) -> int:
+    """`text` as a whole number, from counts line `number`.
+
+    Raises:
+        ScoresFormatError: If it is not one of `WHOLE`'s digits.
+    """
+    if WHOLE.fullmatch(text) is None:
+        msg = f"counts line {number} holds {text!r}, which is not a whole number"
+        raise ScoresFormatError(msg)
+    return int(text)
+
+
+def log_sizes(sizes: Mapping[str, Mapping[int, int]], pairs: Sequence[tuple[str, str]]) -> None:
+    """Log, per pair of arms, the holdouts both fills hold and those whose sizes differ."""
+    for arm, against in pairs:
+        ours, theirs = sizes.get(arm, {}), sizes.get(against, {})
+        both = sorted(set(ours) & set(theirs))
+        logger.info(
+            "paired sizes arm=%s against=%s holdouts=%d differing=%d",
+            arm,
+            against,
+            len(both),
+            sum(ours[holdout] != theirs[holdout] for holdout in both),
+        )
+
+
+def ratio_from(path: Path, holdouts: Sequence[int], run: str) -> float:
+    """The held-out ratio of the scores file at `path`, of the run `run`, logged.
+
+    Raises:
+        EvaluationError: If the file's holdouts are not `holdouts` or it holds no held-out ratio.
+        ScoresFormatError: As `parse`.
+        OSError: If it cannot be read.
+    """
+    raw = path.read_bytes()
+    scores = parse(decoded(raw))
+    check_holdouts({score.holdout for score in scores}, holdouts, run)
+    ratio = held_out_ratio_of(series_of(scores))
+    logger.info("paired ratio=%r path=%s sha256=%s", ratio, path, hashlib.sha256(raw).hexdigest())
+    return ratio
+
+
+def joined(paths: Sequence[Path], run: str, own: Collection[tuple[str, ...]]) -> list[float]:
+    """The defined `p` values of each `--holm-with` file, logged per file.
+
+    Args:
+        paths: The `paired.csv` files.
+        run: The run the invocation reads; each file's sibling `.log` must name it.
+        own: The invocation's contrasts, each as `CONTRAST`'s values.
+
+    Raises:
+        EvaluationError: If a file has no sibling `.log`, its log names no run or another run, or
+            a contrast is read twice across the invocation and the files.
+        ScoresFormatError: If a file is not UTF-8 or not CSV, its columns are not
+            `PAIRED_COLUMNS`, a row's width differs, or a non-blank `p` is not a number in [0, 1].
+        OSError: If a file cannot be read.
+    """
+    seen = set(own)
+    found: list[float] = []
+    for path in paths:
+        raw = path.read_bytes()
+        rows = _rows(decoded(raw), str(path))
+        if not rows or tuple(rows[0]) != PAIRED_COLUMNS:
+            msg = f"{path}'s columns are {rows[0] if rows else []}, not {list(PAIRED_COLUMNS)}"
+            raise ScoresFormatError(msg)
+        _check_run(path, run)
+        defined = 0
+        for row in rows[1:]:
+            if len(row) != len(PAIRED_COLUMNS):
+                msg = f"{path} holds a row of {len(row)} fields, not {len(PAIRED_COLUMNS)}"
+                raise ScoresFormatError(msg)
+            fields = dict(zip(PAIRED_COLUMNS, row, strict=True))
+            contrast = tuple(fields[column] for column in CONTRAST)
+            if contrast in seen:
+                msg = f"the contrast {' '.join(contrast)} is read twice; {path} holds it again"
+                raise EvaluationError(msg)
+            seen.add(contrast)
+            if not fields["p"]:
+                continue
+            found.append(_probability(fields["p"], path))
+            defined += 1
+        logger.info(
+            "paired holm-with path=%s sha256=%s defined=%d",
+            path,
+            hashlib.sha256(raw).hexdigest(),
+            defined,
+        )
+    return found
+
+
+def _probability(text: str, path: Path) -> float:
+    """`text`, a `p` of the file at `path`, as a finite number in [0, 1].
+
+    Raises:
+        ScoresFormatError: If it is not one.
+    """
+    try:
+        value = float(text)
+    except ValueError:
+        value = math.nan
+    if not 0 <= value <= 1:
+        msg = f"{path} holds a p that is not a number in [0, 1]: {text!r}"
+        raise ScoresFormatError(msg)
+    return value
+
+
+def _check_run(path: Path, run: str) -> None:
+    """Refuse `path` unless its sibling `.log` opens one `paired` reading of the run `run`.
+
+    Raises:
+        EvaluationError: If the log is missing, names no run or several, or names another run.
+    """
+    log = path.with_suffix(".log")
+    if not log.is_file():
+        msg = f"{path} has no sibling {log.name}, so its run cannot be checked"
+        raise EvaluationError(msg)
+    runs = RUN_LINE.findall(log.read_text(encoding="utf-8", errors="replace"))
+    if len(runs) != 1:
+        msg = f"{log} holds {len(runs)} `paired run=` lines, not 1"
+        raise EvaluationError(msg)
+    if runs[0] != run:
+        msg = f"{path} is the run {runs[0]}'s reading, not {run}'s"
+        raise EvaluationError(msg)

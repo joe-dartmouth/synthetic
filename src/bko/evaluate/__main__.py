@@ -2,7 +2,7 @@
 
 The subcommands are `score`, `compare`, `merge`, `shared`, `rows`, `panel`, `privacy`, `truth`,
 `representativeness`, `likelihood`, `contradictions`, `trace`, `attribution`, `syntheval`,
-`accuracy`, `launch` and `supervise`.
+`accuracy`, `paired`, `launch` and `supervise`.
 
 `score` loads the named run's dataset (`bko.evaluate.data`; for UCI it fetches UCI Heart Disease
 into the data root if it is absent), runs every arm of E1 on each of its holdouts and writes the
@@ -46,14 +46,22 @@ fill of RUN's stores instead (`bko.evaluate.added_contradictions`).
 `trace RUN --folder FOLDER --holdout H --arm ARM [--record N]` writes one JSON line per record of
 ARM's fill of holdout H in FOLDER with the facts that determine it, to stdout, with no API call
 (`bko.evaluate.trace`).
-`attribution RUN --trace PATH...` counts what each fill's record fields in the trace files can be
-attributed to, as CSV, with no API call (`bko.evaluate.attribution`).
+`attribution RUN --trace PATH... [--data-dir DIR]` counts what each fill's record fields in the
+trace files can be attributed to, as CSV, with no API call, loading the run's records from DIR
+only for a frame built from them (`bko.evaluate.attribution`).
 `syntheval RUN --folder FOLDER --rows PATH [--bench-dir DIR]` scores each replica fill of the store
 at PATH under SynthEval's metrics in DIR's `.venv`, by default this checkout's `bench/syntheval/`,
 to stdout as CSV (`bko.evaluate.syntheval_reading`).
 `accuracy RUN SCORES` derives each holdout's accuracy at the 0.5 cutoff per arm, source and
 model from the scores of a run on a fixed test split, with the label mean over its held records
 as the prevalence, to stdout as CSV, with no API call (`bko.evaluate.accuracy`).
+`paired [RUN] SCORES --pair ARM:AGAINST... --measure M... --scope S [--source SOURCE]
+[--confidence LEVEL] [--holm-with PAIRED_CSV]...` reads each pair's contrast in each measure with
+`compare`'s corrected interval, a two-sided p and Holm's adjusted p over the invocation and its
+`--holm-with` files, to stdout as CSV, with no API call (`bko.evaluate.paired`); `paired [RUN]
+COUNTS --pair ARM:AGAINST... --kind K... [--total] --ratio-from SCORES [--confidence LEVEL]
+[--holm-with PAIRED_CSV]...` reads a `contradictions --rows` CSV's kinds the same way, at the
+held-out ratio of the run's scores file.
 `likelihood [RUN] --candidates FILE...` reads one run's candidates files, one per slice of a sliced
 run, as one, and logs G7's gate (`bko.evaluate.likelihood`).
 `score --in-flight N` keeps at most N BKO calls in flight at once (`bko.generate.flight`).
@@ -86,14 +94,21 @@ run, a `privacy` run with no reference arm or removed cell, a `truth` run with n
 environment or whose script fails or runs past its timeout, a `trace` of a holdout, arm or
 record the folder does not hold or over a call log line it cannot read, an `accuracy` run with
 no fixed test split, one that sets `decontaminate` or whose test split is empty, `accuracy`
-scores whose holdouts or arms are not the run's or that hold no recall and precision, and scores
-whose validity cannot be read;
+scores whose holdouts or arms are not the run's or that hold no recall and precision, a `paired`
+reading of a pair naming one arm twice, a repeated pair, measure or kind, a measure with no scope
+or with `--ratio-from` or `--total`, a kind with a scope or source, with no `--ratio-from` or with
+`--total` and one kind, a file whose holdouts are not the run's or that lacks a series a pair
+reads, or a `--holm-with` file with no sibling log (its name with `.log`), whose sibling log
+holds other than exactly one `paired run=` line, of another run or repeating a contrast, and
+scores whose validity cannot be read;
 3 the data, a method's output, a scores file, a replay or a stopped log that cannot be resumed
 contradicts its contract, or a `shared`, `rows`, `panel`, `privacy`, `truth`,
 `representativeness`, `syntheval` or `trace` run folder or store fails an identity check, a
 `trace` re-draw and a `representativeness` folder's `scores.csv` whose sha256 is not its
 `scores` line's included, or a `contradictions --rows` store does, or an `accuracy` scores file
-holds a recall without its precision, or the reverse, or a recall and precision no calls give.
+holds a recall without its precision, or the reverse, or a recall and precision no calls give,
+or a `paired` counts file breaks the `contradictions --rows` CSV's format, or a `paired
+--holm-with` file's columns are not the paired CSV's or it holds a non-blank `p` outside [0, 1].
 """
 
 from __future__ import annotations
@@ -127,6 +142,7 @@ from bko.evaluate.launch import launch
 from bko.evaluate.likelihood import candidates_file, likelihood
 from bko.evaluate.merge import merge
 from bko.evaluate.named_runs import NamedRun, sliced
+from bko.evaluate.paired import run_paired
 from bko.evaluate.provenance import log_experiment, log_versions
 from bko.evaluate.reader_commands import (
     _contradictions,
@@ -202,6 +218,7 @@ _NAMED: Final[Mapping[str, Callable[[argparse.Namespace, Context], str]]] = Mapp
         "attribution": run_attribution,
         "syntheval": run_syntheval,
         "accuracy": run_accuracy,
+        "paired": run_paired,
     }
 )
 """The subcommands that read their named run's context alone, by name."""

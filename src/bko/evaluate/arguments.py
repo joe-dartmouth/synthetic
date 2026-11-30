@@ -16,6 +16,7 @@ from bko.evaluate.contradictions import add_parser as add_contradictions
 from bko.evaluate.launch import MAX_RETRIES, RETRIES
 from bko.evaluate.membership import add_parser as add_privacy
 from bko.evaluate.named_runs import DEFAULT_RUN
+from bko.evaluate.paired import add_parser as add_paired
 from bko.evaluate.panel import add_parser as add_panel
 from bko.evaluate.representativeness import add_parser as add_representativeness
 from bko.evaluate.rows import add_parser as add_rows
@@ -165,6 +166,7 @@ def parser(description: str | None) -> argparse.ArgumentParser:
         add_attribution,
         add_syntheval,
         add_accuracy,
+        add_paired,
     ):
         add(commands)
     liking = commands.add_parser(

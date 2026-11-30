@@ -4,8 +4,9 @@
 field's class: a knowledge fact, a donor mean, a training donor id, a prompt section only, or the
 method and seed only (ADR `research/record-explainability`, decision 7). `arm_kind` reads an
 arm's kind from one trace line and `classify` gives each of the line's fields its class. A
-baseline's trace holds no record, so its fill counts once, in the unit `fill`. It reads no data
-and makes no API call.
+baseline's trace holds no record, so its fill counts once, in the unit `fill`. It reads no data,
+but for a frame built from its records, whose records it loads to build the frame, fetching an
+absent pinned archive into the data root, and makes no API call.
 """
 
 from __future__ import annotations
@@ -23,12 +24,13 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Final, cast
 
-from bko.evaluate.data import Dataset, field_rows, frame
+from bko.evaluate.data import Dataset, RecordBuiltFrameError, field_rows, frame, load
 from bko.evaluate.errors import EvaluationError
 from bko.evaluate.experiment import COHERENT_ARM, DIRECT_ARMS, PERTURBED_ARM, PRAM_ARM
 from bko.evaluate.named_runs import DEFAULT_RUN
 from bko.evaluate.provenance import log_versions
 from bko.evaluate.run_folder import base
+from bko.evaluate.scoring import data_dir
 from bko.generate.draw_spec import DEFAULT_SPEC
 
 
@@ -357,49 +359,42 @@ def _check_columns(
     raise EvaluationError(msg)
 
 
-def mapped_fields(dataset: Dataset, context: Context) -> frozenset[str]:
-    """The fields a `when` clause of `dataset`'s field rows reads, its frame's label aside.
+def mapped_fields(dataset: Dataset, context: Context, spec: FrameSpec) -> frozenset[str]:
+    """The fields a `when` clause of `dataset`'s field rows reads, `spec`'s label aside.
 
-    The rows are `bko.evaluate.data.field_rows`', so no data is loaded.
-
-    Raises:
-        EvaluationError: As `_frame`.
+    The rows are `bko.evaluate.data.field_rows`', so no data is loaded; `spec` is `dataset`'s
+    frame, built with or without its records.
     """
-    label = _frame(dataset).label
     rows = field_rows(dataset, context)
-    return frozenset(c.field for row in rows for c in row.when if c.field != label)
+    return frozenset(c.field for row in rows for c in row.when if c.field != spec.label)
 
 
 def run_attribution(args: argparse.Namespace, named: Context) -> str:
     """The `attribution` command over `named`, the context of the run `args.run`.
 
-    Logs the `versions` line first.
+    Logs the `versions` line first. The frame is built with no data where it can be; one built
+    from its records (`bko.evaluate.data.RecordBuiltFrameError`) is built by loading the run's
+    records from `--data-dir`, fetching an absent pinned archive, logged as an `attribution frame`
+    line with the data's digest.
 
     Raises:
-        EvaluationError: As `_frame`, or as `attribution`.
+        EvaluationError: As `attribution`, or as the dataset's loader.
     """
-    columns = frozenset(_frame(named.dataset).columns)
     log_versions()
-    return attribution(
-        args.traces, run=args.run, mapped=mapped_fields(named.dataset, named), columns=columns
-    )
-
-
-def _frame(dataset: Dataset) -> FrameSpec:
-    """`dataset`'s frame, read with no data loaded, as attribution reads it.
-
-    Raises:
-        EvaluationError: For a dataset whose frame is built from its loaded records, the ones
-            `bko.evaluate.data.frame` refuses.
-    """
     try:
-        return frame(dataset)
-    except ValueError as error:
-        msg = (
-            f"attribution reads no data, and the {dataset} frame's codebook is built from its "
-            "loaded records; attribution does not run on it"
+        spec = frame(named.dataset)
+    except RecordBuiltFrameError:
+        data = load(named.dataset, data_dir(args), named)
+        spec = data.frame
+        logger.info(
+            "attribution frame dataset=%s source=records digest=%s", named.dataset, data.digest
         )
-        raise EvaluationError(msg) from error
+    return attribution(
+        args.traces,
+        run=args.run,
+        mapped=mapped_fields(named.dataset, named, spec),
+        columns=frozenset(spec.columns),
+    )
 
 
 def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
@@ -417,4 +412,12 @@ def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
         required=True,
         metavar="PATH",
         help="a trace.jsonl that `trace` wrote; one or more",
+    )
+    reading.add_argument(
+        "--data-dir",
+        type=Path,
+        default=None,
+        help="the data root, read only for a frame built from its records (diabetes-codes and "
+        "its variants, TableShift's and the catalogued datasets'), whose pinned archive is "
+        "fetched into it if absent; default: the repository's",
     )
