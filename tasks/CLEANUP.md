@@ -103,6 +103,28 @@ links to where its blocker is tracked.
 
   **Trigger:** the first reader that parses a `shortfall` line.
 
+## generate
+
+- **`cleanup:generate/logic-draw-refuses-sparse-cell`: `bko-logic`'s draw stops a run on a sparse
+  cell.** On E13's Synthea removal, `bko-logic`'s gap fill on holdout 8 refused all five attempts
+  and the run stopped (`runs/e13-1/scores.log`):
+
+  ```
+  2026-11-29 17:27:23,850-0500 WARNING bko.evaluate.run: retry holdout=8 arm=bko-logic attempt=4 reason=>=65/female/1 cannot draw stroke_disorder: no training record matches the draw
+  2026-11-29 17:27:23,861-0500 ERROR bko.evaluate.run: refused holdout=8 arm=bko-logic attempts=5
+  ```
+
+  `_pick` (`src/bko/generate/donors.py`) finds no training record that matches the drawn
+  `stroke_disorder` field and raises. Deferred because no registered E13 contrast reads `bko-logic`,
+  and E13 was rerun without it as `e13-controls`.
+
+  **What discharges it:** `bko-logic`'s forced pattern falls back, or refuses the attempt without
+  stopping the run, with a test on a cell that holds no matching donor; or the arm is dropped from
+  the confirmatory ablations.
+
+  **Trigger:** unit [`evaluate-confirmatory-registration`](evaluate-confirmatory-registration.md),
+  which lists `bko-logic` as a confirmatory ablation.
+
 ## slm
 
 - **`cleanup:slm/share-run-keeps-dropped-rows`: `bko.slm` trains on a synthetic-share run's
