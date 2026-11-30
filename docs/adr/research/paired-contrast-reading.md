@@ -41,8 +41,9 @@ family.
    underflows to 0, the p reads 1 when the mean is 0 and 0 otherwise, so a constant nonzero
    contrast reads p = 0 whatever the holdout count.
 4. **Holm.** Holm's step-down adjustment over the defined contrasts of one invocation and the
-   defined `p` values of each `paired.csv` named by `--holm-with`, which must come from the same
-   run. Each row carries its `p` and its `p_holm`. The join runs one way: a file's `p_holm` is
+   defined `p` values of each `paired.csv` named by `--holm-with`. A family may span runs, such as E19's two
+   frames; each file names its run in its sibling log, and the same pair read on two runs is two
+   contrasts. Each row carries its `p` and its `p_holm`. The join runs one way: a file's `p_holm` is
    family-wide only when its invocation's `--holm-with` named every other file of the family, so
    an earlier file is read again, into a new folder, with `--holm-with` naming the later ones.
 5. **Undefined holdouts.** A holdout where either score is absent or blank, or a count is blank,

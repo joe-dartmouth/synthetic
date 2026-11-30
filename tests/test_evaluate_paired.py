@@ -324,7 +324,7 @@ def test_holm_with_joins_another_invocations_p_values(tmp_path, caplog):
     union = holm([a["p"][0], b["p"][0]])
     _, a_joined = invocation(tmp_path, "aj", path, "smote:none", caplog, "--holm-with", str(b_path))
     assert a_joined["p_holm"][0] == pytest.approx(union[0])
-    holm_line = r"paired holm-with path=\S+ sha256=[0-9a-f]{64} defined=1$"
+    holm_line = r"paired holm-with path=\S+ sha256=[0-9a-f]{64} run=e1 defined=1$"
     assert re.search(holm_line, caplog.text, re.MULTILINE)
     _, b_joined = invocation(
         tmp_path, "bj", path, "smote:class-weight", caplog, "--holm-with", str(a_path)
@@ -333,28 +333,30 @@ def test_holm_with_joins_another_invocations_p_values(tmp_path, caplog):
     assert paired_lines(caplog)[0].endswith(" family=2")
 
 
-def test_holm_with_refuses_another_runs_file(tmp_path, caplog):
+def test_holm_with_joins_another_runs_file(tmp_path, caplog):
     path = two_pairs(tmp_path)
-    a_path, _ = invocation(tmp_path, "a", path, "smote:none", caplog)
+    a_path, a = invocation(tmp_path, "a", path, "smote:none", caplog)
     log = a_path.with_suffix(".log")
     log.write_text(log.read_text(encoding="utf-8").replace("paired run=e1 ", "paired run=e9 "))
-    code, _ = run(
-        [
-            "paired",
-            str(path),
-            "--pair",
-            "smote:class-weight",
-            "--measure",
-            "recall",
-            "--scope",
-            "all",
-            "--holm-with",
-            str(a_path),
-        ],
-        caplog=caplog,
+    _, b = invocation(tmp_path, "b", path, "smote:class-weight", caplog, "--holm-with", str(a_path))
+    union = holm([a["p"][0], b["p"][0]])
+    assert b["p_holm"][0] == pytest.approx(union[1])
+    assert re.search(
+        r"paired holm-with path=\S+ sha256=[0-9a-f]{64} run=e9 defined=1$",
+        caplog.text,
+        re.MULTILINE,
     )
-    assert code == 2
-    assert "e9" in caplog.text
+    assert paired_lines(caplog)[0].endswith(" family=2")
+
+
+def test_holm_with_reads_the_same_pair_of_another_run_as_a_second_contrast(tmp_path, caplog):
+    path = two_pairs(tmp_path)
+    a_path, a = invocation(tmp_path, "a", path, "smote:none", caplog)
+    log = a_path.with_suffix(".log")
+    log.write_text(log.read_text(encoding="utf-8").replace("paired run=e1 ", "paired run=e9 "))
+    _, b = invocation(tmp_path, "b", path, "smote:none", caplog, "--holm-with", str(a_path))
+    assert b["p_holm"][0] == pytest.approx(holm([a["p"][0], b["p"][0]])[1])
+    assert paired_lines(caplog)[0].endswith(" family=2")
 
 
 def test_holm_with_refuses_a_file_without_its_log(tmp_path, caplog):
@@ -444,7 +446,9 @@ def test_holm_with_skips_a_blank_p(tmp_path, caplog):
     code, _ = run([*argv, "--scope", "all", "--holm-with", str(a_path)], caplog=caplog)
     assert code == 0
     assert re.search(
-        r"paired holm-with path=\S+ sha256=[0-9a-f]{64} defined=0$", caplog.text, re.MULTILINE
+        r"paired holm-with path=\S+ sha256=[0-9a-f]{64} run=e1 defined=0$",
+        caplog.text,
+        re.MULTILINE,
     )
     assert paired_lines(caplog)[0].endswith(" family=1")
 
