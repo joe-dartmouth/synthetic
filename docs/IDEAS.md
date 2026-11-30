@@ -134,10 +134,10 @@ on the table.
 **Status.** CLLM is built as two comparison arms, `cllm` with its curation and `cllm-uncurated`
 without it (ADR [`research/cllm-arm-design`](adr/research/cllm-arm-design.md)); their runs and
 measures are [EVIDENCE.md](EVIDENCE.md#b3-cllm-arms) B3. GReaT and
-REaLTabFormer were ruled out for the training cost the brief's GReaT figures show. The request to
-make every modern technique a run baseline reverses that, and unit
-[`paper-baselines-llm`](../tasks/paper-baselines-llm.md) runs both as comparison arms and records
-their training time and compute.
+REaLTabFormer run as comparison arms in unit
+[`paper-baselines-llm`](../tasks/paper-baselines-llm.md), because a comparison that omits the
+fine-tuned language-model family is incomplete; the unit measures their training time and compute
+instead of avoiding it.
 
 A curated `bko` arm, `bko-curated`, keeps each cell's highest-scoring records by their likelihood
 under the fused BKB in place of a classifier's confidence. Its gate, fixed in ADR
@@ -163,13 +163,13 @@ built as a baseline (ADR [research/diffusion-baseline](adr/research/diffusion-ba
 brief lists both as its diffusion family
 ([BACKGROUND.md](BACKGROUND.md#tabular-generator-families)).
 
-**Why it is not in the plan.** Deferred. synthcity does not resolve on Python 3.14 (ADR
+**Where it stands.** Unit [`paper-baselines`](../tasks/paper-baselines.md) runs TabSyn as a
+comparison arm. synthcity does not resolve on Python 3.14 (ADR
 [tooling/python-314-without-synthcity](adr/tooling/python-314-without-synthcity.md)), so TabSyn
-needs a standalone implementation, and a second diffusion model beside TabDDPM adds a VAE to train
-on the same split. At UCI's about 240 training records the deep generators get few optimizer
-steps (ADR
+needs a standalone implementation. At UCI's about 240 training records the deep generators get few
+optimizer steps (ADR
 [research/baseline-augmentation-design](adr/research/baseline-augmentation-design.md)); the larger
-Synthea and Diabetes splits are where it would be worth a unit.
+Synthea and Diabetes splits are where the unit runs it.
 
 **Sources.** Brief B4.
 

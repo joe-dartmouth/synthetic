@@ -38,9 +38,11 @@ information and measure the amount retained.
 
 ## Acceptance
 
-Register the full-data reference, no augmentation, oversampling, matched controls, neural
-generators, TabPFN and BKO. Fix subgroup and overall recall, AUC-PR, false-positive rate at a
-training-selected cutoff, calibration metric, denominators and paired intervals. Set undefined
-metric and multiplicity rules. Target four to six real datasets including nonmedical ACS. Register
+Register the full-data reference, no augmentation, oversampling, matched controls, the
+comparators of units [`paper-baselines`](paper-baselines.md) (TabPFN among them),
+[`paper-baselines-llm`](paper-baselines-llm.md), [`paper-baselines-trees`](paper-baselines-trees.md)
+and [`paper-baselines-recent`](paper-baselines-recent.md), and BKO. Fix subgroup and overall
+recall, AUC-PR, false-positive rate at a training-selected cutoff, calibration metric,
+denominators and paired intervals. Set undefined metric and multiplicity rules. Target four to six real datasets including nonmedical ACS. Register
 distinct sweep entries after the signed confirmatory registration releases the protected frames.
 Keep ACS exploratory.

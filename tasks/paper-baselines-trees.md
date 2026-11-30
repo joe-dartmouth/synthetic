@@ -3,7 +3,7 @@ id: paper-baselines-trees
 title: Run tree-ensemble generators as baselines
 status: blocked
 depends_on: paper-control-results
-blocks: paper-scarcity
+blocks: evaluate-confirmatory-registration, paper-scarcity
 parallel_safe: false
 milestone: direct-method-research
 paid: false
@@ -18,17 +18,20 @@ The set's graph is [direct-index.md](direct-index.md).
 
 The paper compares BKO against old and new methods, and the comparator set is split across
 [`paper-baselines`](paper-baselines.md) and its siblings. ARF (Watson et al. 2023) and
-ForestDiffusion (Jolicoeur-Martineau et al. 2023) are the modern tree-ensemble generators, and
-tabular data is where trees are strongest. B1 runs only sequential CART beside `bko`
+ForestDiffusion (Jolicoeur-Martineau et al. 2023) are the modern tree-ensemble generators. B1
+runs only sequential CART beside `bko`
 ([`docs/EVIDENCE.md`](../docs/EVIDENCE.md#b1-classical-baselines)).
 
 ## Scope
 
+Every fit follows the comparator provenance of
+[`direct-index.md`](direct-index.md#what-every-unit-relies-on).
+
 Run ARF (`watson-2023`) and ForestDiffusion (`jolicoeur-martineau-2023`) as comparison arms on the
-same development frames as the comparators of [`paper-baselines`](paper-baselines.md), each fit
-only on the retained real rows of its cell removal. Pin versions. Record training time and compute.
-Document the tuning budget, unsupported frames and short fills. Keep test outcomes out of model
-selection and preprocessing.
+development frames of [`paper-baselines`](paper-baselines.md): E6's Diabetes 130 frame at both
+removal fractions and E3's Synthea frame at 0.9, each fit only on the retained real rows of its
+cell removal. Pin versions. Record training time and compute. Document the tuning budget,
+unsupported frames and short fills. Keep test outcomes out of model selection and preprocessing.
 
 **Findings from planning.**
 
@@ -42,12 +45,13 @@ selection and preprocessing.
 - Both works are registered in [`docs/literature.md`](../docs/literature.md) as `watson-2023` and
   `jolicoeur-martineau-2023`; this unit checks each against its primary source.
 - Its `RUNS` entries go before `p1-id` ([`direct-index.md`](direct-index.md#order-of-work)).
-- It updates the IDEAS entry
-  [Tree-based generators: ARF and ForestDiffusion](../docs/IDEAS.md#tree-based-generators-arf-and-forestdiffusion)
-  to link this unit.
 
 ## Acceptance
 
-A small common-split fixture exercises each comparator. Register named development runs, record
-training time and compute, and specify separate prediction and correlation-fidelity readings.
-Document unsupported frames and short fills.
+Each fit records the comparator provenance of
+[`direct-index.md`](direct-index.md#what-every-unit-relies-on), training time and compute included.
+`python -m bko.baselines <method>` gains the keys `arf` and `forest-diffusion`, or the bench runner
+of a comparator outside the lock does, and `tests/test_baselines_methods.py` covers each. A small
+common-split fixture exercises each comparator. Register named development runs and specify
+separate prediction and correlation-fidelity readings. Document unsupported frames and short
+fills.

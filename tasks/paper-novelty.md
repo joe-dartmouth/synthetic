@@ -2,7 +2,7 @@
 id: paper-novelty
 title: Define structured support deficiency and audit novelty
 status: blocked
-depends_on: evaluate-diabetes-control-results, evaluate-quota-sweep-results, evaluate-tableshift-results, evaluate-variant-dev-results, ontology-auto-mapping-results, paper-control-results
+depends_on: evaluate-diabetes-control-results, evaluate-quota-sweep-results, evaluate-tableshift-results, evaluate-variant-dev-results, ontology-auto-mapping-results, paper-baselines-recent, paper-control-results
 blocks: paper-manuscript
 parallel_safe: true
 milestone: direct-method-research
@@ -35,10 +35,11 @@ functional. Derive an uncertainty interval or sensitivity bound and give a failu
   this unit's own first decision.
 - The works it must register in [`docs/literature.md`](../docs/literature.md), where
   [`paper-baselines`](paper-baselines.md) has not already registered CuTS or ReTabSyn: CuTS (Vero
-  et al. 2024, [PMLR v235 vero24a](https://proceedings.mlr.press/v235/vero24a.html)), ReTabSyn
-  (Lin 2026), AugMask (Kim 2026), Cai et al. on temporal shift (2025) and Hasny et al. on missing
-  values (2026). Identifiers for the last four have not been read yet, so each is registered and
-  checked from its primary source. CLLM is registered as `seedat-2024`.
+  et al. 2024, [PMLR v235 vero24a](https://proceedings.mlr.press/v235/vero24a.html)) and ReTabSyn
+  (Lin 2026), each checked from its primary source. It uses the entries for AugMask (Kim 2026),
+  Cai et al. on temporal shift (2025) and Hasny et al. on missing values (2026) that
+  [`paper-baselines-recent`](paper-baselines-recent.md), which it waits for, registers. CLLM is
+  registered as `seedat-2024`.
 
 ## Acceptance
 
