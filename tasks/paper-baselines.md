@@ -21,13 +21,14 @@ predictors on scarce real data can also close or bound the observed gap.
 
 ## Scope
 
-Reuse TabDDPM. Pin TabSyn and ReTabSyn implementations and weights. When `paper-control-results`
-reads `above` on E19's primary contrast under
-[RESEARCH section 11](../docs/RESEARCH.md#matched-control-reading) or on E13's `bko-nomap` recall
-contrast under the [control reading rule](../docs/RESEARCH.md#control-reading-rule), also pin CuTS
-(Vero et al. 2024) with declarative constraints restricted to K (ADR
+Reuse TabDDPM. Pin TabSyn and ReTabSyn implementations and weights. Pin CuTS (Vero et al. 2024)
+with declarative constraints restricted to K (ADR
 [`research/matched-knowledge-controls`](../docs/adr/research/matched-knowledge-controls.md),
-Decision 1), or record why its specification language cannot express a frame. Add TabPFN trained or
+Decision 1) and run it on E6's Diabetes 130 frame at both removal fractions, whatever
+`paper-control-results` reads: it is the closest published method that turns declarative knowledge
+into synthetic records, and its full-removal fill shows whether constraint-guided fine-tuning on
+observed support reaches a cell the data lacks. Record any part of K its specification language
+cannot express. Add TabPFN trained or
 conditioned on the same retained real examples without augmentation. Document limits, constraint
 inputs, tuning budget, training time and compute. Keep test outcomes out of reward design,
 constraint specification, model selection and preprocessing.
@@ -49,7 +50,6 @@ constraint specification, model selection and preprocessing.
 
 ## Acceptance
 
-A small common-split fixture exercises each active comparator, or records the
-`paper-control-results` branch that leaves CuTS inactive. Register named development runs and
+A small common-split fixture exercises each comparator. Register named development runs and
 specify separate prediction and correlation-fidelity readings, and document unsupported frames and
 short fills.
