@@ -1707,6 +1707,7 @@ takes one or more files:
   and hyphens; a holdout, arm and record id that two lines across the files name; a record whose
   fields are not `<run>`'s frame columns; a fill whose lines are of two kinds; a `perturb` key
   under an arm that is not a perturbation arm; or a direct line whose arm is not a direct arm.
+  For a frame built from its records, the dataset loader's errors exit as they do for `score`.
 
 **`paired`** reads contrasts of one run outside E1's criteria (ADR
 [`research/paired-contrast-reading`](adr/research/paired-contrast-reading.md)). Over a scores CSV,

@@ -46,8 +46,9 @@ fill of RUN's stores instead (`bko.evaluate.added_contradictions`).
 `trace RUN --folder FOLDER --holdout H --arm ARM [--record N]` writes one JSON line per record of
 ARM's fill of holdout H in FOLDER with the facts that determine it, to stdout, with no API call
 (`bko.evaluate.trace`).
-`attribution RUN --trace PATH...` counts what each fill's record fields in the trace files can be
-attributed to, as CSV, with no API call (`bko.evaluate.attribution`).
+`attribution RUN --trace PATH... [--data-dir DIR]` counts what each fill's record fields in the
+trace files can be attributed to, as CSV, with no API call, loading the run's records from DIR
+only for a frame built from them (`bko.evaluate.attribution`).
 `syntheval RUN --folder FOLDER --rows PATH [--bench-dir DIR]` scores each replica fill of the store
 at PATH under SynthEval's metrics in DIR's `.venv`, by default this checkout's `bench/syntheval/`,
 to stdout as CSV (`bko.evaluate.syntheval_reading`).

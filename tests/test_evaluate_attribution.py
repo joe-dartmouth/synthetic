@@ -11,8 +11,12 @@ import re
 from collections.abc import Mapping
 from pathlib import Path
 
+import pandas as pd
 import pytest
 
+import bko.evaluate.attribution as attribution_module
+from bko.datasets.frames import FrameSpec
+from bko.datasets.uci import UCI_FRAME
 from bko.evaluate.__main__ import main
 from bko.evaluate.attribution import (
     ArmKind,
@@ -23,7 +27,7 @@ from bko.evaluate.attribution import (
     mapped_fields,
     run_attribution,
 )
-from bko.evaluate.data import Dataset
+from bko.evaluate.data import Data, Dataset
 from bko.evaluate.errors import EvaluationError
 from bko.evaluate.experiment import DIRECT_ARM, LOGIC_ARM, NOMAP_ARM, PERTURBED_ARM, PRAM_ARM
 from tests.test_evaluate_trace import _scored
@@ -364,17 +368,57 @@ def test_the_mapped_fields_leave_out_the_label():
     assert mapped_fields(Dataset.UCI, _context()) == frozenset({"cp"})
 
 
-@pytest.mark.parametrize(
-    "dataset", [Dataset.DIABETES_CODES, Dataset.TABLESHIFT_ID, Dataset.TABLESHIFT_OOD]
-)
-def test_attribution_refuses_a_dataset_whose_frame_needs_its_records(tmp_path, dataset):
+def _loaded(frame: FrameSpec = UCI_FRAME) -> Data:
+    """Data of one record in `frame`'s columns, as `load` gives a record-built frame's."""
+    records = pd.DataFrame([dict(RECORD)], index=pd.Index([0], name="record_id"))
+    return Data(records, frame, (), "loaded", None)
+
+
+@pytest.mark.parametrize("dataset", [Dataset.DIABETES_CODES, Dataset.TABLESHIFT_ID])
+def test_attribution_loads_the_records_of_a_record_built_frame(
+    tmp_path, caplog, monkeypatch, dataset
+):
+    caplog.set_level(logging.INFO, logger="bko.evaluate")
+    data = _loaded()
+    calls: list[tuple[Dataset, Path]] = []
+
+    def load(name: Dataset, data_dir: Path, context: object) -> Data:
+        calls.append((name, data_dir))
+        return data
+
+    monkeypatch.setattr(attribution_module, "load", load)
     named = dataclasses.replace(_context(), dataset=dataset)
-    why = f"the {dataset} frame's codebook is built from its loaded records"
-    with pytest.raises(EvaluationError, match=why):
-        mapped_fields(dataset, named)
-    args = argparse.Namespace(traces=[tmp_path / "absent.jsonl"], run="g2")
-    with pytest.raises(EvaluationError, match=why):
-        run_attribution(args, named)
+    path = _write(tmp_path / "trace.jsonl", [_direct()])
+    args = argparse.Namespace(traces=[path], run="g2", data_dir=tmp_path / "data")
+    text = run_attribution(args, named)
+    assert calls == [(dataset, (tmp_path / "data").resolve())]
+    counts = [int(line.rsplit(",", 1)[1]) for line in text.splitlines()[1:]]
+    assert sum(counts) == len(UCI_FRAME.columns) == len(COLUMNS)
+    line = f"attribution frame dataset={dataset} source=records digest={data.digest}"
+    assert line in caplog.messages
+    assert caplog.messages[0].startswith("versions commit=")
+
+
+def test_mapped_fields_without_a_frame_refuse_a_record_built_dataset():
+    named = dataclasses.replace(_context(), dataset=Dataset.DIABETES_CODES)
+    with pytest.raises(EvaluationError, match="pass the loaded frame"):
+        mapped_fields(Dataset.DIABETES_CODES, named)
+    mapped = mapped_fields(Dataset.DIABETES_CODES, named, frame=UCI_FRAME)
+    assert {"diag_1", "diag_2", "diag_3"} <= mapped
+
+
+def test_a_frame_built_without_data_loads_nothing(tmp_path, caplog, monkeypatch):
+    caplog.set_level(logging.INFO, logger="bko.evaluate")
+
+    def load(*_: object) -> Data:
+        msg = "a frame built without data loads no records"
+        raise AssertionError(msg)
+
+    monkeypatch.setattr(attribution_module, "load", load)
+    path = _write(tmp_path / "direct.jsonl", [_direct()])
+    out = io.StringIO()
+    assert main(["attribution", "g2", "--trace", str(path)], context=_context(), out=out) == 0
+    assert not [m for m in caplog.messages if m.startswith("attribution frame ")]
 
 
 @pytest.fixture(scope="module")
