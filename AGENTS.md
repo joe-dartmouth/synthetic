@@ -98,9 +98,10 @@ import it (ADR `tooling/agent-config-single-home`).
   ([`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md#evaluation) holds the paragraph).
 - `mkdir -p runs/<run-id> && test ! -e runs/<run-id>/attribution.csv && test ! -e runs/<run-id>/attribution.log && uv run --no-sync python -m bko.evaluate attribution <run> --trace runs/<trace-id>/trace.jsonl <more>... [--data-dir DIR] > runs/<run-id>/attribution.csv 2> runs/<run-id>/attribution.log </dev/null`:
   count, per fill of the trace files, what each record field can be attributed to: a knowledge
-  fact, a donor mean, a training donor id, a prompt section only, or method and seed only. It
-  makes no API call
-  ([`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md#evaluation) holds the paragraph).
+  fact, a donor mean, a training donor id, a prompt section only, or method and seed only. For a
+  frame built from its records, such as `diabetes-codes`', TableShift's or a catalogued
+  dataset's, it loads them, fetching the pinned archive into `data/` if absent. It makes no API
+  call ([`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md#evaluation) holds the paragraph).
 - `mkdir -p runs/<run-id> && test ! -e runs/<run-id>/paired.csv && test ! -e runs/<run-id>/paired.log && uv run --no-sync python -m bko.evaluate paired <run> runs/<scores-id>/scores.csv --pair <arm>:<against> --measure <measure> --scope <scope> [--holm-with runs/<paired-id>/paired.csv]... > runs/<run-id>/paired.csv 2> runs/<run-id>/paired.log </dev/null`:
   read each pair's contrast in any measure, scope and source of a run's scores, or, with
   `--kind <kind>... [--total] --ratio-from runs/<scores-id>/scores.csv` in place of `--measure`

@@ -1684,9 +1684,11 @@ rewritten one; `method-seed`, any other, a PRAM-changed field and every field of
 record among them. A pooled field of `bko-donor`, `bko-pool-random` or
 `bko-pool-all` is `donor`, and a `bko-kb` record's mapped fields are `knowledge` and its `age`
 `method-seed`. It reads an arm's kind from each line and makes no API call. It reads no data,
-except for a frame built from its records, such as `diabetes-codes`' or TableShift's, which it
-loads from `--data-dir` to build the frame. Each record arm's fill gets one row per class, zeros included, in the unit
-`field`, but a `donor-mean` row only for an arm whose spec sets `microaggregate`, so every other
+except for a frame built from its records, which it loads from `--data-dir` to build the frame,
+fetching the pinned archive into the data root if absent: `diabetes-codes` and its row-swap
+variants, `tableshift-id`, `tableshift-ood` and the catalogued datasets (SUPPORT2, ACS, NHANES,
+NHAMCS and PhysioNet 2012). Each record arm's fill gets one row per class, zeros included, in
+the unit `field`, but a `donor-mean` row only for an arm whose spec sets `microaggregate`, so every other
 fill's rows keep their bytes, and a fill naming an averaged field under any other arm exits 2; a
 baseline's fill gets one `method-seed` row in the unit `fill`, since its trace holds no
 record. `<run>` names the dataset whose field rows and frame columns are read, and `--trace`
