@@ -1688,20 +1688,20 @@ except for a frame built from its records, which it loads from `--data-dir` to b
 fetching the pinned archive into the data root if absent: `diabetes-codes` and its row-swap
 variants, `tableshift-id`, `tableshift-ood` and the catalogued datasets (SUPPORT2, ACS, NHANES,
 NHAMCS and PhysioNet 2012). Each record arm's fill gets one row per class, zeros included, in
-the unit `field`, but a `donor-mean` row only for an arm whose spec sets `microaggregate`, so every other
-fill's rows keep their bytes, and a fill naming an averaged field under any other arm exits 2; a
-baseline's fill gets one `method-seed` row in the unit `fill`, since its trace holds no
-record. `<run>` names the dataset whose field rows and frame columns are read, and `--trace`
+the unit `field`, but a `donor-mean` row only for an arm whose spec sets `microaggregate`, so
+every other fill's rows keep their bytes, and a fill naming an averaged field under any other
+arm exits 2; a baseline's fill gets one `method-seed` row in the unit `fill`, since its trace
+holds no record. `<run>` names the dataset whose field rows and frame columns are read, and `--trace`
 takes one or more files:
 
     mkdir -p runs/<run-id> && test ! -e runs/<run-id>/attribution.csv && test ! -e runs/<run-id>/attribution.log && uv run --no-sync python -m bko.evaluate attribution <run> --trace runs/<trace-id>/trace.jsonl <more>... [--data-dir DIR] > runs/<run-id>/attribution.csv 2> runs/<run-id>/attribution.log </dev/null
 
 - **Log lines**: `versions commit=` first; for a frame built from its records, the dataset
   loader's lines and `attribution frame dataset=%s source=records digest=%s`, the loaded data's
-  digest; `attribution spec=` once per fill of a perturbation
-  arm outside the direct arms (`bko-direct-perturbed`) names every field of the `bko-direct`
-  spec its unchanged fields are read over, so it gains each field the spec gains; `attribution trace=` per file names its sha256, its lines and its
-  `untraced` records; `attribution rows=` closes with the CSV's data rows, its sha256 and the file
+  digest; `attribution spec=` once per fill of a perturbation arm outside the direct arms
+  (`bko-direct-perturbed`) names every field of the `bko-direct` spec its unchanged fields are
+  read over, so it gains each field the spec gains; `attribution trace=` per file names its
+  sha256, its lines and its `untraced` records; `attribution rows=` closes with the CSV's data rows, its sha256 and the file
   count.
 - **Exit codes**: 0 the CSV is written; 1 an unexpected error, with its traceback; 2 a file that
   cannot be read or is not UTF-8; a line that is not a JSON object or not the shape `trace`
@@ -1717,13 +1717,17 @@ each `--pair ARM:AGAINST` and `--measure` is read in one `--scope` and `--source
 `augmented`) as `compare` reads its intervals: `ARM` less `AGAINST` per holdout, the corrected
 resampled t interval at the held-out ratio `compare` reads, family 1, at `--confidence` (default:
 the run's confidence). For the same pair, measure and scope its interval is `compare`'s
-`unjudged` one. Each row adds a two-sided p from the same t scale and Holm's step-down adjusted
+`unjudged` one when every holdout is defined; `compare` reads no contrast with an undefined
+holdout. Each row adds a two-sided p from the same t scale and Holm's step-down adjusted
 p over the invocation's defined contrasts and the defined `p` values of each `--holm-with` file,
-an earlier invocation's `paired.csv` of the same run. A holdout where either score is absent or
+an earlier invocation's `paired.csv` of the same run. Holm's family runs one way: a file's
+`p_holm` is family-wide only when its invocation's `--holm-with` named every other file of the
+family, so an earlier file is read again, into a new folder, with `--holm-with` naming the later
+ones. A holdout where either score is absent or
 blank is left out and counted; a contrast with fewer than 2 defined holdouts is written with
 empty cells and stays out of the Holm family. It writes no verdict and makes no API call:
 
-    mkdir -p runs/<run-id> && test ! -e runs/<run-id>/paired.csv && test ! -e runs/<run-id>/paired.log && uv run --no-sync python -m bko.evaluate paired <run> runs/<scores-id>/scores.csv --pair <arm>:<against> --measure <measure> --scope <scope> > runs/<run-id>/paired.csv 2> runs/<run-id>/paired.log </dev/null
+    mkdir -p runs/<run-id> && test ! -e runs/<run-id>/paired.csv && test ! -e runs/<run-id>/paired.log && uv run --no-sync python -m bko.evaluate paired <run> runs/<scores-id>/scores.csv --pair <arm>:<against> --measure <measure> --scope <scope> [--source <source>] [--confidence <level>] [--holm-with runs/<paired-id>/paired.csv]... > runs/<run-id>/paired.csv 2> runs/<run-id>/paired.log </dev/null
 
 Over a `contradictions --rows` CSV, `--kind` names a kind of its `kind` column, repeatable, and
 `--ratio-from` the run's scores file, which gives the held-out ratio; `--total` reads the
@@ -1731,12 +1735,12 @@ per-holdout sum of two or more kinds as one series, its measure the kinds joined
 counts row has source `added` and scope `all`, and a blank count, which `contradictions --rows`
 writes for a fill it cannot count, is left out and counted as a blank score is:
 
-    mkdir -p runs/<run-id> && test ! -e runs/<run-id>/paired.csv && test ! -e runs/<run-id>/paired.log && uv run --no-sync python -m bko.evaluate paired <run> runs/<counts-id>/contradictions.csv --pair <arm>:<against> --kind <kind> [--kind <kind>]... [--total] --ratio-from runs/<scores-id>/scores.csv [--holm-with runs/<paired-id>/paired.csv]... > runs/<run-id>/paired.csv 2> runs/<run-id>/paired.log </dev/null
+    mkdir -p runs/<run-id> && test ! -e runs/<run-id>/paired.csv && test ! -e runs/<run-id>/paired.log && uv run --no-sync python -m bko.evaluate paired <run> runs/<counts-id>/contradictions.csv --pair <arm>:<against> --kind <kind> [--kind <kind>]... [--total] --ratio-from runs/<scores-id>/scores.csv [--confidence <level>] [--holm-with runs/<paired-id>/paired.csv]... > runs/<run-id>/paired.csv 2> runs/<run-id>/paired.log </dev/null
 
 - **What it writes**: the columns
   `arm,against,source,measure,scope,confidence,mean,low,high,holdouts,differing,undefined,p,p_holm`,
-  one row per pair and measure or kind, each pair's in turn in the order given; `holdouts` counts the defined
-  holdouts and `differing` those whose two values differ.
+  one row per pair and measure or kind, each pair's in turn in the order given; `holdouts`
+  counts the defined holdouts and `differing` those whose two values differ.
 - **Log lines**: `versions commit=` first; then
   `paired run=%s input=%s path=%s sha256=%s holdouts=%d confidence=%s`, `input` `scores` or
   `counts`; for counts, `paired ratio=%r path=%s sha256=%s` and one
@@ -1756,7 +1760,8 @@ writes for a fill it cannot count, is left out and counted as a blank score is:
   `--scope` or with `--ratio-from` or `--total`, `--kind` with `--scope` or `--source`, without
   `--ratio-from` or with `--total` and one kind, a file or `--ratio-from` file whose holdouts are
   not the run's, a series the file lacks (named by arm, source, measure and scope), no held-out
-  ratio, a missing file, or a `--holm-with` file with no sibling `paired.log`, of another run, or
+  ratio, a missing file, or a `--holm-with` file with no sibling log (the file's name with
+  `.log`), whose sibling log holds other than exactly one `paired run=` line, of another run, or
   holding a contrast this invocation or another `--holm-with` file reads; 3 a file that is not
   UTF-8, a scores file or `--ratio-from` file that breaks the scores' format, a counts file or
   `--holm-with` file the CSV reader refuses, a counts file whose columns are not

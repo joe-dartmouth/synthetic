@@ -55,12 +55,13 @@ to stdout as CSV (`bko.evaluate.syntheval_reading`).
 `accuracy RUN SCORES` derives each holdout's accuracy at the 0.5 cutoff per arm, source and
 model from the scores of a run on a fixed test split, with the label mean over its held records
 as the prevalence, to stdout as CSV, with no API call (`bko.evaluate.accuracy`).
-`paired [RUN] SCORES --pair ARM:AGAINST... --measure M... --scope S` reads each pair's contrast
-in each measure with `compare`'s corrected interval, a two-sided p and Holm's adjusted p over the
-invocation and its `--holm-with` files, to stdout as CSV, with no API call
-(`bko.evaluate.paired`); `paired [RUN] COUNTS --pair ARM:AGAINST... --kind K... [--total]
---ratio-from SCORES` reads a `contradictions --rows` CSV's kinds the same way, at the held-out
-ratio of the run's scores file.
+`paired [RUN] SCORES --pair ARM:AGAINST... --measure M... --scope S [--source SOURCE]
+[--confidence LEVEL] [--holm-with PAIRED_CSV]...` reads each pair's contrast in each measure with
+`compare`'s corrected interval, a two-sided p and Holm's adjusted p over the invocation and its
+`--holm-with` files, to stdout as CSV, with no API call (`bko.evaluate.paired`); `paired [RUN]
+COUNTS --pair ARM:AGAINST... --kind K... [--total] --ratio-from SCORES [--confidence LEVEL]
+[--holm-with PAIRED_CSV]...` reads a `contradictions --rows` CSV's kinds the same way, at the
+held-out ratio of the run's scores file.
 `likelihood [RUN] --candidates FILE...` reads one run's candidates files, one per slice of a sliced
 run, as one, and logs G7's gate (`bko.evaluate.likelihood`).
 `score --in-flight N` keeps at most N BKO calls in flight at once (`bko.generate.flight`).
@@ -97,7 +98,8 @@ scores whose holdouts or arms are not the run's or that hold no recall and preci
 reading of a pair naming one arm twice, a repeated pair, measure or kind, a measure with no scope
 or with `--ratio-from` or `--total`, a kind with a scope or source, with no `--ratio-from` or with
 `--total` and one kind, a file whose holdouts are not the run's or that lacks a series a pair
-reads, or a `--holm-with` file with no sibling log, of another run or repeating a contrast, and
+reads, or a `--holm-with` file with no sibling log (its name with `.log`), whose sibling log
+holds other than exactly one `paired run=` line, of another run or repeating a contrast, and
 scores whose validity cannot be read;
 3 the data, a method's output, a scores file, a replay or a stopped log that cannot be resumed
 contradicts its contract, or a `shared`, `rows`, `panel`, `privacy`, `truth`,

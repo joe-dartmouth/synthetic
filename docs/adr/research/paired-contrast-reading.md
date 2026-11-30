@@ -37,16 +37,22 @@ family.
    `--confidence` names another; a scores CSV's held-out ratio is read as `compare` reads it
    (`held_out_ratio_of`).
 3. **The p value.** Two-sided, from the same t scale: `2 * sf(|mean| / scale, J - 1)`, so the
-   interval at confidence `1 - p` touches zero. A contrast whose scale is 0 reads 1 when its mean
-   is 0 and 0 otherwise.
+   interval at confidence `1 - p` touches zero. When every contrast is equal, or the scale
+   underflows to 0, the p reads 1 when the mean is 0 and 0 otherwise, so a constant nonzero
+   contrast reads p = 0 whatever the holdout count.
 4. **Holm.** Holm's step-down adjustment over the defined contrasts of one invocation and the
    defined `p` values of each `paired.csv` named by `--holm-with`, which must come from the same
-   run. Each row carries its `p` and its `p_holm`.
+   run. Each row carries its `p` and its `p_holm`. The join runs one way: a file's `p_holm` is
+   family-wide only when its invocation's `--holm-with` named every other file of the family, so
+   an earlier file is read again, into a new folder, with `--holm-with` naming the later ones.
 5. **Undefined holdouts.** A holdout where either score is absent or blank, or a count is blank,
    is left out of the contrast and counted in `undefined`. A contrast with fewer than 2 defined
    holdouts has no interval and no p, and is left out of the Holm family.
 6. **Counts.** The held-out ratio of a counts contrast comes from a scores file of the same run,
-   named by `--ratio-from`. A counts row is written with source `added` and scope `all`.
+   named by `--ratio-from`. A counts row is written with source `added` and scope `all`. Counts
+   are contrasted raw, not as rates, because a variant's target is the count per fill (EVIDENCE
+   E16 and E17, Configuration); a nonzero `differing=` on a `paired sizes` line means the two
+   fills' sizes differ, and the reading names it.
 7. **No verdict.** The reader writes intervals and p values; a unit's Read against interprets
    them.
 
@@ -57,9 +63,11 @@ construction, so a reading outside E1's criteria cannot drift from the one insid
 from the same scale is the interval's dual, which Holm's adjustment needs. Holm controls the
 family-wise error rate without assuming independence and is uniformly more powerful than
 Bonferroni's, which `compare` uses for its refuting bound. Joining earlier invocations' files lets
-a unit read scores and counts as one family while each invocation stays one command. A
-contradiction count describes a fill's rows, and the fills' classifiers were tested on the same
-split, so the scores file of the run gives the ratio the corrected variance needs.
+a unit read scores and counts as one family while each invocation stays one command. Applying
+the run's n2/n1 ratio to a contradiction count is a heuristic, not a derivation: the correction
+is derived for a score of a model trained on n1 records and tested on n2, and a count describes
+a fill's rows, not a test split. The heuristic takes the ratio from the run's scores file
+because the fills come from the same training splits.
 
 ## Consequences
 
@@ -67,7 +75,9 @@ split, so the scores file of the run gives the ratio the corrected variance need
 interval equal to `compare`'s where both read it, and a family-wise correction a unit can span
 across scores and counts.
 **Accepted**: a `--holm-with` family is as wide as the files a unit names, so the unit's Runs
-must list every file; a counts reading needs the run's scores file as well as its counts.
+must list every file, and an earlier file is read again to carry the family-wide `p_holm`; a
+counts reading needs the run's scores file as well as its counts; and since the ratio applied to
+counts is a heuristic, the count intervals may be too narrow.
 
 ## Ruled Out
 
