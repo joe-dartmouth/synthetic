@@ -18,6 +18,7 @@ import pandas as pd
 import pytest
 from scipy.stats import ttest_1samp
 
+from bko.core.logs import stamped_handler
 from bko.evaluate.__main__ import main
 from bko.evaluate.context import Context
 from bko.evaluate.criteria import corrected_interval
@@ -324,7 +325,7 @@ def test_holm_with_joins_another_invocations_p_values(tmp_path, caplog):
     union = holm([a["p"][0], b["p"][0]])
     _, a_joined = invocation(tmp_path, "aj", path, "smote:none", caplog, "--holm-with", str(b_path))
     assert a_joined["p_holm"][0] == pytest.approx(union[0])
-    holm_line = r"paired holm-with path=\S+ sha256=[0-9a-f]{64} defined=1$"
+    holm_line = r"paired holm-with path=\S+ sha256=[0-9a-f]{64} run=e1 defined=1$"
     assert re.search(holm_line, caplog.text, re.MULTILINE)
     _, b_joined = invocation(
         tmp_path, "bj", path, "smote:class-weight", caplog, "--holm-with", str(a_path)
@@ -333,28 +334,36 @@ def test_holm_with_joins_another_invocations_p_values(tmp_path, caplog):
     assert paired_lines(caplog)[0].endswith(" family=2")
 
 
-def test_holm_with_refuses_another_runs_file(tmp_path, caplog):
+def test_holm_with_joins_another_runs_file(tmp_path, caplog):
     path = two_pairs(tmp_path)
-    a_path, _ = invocation(tmp_path, "a", path, "smote:none", caplog)
+    a_path, a = invocation(tmp_path, "a", path, "smote:none", caplog)
     log = a_path.with_suffix(".log")
-    log.write_text(log.read_text(encoding="utf-8").replace("paired run=e1 ", "paired run=e9 "))
-    code, _ = run(
-        [
-            "paired",
-            str(path),
-            "--pair",
-            "smote:class-weight",
-            "--measure",
-            "recall",
-            "--scope",
-            "all",
-            "--holm-with",
-            str(a_path),
-        ],
-        caplog=caplog,
+    log.write_text(
+        log.read_text(encoding="utf-8").replace("paired run=e1 ", "paired run=e9 "),
+        encoding="utf-8",
     )
-    assert code == 2
-    assert "e9" in caplog.text
+    _, b = invocation(tmp_path, "b", path, "smote:class-weight", caplog, "--holm-with", str(a_path))
+    union = holm([a["p"][0], b["p"][0]])
+    assert b["p_holm"][0] == pytest.approx(union[1])
+    assert re.search(
+        r"paired holm-with path=\S+ sha256=[0-9a-f]{64} run=e9 defined=1$",
+        caplog.text,
+        re.MULTILINE,
+    )
+    assert paired_lines(caplog)[0].endswith(" family=2")
+
+
+def test_holm_with_reads_the_same_pair_of_another_run_as_a_second_contrast(tmp_path, caplog):
+    path = two_pairs(tmp_path)
+    a_path, a = invocation(tmp_path, "a", path, "smote:none", caplog)
+    log = a_path.with_suffix(".log")
+    log.write_text(
+        log.read_text(encoding="utf-8").replace("paired run=e1 ", "paired run=e9 "),
+        encoding="utf-8",
+    )
+    _, b = invocation(tmp_path, "b", path, "smote:none", caplog, "--holm-with", str(a_path))
+    assert b["p_holm"][0] == pytest.approx(holm([a["p"][0], b["p"][0]])[1])
+    assert paired_lines(caplog)[0].endswith(" family=2")
 
 
 def test_holm_with_refuses_a_file_without_its_log(tmp_path, caplog):
@@ -401,6 +410,17 @@ def test_holm_with_refuses_a_contrast_read_twice(tmp_path, caplog):
     assert "twice" in caplog.text
 
 
+def restamp(path: Path) -> None:
+    """Rewrite the closing sha256 of `path`'s sibling log to that of the CSV now at `path`."""
+    log = path.with_suffix(".log")
+    text = re.sub(
+        r"paired rows=(\d+) sha256=[0-9a-f]{64}",
+        lambda m: f"paired rows={m[1]} sha256={hashlib.sha256(path.read_bytes()).hexdigest()}",
+        log.read_text(encoding="utf-8"),
+    )
+    log.write_text(text, encoding="utf-8")
+
+
 def with_p(path: Path, value: str) -> None:
     """Rewrite the first row's `p` of the paired CSV at `path` to `value`."""
     rows = list(csv.reader(io.StringIO(path.read_text(encoding="utf-8"))))
@@ -408,6 +428,7 @@ def with_p(path: Path, value: str) -> None:
     out = io.StringIO()
     csv.writer(out, lineterminator="\n").writerows(rows)
     path.write_text(out.getvalue(), encoding="utf-8")
+    restamp(path)
 
 
 def holm_with(path: Path, other: Path, caplog) -> tuple[int, str]:
@@ -444,7 +465,9 @@ def test_holm_with_skips_a_blank_p(tmp_path, caplog):
     code, _ = run([*argv, "--scope", "all", "--holm-with", str(a_path)], caplog=caplog)
     assert code == 0
     assert re.search(
-        r"paired holm-with path=\S+ sha256=[0-9a-f]{64} defined=0$", caplog.text, re.MULTILINE
+        r"paired holm-with path=\S+ sha256=[0-9a-f]{64} run=e1 defined=0$",
+        caplog.text,
+        re.MULTILINE,
     )
     assert paired_lines(caplog)[0].endswith(" family=1")
 
@@ -453,6 +476,7 @@ def test_holm_with_refuses_a_ragged_row(tmp_path, caplog):
     path = two_pairs(tmp_path)
     a_path, _ = invocation(tmp_path, "a", path, "smote:none", caplog)
     a_path.write_text(a_path.read_text(encoding="utf-8") + "smote,none\n", encoding="utf-8")
+    restamp(a_path)
     code, out = holm_with(path, a_path, caplog)
     assert (code, out) == (3, "")
     assert "fields" in caplog.messages[-1]
@@ -464,6 +488,96 @@ def test_holm_with_refuses_a_field_over_the_csv_limit(tmp_path, caplog):
     with_p(a_path, "0" * 200_000)
     code, out = holm_with(path, a_path, caplog)
     assert (code, out) == (3, "")
+
+
+def test_holm_with_refuses_a_log_that_closes_on_another_sha256(tmp_path, caplog):
+    path = two_pairs(tmp_path)
+    a_path, _ = invocation(tmp_path, "a", path, "smote:none", caplog)
+    log = a_path.with_suffix(".log")
+    wrong = "0" * 64
+    log.write_text(
+        re.sub(r"(paired rows=\d+ sha256=)[0-9a-f]{64}", rf"\g<1>{wrong}", log.read_text("utf-8")),
+        encoding="utf-8",
+    )
+    code, out = holm_with(path, a_path, caplog)
+    assert (code, out) == (2, "")
+    digest = hashlib.sha256(a_path.read_bytes()).hexdigest()
+    assert wrong in caplog.messages[-1]
+    assert digest in caplog.messages[-1]
+
+
+def test_holm_with_refuses_a_log_without_a_closing_line(tmp_path, caplog):
+    path = two_pairs(tmp_path)
+    a_path, _ = invocation(tmp_path, "a", path, "smote:none", caplog)
+    log = a_path.with_suffix(".log")
+    kept = [x for x in log.read_text("utf-8").splitlines() if not x.startswith("paired rows=")]
+    log.write_text("\n".join(kept) + "\n", encoding="utf-8")
+    code, out = holm_with(path, a_path, caplog)
+    assert (code, out) == (2, "")
+    assert "closing `paired rows=` lines" in caplog.messages[-1]
+
+
+def test_holm_with_refuses_a_log_that_is_not_utf8(tmp_path, caplog):
+    path = two_pairs(tmp_path)
+    a_path, _ = invocation(tmp_path, "a", path, "smote:none", caplog)
+    log = a_path.with_suffix(".log")
+    log.write_bytes(log.read_bytes() + b"\xff\xfe\n")
+    code, out = holm_with(path, a_path, caplog)
+    assert (code, out) == (2, "")
+    assert "not UTF-8" in caplog.messages[-1]
+
+
+def test_holm_with_reads_a_stamped_stderr_log(tmp_path, caplog):
+    path = two_pairs(tmp_path)
+    a_path, a = invocation(tmp_path, "a", path, "smote:none", caplog)
+    log = a_path.with_suffix(".log")
+    stream = io.StringIO()
+    handler = stamped_handler(stream)
+    for message in log.read_text(encoding="utf-8").splitlines():
+        record = logging.LogRecord("bko.evaluate.paired", logging.INFO, "", 0, message, None, None)
+        handler.handle(record)
+    stamped = stream.getvalue()
+    assert re.search(r"^\S+ \S+ INFO bko\.evaluate\.paired: paired rows=", stamped, re.MULTILINE)
+    log.write_text(stamped, encoding="utf-8")
+    _, b = invocation(tmp_path, "b", path, "smote:class-weight", caplog, "--holm-with", str(a_path))
+    assert b["p_holm"][0] == pytest.approx(holm([a["p"][0], b["p"][0]])[1])
+
+
+def test_two_holm_with_files_of_one_run_holding_a_contrast_are_refused(tmp_path, caplog):
+    path = two_pairs(tmp_path)
+    a_path, _ = invocation(tmp_path, "a", path, "smote:none", caplog)
+    b_path, _ = invocation(tmp_path, "b", path, "smote:none", caplog)
+    for file in (a_path, b_path):
+        log = file.with_suffix(".log")
+        log.write_text(
+            log.read_text(encoding="utf-8").replace("paired run=e1 ", "paired run=e9 "),
+            encoding="utf-8",
+        )
+    argv = ["paired", str(path), "--pair", "smote:class-weight", "--measure", "recall"]
+    argv += ["--scope", "all", "--holm-with", str(a_path), "--holm-with", str(b_path)]
+    code, _ = run(argv, caplog=caplog)
+    assert code == 2
+    assert "twice" in caplog.text
+
+
+def test_two_holm_with_files_of_two_runs_holding_a_contrast_are_two_contrasts(tmp_path, caplog):
+    path = two_pairs(tmp_path)
+    files = []
+    for name, named in (("a", "e8"), ("b", "e9")):
+        file, _ = invocation(tmp_path, name, path, "smote:none", caplog)
+        log = file.with_suffix(".log")
+        log.write_text(
+            log.read_text(encoding="utf-8").replace("paired run=e1 ", f"paired run={named} "),
+            encoding="utf-8",
+        )
+        files.append(str(file))
+    argv = ["paired", str(path), "--pair", "smote:class-weight", "--measure", "recall"]
+    code, _ = run(
+        [*argv, "--scope", "all", *("--holm-with", files[0], "--holm-with", files[1])],
+        caplog=caplog,
+    )
+    assert code == 0
+    assert paired_lines(caplog)[0].endswith(" family=3")
 
 
 @pytest.mark.parametrize("lines", [0, 2])

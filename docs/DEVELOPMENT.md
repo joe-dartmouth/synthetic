@@ -1720,7 +1720,9 @@ the run's confidence). For the same pair, measure and scope its interval is `com
 `unjudged` one when every holdout is defined; `compare` reads no contrast with an undefined
 holdout. Each row adds a two-sided p from the same t scale and Holm's step-down adjusted
 p over the invocation's defined contrasts and the defined `p` values of each `--holm-with` file,
-an earlier invocation's `paired.csv` of the same run. Holm's family runs one way: a file's
+an earlier invocation's `paired.csv` of any run, as when a family spans E19's two frames, each
+file naming its run in its sibling log; the same pair read on two runs is two contrasts.
+Holm's family runs one way: a file's
 `p_holm` is family-wide only when its invocation's `--holm-with` named every other file of the
 family, so an earlier file is read again, into a new folder, with `--holm-with` naming the later
 ones. A holdout where either score is absent or
@@ -1745,7 +1747,7 @@ writes for a fill it cannot count, is left out and counted as a blank score is:
   `paired run=%s input=%s path=%s sha256=%s holdouts=%d confidence=%s`, `input` `scores` or
   `counts`; for counts, `paired ratio=%r path=%s sha256=%s` and one
   `paired sizes arm=%s against=%s holdouts=%d differing=%d` line per pair, the holdouts whose two
-  fills' `rows` differ; one `paired holm-with path=%s sha256=%s defined=%d` line per
+  fills' `rows` differ; one `paired holm-with path=%s sha256=%s run=%s defined=%d` line per
   `--holm-with` file; one
   `paired arm=%s against=%s source=%s measure=%s scope=%s mean=%.6f low=%.6f high=%.6f holdouts=%d differing=%d undefined=%d p=%.6g p_holm=%.6g family=%d`
   line per defined contrast, or
@@ -1761,10 +1763,11 @@ writes for a fill it cannot count, is left out and counted as a blank score is:
   `--ratio-from` or with `--total` and one kind, a file or `--ratio-from` file whose holdouts are
   not the run's, a series the file lacks (named by arm, source, measure and scope), no held-out
   ratio, a missing file, or a `--holm-with` file with no sibling log (the file's name with
-  `.log`), whose sibling log holds other than exactly one `paired run=` line, of another run, or
-  holding a contrast this invocation or another `--holm-with` file reads; 3 a file that is not
-  UTF-8, a scores file or `--ratio-from` file that breaks the scores' format, a counts file or
-  `--holm-with` file the CSV reader refuses, a counts file whose columns are not
+  `.log`), whose sibling log is not UTF-8, holds other than exactly one `paired run=` line or
+  one closing `paired rows=` line, or closes on a sha256 other than its file's, or
+  holding a contrast of its run that this invocation or another `--holm-with` file reads; 3 a
+  file that is not UTF-8, a scores file or `--ratio-from` file that breaks the scores' format, a
+  counts file or `--holm-with` file the CSV reader refuses, a counts file whose columns are not
   `holdout,arm,rows,kind,count`, whose holdout, fill size or non-blank count is not a whole
   number of at most 15 digits, whose kind is not one it writes, that repeats a holdout, arm and
   kind or gives one holdout's fill of an arm two sizes, or a `--holm-with` file whose columns are

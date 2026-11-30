@@ -3,7 +3,7 @@
 `count_series` reads a `contradictions --rows` CSV (`bko.evaluate.added_contradictions`) as
 series by kind, or by the sum of kinds; `ratio_from` reads the held-out ratio a counts reading
 takes from a scores file of the same run; `joined` reads the `p` values of other invocations'
-`paired.csv` files of the same run for Holm's family. `bko.evaluate.paired` holds the reading
+`paired.csv` files, of any run, for Holm's family. `bko.evaluate.paired` holds the reading
 (ADR `research/paired-contrast-reading`).
 """
 
@@ -59,6 +59,9 @@ COUNTS_SCOPE: Final = "all"
 
 RUN_LINE: Final = re.compile(r"\bpaired run=(\S+) input=")
 """The opening line of a `paired.log`, which names its run."""
+
+ROWS_LINE: Final = re.compile(r"\bpaired rows=[0-9]+ sha256=([0-9a-f]{64}) ")
+"""The closing line of a `paired.log`, which holds the sha256 of the CSV its run wrote."""
 
 WHOLE: Final = re.compile(r"[0-9]{1,15}")
 """A count, a fill's size or a holdout: a whole number of at most 15 decimal digits, exact as a
@@ -216,17 +219,18 @@ def joined(paths: Sequence[Path], run: str, own: Collection[tuple[str, ...]]) ->
 
     Args:
         paths: The `paired.csv` files.
-        run: The run the invocation reads; each file's sibling `.log` must name it.
+        run: The run the invocation reads; a contrast is read twice only within one run.
         own: The invocation's contrasts, each as `CONTRAST`'s values.
 
     Raises:
-        EvaluationError: If a file has no sibling `.log`, its log names no run or another run, or
-            a contrast is read twice across the invocation and the files.
+        EvaluationError: If a file has no sibling `.log`, or its log names no run or several, is
+            not UTF-8 or closes on another file's sha256, or a contrast of one run is read twice
+            across the invocation and the files.
         ScoresFormatError: If a file is not UTF-8 or not CSV, its columns are not
             `PAIRED_COLUMNS`, a row's width differs, or a non-blank `p` is not a number in [0, 1].
         OSError: If a file cannot be read.
     """
-    seen = set(own)
+    seen = {(run, *contrast) for contrast in own}
     found: list[float] = []
     for path in paths:
         raw = path.read_bytes()
@@ -234,16 +238,19 @@ def joined(paths: Sequence[Path], run: str, own: Collection[tuple[str, ...]]) ->
         if not rows or tuple(rows[0]) != PAIRED_COLUMNS:
             msg = f"{path}'s columns are {rows[0] if rows else []}, not {list(PAIRED_COLUMNS)}"
             raise ScoresFormatError(msg)
-        _check_run(path, run)
+        file_run = _run_of(path, raw)
         defined = 0
         for row in rows[1:]:
             if len(row) != len(PAIRED_COLUMNS):
                 msg = f"{path} holds a row of {len(row)} fields, not {len(PAIRED_COLUMNS)}"
                 raise ScoresFormatError(msg)
             fields = dict(zip(PAIRED_COLUMNS, row, strict=True))
-            contrast = tuple(fields[column] for column in CONTRAST)
+            contrast = (file_run, *(fields[column] for column in CONTRAST))
             if contrast in seen:
-                msg = f"the contrast {' '.join(contrast)} is read twice; {path} holds it again"
+                msg = (
+                    f"the contrast {' '.join(contrast[1:])} of run {file_run} is read twice; "
+                    f"{path} holds it again"
+                )
                 raise EvaluationError(msg)
             seen.add(contrast)
             if not fields["p"]:
@@ -251,9 +258,10 @@ def joined(paths: Sequence[Path], run: str, own: Collection[tuple[str, ...]]) ->
             found.append(_probability(fields["p"], path))
             defined += 1
         logger.info(
-            "paired holm-with path=%s sha256=%s defined=%d",
+            "paired holm-with path=%s sha256=%s run=%s defined=%d",
             path,
             hashlib.sha256(raw).hexdigest(),
+            file_run,
             defined,
         )
     return found
@@ -275,20 +283,36 @@ def _probability(text: str, path: Path) -> float:
     return value
 
 
-def _check_run(path: Path, run: str) -> None:
-    """Refuse `path` unless its sibling `.log` opens one `paired` reading of the run `run`.
+def _run_of(path: Path, raw: bytes) -> str:
+    """The run named by the one `paired run=` line of `path`'s sibling `.log`.
+
+    Args:
+        path: The `paired.csv`.
+        raw: The bytes read from `path`; the log's closing line must hold their sha256.
 
     Raises:
-        EvaluationError: If the log is missing, names no run or several, or names another run.
+        EvaluationError: If the log is missing, is not UTF-8, names no run or several, has no one
+            closing `paired rows=` line, or that line's sha256 is not that of `raw`.
     """
     log = path.with_suffix(".log")
     if not log.is_file():
-        msg = f"{path} has no sibling {log.name}, so its run cannot be checked"
+        msg = f"{path} has no sibling {log.name}, so its run cannot be read"
         raise EvaluationError(msg)
-    runs = RUN_LINE.findall(log.read_text(encoding="utf-8", errors="replace"))
+    try:
+        text = log.read_text(encoding="utf-8", errors="strict")
+    except UnicodeDecodeError as error:
+        msg = f"{log} is not UTF-8: {error}"
+        raise EvaluationError(msg) from error
+    runs = RUN_LINE.findall(text)
     if len(runs) != 1:
         msg = f"{log} holds {len(runs)} `paired run=` lines, not 1"
         raise EvaluationError(msg)
-    if runs[0] != run:
-        msg = f"{path} is the run {runs[0]}'s reading, not {run}'s"
+    closing = ROWS_LINE.findall(text)
+    if len(closing) != 1:
+        msg = f"{log} holds {len(closing)} closing `paired rows=` lines, not 1"
         raise EvaluationError(msg)
+    digest = hashlib.sha256(raw).hexdigest()
+    if closing[0] != digest:
+        msg = f"{log} closes on sha256={closing[0]}, but {path} hashes to {digest}"
+        raise EvaluationError(msg)
+    return runs[0]

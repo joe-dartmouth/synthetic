@@ -470,5 +470,5 @@ def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
         action="append",
         default=[],
         metavar="PAIRED_CSV",
-        help="another reading's paired.csv of the same run, joined to Holm's family; repeatable",
+        help="another reading's paired.csv, of any run, joined to Holm's family; repeatable",
     )
