@@ -9,15 +9,14 @@ unit's `milestone` is `direct-method-research`, the
 ## Order of work
 
 1. Free runs:
-   [`evaluate-diabetes-control-results`](evaluate-diabetes-control-results.md) and
-   [`evaluate-synthea-direct-results`](evaluate-synthea-direct-results.md) both gate the
+   [`evaluate-diabetes-control-results`](evaluate-diabetes-control-results.md) gates the
    registration, [`evaluate-variant-dev-results`](evaluate-variant-dev-results.md) runs the
    E14 to E17 and E20 families,
    [`evaluate-tableshift-results`](evaluate-tableshift-results.md) runs `p1-id-partial` and
    `p1-ood-partial`, and [`ontology-auto-mapping-results`](ontology-auto-mapping-results.md)
    runs E22's families; then [`evaluate-quota-sweep-results`](evaluate-quota-sweep-results.md) runs
    E21's once E12 lands, and [`paper-control-results`](paper-control-results.md) runs E19's once
-   E12 and E13 land; every one of these families is in `RUNS`.
+   E12 lands; every one of these families is in `RUNS`.
 2. After this batch: [`datasets-generalised-cell-axes`](datasets-generalised-cell-axes.md) lands
    alone; then [`evaluate-crc-acs-benchmark`](evaluate-crc-acs-benchmark.md),
    [`slm-lora-day-budget`](slm-lora-day-budget.md),
@@ -39,7 +38,6 @@ Landing-order constraints that are not dependencies:
 | Unit | Status | Depends on | Milestone |
 |---|---|---|---|
 | [`evaluate-diabetes-control-results`](evaluate-diabetes-control-results.md) | ready | -- | direct-method-research |
-| [`evaluate-synthea-direct-results`](evaluate-synthea-direct-results.md) | ready | -- | direct-method-research |
 
 ### Method and measurement
 
@@ -72,7 +70,7 @@ Landing-order constraints that are not dependencies:
 |---|---|---|---|
 | [`evaluate-composite-arm`](evaluate-composite-arm.md) | blocked | evaluate-variant-dev-results, evaluate-quota-sweep-results | direct-method-research |
 | [`evaluate-composite-dev-results`](evaluate-composite-dev-results.md) | blocked | evaluate-composite-arm | direct-method-research |
-| [`evaluate-confirmatory-registration`](evaluate-confirmatory-registration.md) | blocked | evaluate-composite-dev-results, evaluate-diabetes-control-results, evaluate-synthea-direct-results, paper-control-results | direct-method-research |
+| [`evaluate-confirmatory-registration`](evaluate-confirmatory-registration.md) | blocked | evaluate-composite-dev-results, evaluate-diabetes-control-results, paper-control-results | direct-method-research |
 | [`evaluate-confirmatory-results`](evaluate-confirmatory-results.md) | blocked | evaluate-confirmatory-registration | direct-method-research |
 
 ### Follow-ups
@@ -102,7 +100,7 @@ composite chain.
 | Unit | Status | Depends on | Milestone |
 |---|---|---|---|
 | [`paper-novelty`](paper-novelty.md) | blocked | evaluate-diabetes-control-results, evaluate-quota-sweep-results, evaluate-tableshift-results, evaluate-variant-dev-results, ontology-auto-mapping-results, paper-control-results | direct-method-research |
-| [`paper-control-results`](paper-control-results.md) | blocked | evaluate-diabetes-control-results, evaluate-synthea-direct-results | direct-method-research |
+| [`paper-control-results`](paper-control-results.md) | blocked | evaluate-diabetes-control-results | direct-method-research |
 | [`paper-baselines`](paper-baselines.md) | blocked | paper-control-results | direct-method-research |
 | [`paper-scarcity`](paper-scarcity.md) | blocked | evaluate-confirmatory-registration, paper-baselines | direct-method-research |
 | [`paper-scarcity-results`](paper-scarcity-results.md) | blocked | paper-scarcity, evaluate-confirmatory-results | direct-method-research |
@@ -123,7 +121,6 @@ flowchart LR
     u21[evaluate-quota-sweep-results] --> u28
     u28 --> u29[evaluate-composite-dev-results]
     u7[evaluate-diabetes-control-results] --> u30[evaluate-confirmatory-registration]
-    u8[evaluate-synthea-direct-results] --> u30
     u29 --> u30
     u30 --> u31[evaluate-confirmatory-results]
     u41[evaluate-crc-acs-benchmark] --> u42[evaluate-crc-acs-results]
@@ -139,7 +136,6 @@ flowchart LR
     u55[evaluate-tableshift-results] --> p0[paper-novelty]
     u33[ontology-auto-mapping-results] --> p0[paper-novelty]
     u7[evaluate-diabetes-control-results] --> p2[paper-control-results]
-    u8[evaluate-synthea-direct-results] --> p2[paper-control-results]
 ```
 
 ## What every unit relies on

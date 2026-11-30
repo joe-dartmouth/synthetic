@@ -103,6 +103,28 @@ links to where its blocker is tracked.
 
   **Trigger:** the first reader that parses a `shortfall` line.
 
+## generate
+
+- **`cleanup:generate/logic-draw-refuses-sparse-cell`: `bko-logic`'s draw stops a run on a sparse
+  cell.** On E13's Synthea removal, `bko-logic`'s gap fill on holdout 8 refused all five attempts
+  and the run stopped (`runs/e13-1/scores.log`):
+
+  ```
+  2026-11-29 17:27:23,850-0500 WARNING bko.evaluate.run: retry holdout=8 arm=bko-logic attempt=4 reason=>=65/female/1 cannot draw stroke_disorder: no training record matches the draw
+  2026-11-29 17:27:23,861-0500 ERROR bko.evaluate.run: refused holdout=8 arm=bko-logic attempts=5
+  ```
+
+  `_pick` (`src/bko/generate/donors.py`) finds no training record that matches the drawn
+  `stroke_disorder` field and raises. Deferred because no registered E13 contrast reads `bko-logic`,
+  and E13 was rerun without it as `e13-controls`.
+
+  **What discharges it:** `bko-logic`'s forced pattern falls back, or refuses the attempt without
+  stopping the run, with a test on a cell that holds no matching donor; or the arm is dropped from
+  the confirmatory ablations.
+
+  **Trigger:** unit [`evaluate-confirmatory-registration`](evaluate-confirmatory-registration.md),
+  which lists `bko-logic` as a confirmatory ablation.
+
 ## slm
 
 - **`cleanup:slm/share-run-keeps-dropped-rows`: `bko.slm` trains on a synthetic-share run's
@@ -125,3 +147,18 @@ links to where its blocker is tracked.
 
   **Blocked on** the LoRA unit, which owns `bko.slm`'s training sets. Tracked in
   [`slm-lora-results`](slm-lora-results.md).
+
+## tests
+
+- **`cleanup:tests/evidence-figures-unguarded`: no check reads an EVIDENCE figure against its run
+  folder.** A Result figure or a Runs sha256 in [`docs/EVIDENCE.md`](../docs/EVIDENCE.md) is
+  checked by no test: `runs/` is gitignored, so the gate cannot read it. With E13's flagged Brier
+  contrast rewritten as `+0.027046 [-0.038030, +0.016062]`, a sign and a bound flipped, every test
+  file under `tests/` that names `EVIDENCE` still passes. Deferred because
+  the gate reads no `runs/` folder by design, and the opt-in check this needs is its own change.
+
+  **What discharges it:** an opt-in check in the style of `--releases` that re-runs each figure's
+  quoted command against its run folder and compares the output with the text, and each sha256
+  with `shasum -a 256` of the file it names.
+
+  **Trigger:** the next change to the results-recording workflow.

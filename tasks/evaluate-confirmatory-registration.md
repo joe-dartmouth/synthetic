@@ -2,7 +2,7 @@
 id: evaluate-confirmatory-registration
 title: Register the confirmatory runs, endpoint and contrasts on the new datasets and tag the commit
 status: blocked
-depends_on: evaluate-composite-dev-results, evaluate-diabetes-control-results, evaluate-synthea-direct-results, paper-control-results
+depends_on: evaluate-composite-dev-results, evaluate-diabetes-control-results, paper-control-results
 blocks: evaluate-confirmatory-results, paper-scarcity
 parallel_safe: false
 milestone: direct-method-research
@@ -36,21 +36,21 @@ readings are fixed before any score exists on the new datasets.
     candidate and `bko-direct-2` an ablation arm. Otherwise `bko-direct-2` is candidate and
     `bko-direct` an ablation arm;
   - comparators `METHOD_ARMS` (`bko.evaluate.experiment`), `bayes-net`, `tabddpm`,
-    `label-bootstrap` and `prior-shift`, plus every control whose contrast units
-    [`evaluate-diabetes-control-results`](evaluate-diabetes-control-results.md) or
-    [`evaluate-synthea-direct-results`](evaluate-synthea-direct-results.md) read in the `below`
-    branch. This is how the control reading rule's `below` branch is applied, `bko-nomap`
+    `label-bootstrap` and `prior-shift`, plus every control that unit
+    [`evaluate-diabetes-control-results`](evaluate-diabetes-control-results.md) reads in the `below`
+    branch, or that [E13](../docs/EVIDENCE.md#e13-control-arms-on-the-synthea-removal) records
+    there. This is how the control reading rule's `below` branch is applied, `bko-nomap`
     included;
   - ablations `bko-nomap` (unless it joins the comparators), `bko-logic`, and `bko` where the
-    dataset's agreement permits sending records.
+    dataset's agreement permits sending records. Pay
+    `cleanup:generate/logic-draw-refuses-sparse-cell` or drop `bko-logic` before the tag.
 - The removed cells, each picked from its dataset's training split by the count filter and grid
   order of ADR `research/confirmatory-dataset-selection`, with the registered cutoff at the training
   split's prevalence, and recorded with that split's sha256. A dataset on which no cell passes is
   excluded and that ADR revised before the tag.
 - In [`docs/RESEARCH.md`](../docs/RESEARCH.md) section 11:
-  - the primary endpoint, taken from the branch units
-    [`evaluate-diabetes-control-results`](evaluate-diabetes-control-results.md) and
-    [`evaluate-synthea-direct-results`](evaluate-synthea-direct-results.md) recorded;
+  - the primary endpoint, taken from the branches that unit
+    [`evaluate-diabetes-control-results`](evaluate-diabetes-control-results.md) records;
   - one primary contrast per dataset when the control reading rule registers a superiority
     hypothesis. When it registers none, the run reports equivalence, privacy and attribution
     readings, as the rule says;
