@@ -1743,7 +1743,8 @@ writes for a fill it cannot count, is left out and counted as a blank score is:
   `--holm-with` file; one
   `paired arm=%s against=%s source=%s measure=%s scope=%s mean=%.6f low=%.6f high=%.6f holdouts=%d differing=%d undefined=%d p=%.6g p_holm=%.6g family=%d`
   line per defined contrast, or
-  `paired skip arm=%s against=%s source=%s measure=%s scope=%s reason=undefined defined=%d holdouts=%d`;
+  `paired skip arm=%s against=%s source=%s measure=%s scope=%s reason=undefined defined=%d total=%d`,
+  `total` the run's holdouts;
   and last `paired rows=%d sha256=%s family=%d undefined=%d`, the CSV's rows, its sha256, the
   Holm family's size and the contrasts with no interval.
 - **Exit codes**: 0 the CSV is written; 1 an unexpected error, with its traceback; 2 a usage
@@ -1755,11 +1756,13 @@ writes for a fill it cannot count, is left out and counted as a blank score is:
   not the run's, a series the file lacks (named by arm, source, measure and scope), no held-out
   ratio, a missing file, or a `--holm-with` file with no sibling `paired.log`, of another run, or
   holding a contrast this invocation or another `--holm-with` file reads; 3 a file that is not
-  UTF-8, a scores file or `--ratio-from` file that breaks the scores' format, a counts file whose
-  columns are not `holdout,arm,rows,kind,count`, whose holdout, fill size or non-blank count is
-  not a whole number, whose kind is not one it writes, that repeats a holdout, arm and kind or
-  gives one holdout's fill of an arm two sizes, or a `--holm-with` file whose columns are not the
-  ones above or whose `p` is not a number.
+  UTF-8, a scores file or `--ratio-from` file that breaks the scores' format, a counts file or
+  `--holm-with` file the CSV reader refuses, a counts file whose columns are not
+  `holdout,arm,rows,kind,count`, whose holdout, fill size or non-blank count is not a whole
+  number of at most 15 digits, whose kind is not one it writes, that repeats a holdout, arm and
+  kind or gives one holdout's fill of an arm two sizes, or a `--holm-with` file whose columns are
+  not the ones above, a row of another width, or a non-blank `p` that is not a number in [0, 1];
+  a blank `p` stays out of the family.
 
 **`accuracy`** writes accuracy at the 0.5 cutoff for a run on a fixed test split, such as P1's,
 from its `scores.csv` (ADR

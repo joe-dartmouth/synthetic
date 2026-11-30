@@ -26,7 +26,13 @@ import pandas as pd
 from scipy.stats import t as student
 
 from bko.evaluate.added_contradictions import ADDED_KINDS
-from bko.evaluate.criteria import Interval, corrected_interval, held_out_ratio_of, series_of
+from bko.evaluate.criteria import (
+    Interval,
+    corrected_interval,
+    differing,
+    held_out_ratio_of,
+    series_of,
+)
 from bko.evaluate.errors import EvaluationError
 from bko.evaluate.named_runs import DEFAULT_RUN
 from bko.evaluate.paired_inputs import (
@@ -87,8 +93,8 @@ def two_sided_p(contrast: Sequence[float], *, ratio: float) -> float:
     """The two-sided p of `contrast`'s mean under the corrected resampled t scale.
 
     It is `2 * sf(|mean| / scale, J - 1)` with `scale` the one `corrected_interval` multiplies,
-    so the interval at confidence `1 - p` touches zero. Equal contrasts, whose scale is 0 but for
-    rounding, give 1.0 when they are 0 and 0.0 otherwise.
+    so the interval at confidence `1 - p` touches zero. Equal contrasts, and contrasts whose scale
+    underflows to 0, give 1.0 when their mean is 0 and 0.0 otherwise.
 
     Raises:
         EvaluationError: If fewer than 2 contrasts are given, or one is not finite.
@@ -97,11 +103,11 @@ def two_sided_p(contrast: Sequence[float], *, ratio: float) -> float:
     if len(values) < 2 or not np.isfinite(values).all():
         msg = f"a p value needs 2 or more finite contrasts; got {len(values)}"
         raise EvaluationError(msg)
-    if values.min() == values.max():
-        return 1.0 if values[0] == 0 else 0.0
     holdouts = len(values)
     mean = float(values.mean())
     scale = math.sqrt((1 / holdouts + ratio) * float(values.var(ddof=1)))
+    if values.min() == values.max() or not scale > 0:
+        return 1.0 if mean == 0 else 0.0
     return float(2 * student.sf(abs(mean) / scale, holdouts - 1))
 
 
@@ -128,7 +134,7 @@ def read(
     holdouts: Collection[int],
     ratio: float,
     confidence: float,
-    joined: Sequence[float] = (),
+    others: Sequence[float] = (),
 ) -> list[Paired]:
     """Each pair's contrast over `holdouts`, with its p and Holm's p over the defined ones.
 
@@ -138,7 +144,7 @@ def read(
         holdouts: The run's holdouts.
         ratio: The held-out ratio, n2/n1.
         confidence: The two-sided level of each interval.
-        joined: The defined p values of other invocations Holm's family holds.
+        others: The defined p values of other invocations Holm's family holds.
 
     Raises:
         EvaluationError: If `series` lacks a key of a pair.
@@ -157,9 +163,8 @@ def read(
         if len(contrast) >= 2:
             interval = corrected_interval(contrast, ratio=ratio, confidence=confidence, family=1)
             p = two_sided_p(contrast, ratio=ratio)
-        differing = sum(a != b for a, b in zip(ours, theirs, strict=True))
-        parts.append((left, right, interval, len(contrast), differing, p))
-    adjusted = holm([*(part[5] for part in parts), *joined])
+        parts.append((left, right, interval, len(contrast), differing(ours, theirs), p))
+    adjusted = holm([*(part[5] for part in parts), *others])
     return [
         Paired(
             left[0],
@@ -169,13 +174,13 @@ def read(
             left[3],
             interval,
             defined,
-            differing,
+            differ,
             len(holdouts) - defined,
             p,
             p_holm,
         )
-        for (left, right, interval, defined, differing, p), p_holm in zip(
-            parts, adjusted, strict=False
+        for (left, right, interval, defined, differ, p), p_holm in zip(
+            parts, adjusted[: len(parts)], strict=True
         )
     ]
 
@@ -230,7 +235,7 @@ def run_paired(args: argparse.Namespace, named: Context) -> str:
     log_versions()
     counts = _counts(args)
     holdouts = list(named.experiment.holdout_seeds)
-    confidence = named.experiment.confidence if args.confidence is None else args.confidence
+    level = named.experiment.confidence if args.confidence is None else args.confidence
     path: Path = args.file
     raw = path.read_bytes()
     series, sizes, scores = _series(args, decoded(raw), holdouts, counts=counts)
@@ -241,7 +246,7 @@ def run_paired(args: argparse.Namespace, named: Context) -> str:
         path,
         hashlib.sha256(raw).hexdigest(),
         len(holdouts),
-        confidence,
+        level,
     )
     ratio = (
         ratio_from(args.ratio_from, holdouts, args.run)
@@ -249,18 +254,15 @@ def run_paired(args: argparse.Namespace, named: Context) -> str:
         else held_out_ratio_of(series_of(scores))
     )
     pairs = _pairs(args, counts=counts)
-    check_series(series, pairs)
     if counts:
         log_sizes(sizes, args.pairs)
     own = [(left[0], right[0], *left[1:]) for left, right in pairs]
     others = joined(args.holm_with, args.run, own)
-    found = read(
-        series, pairs, holdouts=holdouts, ratio=ratio, confidence=confidence, joined=others
-    )
+    found = read(series, pairs, holdouts=holdouts, ratio=ratio, confidence=level, others=others)
     family = sum(f.interval is not None for f in found) + len(others)
     for f in found:
         _log(f, family=family)
-    out = table(found, confidence=confidence)
+    out = table(found, confidence=level)
     logger.info(
         "paired rows=%d sha256=%s family=%d undefined=%d",
         len(found),
@@ -351,7 +353,7 @@ def _log(f: Paired, *, family: int) -> None:
     if f.interval is None:
         logger.info(
             "paired skip arm=%s against=%s source=%s measure=%s scope=%s reason=undefined "
-            "defined=%d holdouts=%d",
+            "defined=%d total=%d",
             f.arm,
             f.against,
             f.source,

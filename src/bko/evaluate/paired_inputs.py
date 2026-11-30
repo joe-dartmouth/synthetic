@@ -60,8 +60,9 @@ COUNTS_SCOPE: Final = "all"
 RUN_LINE: Final = re.compile(r"\bpaired run=(\S+) input=")
 """The opening line of a `paired.log`, which names its run."""
 
-WHOLE: Final = re.compile(r"[0-9]+")
-"""A count, a fill's size or a holdout: a whole number written in decimal digits."""
+WHOLE: Final = re.compile(r"[0-9]{1,15}")
+"""A count, a fill's size or a holdout: a whole number of at most 15 decimal digits, exact as a
+float."""
 
 
 def check_holdouts(held: Collection[int], holdouts: Sequence[int], run: str) -> None:
@@ -109,12 +110,12 @@ def count_series(
     blank or absent. A blank count is NaN.
 
     Raises:
-        ScoresFormatError: If the columns are not `ADDED_COLUMNS`, a row's width differs, its
-            holdout, size or non-blank count is not a whole number, its arm is empty, its kind
-            is not one of `ADDED_KINDS`, a holdout, arm and kind repeat, or one holdout's fill of
-            an arm has two sizes.
+        ScoresFormatError: If the text is not CSV (`rows`), the columns are not
+            `ADDED_COLUMNS`, a row's width differs, its holdout, size or non-blank count is not a
+            whole number (`WHOLE`), its arm is empty, its kind is not one of `ADDED_KINDS`, a
+            holdout, arm and kind repeat, or one holdout's fill of an arm has two sizes.
     """
-    rows = list(csv.reader(io.StringIO(text)))
+    rows = _rows(text, "the counts")
     if not rows or tuple(rows[0]) != ADDED_COLUMNS:
         msg = f"the counts' columns are {rows[0] if rows else []}, not {list(ADDED_COLUMNS)}"
         raise ScoresFormatError(msg)
@@ -138,14 +139,12 @@ def count_series(
         if sizes.setdefault(arm, {}).setdefault(holdout, size) != size:
             msg = f"counts line {number} gives holdout {holdout}'s fill of {arm} a second size"
             raise ScoresFormatError(msg)
-    if not total:
-        series = {
-            (arm, COUNTS_SOURCE, kind, COUNTS_SCOPE): held
-            for (arm, kind), held in values.items()
-            if kind in kinds
-        }
-        return series, sizes
     series: dict[SeriesKey, dict[int, float]] = {}
+    if not total:
+        for (arm, kind), held in values.items():
+            if kind in kinds:
+                series[arm, COUNTS_SOURCE, kind, COUNTS_SCOPE] = held
+        return series, sizes
     for arm, held in sizes.items():
         parts = [values.get((arm, kind)) for kind in kinds]
         if any(part is None for part in parts):
@@ -157,11 +156,24 @@ def count_series(
     return series, sizes
 
 
+def _rows(text: str, name: str) -> list[list[str]]:
+    """`text`'s CSV rows; `name` names the file in the refusal.
+
+    Raises:
+        ScoresFormatError: If the reader refuses it, as for a field over its limit.
+    """
+    try:
+        return list(csv.reader(io.StringIO(text)))
+    except csv.Error as exc:
+        msg = f"{name} cannot be read as CSV: {exc}"
+        raise ScoresFormatError(msg) from exc
+
+
 def _whole(text: str, number: int) -> int:
     """`text` as a whole number, from counts line `number`.
 
     Raises:
-        ScoresFormatError: If it is not one.
+        ScoresFormatError: If it is not one of `WHOLE`'s digits.
     """
     if WHOLE.fullmatch(text) is None:
         msg = f"counts line {number} holds {text!r}, which is not a whole number"
@@ -210,15 +222,15 @@ def joined(paths: Sequence[Path], run: str, own: Collection[tuple[str, ...]]) ->
     Raises:
         EvaluationError: If a file has no sibling `.log`, its log names no run or another run, or
             a contrast is read twice across the invocation and the files.
-        ScoresFormatError: If a file is not UTF-8, its columns are not `PAIRED_COLUMNS`, a row's
-            width differs, or a `p` is not a number.
+        ScoresFormatError: If a file is not UTF-8 or not CSV, its columns are not
+            `PAIRED_COLUMNS`, a row's width differs, or a non-blank `p` is not a number in [0, 1].
         OSError: If a file cannot be read.
     """
     seen = set(own)
     found: list[float] = []
     for path in paths:
         raw = path.read_bytes()
-        rows = list(csv.reader(io.StringIO(decoded(raw))))
+        rows = _rows(decoded(raw), str(path))
         if not rows or tuple(rows[0]) != PAIRED_COLUMNS:
             msg = f"{path}'s columns are {rows[0] if rows else []}, not {list(PAIRED_COLUMNS)}"
             raise ScoresFormatError(msg)
@@ -236,11 +248,7 @@ def joined(paths: Sequence[Path], run: str, own: Collection[tuple[str, ...]]) ->
             seen.add(contrast)
             if not fields["p"]:
                 continue
-            try:
-                found.append(float(fields["p"]))
-            except ValueError as exc:
-                msg = f"{path} holds a p that is not a number: {fields['p']!r}"
-                raise ScoresFormatError(msg) from exc
+            found.append(_probability(fields["p"], path))
             defined += 1
         logger.info(
             "paired holm-with path=%s sha256=%s defined=%d",
@@ -249,6 +257,22 @@ def joined(paths: Sequence[Path], run: str, own: Collection[tuple[str, ...]]) ->
             defined,
         )
     return found
+
+
+def _probability(text: str, path: Path) -> float:
+    """`text`, a `p` of the file at `path`, as a finite number in [0, 1].
+
+    Raises:
+        ScoresFormatError: If it is not one.
+    """
+    try:
+        value = float(text)
+    except ValueError:
+        value = math.nan
+    if not 0 <= value <= 1:
+        msg = f"{path} holds a p that is not a number in [0, 1]: {text!r}"
+        raise ScoresFormatError(msg)
+    return value
 
 
 def _check_run(path: Path, run: str) -> None:

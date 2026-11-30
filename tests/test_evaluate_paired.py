@@ -5,6 +5,7 @@ ADR `research/paired-contrast-reading` records the reading; `bko.evaluate.paired
 
 from __future__ import annotations
 
+import csv
 import dataclasses
 import hashlib
 import io
@@ -15,6 +16,7 @@ from pathlib import Path
 
 import pandas as pd
 import pytest
+from scipy.stats import ttest_1samp
 
 from bko.evaluate.__main__ import main
 from bko.evaluate.context import Context
@@ -131,6 +133,19 @@ def test_confidence_0975_is_the_halved_level():
     assert interval.low == pytest.approx(2 * halved.mean - halved.refuting_high)
 
 
+def test_confidence_overrides_the_runs_level(tmp_path, caplog):
+    path = two_pairs(tmp_path)
+    argv = ["paired", str(path), "--pair", "smote:none", "--measure", "recall", "--scope", "all"]
+    code, out = run([*argv, "--confidence", "0.8"], caplog=caplog)
+    assert code == 0
+    row = frame(out).iloc[0]
+    assert row["confidence"] == pytest.approx(0.8)
+    d = [0.1, 0.15, 0.05, 0.3]
+    expected = corrected_interval(d, ratio=RATIO, confidence=0.8, family=1)
+    assert (row["low"], row["high"]) == pytest.approx((expected.low, expected.high))
+    assert caplog.messages[1].endswith(" confidence=0.8")
+
+
 def test_a_calibration_measure_and_an_added_source_are_read(tmp_path, caplog):
     rows = [
         *held(FOUR.holdout_seeds),
@@ -192,7 +207,7 @@ def test_too_few_defined_holdouts_leave_empty_cells_and_a_skip_line(tmp_path, ca
     assert found["p_holm"][1] == pytest.approx(found["p"][1])
     assert (
         "paired skip arm=smote against=none source=augmented measure=recall scope=all "
-        "reason=undefined defined=1 holdouts=4"
+        "reason=undefined defined=1 total=4"
     ) in caplog.messages
     assert caplog.messages[-1].startswith("paired rows=2 ")
     assert " family=1 undefined=1" in caplog.messages[-1]
@@ -210,6 +225,15 @@ def test_zero_variance_tells_no_difference_from_a_constant_one():
     assert two_sided_p([0.0, 0.0, 0.0], ratio=RATIO) == 1.0  # ruff: ignore[float-equality-comparison]
     assert two_sided_p([0.1, 0.1, 0.1], ratio=RATIO) == 0.0  # ruff: ignore[float-equality-comparison]
     assert two_sided_p([-0.1, -0.1, -0.1], ratio=RATIO) == 0.0  # ruff: ignore[float-equality-comparison]
+
+
+def test_the_p_value_at_ratio_zero_is_the_one_sample_t_tests():
+    d = [0.1, -0.05, 0.2, 0.15]
+    assert two_sided_p(d, ratio=0) == pytest.approx(ttest_1samp(d, 0).pvalue)
+
+
+def test_an_underflowing_scale_reads_as_equal_contrasts():
+    assert two_sided_p([0.0, 1e-170], ratio=RATIO) == 0.0  # ruff: ignore[float-equality-comparison]
 
 
 def test_holm_matches_a_hand_computed_example():
@@ -377,6 +401,85 @@ def test_holm_with_refuses_a_contrast_read_twice(tmp_path, caplog):
     assert "twice" in caplog.text
 
 
+def with_p(path: Path, value: str) -> None:
+    """Rewrite the first row's `p` of the paired CSV at `path` to `value`."""
+    rows = list(csv.reader(io.StringIO(path.read_text(encoding="utf-8"))))
+    rows[1][PAIRED_COLUMNS.index("p")] = value
+    out = io.StringIO()
+    csv.writer(out, lineterminator="\n").writerows(rows)
+    path.write_text(out.getvalue(), encoding="utf-8")
+
+
+def holm_with(path: Path, other: Path, caplog) -> tuple[int, str]:
+    """Read smote:class-weight in recall with `--holm-with other`."""
+    argv = ["paired", str(path), "--pair", "smote:class-weight", "--measure", "recall"]
+    return run([*argv, "--scope", "all", "--holm-with", str(other)], caplog=caplog)
+
+
+@pytest.mark.parametrize("value", ["nan", "inf", "-inf", "-0.2", "1.7", "x"])
+def test_holm_with_refuses_a_p_that_is_not_a_probability(tmp_path, caplog, value):
+    path = two_pairs(tmp_path)
+    a_path, _ = invocation(tmp_path, "a", path, "smote:none", caplog)
+    with_p(a_path, value)
+    code, out = holm_with(path, a_path, caplog)
+    assert (code, out) == (3, "")
+    assert repr(value) in caplog.messages[-1]
+
+
+def test_holm_with_skips_a_blank_p(tmp_path, caplog):
+    rows = [
+        *held(FOUR.holdout_seeds),
+        *series(
+            {
+                "smote": [0.5, None, None, None],
+                "none": [0.4, 0.4, 0.4, 0.4],
+                "class-weight": [0.5, 0.5, 0.6, 0.6],
+            }
+        ),
+    ]
+    path = write(tmp_path, "scores.csv", rows)
+    a_path, a = invocation(tmp_path, "a", path, "smote:none", caplog)
+    assert math.isnan(a["p"][0])
+    argv = ["paired", str(path), "--pair", "class-weight:none", "--measure", "recall"]
+    code, _ = run([*argv, "--scope", "all", "--holm-with", str(a_path)], caplog=caplog)
+    assert code == 0
+    assert re.search(
+        r"paired holm-with path=\S+ sha256=[0-9a-f]{64} defined=0$", caplog.text, re.MULTILINE
+    )
+    assert paired_lines(caplog)[0].endswith(" family=1")
+
+
+def test_holm_with_refuses_a_ragged_row(tmp_path, caplog):
+    path = two_pairs(tmp_path)
+    a_path, _ = invocation(tmp_path, "a", path, "smote:none", caplog)
+    a_path.write_text(a_path.read_text(encoding="utf-8") + "smote,none\n", encoding="utf-8")
+    code, out = holm_with(path, a_path, caplog)
+    assert (code, out) == (3, "")
+    assert "fields" in caplog.messages[-1]
+
+
+def test_holm_with_refuses_a_field_over_the_csv_limit(tmp_path, caplog):
+    path = two_pairs(tmp_path)
+    a_path, _ = invocation(tmp_path, "a", path, "smote:none", caplog)
+    with_p(a_path, "0" * 200_000)
+    code, out = holm_with(path, a_path, caplog)
+    assert (code, out) == (3, "")
+
+
+@pytest.mark.parametrize("lines", [0, 2])
+def test_holm_with_refuses_a_log_without_exactly_one_run_line(tmp_path, caplog, lines):
+    path = two_pairs(tmp_path)
+    a_path, _ = invocation(tmp_path, "a", path, "smote:none", caplog)
+    log = a_path.with_suffix(".log")
+    text = log.read_text(encoding="utf-8")
+    [line] = [line for line in text.splitlines() if line.startswith("paired run=")]
+    others = text.replace(line + "\n", "")
+    log.write_text(others + (line + "\n") * lines, encoding="utf-8")
+    code, out = holm_with(path, a_path, caplog)
+    assert (code, out) == (2, "")
+    assert f"holds {lines} `paired run=` lines" in caplog.messages[-1]
+
+
 @pytest.mark.parametrize(
     ("pair", "measure", "scope", "named"),
     [
@@ -445,18 +548,48 @@ def test_the_log_opens_with_versions_and_closes_with_the_csvs_sha256(tmp_path, c
 
 
 @pytest.mark.parametrize(
-    "argv",
+    ("argv", "message"),
     [
-        ["--pair", "smote", "--measure", "recall", "--scope", "all"],
-        ["--pair", "smote:", "--measure", "recall", "--scope", "all"],
-        ["--pair", "smote:smote", "--measure", "recall", "--scope", "all"],
-        ["--pair", "smote:none", "--pair", "smote:none", "--measure", "recall", "--scope", "all"],
-        ["--pair", "smote:none", "--measure", "recall", "--measure", "recall", "--scope", "all"],
-        ["--pair", "smote:none", "--measure", "recall"],
-        ["--pair", "smote:none", "--measure", "nonsense", "--scope", "all"],
-        ["--pair", "smote:none", "--measure", "recall", "--scope", "all", "--confidence", "1"],
-        ["--pair", "smote:none", "--measure", "recall", "--scope", "all", "--confidence", "x"],
-        ["--measure", "recall", "--scope", "all"],
+        (["--pair", "smote", "--measure", "recall", "--scope", "all"], "ARM:AGAINST"),
+        (["--pair", "smote:", "--measure", "recall", "--scope", "all"], "ARM:AGAINST"),
+        (["--pair", "smote:smote", "--measure", "recall", "--scope", "all"], "one arm twice"),
+        (
+            [
+                "--pair",
+                "smote:none",
+                "--pair",
+                "smote:none",
+                "--measure",
+                "recall",
+                "--scope",
+                "all",
+            ],
+            "a --pair is given twice",
+        ),
+        (
+            [
+                "--pair",
+                "smote:none",
+                "--measure",
+                "recall",
+                "--measure",
+                "recall",
+                "--scope",
+                "all",
+            ],
+            "a --measure is given twice",
+        ),
+        (["--pair", "smote:none", "--measure", "recall"], "needs --scope"),
+        (["--pair", "smote:none", "--measure", "nonsense", "--scope", "all"], "nonsense"),
+        (
+            ["--pair", "smote:none", "--measure", "recall", "--scope", "all", "--confidence", "1"],
+            "strictly between 0 and 1",
+        ),
+        (
+            ["--pair", "smote:none", "--measure", "recall", "--scope", "all", "--confidence", "x"],
+            "strictly between 0 and 1",
+        ),
+        (["--measure", "recall", "--scope", "all"], "--pair"),
     ],
     ids=[
         "no-colon",
@@ -471,13 +604,14 @@ def test_the_log_opens_with_versions_and_closes_with_the_csvs_sha256(tmp_path, c
         "no-pair",
     ],
 )
-def test_usage_errors_exit_two(tmp_path, caplog, argv):
+def test_usage_errors_exit_two(tmp_path, caplog, capsys, argv, message):
     path = two_pairs(tmp_path)
     try:
         code, out = run(["paired", str(path), *argv], caplog=caplog)
     except SystemExit as exc:
         code, out = exc.code, ""
     assert (code, out) == (2, "")
+    assert message in caplog.text + capsys.readouterr().err
 
 
 def test_scores_with_no_held_out_ratio_exit_two(tmp_path, caplog):
@@ -620,13 +754,48 @@ def test_counts_need_a_ratio_file_and_scores_refuse_one(tmp_path, caplog):
         ["--kind", "code-overlap", "--source", "added"],
         ["--kind", "code-overlap", "--total"],
         ["--kind", "code-overlap", "--kind", "code-overlap"],
-        ["--measure", "recall", "--scope", "all", "--total"],
     ],
-    ids=["scope", "source", "total-of-one", "repeated-kind", "total-with-measure"],
+    ids=["scope", "source", "total-of-one", "repeated-kind"],
 )
 def test_scope_with_kind_exits_two(tmp_path, caplog, argv):
     code, out = counted(tmp_path, caplog, *argv)
     assert (code, out) == (2, "")
+
+
+def test_total_with_measure_exits_two(tmp_path, caplog):
+    path = two_pairs(tmp_path)
+    code, out = run(
+        [
+            "paired",
+            str(path),
+            "--pair",
+            "smote:none",
+            "--measure",
+            "recall",
+            "--scope",
+            "all",
+            "--total",
+        ],
+        caplog=caplog,
+    )
+    assert (code, out) == (2, "")
+    assert "--total" in caplog.messages[-1]
+
+
+def test_total_refuses_an_arm_that_lacks_a_kind(tmp_path, caplog):
+    counts = {key: value for key, value in COUNTS.items() if key != ("none", "code-overlap")}
+    code, out = counted(
+        tmp_path,
+        caplog,
+        "--kind",
+        "narrow-without-broad",
+        "--kind",
+        "code-overlap",
+        "--total",
+        counts=counts,
+    )
+    assert (code, out) == (2, "")
+    assert "arm=none" in caplog.messages[-1]
 
 
 @pytest.mark.parametrize(
@@ -653,8 +822,22 @@ def test_counts_usage_errors_exit_two(tmp_path, caplog, argv):
         ("0,smote,10,code-overlap,0\n", "0,smote,10,no-such-kind,0\n"),
         ("0,smote,10,code-overlap,0\n", "zero,smote,10,code-overlap,0\n"),
         ("0,smote,10,code-overlap,0\n", "0,smote,11,code-overlap,0\n"),
+        ("0,smote,10,code-overlap,0\n", f"0,smote,10,code-overlap,{'9' * 400}\n"),
+        ("0,smote,10,code-overlap,0\n", f"{'9' * 5000},smote,10,code-overlap,0\n"),
+        ("0,smote,10,code-overlap,0\n", f"0,smote,10,code-overlap,{'9' * 200_000}\n"),
     ],
-    ids=["repeated", "fraction", "text", "negative", "kind", "holdout", "rows-differ"],
+    ids=[
+        "repeated",
+        "fraction",
+        "text",
+        "negative",
+        "kind",
+        "holdout",
+        "rows-differ",
+        "huge-count",
+        "huge-holdout",
+        "over-field-limit",
+    ],
 )
 def test_a_malformed_counts_file_exits_three(tmp_path, caplog, old, new):
     path = counts_file(tmp_path)

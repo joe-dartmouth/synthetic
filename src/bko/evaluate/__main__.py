@@ -106,7 +106,7 @@ contradicts its contract, or a `shared`, `rows`, `panel`, `privacy`, `truth`,
 `scores` line's included, or a `contradictions --rows` store does, or an `accuracy` scores file
 holds a recall without its precision, or the reverse, or a recall and precision no calls give,
 or a `paired` counts file breaks the `contradictions --rows` CSV's format, or a `paired
---holm-with` file's columns are not the paired CSV's.
+--holm-with` file's columns are not the paired CSV's or it holds a non-blank `p` outside [0, 1].
 """
 
 from __future__ import annotations
