@@ -134,9 +134,10 @@ on the table.
 **Status.** CLLM is built as two comparison arms, `cllm` with its curation and `cllm-uncurated`
 without it (ADR [`research/cllm-arm-design`](adr/research/cllm-arm-design.md)); their runs and
 measures are [EVIDENCE.md](EVIDENCE.md#b3-cllm-arms) B3. GReaT and
-REaLTabFormer are ruled out: each trains a model on the table, a training cost the brief's GReaT
-figures show and the plan's other arms do not pay, and the CLLM arms already ask an LLM for
-records without the ontology.
+REaLTabFormer were ruled out for the training cost the brief's GReaT figures show. The request to
+make every modern technique a run baseline reverses that, and unit
+[`paper-baselines-llm`](../tasks/paper-baselines-llm.md) runs both as comparison arms and records
+their training time and compute.
 
 A curated `bko` arm, `bko-curated`, keeps each cell's highest-scoring records by their likelihood
 under the fused BKB in place of a classifier's confidence. Its gate, fixed in ADR
@@ -180,9 +181,10 @@ sampling from the forest's leaves, and ForestDiffusion
 [`jolicoeur-martineau-2023`][jolicoeur-martineau-2023] trains gradient-boosted trees as the
 diffusion or flow model.
 
-**Why it is not in the plan.** Deferred. B1 runs sequential CART synthesis, the simplest
-tree-based synthesizer, beside `bko` ([`docs/EVIDENCE.md`](EVIDENCE.md#b1-classical-baselines));
-ARF and ForestDiffusion are worth a unit if it reads well there. Each resolves on Python 3.14 under a scratch copy of the lock (checked
+**Where it stands.** B1 runs sequential CART synthesis, the simplest tree-based synthesizer, beside
+`bko` ([`docs/EVIDENCE.md`](EVIDENCE.md#b1-classical-baselines)). Unit
+[`paper-baselines-trees`](../tasks/paper-baselines-trees.md) runs ARF and ForestDiffusion as
+comparison arms. Each resolves on Python 3.14 under a scratch copy of the lock (checked
 2026-10-28); neither has been installed or run.
 
 **Sources.** None in the brief or the 2-pager.

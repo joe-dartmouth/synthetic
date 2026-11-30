@@ -24,6 +24,11 @@ unit's `milestone` is `direct-method-research`, the
    [`evaluate-synthetic-share-results`](evaluate-synthetic-share-results.md).
 3. After the results: [`paper-novelty`](paper-novelty.md), whose edges in the graph name the
    results units it waits for.
+4. The comparators: [`paper-baselines`](paper-baselines.md),
+   [`paper-baselines-llm`](paper-baselines-llm.md),
+   [`paper-baselines-trees`](paper-baselines-trees.md) and
+   [`paper-baselines-recent`](paper-baselines-recent.md) each follow `paper-control-results`, and
+   `paper-scarcity` waits for all four.
 
 Landing-order constraints that are not dependencies:
 
@@ -102,16 +107,25 @@ composite chain.
 | [`paper-novelty`](paper-novelty.md) | blocked | evaluate-diabetes-control-results, evaluate-quota-sweep-results, evaluate-tableshift-results, evaluate-variant-dev-results, ontology-auto-mapping-results, paper-control-results | direct-method-research |
 | [`paper-control-results`](paper-control-results.md) | blocked | evaluate-diabetes-control-results | direct-method-research |
 | [`paper-baselines`](paper-baselines.md) | blocked | paper-control-results | direct-method-research |
-| [`paper-scarcity`](paper-scarcity.md) | blocked | evaluate-confirmatory-registration, paper-baselines | direct-method-research |
+| [`paper-baselines-llm`](paper-baselines-llm.md) | blocked | paper-control-results | direct-method-research |
+| [`paper-baselines-trees`](paper-baselines-trees.md) | blocked | paper-control-results | direct-method-research |
+| [`paper-baselines-recent`](paper-baselines-recent.md) | blocked | paper-control-results | direct-method-research |
+| [`paper-scarcity`](paper-scarcity.md) | blocked | evaluate-confirmatory-registration, paper-baselines, paper-baselines-llm, paper-baselines-recent, paper-baselines-trees | direct-method-research |
 | [`paper-scarcity-results`](paper-scarcity-results.md) | blocked | paper-scarcity, evaluate-confirmatory-results | direct-method-research |
 | [`paper-manuscript`](paper-manuscript.md) | blocked | paper-novelty, paper-scarcity-results | direct-method-research |
 
 ```mermaid
 flowchart LR
     p2[paper-control-results] --> p3[paper-baselines]
+    p2 --> p3l[paper-baselines-llm]
+    p2 --> p3t[paper-baselines-trees]
+    p2 --> p3r[paper-baselines-recent]
     u30[evaluate-confirmatory-registration] --> p4[paper-scarcity]
     u31[evaluate-confirmatory-results] --> p5[paper-scarcity-results]
     p3[paper-baselines] --> p4[paper-scarcity]
+    p3l --> p4
+    p3t --> p4
+    p3r --> p4
     p4[paper-scarcity] --> p5[paper-scarcity-results]
     p0[paper-novelty] --> p6[paper-manuscript]
     p5[paper-scarcity-results] --> p6[paper-manuscript]

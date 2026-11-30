@@ -19,6 +19,13 @@ The set's graph is [direct-index.md](direct-index.md).
 Predictive utility can survive imperfect joint fidelity. Constraint-guided synthesis and strong
 predictors on scarce real data can also close or bound the observed gap.
 
+The paper compares BKO against old and new methods, so every modern technique is a run baseline.
+The comparator set is split across this unit and three siblings: this unit holds TabSyn, ReTabSyn,
+CuTS and TabPFN beside the built TabDDPM and CLLM arms,
+[`paper-baselines-llm`](paper-baselines-llm.md) holds GReaT and REaLTabFormer,
+[`paper-baselines-trees`](paper-baselines-trees.md) holds ARF and ForestDiffusion, and
+[`paper-baselines-recent`](paper-baselines-recent.md) holds AugMask, Cai et al. and Hasny et al.
+
 ## Scope
 
 Reuse TabDDPM. Pin TabSyn and ReTabSyn implementations and weights. Pin CuTS (Vero et al. 2024)

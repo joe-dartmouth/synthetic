@@ -2,7 +2,7 @@
 id: paper-scarcity
 title: Register a paired support-removal and knowledge-quality sweep
 status: blocked
-depends_on: evaluate-confirmatory-registration, paper-baselines
+depends_on: evaluate-confirmatory-registration, paper-baselines, paper-baselines-llm, paper-baselines-recent, paper-baselines-trees
 blocks: paper-scarcity-results
 parallel_safe: false
 milestone: direct-method-research
