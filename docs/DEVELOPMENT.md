@@ -1763,11 +1763,11 @@ writes for a fill it cannot count, is left out and counted as a blank score is:
   `--ratio-from` or with `--total` and one kind, a file or `--ratio-from` file whose holdouts are
   not the run's, a series the file lacks (named by arm, source, measure and scope), no held-out
   ratio, a missing file, or a `--holm-with` file with no sibling log (the file's name with
-  `.log`), whose sibling log holds other than exactly one `paired run=` line, or
+  `.log`), whose sibling log is not UTF-8, holds other than exactly one `paired run=` line or
+  one closing `paired rows=` line, or closes on a sha256 other than its file's, or
   holding a contrast of its run that this invocation or another `--holm-with` file reads; 3 a
-  file that is not
-  UTF-8, a scores file or `--ratio-from` file that breaks the scores' format, a counts file or
-  `--holm-with` file the CSV reader refuses, a counts file whose columns are not
+  file that is not UTF-8, a scores file or `--ratio-from` file that breaks the scores' format, a
+  counts file or `--holm-with` file the CSV reader refuses, a counts file whose columns are not
   `holdout,arm,rows,kind,count`, whose holdout, fill size or non-blank count is not a whole
   number of at most 15 digits, whose kind is not one it writes, that repeats a holdout, arm and
   kind or gives one holdout's fill of an arm two sizes, or a `--holm-with` file whose columns are

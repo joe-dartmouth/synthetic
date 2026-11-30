@@ -60,6 +60,9 @@ COUNTS_SCOPE: Final = "all"
 RUN_LINE: Final = re.compile(r"\bpaired run=(\S+) input=")
 """The opening line of a `paired.log`, which names its run."""
 
+ROWS_LINE: Final = re.compile(r"\bpaired rows=[0-9]+ sha256=([0-9a-f]{64}) ")
+"""The closing line of a `paired.log`, which holds the sha256 of the CSV its run wrote."""
+
 WHOLE: Final = re.compile(r"[0-9]{1,15}")
 """A count, a fill's size or a holdout: a whole number of at most 15 decimal digits, exact as a
 float."""
@@ -220,8 +223,9 @@ def joined(paths: Sequence[Path], run: str, own: Collection[tuple[str, ...]]) ->
         own: The invocation's contrasts, each as `CONTRAST`'s values.
 
     Raises:
-        EvaluationError: If a file has no sibling `.log` or its log names no run or several, or a
-            contrast of one run is read twice across the invocation and the files.
+        EvaluationError: If a file has no sibling `.log`, or its log names no run or several, is
+            not UTF-8 or closes on another file's sha256, or a contrast of one run is read twice
+            across the invocation and the files.
         ScoresFormatError: If a file is not UTF-8 or not CSV, its columns are not
             `PAIRED_COLUMNS`, a row's width differs, or a non-blank `p` is not a number in [0, 1].
         OSError: If a file cannot be read.
@@ -234,7 +238,7 @@ def joined(paths: Sequence[Path], run: str, own: Collection[tuple[str, ...]]) ->
         if not rows or tuple(rows[0]) != PAIRED_COLUMNS:
             msg = f"{path}'s columns are {rows[0] if rows else []}, not {list(PAIRED_COLUMNS)}"
             raise ScoresFormatError(msg)
-        file_run = _run_of(path)
+        file_run = _run_of(path, raw)
         defined = 0
         for row in rows[1:]:
             if len(row) != len(PAIRED_COLUMNS):
@@ -279,18 +283,36 @@ def _probability(text: str, path: Path) -> float:
     return value
 
 
-def _run_of(path: Path) -> str:
+def _run_of(path: Path, raw: bytes) -> str:
     """The run named by the one `paired run=` line of `path`'s sibling `.log`.
 
+    Args:
+        path: The `paired.csv`.
+        raw: The bytes read from `path`; the log's closing line must hold their sha256.
+
     Raises:
-        EvaluationError: If the log is missing or names no run or several.
+        EvaluationError: If the log is missing, is not UTF-8, names no run or several, has no one
+            closing `paired rows=` line, or that line's sha256 is not that of `raw`.
     """
     log = path.with_suffix(".log")
     if not log.is_file():
         msg = f"{path} has no sibling {log.name}, so its run cannot be read"
         raise EvaluationError(msg)
-    runs = RUN_LINE.findall(log.read_text(encoding="utf-8", errors="replace"))
+    try:
+        text = log.read_text(encoding="utf-8", errors="strict")
+    except UnicodeDecodeError as error:
+        msg = f"{log} is not UTF-8: {error}"
+        raise EvaluationError(msg) from error
+    runs = RUN_LINE.findall(text)
     if len(runs) != 1:
         msg = f"{log} holds {len(runs)} `paired run=` lines, not 1"
+        raise EvaluationError(msg)
+    closing = ROWS_LINE.findall(text)
+    if len(closing) != 1:
+        msg = f"{log} holds {len(closing)} closing `paired rows=` lines, not 1"
+        raise EvaluationError(msg)
+    digest = hashlib.sha256(raw).hexdigest()
+    if closing[0] != digest:
+        msg = f"{log} closes on sha256={closing[0]}, but {path} hashes to {digest}"
         raise EvaluationError(msg)
     return runs[0]

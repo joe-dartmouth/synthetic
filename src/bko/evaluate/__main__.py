@@ -99,7 +99,8 @@ reading of a pair naming one arm twice, a repeated pair, measure or kind, a meas
 or with `--ratio-from` or `--total`, a kind with a scope or source, with no `--ratio-from` or with
 `--total` and one kind, a file whose holdouts are not the run's or that lacks a series a pair
 reads, or a `--holm-with` file with no sibling log (its name with `.log`), whose sibling log
-holds other than exactly one `paired run=` line, or repeating a contrast of its run, and
+holds other than exactly one `paired run=` line or one closing `paired rows=` line, is not
+UTF-8, closes on a sha256 other than its file's, or repeating a contrast of its run, and
 scores whose validity cannot be read;
 3 the data, a method's output, a scores file, a replay or a stopped log that cannot be resumed
 contradicts its contract, or a `shared`, `rows`, `panel`, `privacy`, `truth`,
