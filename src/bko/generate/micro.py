@@ -12,7 +12,7 @@ from __future__ import annotations
 import logging
 import math
 from collections import Counter
-from collections.abc import Hashable, Sequence
+from collections.abc import Callable, Hashable, Sequence
 from dataclasses import dataclass, field
 from decimal import ROUND_HALF_EVEN, Decimal
 
@@ -144,6 +144,7 @@ class Means:
         cell: Cell,
         draws: Sequence[Draw],
         records: Sequence[_Source],
+        everyone: Callable[[], Sequence[_Source]],
     ) -> None:
         """Log one `micro-field` line per numeric field but `age`, in column order.
 
@@ -152,10 +153,13 @@ class Means:
         equals its primary donor's; `under` and `classless` the picks since the last call that
         fell back for each cause; `sse` sums each draw's donors' squared deviations from their
         own mean and `sst` every donor value's from the mean of all of them, each written to 6
-        significant digits. `records` must hold every donor: the cell's label group. The call
-        restarts `under` and `classless` at 0.
+        significant digits. Donors are looked up in `records`, the cell's label group, unless a
+        widened pick read one outside it (`bko.generate.patterns.widen`): then in `everyone`,
+        every training record. The call restarts `under` and `classless` at 0.
         """
         by_id = dict(records)
+        if any(i not in by_id for d in draws for ids in d.averaged.values() for i in ids):
+            by_id = dict(everyone())
         for name in averaged_fields(self.frame.columns, self.frame):
             averaged = [d for d in draws if name in d.averaged]
             groups = [[float(by_id[i][name]) for i in d.averaged[name]] for d in averaged]

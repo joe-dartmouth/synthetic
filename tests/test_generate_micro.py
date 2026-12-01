@@ -23,7 +23,7 @@ from bko.generate.draw_spec import DEFAULT_SPEC, DrawSpec
 from bko.generate.errors import SamplingError
 from bko.generate.micro import Means
 from bko.ontology.mapping import FIELD_MAPPINGS
-from bko.ontology.schema import AtLeast
+from bko.ontology.schema import AtLeast, FieldMapping
 from tests._validate_fixtures import planted
 from tests.test_generate_capped import CAPPED, ELEVATED
 from tests.test_generate_direct import NAME, ONTOLOGIES, YOUNG_WOMEN_1, frame, varied
@@ -258,7 +258,9 @@ def test_the_micro_field_line_counts_equal_and_primary_over_two_classes(caplog):
     caplog.set_level(logging.INFO)
     records = sources("chol", [200, 210, 230, 250, 250, 250])
     draws = [micro_draw(213, (1, 2, 3)), micro_draw(250, (4, 5, 6))]
-    Means(3, CLAUSES, UCI_FRAME, _Limits(2, 1, 3)).log(0, "gap", YOUNG_WOMEN_1, draws, records)
+    Means(3, CLAUSES, UCI_FRAME, _Limits(2, 1, 3)).log(
+        0, "gap", YOUNG_WOMEN_1, draws, records, tuple
+    )
     assert (
         "micro-field holdout=0 fill=gap key=<55/female/1 field=chol floor=3 values=2 equal=1"
         " primary=1 under=0 classless=0 sse=466.667 sst=2483.33"
@@ -267,7 +269,7 @@ def test_the_micro_field_line_counts_equal_and_primary_over_two_classes(caplog):
 
 def test_each_averaged_field_has_a_micro_field_line_in_column_order(caplog):
     caplog.set_level(logging.INFO)
-    Means(4, CLAUSES, UCI_FRAME, _Limits(5, 1, 4)).log(1, "gap", YOUNG_WOMEN_1, (), ())
+    Means(4, CLAUSES, UCI_FRAME, _Limits(5, 1, 4)).log(1, "gap", YOUNG_WOMEN_1, (), (), tuple)
     assert caplog.messages == [
         f"micro-field holdout=1 fill=gap key=<55/female/1 field={name} floor=5 values=0"
         " equal=0 primary=0 under=0 classless=0 sse=0 sst=0"
@@ -293,7 +295,7 @@ def test_an_own_pool_under_the_floor_counts_a_redirect_and_under(caplog):
     own = sources("chol", [200, 201])
     means = tallied(own, [*own, *sources("chol", [202, 203, 204], start=3)])
     assert (means.limits.tally.redirects, means.limits.tally.skips) == (1, 0)
-    means.log(0, "gap", YOUNG_WOMEN_1, (), ())
+    means.log(0, "gap", YOUNG_WOMEN_1, (), (), tuple)
     (line,) = [m for m in caplog.messages if " field=chol " in m]
     assert " floor=3 " in line
     assert " under=1 classless=0 " in line
@@ -304,11 +306,11 @@ def test_an_own_pool_with_no_class_of_k_counts_classless(caplog):
     own = sources("chol", [200, 250, 260])
     means = tallied(own, [*own, *sources("chol", [270, 280], start=4)])
     assert (means.limits.tally.redirects, means.limits.tally.skips) == (0, 0)
-    means.log(0, "gap", YOUNG_WOMEN_1, (), ())
+    means.log(0, "gap", YOUNG_WOMEN_1, (), (), tuple)
     (line,) = [m for m in caplog.messages if " field=chol " in m]
     assert " under=0 classless=1 " in line
     caplog.clear()
-    means.log(0, "gap", YOUNG_WOMEN_1, (), ())
+    means.log(0, "gap", YOUNG_WOMEN_1, (), (), tuple)
     (line,) = [m for m in caplog.messages if " field=chol " in m]
     assert " under=0 classless=0 " in line, "each log restarts the counts"
 
@@ -367,3 +369,59 @@ def test_microaggregate_other_than_an_int_is_refused(value):
 def test_microaggregate_without_the_mapping_table_is_refused():
     with pytest.raises(ValueError, match="needs the mapping table and presence shares"):
         DrawSpec(microaggregate=3, mapped=False)
+
+
+HIGH_CHOL: Final = "HP:0003124"
+HYPERGLYCEMIA: Final = "HP:0003074"
+
+JOINED: Final = (
+    *FIELD_MAPPINGS,
+    FieldMapping(
+        when=(AtLeast("chol", 300),),
+        concept=HYPERGLYCEMIA,
+        label="test",
+        source="test",
+        limits="test",
+    ),
+)
+"""`FIELD_MAPPINGS` with a `chol` row for hyperglycemia, which joins `chol` and `fbs`."""
+
+
+def joined() -> pd.DataFrame:
+    """Label 1 shows high cholesterol only with hyperglycemia; label 0 shows it alone."""
+    return frame(
+        [
+            *(planted(age=40, sex=0, target=1, chol=200 + i, fbs=0) for i in range(5)),
+            *(planted(age=40, sex=0, target=1, chol=310 + i, fbs=1) for i in range(5)),
+            *(planted(age=40, sex=0, target=0, chol=250 + i, fbs=0) for i in range(4)),
+        ]
+    )
+
+
+@pytest.mark.parametrize(
+    "spec",
+    [DrawSpec(microaggregate=2), DrawSpec(min_donors=2, reuse_cap=20, microaggregate=2)],
+    ids=["micro", "limits"],
+)
+def test_a_widened_group_is_averaged_over_the_other_labels_donors(spec, caplog):
+    caplog.set_level(logging.INFO)
+    drawn = sample(
+        joined(),
+        {YOUNG_WOMEN_1: 20},
+        rows=JOINED,
+        ontologies=ONTOLOGIES,
+        name=NAME,
+        seed=0,
+        frame=UCI_FRAME,
+        tag=(0, "gap"),
+        spec=spec,
+    )[YOUNG_WOMEN_1]
+    either = [d for d in drawn if d.concepts & {HIGH_CHOL, HYPERGLYCEMIA} == {HIGH_CHOL}]
+    assert either, "a share of 0.5 drew no high cholesterol alone in 20 records"
+    for found in either:
+        assert {"chol", "fbs"} <= found.fallback
+        assert set(found.averaged["chol"]) <= {11, 12, 13, 14}
+    assert any(
+        m.startswith("micro-field holdout=0 fill=gap key=<55/female/1 field=chol ")
+        for m in caplog.messages
+    )

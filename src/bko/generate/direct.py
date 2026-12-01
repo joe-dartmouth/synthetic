@@ -225,7 +225,7 @@ def sample(
                 *plan.limits.taken(),
             )
         if plan.means is not None:
-            plan.means.log(holdout, fill, cell, draws, sources.group)
+            plan.means.log(holdout, fill, cell, draws, sources.group, sources.everyone)
         for field, times in sorted(Counter(f for d in draws for f in d.fallback).items()):
             logger.info(
                 "fallback holdout=%d fill=%s key=%s field=%s draws=%d%s presence=%s",
