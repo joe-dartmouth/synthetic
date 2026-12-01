@@ -4,10 +4,10 @@
 records showing a tree field's placed leaf. `pattern` says whether a record shows exactly a field
 group's drawn concepts and `concepts_shown` which of them it shows; `matching` gives the cell's and
 the label group's records that show a group's draw, `widen` the pool a group reads when neither
-does, and `log_widened` writes its `widen` lines (ADR `research/bkb-direct-generation`, Decision
-5). `matching` and `widen` filter once per field group and drawn pattern of a `Sources`, which
-keeps their pools, so a cell's draws read the same pools without filtering again.
-`bko.generate.direct` draws through them.
+does, `swap` what a widened pick changes, and `log_fallback` writes a cell's `fallback` and
+`widen` lines (ADR `research/bkb-direct-generation`, Decision 5). `matching` and `widen` filter
+once per field group and drawn pattern of a `Sources`, which keeps their pools, so a cell's draws
+read the same pools without filtering again. `bko.generate.direct` draws through them.
 """
 
 from __future__ import annotations
@@ -22,6 +22,7 @@ import numpy as np
 
 from bko.gaps.observe import Cell, cell_key
 from bko.generate.donors import _Source
+from bko.generate.draws import Draw
 from bko.generate.errors import SamplingError
 from bko.generate.fields import FieldGroup
 from bko.generate.hierarchy import PairPart
@@ -81,7 +82,7 @@ class Widening:
 
 type Widened = Counter[tuple[str, str, int, int, int, int]]
 """A cell's widened picks by field, step, pool size, distance, and the concepts each pick added
-to and removed from the drawn pattern (`log_widened`)."""
+to and removed from the drawn pattern (`log_fallback`)."""
 
 
 def showing(
@@ -183,20 +184,57 @@ def _widen(
     return pool, Widening("nearest", nearest)
 
 
-def log_widened(
+def swap(
+    widening: Widening,
+    group: FieldGroup,
+    present: set[str],
+    record: Mapping[str, float],
+    rows: ByConcept,
+) -> tuple[int, int, int]:
+    """A widened pick's distance and the group's concepts its record added and removed.
+
+    At `nearest`, the group's concepts in `present` become the ones `record` shows; at `either`,
+    `record` shows the drawn ones, so nothing changes and both counts are 0.
+    """
+    if widening.step != "nearest":
+        return widening.distance, 0, 0
+    held = present & set(group.concepts)
+    shows = concepts_shown(group, record, rows)
+    present -= held
+    present |= shows
+    return widening.distance, len(shows - held), len(held - shows)
+
+
+def log_fallback(
+    draws: Sequence[Draw],
     widened: Widened,
     tag: tuple[int, str],
-    cell: Cell,
     tokens: str,
     presence: Presence,
 ) -> None:
-    """Log one `widen` line per field, step, pool size and substitution of `cell`'s draws.
+    """Log a cell's `fallback` lines, one per field, then its `widen` lines; empty `widened`.
 
-    Each line counts its draws and names the pool's size; a `nearest` line adds the distance and
-    how many of the group's concepts the copied record added to and removed from the drawn
-    pattern. Then `widened` is emptied.
+    A `fallback` line counts the draws that read the field from outside the cell. A `widen` line
+    is one per field, step, pool size and substitution of the cell's widened picks: it counts its
+    draws and names the pool's size; a `nearest` line adds the distance and how many of the
+    group's concepts the copied record added to and removed from the drawn pattern. `draws` are
+    one cell's; a cell of none logs nothing, since none fell back or widened.
     """
+    if not draws:
+        return
     holdout, fill = tag
+    cell = draws[0].cell
+    for field, times in sorted(Counter(f for d in draws for f in d.fallback).items()):
+        logger.info(
+            "fallback holdout=%d fill=%s key=%s field=%s draws=%d%s presence=%s",
+            holdout,
+            fill,
+            cell_key(cell),
+            field,
+            times,
+            tokens,
+            presence,
+        )
     for (field, step, pool, distance, added, removed), times in sorted(widened.items()):
         apart = f" distance={distance} added={added} removed={removed}" if step == "nearest" else ""
         logger.info(

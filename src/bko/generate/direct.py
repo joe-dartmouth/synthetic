@@ -65,15 +65,7 @@ from bko.generate.hierarchy import Hierarchy, log_pairs
 from bko.generate.knowledge_draw import kb_sample
 from bko.generate.logic import Component, components, logic_assignment
 from bko.generate.micro import MeanError, averaged_fields, fill_limits
-from bko.generate.patterns import (
-    Sources,
-    Widened,
-    concepts_shown,
-    log_widened,
-    matching,
-    showing,
-    widen,
-)
+from bko.generate.patterns import Sources, Widened, log_fallback, matching, showing, swap, widen
 from bko.generate.pooling import pooled_for
 from bko.generate.presence import Presence
 from bko.generate.tree import column_trees
@@ -110,7 +102,7 @@ def sample(
     to the ones the record shows); and every other field from a cell record, else a label-group
     record. A widened group's fields are fallback fields, and a `widen` line per cell, field,
     step, pool size and substitution follows the `fallback` lines and counts its draws
-    (`bko.generate.patterns.log_widened`).
+    (`bko.generate.patterns.log_fallback`).
 
     Args:
         train: The training records, never the test split.
@@ -151,9 +143,8 @@ def sample(
             At `microaggregate`, a unit holding a numeric field but `age` is averaged over that
             many donors (`bko.generate.micro.Means.pick`), and a `micro-field` line per cell and
             averaged field follows the `limits` line.
-        steps: When given, counts, per widening step, the draws that read at least one field
-            group from a pool of that step, each as the step is taken, so a call that then
-            raises keeps its counts so far.
+        steps: When given, counts per widening step the draws reading a pool of that step, each
+            as it is taken, so a call that raises keeps its counts so far.
 
     Returns:
         Each cell's draws, in quota order.
@@ -238,18 +229,7 @@ def sample(
             )
         if plan.means is not None:
             plan.means.log(holdout, fill, cell, draws, sources.group, sources.everyone)
-        for field, times in sorted(Counter(f for d in draws for f in d.fallback).items()):
-            logger.info(
-                "fallback holdout=%d fill=%s key=%s field=%s draws=%d%s presence=%s",
-                holdout,
-                fill,
-                cell_key(cell),
-                field,
-                times,
-                spec.tokens(),
-                presence,
-            )
-        log_widened(plan.widened, (holdout, fill), cell, spec.tokens(), presence)
+        log_fallback(draws, plan.widened, (holdout, fill), spec.tokens(), presence)
         drawn[cell] = draws
     return drawn
 
@@ -292,10 +272,7 @@ class _Plan:
         pooled: Sequence[tuple[str, ...]] = (),
         steps: Counter[str] | None = None,
     ) -> None:
-        """`spec` is the draw's; `pooled` holds the units the pooled rule copies.
-
-        `steps` counts the draws per widening step (`sample`); a new `Counter` when None.
-        """
+        """`spec` is the draw's; `pooled` holds the pooled rule's units; `steps` is `sample`'s."""
         self._frame = frame
         self._spec = spec
         self.limits, self.means = fill_limits(spec, rows, frame)
@@ -438,15 +415,8 @@ class _Plan:
             stepped.add(step)
             self.steps[step] += 1
         picked = self._choose(sources.cell, group.fields, own, other, rng)
-        added = removed = 0
-        if step == "nearest":
-            held = present & set(group.concepts)
-            shows = concepts_shown(group, picked[0][1], self._by_concept)
-            added, removed = len(shows - held), len(held - shows)
-            present -= held
-            present |= shows
-        apart = (len(other), widening.distance, added, removed)
-        self.widened.update((field, step, *apart) for field in group.fields)
+        apart = swap(widening, group, present, picked[0][1], self._by_concept)
+        self.widened.update((field, step, len(other), *apart) for field in group.fields)
         return picked
 
     def _choose(
