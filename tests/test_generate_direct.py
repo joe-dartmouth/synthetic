@@ -5,8 +5,8 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
-from collections.abc import Mapping, Sequence
-from typing import Final
+from collections.abc import Callable, Mapping, Sequence
+from typing import Any, Final
 
 import pandas as pd
 import pytest
@@ -17,6 +17,7 @@ from bko.datasets.uci import UCI_FRAME
 from bko.gaps.detect import ontology_fragments
 from bko.gaps.observe import Cell, dataset_fragment, observe_records, record_cells
 from bko.gaps.shares import GROUP_WEIGHT, SharePart, label_only, nested, share_parts, shares
+from bko.generate import patterns
 from bko.generate.direct import Draw, FieldGroup, draw_line, field_groups, sample
 from bko.generate.errors import SamplingError
 from bko.ontology.mapping import FIELD_MAPPINGS
@@ -323,6 +324,43 @@ def test_a_pattern_no_record_shows_is_read_from_the_nearest_label_group_pattern(
         f"widen holdout=0 fill=gap key=<55/female/1 field=cp step=nearest draws={len(near)} "
         "presence=shares" in caplog.messages
     )
+
+
+@pytest.mark.parametrize(
+    "train",
+    [
+        frame(LABEL_1_TWO_PATTERNS),
+        frame(
+            [
+                *LABEL_1_TWO_PATTERNS,
+                planted(age=63, sex=1, target=0, cp=2, exang=0),
+                planted(age=63, sex=1, target=0, cp=4, exang=1),
+            ]
+        ),
+    ],
+    ids=["nearest", "either"],
+)
+def test_a_cells_pattern_filter_runs_once_per_group_and_drawn_pattern(train, monkeypatch):
+    calls = 0
+    pattern = patterns.pattern
+
+    def counted(*args: Any) -> Callable[[Mapping[str, float]], bool]:
+        shows = pattern(*args)
+
+        def tally(record: Mapping[str, float]) -> bool:
+            nonlocal calls
+            calls += 1
+            return shows(record)
+
+        return tally
+
+    monkeypatch.setattr(patterns, "pattern", counted)
+    by_draws = {}
+    for rows in (200, 400):
+        calls = 0
+        assert len(draw(train, {YOUNG_WOMEN_1: rows})[YOUNG_WOMEN_1]) == rows
+        by_draws[rows] = calls
+    assert 0 < by_draws[400] == by_draws[200]
 
 
 def test_shares_are_the_fused_bkbs_priors_weighted_by_the_cells_records():

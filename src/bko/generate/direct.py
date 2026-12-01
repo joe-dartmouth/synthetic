@@ -65,7 +65,7 @@ from bko.generate.hierarchy import Hierarchy, log_pairs
 from bko.generate.knowledge_draw import kb_sample
 from bko.generate.logic import Component, components, logic_assignment
 from bko.generate.micro import MeanError, averaged_fields, fill_limits
-from bko.generate.patterns import Sources, concepts_shown, log_widened, pattern, showing, widen
+from bko.generate.patterns import Sources, concepts_shown, log_widened, matching, showing, widen
 from bko.generate.pooling import pooled_for
 from bko.generate.presence import Presence
 from bko.generate.tree import column_trees
@@ -409,9 +409,7 @@ class _Plan:
         the pick reads `widen`'s pool and counts in `widened`; a `nearest` pick sets the group's
         concepts in `present` to the ones its record shows.
         """
-        shows = pattern(group, present, self._by_concept)
-        own = [r for r in sources.own if shows(r[1])]
-        other = [r for r in sources.group if shows(r[1])]
+        own, other = matching(group, present, sources, self._by_concept)
         if own or other:
             return self._choose(sources.cell, group.fields, own, other, rng)
         other, step = widen(group, present, sources, self._by_concept)
