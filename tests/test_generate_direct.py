@@ -19,6 +19,7 @@ from bko.gaps.observe import Cell, by_concept, dataset_fragment, observe_records
 from bko.gaps.shares import GROUP_WEIGHT, SharePart, label_only, nested, share_parts, shares
 from bko.generate import patterns
 from bko.generate.direct import Draw, FieldGroup, draw_line, field_groups, sample
+from bko.generate.donors import _records
 from bko.generate.errors import SamplingError
 from bko.ontology.mapping import FIELD_MAPPINGS
 from bko.ontology.schema import Codes, FieldMapping
@@ -341,7 +342,7 @@ def _widen_counts(rest: str) -> tuple[str, int]:
 
 def _sources(group: Sequence[Mapping[str, object]]) -> patterns.Sources:
     """A `Sources` whose label group, and every training record, is `group`, ids from 1."""
-    records = [(i, {k: float(v) for k, v in r.items()}) for i, r in enumerate(group, start=1)]
+    records = _records(frame(group), UCI_FRAME)
     return patterns.Sources(
         cell=YOUNG_WOMEN_1,
         share={},
