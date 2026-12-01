@@ -2,7 +2,7 @@
 status: accepted
 topic: research
 created: 2026-10-27
-updated: 2026-11-26
+updated: 2026-12-01
 ---
 # Direct generation draws each mapped concept at its fused share and reads fields from matching records
 
@@ -65,10 +65,18 @@ mapping table (ADR `research/no-mapping-ablation`).
    each other field a row reads alone, a cutoff row's field by the side of its `AtLeast` limit in
    `bko.ontology.mapping.FIELD_MAPPINGS`. Each group's fields are copied together
    from one record drawn uniformly from the cell's records that show exactly the group's drawn
-   concepts, else from the label group's such records, else the attempt refuses
-   (`SamplingError`). A concept drawn absent reads as the contrapositive of its rows: a matching
-   record satisfies none of them. A group read from the label group is a fallback, recorded per
-   field on the draw and logged per cell and field.
+   concepts, else from the label group's such records. When neither holds one, the pool widens:
+   first to every training record, of either label, showing exactly the drawn concepts (step
+   `either`); else to the label group's records whose shown concepts differ from the drawn ones
+   in the fewest of the group's concepts (step `nearest`), and the draw's concepts of that group
+   become the ones its record shows, so the record's fields and concepts agree. The attempt
+   refuses (`SamplingError`) only when the label group holds no record. A concept drawn absent
+   reads as the contrapositive of its rows: a matching record satisfies none of them. A group
+   read from outside the cell is a fallback, recorded per field on the draw and logged per cell
+   and field; a widened group is also logged on a `widen` line per cell, field and step with its
+   draw count. The widening reads only on the draws that refused before it, and takes the same
+   one `integers(n)` over its pool, so every draw that found a cell or label-group match is
+   unchanged byte for byte.
 6. **The other fields.** `thalach`, which no row reads, comes from a cell record, else a label-group
    record; `age` from a cell record, else a label-group record in the cell's age band, so the record
    stays in its cell; each is a fallback when it comes from the label group. `sex` and the label
@@ -186,8 +194,9 @@ writing each record to the per-holdout candidates file with a null call. E9's ru
 it without the mapping table (ADR `research/no-mapping-ablation`).
 **Accepted**: `bko-direct` reads nothing the ontology fragments add beyond the closure it records,
 so it cannot test the ontology's structure, which `bko-logic` reads instead; within-group values are
-copies of training records, so the arm's privacy and test-copy readings matter; a cell whose label
-group shows no record matching a draw refuses the attempt.
+copies of training records, so the arm's privacy and test-copy readings matter; a draw whose pattern no cell or
+label-group record shows copies another label's record or the label group's nearest pattern,
+so its group holds concepts the share did not draw together (Decision 5).
 
 ## Ruled Out
 
@@ -201,12 +210,17 @@ group shows no record matching a draw refuses the attempt.
 | Independent `restecg` concepts | Draws LVH without an abnormal EKG, a pattern no record shows | 2026-10-26 |
 | A random generator inside `bko.bkb` | `bko.bkb` stays standard-library only (ADR `research/bkb-layer-source`) | 2026-10-26 |
 | An `age` read from any label-group record when the cell holds none | The record would name another cell, and the join drops it as off-cell | 2026-10-27 |
+| Refusing the attempt when no cell or label-group record shows a field group's drawn pattern | On `diabetes-codes`, a thin cell's rare diagnosis concept is drawn at its cell-weighted share beside common ones, and no training record shows the pair; every derived retry seed draws from the same shares, so `e15-thina` and `e15-thinb` stopped (`refused holdout=1` and `refused holdout=10`, `arm=bko-direct attempts=5`, at commit `481f910`) | 2026-12-01 |
+| Widening to either label's records only | 4 of the 5 refused draws of `e15-thinb`'s holdout 10 drew a pair no training record of either label shows, so an exact match over every record still refuses | 2026-12-01 |
+| Widening to a coarser `is_a` ancestor of the drawn concepts | A code maps to one concept and the closure is never read into a field (Decision 3), so no record shows an ancestor in place of the drawn concept; the ancestors of a refused pair are not concepts of its group | 2026-12-01 |
+| Dropping the rarest drawn concept until a record matches | Needs an order over concepts the shares do not give, and can drop more than one concept where the nearest pattern differs by one | 2026-12-01 |
 | Reading the closure into `bko-direct` | It would change every recorded run's draw, and the data shows each Diabetes 130 pair's narrow concept without its broad one in most records; the `bko-hier` arms measure the conditional and the forced closure beside it (Decision 12) | 2026-11-25 |
 
 ## Enforcement
 
 - Owner: `src/bko/generate/direct.py`, with the field groups in `src/bko/generate/fields.py`, the
-  donor picks in `src/bko/generate/donors.py`, the shares in `src/bko/gaps/shares.py` and the
+  donor picks in `src/bko/generate/donors.py`, the field-group patterns and their widening in
+  `src/bko/generate/patterns.py`, the shares in `src/bko/gaps/shares.py` and the
   conditional `is_a` draw in `src/bko/generate/hierarchy.py`
 - Pinned by: `tests/test_generate_direct.py`, `tests/test_generate_candidates.py`,
   `tests/test_generate_cli.py`, `tests/test_fusion_pipeline.py`, `tests/test_evaluate_direct.py`,

@@ -5,8 +5,10 @@ label group's (`bko.gaps.observe.dataset_fragment`), and every `is_a` S-node at 
 what a sampler can draw is each concept's presence. `bko.gaps.shares.shares` reads a concept's share
 from the two priors; `sample` draws each concept present at its share, records the drawn set's
 closure upward under `is_a`, and reads field values back from training records that show exactly the
-drawn concepts of each field group. Draws come from one `numpy.random.default_rng(seed)`, consumed
-in quota, record and column order, so `bko.bkb` stays standard-library only. ADR
+drawn concepts of each field group, widening to either label's records, then to the label group's
+nearest pattern, when neither the cell nor its label group shows them. Draws come from one
+`numpy.random.default_rng(seed)`, consumed in quota, record and column order, so `bko.bkb` stays
+standard-library only. ADR
 `research/bkb-direct-generation` records each decision and its reasons. With `Presence.LOGIC`,
 `sample` reads no share: each concept's presence comes from `bko.generate.logic`, and the drawn
 set's closure is forced into the fields (ADR `research/logic-only-ablation`). At a spec with
@@ -25,8 +27,8 @@ from __future__ import annotations
 
 import logging
 from collections import Counter
-from collections.abc import Callable, Collection, Mapping, Sequence
-from dataclasses import dataclass
+from collections.abc import Callable, Mapping, Sequence
+from functools import cache, partial
 from types import MappingProxyType
 
 import numpy as np
@@ -42,6 +44,7 @@ from bko.generate.donors import (
     _observe_group,  # ruff: ignore[unused-import]  (re-exported)
     _pick,
     _pick_pooled,
+    _records,
     _Source,
     cell_records,
     label_group,  # ruff: ignore[unused-import]  (re-exported)
@@ -58,14 +61,15 @@ from bko.generate.fields import (
     field_groups,
     free_fields,
 )
-from bko.generate.hierarchy import Hierarchy, PairPart, log_pairs
+from bko.generate.hierarchy import Hierarchy, log_pairs
 from bko.generate.knowledge_draw import kb_sample
 from bko.generate.logic import Component, components, logic_assignment
 from bko.generate.micro import MeanError, averaged_fields, fill_limits
+from bko.generate.patterns import Sources, concepts_shown, log_widened, pattern, showing, widen
 from bko.generate.pooling import pooled_for
 from bko.generate.presence import Presence
-from bko.generate.tree import column_trees, leaf_concept
-from bko.generate.tree_draw import Placed, TreeDraw, leaf_at, log_trees
+from bko.generate.tree import column_trees
+from bko.generate.tree_draw import TreeDraw, log_trees
 from bko.ontology.schema import FieldMapping
 from bko.ontology.terms import Ontology, ancestors
 
@@ -91,8 +95,12 @@ def sample(
     order, a nested concept after the one inside it (`nested`); the label-only ones follow the
     cell's label. Then, in column order: `age` from a cell record, else a label-group record in
     the cell's band; `sex` and the label from the cell; each field group from one record showing
-    exactly the group's drawn concepts, the cell's, else the label group's; and every other field
-    from a cell record, else a label-group record.
+    exactly the group's drawn concepts, the cell's, else the label group's, else any training
+    record's (step `either`), else a label-group record whose pattern differs from the drawn one in
+    the fewest of the group's concepts (step `nearest`, which sets the draw's concepts of that group
+    to the ones the record shows); and every other field from a cell record, else a label-group
+    record. A widened group's fields are fallback fields, and a `widen` line per cell, field and
+    step follows the `fallback` lines and counts its draws.
 
     Args:
         train: The training records, never the test split.
@@ -138,11 +146,11 @@ def sample(
         Each cell's draws, in quota order.
 
     Raises:
-        SamplingError: If a field group has no record matching a draw in the cell or its label
-            group, a free field has no record to read from, or a tree field no leaf of positive
-            share; under a floor or a cap, if a unit's pool is empty once the records it bars or
-            holds at the cap are left out; at `microaggregate`, if neither pool holds a class of k
-            donors, naming the dataset, the frame, the holdout and the fill.
+        SamplingError: If a field group's label group holds no record, a free field has no record
+            to read from, or a tree field no leaf of positive share; under a floor or a cap, if a
+            unit's pool is empty once the records it bars or holds at the cap are left out; at
+            `microaggregate`, if neither pool holds a class of k donors, naming the dataset, the
+            frame, the holdout and the fill.
         GapError: As `bko.gaps.observe.record_cells` and `observe_records`.
         ValueError: As `nested`, for nesting deeper or wider than one pair, as
             `bko.generate.logic.components`, for a component too large to enumerate, or as
@@ -182,7 +190,13 @@ def sample(
     drawn: dict[Cell, tuple[Draw, ...]] = {}
     for cell, count in quota.items():
         own = cell_records(train, keys, cell, frame)
-        sources = plan.sources(cell, cells.each[cell], groups[int(cell[2])], own)
+        sources = plan.sources(
+            cell,
+            cells.each[cell],
+            groups[int(cell[2])],
+            own,
+            cache(partial(_records, train, frame)),
+        )
         logger.info(
             "direct holdout=%d fill=%s key=%s rows=%d records=%d group_records=%d%s presence=%s",
             holdout,
@@ -223,6 +237,7 @@ def sample(
                 spec.tokens(),
                 presence,
             )
+        log_widened(plan.widened, (holdout, fill), cell, spec.tokens(), presence)
         drawn[cell] = draws
     return drawn
 
@@ -251,36 +266,6 @@ def plan_hierarchy(
         ValueError: As `bko.generate.hierarchy.Hierarchy`.
     """
     return _Plan(tuple(rows) if spec.mapped else (), ontologies, frame, spec).hierarchy
-
-
-@dataclass(frozen=True, slots=True, eq=False)
-class _Sources:
-    """What one cell's draws read: its shares and the records each field may come from."""
-
-    cell: Cell
-    share: Mapping[str, float]
-    pairs: Mapping[str, PairPart]
-    own: list[_Source]
-    group: list[_Source]
-    banded: list[_Source]
-    trees: Mapping[str, Placed]
-
-
-def _showing(
-    tree: Placed, cell: Cell, rng: np.random.Generator, shown: set[str]
-) -> tuple[list[_Source], list[_Source]]:
-    """The cell's and the label group's records showing the leaf one uniform places.
-
-    The leaf's concept, if it has one, joins `shown`, the draw's tree-field concepts.
-
-    Raises:
-        SamplingError: As `leaf_at`.
-    """
-    leaf = leaf_at(tree, rng.random(), cell)
-    concept = leaf_concept(leaf)
-    if concept is not None:
-        shown.add(concept)
-    return tree.own.get(leaf, []), tree.group.get(leaf, [])
 
 
 class _Plan:
@@ -315,6 +300,7 @@ class _Plan:
         self._free = frozenset(free_fields(rows, frame=frame)) - self.trees.keys() - held
         self._ontologies = ontologies
         self._drawn = frozenset(self._order)
+        self.widened: Counter[tuple[str, str]] = Counter()
         self.components: tuple[Component, ...] | None = None
         self.hierarchy = (
             Hierarchy(self._order, self._inner_of, ontologies, pseudo=spec.hierarchy)
@@ -328,12 +314,20 @@ class _Plan:
             self.components = components(self._drawn, implies)
 
     def sources(
-        self, cell: Cell, records: CellRecords, group: _Group, own: list[_Source]
-    ) -> _Sources:
-        """What `cell`'s draws read: its shares, its pairs' parts and the records it copies."""
+        self,
+        cell: Cell,
+        records: CellRecords,
+        group: _Group,
+        own: list[_Source],
+        everyone: Callable[[], Sequence[_Source]] = tuple,
+    ) -> Sources:
+        """What `cell`'s draws read: its shares, its pairs' parts and the records it copies.
+
+        `everyone` gives every training record (`Sources.everyone`).
+        """
         share = shares(records, group.observed) if self._spec.presence is Presence.SHARES else {}
         hierarchy = self.hierarchy
-        return _Sources(
+        return Sources(
             cell=cell,
             share=MappingProxyType(share),
             pairs={}
@@ -345,9 +339,10 @@ class _Plan:
                 r for r, band in zip(group.records, group.bands, strict=True) if band == cell[0]
             ],
             trees=self.tree_draw.at(cell, own, group.records),
+            everyone=everyone,
         )
 
-    def draw(self, sources: _Sources, rng: np.random.Generator) -> Draw:
+    def draw(self, sources: Sources, rng: np.random.Generator) -> Draw:
         """One record: its concepts, then its fields in column order, then the closure.
 
         Each pick reads the plan's `limits` when its spec sets any (`_choose`).
@@ -372,7 +367,7 @@ class _Plan:
                 continue
             elif column in self.trees:
                 fields = (column,)
-                own, other = _showing(sources.trees[column], sources.cell, rng, shown)
+                own, other = showing(sources.trees[column], sources.cell, rng, shown)
                 picked, fell, ids = self._choose(sources.cell, fields, own, other, rng)
             elif column in self._pooled:
                 fields, own, other = self._pooled[column], sources.own, sources.group
@@ -382,10 +377,7 @@ class _Plan:
                 ids = ()
             elif column in self._first:
                 fields = self._first[column].fields
-                shows = self._pattern(self._first[column], present)
-                own = [r for r in sources.own if shows(r[1])]
-                other = [r for r in sources.group if shows(r[1])]
-                picked, fell, ids = self._choose(sources.cell, fields, own, other, rng)
+                picked, fell, ids = self._group(self._first[column], present, sources, rng)
             elif column in self._free:
                 fields = (column,)
                 picked, fell, ids = self._choose(
@@ -404,6 +396,32 @@ class _Plan:
         closure = self._closure(concepts)
         return Draw(sources.cell, record, concepts, closure, frozenset(fallback), read, averaged)
 
+    def _group(
+        self,
+        group: FieldGroup,
+        present: set[str],
+        sources: Sources,
+        rng: np.random.Generator,
+    ) -> tuple[_Source, bool, tuple[int, ...]]:
+        """A field group's pick: a record showing exactly its drawn concepts, else `widen`'s.
+
+        The cell's records first, else the label group's. When neither shows the drawn pattern,
+        the pick reads `widen`'s pool and counts in `widened`; a `nearest` pick sets the group's
+        concepts in `present` to the ones its record shows.
+        """
+        shows = pattern(group, present, self._by_concept)
+        own = [r for r in sources.own if shows(r[1])]
+        other = [r for r in sources.group if shows(r[1])]
+        if own or other:
+            return self._choose(sources.cell, group.fields, own, other, rng)
+        other, step = widen(group, present, sources, self._by_concept)
+        picked = self._choose(sources.cell, group.fields, own, other, rng)
+        self.widened.update((field, step) for field in group.fields)
+        if step == "nearest":
+            present -= set(group.concepts)
+            present |= concepts_shown(group, picked[0][1], self._by_concept)
+        return picked
+
     def _choose(
         self,
         cell: Cell,
@@ -419,7 +437,7 @@ class _Plan:
             return *self.limits.pick(cell, fields, own, other, rng), ()
         return self.means.pick(cell, fields, own, other, rng)
 
-    def _concepts(self, sources: _Sources, rng: np.random.Generator) -> set[str]:
+    def _concepts(self, sources: Sources, rng: np.random.Generator) -> set[str]:
         """The concepts drawn present: label-only ones by the label, each other at its share.
 
         By logic, each other comes from its component's draw, then `_implied` adds what the drawn
@@ -476,20 +494,6 @@ class _Plan:
             if ontology is not None:
                 closed |= ancestors(ontology, concept, prefix=prefix)
         return frozenset(closed)
-
-    def _pattern(
-        self, group: FieldGroup, present: Collection[str]
-    ) -> Callable[[Mapping[str, float]], bool]:
-        """Whether a record shows exactly the group's drawn concepts: an absent one by no row."""
-
-        def shows(record: Mapping[str, float]) -> bool:
-            return all(
-                any(row.applies(record) for row in self._by_concept[concept])
-                == (concept in present)
-                for concept in group.concepts
-            )
-
-        return shows
 
     def _value(self, field: str, record: Mapping[str, float]) -> int | float:
         value = record[field]

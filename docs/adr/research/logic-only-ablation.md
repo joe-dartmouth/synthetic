@@ -2,7 +2,7 @@
 status: accepted
 topic: research
 created: 2026-11-05
-updated: 2026-11-25
+updated: 2026-12-01
 ---
 # The logic-only ablation draws each component of mapped concepts uniformly from the assignments the ontology allows
 
@@ -103,7 +103,9 @@ every ancestor of a present concept, so a record that showed the child without t
 would contradict the only source the arm reads. Where the data contradicts an ancestor, as
 Diabetes 130 shows `MONDO:0005016` without `MONDO:0005300` in most records (ADR
 `research/data-contradiction-handling`), fewer records match a forced pattern; field selection
-then falls back to the label group, or refuses, and records either as `bko-direct` does.
+then falls back to the label group, then widens as `bko-direct` does (ADR
+`research/bkb-direct-generation`, Decision 5), and records each; a `nearest` widening sets the
+group's concepts to its record's, which can leave an ancestor the closure forced.
 
 Enumeration is exact, and 12 concepts bound it at 4,096 assignments per component; a larger
 component would need a sampler whose own choices would enter the ablation.

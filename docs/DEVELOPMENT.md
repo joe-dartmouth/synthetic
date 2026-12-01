@@ -2456,13 +2456,15 @@ with `make setup`'s `llm` extra and an Anthropic credential the SDK can resolve:
   definition and guidance, and whose call plan is the one a Messages run of the same request
   writes, so `bko.validate` and `bko.fusion` read it unchanged; every line holds a `candidate`.
   The draw log holds one `draw` line per record: `call`, `cell`, `position`, the `concepts` drawn
-  present, their `closed` closure under `is_a`, and the `fallback` fields read from the label
-  group's records. stderr gets the split line, each ontology fragment's size, the request and
-  `quota` lines, a `direct` line per cell (rows, the cell's records, its label group's records), a
-  `fallback` line per cell and field read from the label group, a `draws` line (seed, rows, the
-  draw log's path), and the stdout `candidates` line. It exits 2, writing no line, when no training
-  record matches a draw (a `cannot draw` message) or the draw log exists (checked before any
-  download). The same seed and inputs write the same stdout and draw log, byte for byte. The gate
+  present, their `closed` closure under `is_a`, and the `fallback` fields read from outside the
+  cell. stderr gets the split line, each ontology fragment's size, the request and `quota` lines,
+  a `direct` line per cell (rows, the cell's records, its label group's records), a `fallback`
+  line per cell and field read from outside the cell, a `widen` line per cell, field and step
+  (`either` or `nearest`) whose field group no cell or label-group record matched (ADR
+  `research/bkb-direct-generation`, Decision 5), a `draws` line (seed, rows, the draw log's
+  path), and the stdout `candidates` line. It exits 2, writing no line, when a draw has no
+  training record to read from (a `cannot draw` message) or the draw log exists (checked before
+  any download). The same seed and inputs write the same stdout and draw log, byte for byte. The gate
   drives it over an archive and releases built in `tmp_path` (`tests/test_generate_cli.py`).
 - **The live test**: `tests/test_generate_live.py` makes paid calls and checks each reply's keys,
   types and codes: one call for 2 records over the UCI frame on each of two models, and 10 calls for

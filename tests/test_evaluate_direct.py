@@ -171,10 +171,7 @@ def test_score_g2_needs_a_candidates_file(tmp_path, caplog):
 
 def test_a_draw_no_record_matches_is_a_refusal_the_harness_may_retry(tmp_path, caplog):
     caplog.set_level(logging.INFO)
-    train = frame(
-        [planted(age=40, sex=0, target=1, cp=1, exang=0) for _ in range(5)]
-        + [planted(age=40, sex=0, target=1, cp=4, exang=0) for _ in range(5)]
-    )
+    train = frame([planted(age=60 + i, sex=1, target=1) for i in range(5)])
 
     arm = DirectArm(FIELD_MAPPINGS, {}, name=DIRECT_ARM, budget=3, sink=None, dataset="uci-test")
     request = Request(
@@ -182,7 +179,7 @@ def test_a_draw_no_record_matches_is_a_refusal_the_harness_may_retry(tmp_path, c
     )
     token = CURRENT_FILL.set(Fill(0, "gap"))
     try:
-        with pytest.raises(BaselineError, match=r"cannot draw cp\+exang"):
+        with pytest.raises(BaselineError, match=r"<55/female/1 cannot draw age"):
             arm(train, request)
     finally:
         CURRENT_FILL.reset(token)

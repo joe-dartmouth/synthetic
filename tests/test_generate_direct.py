@@ -267,13 +267,62 @@ def test_a_field_the_cell_lacks_the_drawn_side_of_falls_back_and_is_logged(caplo
     assert any(m.startswith("fallback holdout=-1 fill=none key=") for m in caplog.messages)
 
 
-def test_a_draw_no_record_matches_refuses_the_attempt():
+ANGINA: Final = "HP:0001681"
+CHEST_PAIN: Final = "HP:0100749"
+
+
+def _cp_exang(record: Mapping[str, int | float]) -> frozenset[str]:
+    """The `cp`+`exang` group's concepts a record shows under `FIELD_MAPPINGS`."""
+    shown = set()
+    if record["cp"] == 1 or record["exang"] == 1:
+        shown.add(ANGINA)
+    if record["cp"] in {1, 2, 3}:
+        shown.add(CHEST_PAIN)
+    return frozenset(shown)
+
+
+LABEL_1_TWO_PATTERNS: Final = [
+    *(planted(age=40, sex=0, target=1, cp=1, exang=0) for _ in range(5)),
+    *(planted(age=40, sex=0, target=1, cp=4, exang=0) for _ in range(5)),
+]
+"""A label group showing angina with chest pain, or neither, never one alone."""
+
+
+def test_a_pattern_the_label_group_lacks_is_read_from_the_other_labels_records(caplog):
+    caplog.set_level(logging.INFO)
     train = frame(
-        [planted(age=40, sex=0, target=1, cp=1, exang=0) for _ in range(5)]
-        + [planted(age=40, sex=0, target=1, cp=4, exang=0) for _ in range(5)]
+        [
+            *LABEL_1_TWO_PATTERNS,
+            planted(age=63, sex=1, target=0, cp=2, exang=0),
+            planted(age=63, sex=1, target=0, cp=4, exang=1),
+        ]
     )
-    with pytest.raises(SamplingError, match=r"<55/female/1 cannot draw cp\+exang"):
-        draw(train, {YOUNG_WOMEN_1: 200})
+    draws = draw(train, {YOUNG_WOMEN_1: 200}, tag=(0, "gap"))[YOUNG_WOMEN_1]
+    alone = [d for d in draws if len(d.concepts & {ANGINA, CHEST_PAIN}) == 1]
+    assert alone, "shares of 0.5 drew no single concept in 200 records"
+    for d in draws:
+        assert _cp_exang(d.record) == d.concepts & {ANGINA, CHEST_PAIN}
+    assert all({"cp", "exang"} <= d.fallback and d.sources["cp"] in {11, 12} for d in alone)
+    assert all(d.sources["cp"] <= 10 for d in draws if d not in alone)
+    assert (
+        f"widen holdout=0 fill=gap key=<55/female/1 field=cp step=either draws={len(alone)} "
+        "presence=shares" in caplog.messages
+    )
+
+
+def test_a_pattern_no_record_shows_is_read_from_the_nearest_label_group_pattern(caplog):
+    caplog.set_level(logging.INFO)
+    train = frame(LABEL_1_TWO_PATTERNS)
+    draws = draw(train, {YOUNG_WOMEN_1: 200}, tag=(0, "gap"))[YOUNG_WOMEN_1]
+    for d in draws:
+        assert _cp_exang(d.record) == d.concepts & {ANGINA, CHEST_PAIN}
+        assert d.record["cp"] in {1, 4}
+    near = [d for d in draws if {"cp", "exang"} <= d.fallback]
+    assert near, "shares of 0.5 drew no single concept in 200 records"
+    assert (
+        f"widen holdout=0 fill=gap key=<55/female/1 field=cp step=nearest draws={len(near)} "
+        "presence=shares" in caplog.messages
+    )
 
 
 def test_shares_are_the_fused_bkbs_priors_weighted_by_the_cells_records():

@@ -16,7 +16,6 @@ from bko.gaps.observe import Cell
 from bko.gaps.shares import label_only
 from bko.generate import direct
 from bko.generate.direct import Draw, sample
-from bko.generate.errors import SamplingError
 from bko.ontology.schema import shown
 from tests._contradiction_fixtures import (
     BROAD,
@@ -72,14 +71,20 @@ def test_an_unmatched_draw_falls_back_to_the_label_groups_records():
     assert all("exang" not in d.fallback for d in draws if BROAD not in d.concepts)
 
 
-def test_a_draw_neither_the_cell_nor_its_group_matches_raises():
+def test_a_draw_no_record_matches_reads_the_label_groups_nearest_pattern(caplog):
     """Without the overlap code `ca` 2, no record shows both overlapping concepts, yet both draw."""
+    caplog.set_level(logging.INFO)
     planted = plant("code-overlap")
     train = planted.frame.loc[planted.frame["ca"].ne(2)]
-    with pytest.raises(
-        SamplingError, match=r"^<55/female/1 cannot draw ca: no training record matches the draw$"
-    ):
-        draw(planted, {YW1: 300}, train)
+    draws = draw(planted, {YW1: 300}, train)[YW1]
+    following = label_only(planted.rows, frame=UCI_FRAME)
+    assert all(d.record["ca"] != 2 for d in draws)
+    for d in draws:
+        assert shown(dict(d.record), planted.rows) - following == d.concepts - following
+    assert any(
+        m.startswith("widen holdout=-1 fill=none key=<55/female/1 field=ca step=nearest draws=")
+        for m in caplog.messages
+    )
 
 
 def test_an_empty_label_group_raises_gap_error_once_before_any_draw(caplog):
