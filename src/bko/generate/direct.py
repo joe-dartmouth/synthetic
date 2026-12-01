@@ -159,12 +159,14 @@ def sample(
         Each cell's draws, in quota order.
 
     Raises:
-        SamplingError: If a field group's label group holds no record, a free field has no record
-            to read from, or a tree field no leaf of positive share; under a floor or a cap, if a
-            unit's pool is empty once the records it bars or holds at the cap are left out; at
+        SamplingError: If `age` has no cell record and no label-group record in the cell's
+            band, or a tree field no leaf of positive share; under a floor or a cap, if a unit's
+            pool is empty once the records it bars or holds at the cap are left out; at
             `microaggregate`, if neither pool holds a class of k donors, naming the dataset, the
-            frame, the holdout and the fill.
-        GapError: As `bko.gaps.observe.record_cells` and `observe_records`.
+            frame, the holdout and the fill. A field group never refuses for want of a matching
+            record: it widens (`bko.generate.patterns.widen`).
+        GapError: As `bko.gaps.observe.record_cells` and `observe_records`, among them for a
+            quota label no training record holds.
         ValueError: As `nested`, for nesting deeper or wider than one pair, as
             `bko.generate.logic.components`, for a component too large to enumerate, or as
             `bko.generate.hierarchy.Hierarchy`, or at `donors=False` as

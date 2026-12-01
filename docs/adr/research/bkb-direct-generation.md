@@ -75,9 +75,9 @@ mapping table (ADR `research/no-mapping-ablation`).
    read from outside the cell is a fallback, recorded per field on the draw and logged per cell
    and field; a widened group is also logged on a `widen` line per cell, field, step, pool size
    and substitution with its draw count, and each attempt's draws that widened are counted per
-   step on its `widened` line. The widening reads only on the draws that refused before it, and takes the same
-   one `integers(n)` over its pool, so every draw that found a cell or label-group match is
-   unchanged byte for byte.
+   step on its `widened` line. The widening reads only on the draws that refused before it, and
+   takes the same one `integers(n)` over its pool, so every draw that found a cell or label-group
+   match is unchanged byte for byte.
 6. **The other fields.** `thalach`, which no row reads, comes from a cell record, else a label-group
    record; `age` from a cell record, else a label-group record in the cell's age band, so the record
    stays in its cell; each is a fallback when it comes from the label group. `sex` and the label
@@ -195,9 +195,9 @@ writing each record to the per-holdout candidates file with a null call. E9's ru
 it without the mapping table (ADR `research/no-mapping-ablation`).
 **Accepted**: `bko-direct` reads nothing the ontology fragments add beyond the closure it records,
 so it cannot test the ontology's structure, which `bko-logic` reads instead; within-group values are
-copies of training records, so the arm's privacy and test-copy readings matter; a draw whose pattern no cell or
-label-group record shows copies another label's record or the label group's nearest pattern,
-so its group holds concepts the share did not draw together (Decision 5).
+copies of training records, so the arm's privacy and test-copy readings matter; a draw whose
+pattern no cell or label-group record shows copies another label's record or the label group's
+nearest pattern, so its group holds concepts the share did not draw together (Decision 5).
 
 ## Ruled Out
 

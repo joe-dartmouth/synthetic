@@ -5,9 +5,11 @@ the gap request or the replica request alike, it draws every requested row once 
 `bko.generate.direct.sample`, seeded by the request's seed, in quota order. Every record goes
 through the same `bko.evaluate.attempts.Attempt` as a BKO arm's candidates: validated, dropped
 where `check` would refuse it, and counted toward the cell its own values name. A drawn record
-copies training values into its own cell, so none is dropped; an attempt that leaves a cell short
-anyway, or whose draw no training record matches, refuses with a plain `BaselineError`, which the
-harness retries with a derived seed.
+copies training values into its own cell, so none is dropped; a field group no cell or
+label-group record matches widens its pool (`bko.generate.patterns.widen`). An attempt that leaves
+a cell short anyway, or whose draw has no source record, such as an `age` with no label-group
+record in the cell's band, refuses with a plain `BaselineError`, which the harness retries with a
+derived seed.
 The arm keeps its validity counts itself and writes every record it drew, with its outcome and a
 null call, to the run's candidates file when the harness drains it
 (`bko.evaluate.holdout_candidates`). `run_direct` runs a run's arms with its direct arms among
@@ -111,7 +113,8 @@ class DirectArm:
         """Fill `request` from `train`'s concept shares, seeded by the request's seed.
 
         Raises:
-            BaselineError: Plain, when a cell is left short or no training record matches a draw.
+            BaselineError: Plain, when a cell is left short or a draw has no source record to
+                read from (`bko.generate.direct.sample`'s `SamplingError`).
             EvaluationError: If the request is not by cell.
         """
         return self.fill(train, request)
@@ -135,7 +138,8 @@ class DirectArm:
             params: What the baseline's params add.
 
         Raises:
-            BaselineError: Plain, when a cell is left short or no training record matches a draw.
+            BaselineError: Plain, when a cell is left short or a draw has no source record to
+                read from (`bko.generate.direct.sample`'s `SamplingError`).
             EvaluationError: If the request is not by cell.
         """
         if request.strata is not Strata.CELL:
@@ -225,7 +229,8 @@ class DirectArm:
         call and its position there on its candidate line, and each one a step read its `perturb`.
 
         Returns:
-            How many draws read a field from the label group (`Draw.fallback`).
+            How many draws read a field from outside the cell (the label group, or after
+            widening either label) (`Draw.fallback`).
         """
         try:
             drawn = sample(

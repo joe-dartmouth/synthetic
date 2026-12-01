@@ -214,7 +214,8 @@ def snode_frame(line: Line) -> pd.DataFrame:
 def source_frame(line: Line) -> pd.DataFrame:
     """A direct record's source training record per field, and whether the field fell back.
 
-    A field falls back when it is read from its label group's records rather than its cell's.
+    A field falls back when it is read from outside the cell (the label group, or after
+    widening either label) rather than from its cell's records.
     """
     sources = _mapping(line, "sources")
     fallback = set(map(str, _listed(line, "fallback")))

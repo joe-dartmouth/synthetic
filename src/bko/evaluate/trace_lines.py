@@ -58,7 +58,8 @@ class Trace:
         concepts: A direct record's concepts: each one's share, its parts and S-nodes, its label
             and whether it was drawn present.
         sources: A direct record's source training record id per copied field.
-        fallback: A direct record's fields read from its label group's records.
+        fallback: A direct record's fields read from outside the cell (the label group, or after
+            widening either label).
         closed: A direct record's drawn concepts closed upward under `is_a`.
         call: A Messages record's call index.
         untraced: Why a Messages record's prompt is not traced, or None.

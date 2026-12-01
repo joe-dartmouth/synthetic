@@ -364,7 +364,9 @@ end, as a BKO arm's; and from logger
 (rows, the cell's records, its label group's records, the draw spec's other non-default fields as
 ` name=value` tokens, how presence is drawn) and a
 `fallback holdout=%d fill=%s key=%s field=%s draws=%d%s presence=%s` line per cell and field read
-from the label group, with the same tokens. Each names the holdout and the fill (`gap` or
+from outside the cell (the label group, or after widening either label), with the same tokens,
+then the `widen` lines of a field group no cell or label-group record matched, which
+[Generation](#generation) describes. Each names the holdout and the fill (`gap` or
 `replica`) it serves; outside a harness fill they read `holdout=-1 fill=none`. `compare g2` writes a table of its header alone,
 since `G2` judges no criterion, and logs every criterion's intervals as `unjudged` lines.
 
@@ -375,7 +377,8 @@ direct arm `bko-logic` as the candidate (ADR
 `g2`, they refuse `--log`, `--replay`, `--resume` and `--rehearse` and require `--candidates`; the
 spend ceiling they keep from E6 is inert. `bko-logic` logs the lines `bko-direct` does, its
 `direct` and `fallback` lines reading `presence=logic`, and its `direct arm=` line ends in
-`fallback_draws=%d`, the attempt's draws that read a field from the label group. A component of
+`fallback_draws=%d`, the attempt's draws that read a field from outside the cell (the label
+group, or after widening either label). A component of
 its concepts above `bko.generate.logic.MAX_COMPONENT` exits 2 once the releases load, before any
 arm fits:
 
