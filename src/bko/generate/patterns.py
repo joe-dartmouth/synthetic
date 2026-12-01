@@ -22,6 +22,7 @@ import numpy as np
 
 from bko.gaps.observe import Cell, cell_key
 from bko.generate.donors import _Source
+from bko.generate.errors import SamplingError
 from bko.generate.fields import FieldGroup
 from bko.generate.hierarchy import PairPart
 from bko.generate.presence import Presence
@@ -59,9 +60,28 @@ class Sources:
     matched: dict[Drawn, tuple[list[_Source], list[_Source]]] = dataclasses.field(
         default_factory=dict, init=False
     )
-    widened: dict[Drawn, tuple[list[_Source], str]] = dataclasses.field(
+    widened: dict[Drawn, tuple[list[_Source], Widening]] = dataclasses.field(
         default_factory=dict, init=False
     )
+
+
+@dataclass(frozen=True, slots=True)
+class Widening:
+    """How `widen` formed a pool: its step, `either` or `nearest`, and for `nearest` how far.
+
+    Attributes:
+        step: `either` or `nearest`.
+        distance: The concepts of the group in which the pool's patterns differ from the drawn
+            one; 0 at `either`.
+    """
+
+    step: str
+    distance: int = 0
+
+
+type Widened = Counter[tuple[str, str, int, int, int, int]]
+"""A cell's widened picks by field, step, pool size, distance, and the concepts each pick added
+to and removed from the drawn pattern (`log_widened`)."""
 
 
 def showing(
@@ -127,13 +147,17 @@ def concepts_shown(group: FieldGroup, record: Mapping[str, float], rows: ByConce
 
 def widen(
     group: FieldGroup, present: Collection[str], sources: Sources, rows: ByConcept
-) -> tuple[list[_Source], str]:
+) -> tuple[list[_Source], Widening]:
     """The pool a field group reads when neither the cell nor its label group shows its draw.
 
     First every training record, of either label, showing exactly the drawn pattern (`either`);
     else the label group's records whose pattern differs from the drawn one in the fewest of the
-    group's concepts (`nearest`). Empty only when the label group is. Computed once per group and
-    drawn pattern of `sources`, then read from `sources.widened`.
+    group's concepts (`nearest`), every record at that distance, whichever pattern it shows,
+    in label-group order. Computed once per group and drawn pattern of `sources`, then read from
+    `sources.widened`.
+
+    Raises:
+        SamplingError: If no record shows the drawn pattern and the label group holds no record.
     """
     key = drawn(group, present)
     found = sources.widened.get(key)
@@ -144,35 +168,47 @@ def widen(
 
 def _widen(
     group: FieldGroup, present: Collection[str], sources: Sources, rows: ByConcept
-) -> tuple[list[_Source], str]:
+) -> tuple[list[_Source], Widening]:
     shows = pattern(group, present, rows)
     either = [r for r in sources.everyone() if shows(r[1])]
     if either:
-        return either, "either"
-    drawn = set(present) & set(group.concepts)
-    apart = [len(concepts_shown(group, r[1], rows) ^ drawn) for r in sources.group]
-    nearest = min(apart, default=0)
-    return [r for r, d in zip(sources.group, apart, strict=True) if d == nearest], "nearest"
+        return either, Widening("either")
+    if not sources.group:
+        msg = f"{cell_key(sources.cell)} cannot draw {'+'.join(group.fields)}: label group"
+        raise SamplingError(msg + f" {sources.cell[2]} holds no record")
+    held = set(present) & set(group.concepts)
+    apart = [len(concepts_shown(group, r[1], rows) ^ held) for r in sources.group]
+    nearest = min(apart)
+    pool = [r for r, d in zip(sources.group, apart, strict=True) if d == nearest]
+    return pool, Widening("nearest", nearest)
 
 
 def log_widened(
-    widened: Counter[tuple[str, str]],
+    widened: Widened,
     tag: tuple[int, str],
     cell: Cell,
     tokens: str,
     presence: Presence,
 ) -> None:
-    """Log one `widen` line per field and step of `cell`'s draws, then empty `widened`."""
+    """Log one `widen` line per field, step, pool size and substitution of `cell`'s draws.
+
+    Each line counts its draws and names the pool's size; a `nearest` line adds the distance and
+    how many of the group's concepts the copied record added to and removed from the drawn
+    pattern. Then `widened` is emptied.
+    """
     holdout, fill = tag
-    for (field, step), times in sorted(widened.items()):
+    for (field, step, pool, distance, added, removed), times in sorted(widened.items()):
+        apart = f" distance={distance} added={added} removed={removed}" if step == "nearest" else ""
         logger.info(
-            "widen holdout=%d fill=%s key=%s field=%s step=%s draws=%d%s presence=%s",
+            "widen holdout=%d fill=%s key=%s field=%s step=%s draws=%d pool=%d%s%s presence=%s",
             holdout,
             fill,
             cell_key(cell),
             field,
             step,
             times,
+            pool,
+            apart,
             tokens,
             presence,
         )

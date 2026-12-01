@@ -355,7 +355,10 @@ makes no call log, so it refuses `--log`, `--replay`, `--resume` and `--rehearse
 
 Its stderr carries, from logger `bko.evaluate.direct`, a
 `direct arm=%s holdout=%d fill=%s seed=%d outcome=%s %s` line per attempt (the attempt's counts
-last) and the arm's `validity` sums at the end, as a BKO arm's; and from logger
+last), then a `widened arm=%s holdout=%d fill=%s seed=%d either=%d nearest=%d` line per attempt,
+at every spec and whether the attempt returned or refused, counting the draws that read at
+least one field group from a widened pool of each step, and the arm's `validity` sums at the
+end, as a BKO arm's; and from logger
 `bko.generate.direct`, for every fill, a
 `direct holdout=%d fill=%s key=%s rows=%d records=%d group_records=%d%s presence=%s` line per cell
 (rows, the cell's records, its label group's records, the draw spec's other non-default fields as
@@ -2459,12 +2462,16 @@ with `make setup`'s `llm` extra and an Anthropic credential the SDK can resolve:
   present, their `closed` closure under `is_a`, and the `fallback` fields read from outside the
   cell. stderr gets the split line, each ontology fragment's size, the request and `quota` lines,
   a `direct` line per cell (rows, the cell's records, its label group's records), a `fallback`
-  line per cell and field read from outside the cell, a `widen` line per cell, field and step
-  (`either` or `nearest`) whose field group no cell or label-group record matched (ADR
-  `research/bkb-direct-generation`, Decision 5), a `draws` line (seed, rows, the draw log's
-  path), and the stdout `candidates` line. It exits 2, writing no line, when a draw has no
-  training record to read from (a `cannot draw` message) or the draw log exists (checked before
-  any download). The same seed and inputs write the same stdout and draw log, byte for byte. The gate
+  line per cell and field read from outside the cell, a
+  `widen holdout=%d fill=%s key=%s field=%s step=%s draws=%d pool=%d%s presence=%s` line per
+  cell, field, step (`either` or `nearest`), pool size and substitution whose field group no
+  cell or label-group record matched (ADR `research/bkb-direct-generation`, Decision 5), a
+  `nearest` line adding ` distance=%d added=%d removed=%d`, the concepts of the group in which
+  the pool's patterns differ from the drawn one and how many the copied record added and
+  removed, a `draws` line (seed, rows, the draw log's path), and the stdout `candidates` line.
+  It exits 2, writing no line, when a draw has no training record to read from, such as a field
+  group no record shows whose label group holds no record (a `cannot draw` message), or the
+  draw log exists (checked before any download). The same seed and inputs write the same stdout and draw log, byte for byte. The gate
   drives it over an archive and releases built in `tmp_path` (`tests/test_generate_cli.py`).
 - **The live test**: `tests/test_generate_live.py` makes paid calls and checks each reply's keys,
   types and codes: one call for 2 records over the UCI frame on each of two models, and 10 calls for

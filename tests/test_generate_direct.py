@@ -15,7 +15,7 @@ from bko.bkb.fusion import fuse, source_component
 from bko.datasets.cells import LABEL, cell_keys
 from bko.datasets.uci import UCI_FRAME
 from bko.gaps.detect import ontology_fragments
-from bko.gaps.observe import Cell, dataset_fragment, observe_records, record_cells
+from bko.gaps.observe import Cell, by_concept, dataset_fragment, observe_records, record_cells
 from bko.gaps.shares import GROUP_WEIGHT, SharePart, label_only, nested, share_parts, shares
 from bko.generate import patterns
 from bko.generate.direct import Draw, FieldGroup, draw_line, field_groups, sample
@@ -307,7 +307,7 @@ def test_a_pattern_the_label_group_lacks_is_read_from_the_other_labels_records(c
     assert all(d.sources["cp"] <= 10 for d in draws if d not in alone)
     assert (
         f"widen holdout=0 fill=gap key=<55/female/1 field=cp step=either draws={len(alone)} "
-        "presence=shares" in caplog.messages
+        "pool=1 presence=shares" in caplog.messages
     )
 
 
@@ -320,10 +320,48 @@ def test_a_pattern_no_record_shows_is_read_from_the_nearest_label_group_pattern(
         assert d.record["cp"] in {1, 4}
     near = [d for d in draws if {"cp", "exang"} <= d.fallback]
     assert near, "shares of 0.5 drew no single concept in 200 records"
-    assert (
-        f"widen holdout=0 fill=gap key=<55/female/1 field=cp step=nearest draws={len(near)} "
-        "presence=shares" in caplog.messages
+    lines = [
+        m.removeprefix("widen holdout=0 fill=gap key=<55/female/1 field=cp step=nearest ")
+        for m in caplog.messages
+        if m.startswith("widen holdout=0 fill=gap key=<55/female/1 field=cp step=nearest ")
+    ]
+    found = dict(_widen_counts(line) for line in lines)
+    assert set(found) == {
+        "pool=10 distance=1 added=1 removed=0",
+        "pool=10 distance=1 added=0 removed=1",
+    }, "a single drawn concept is one away from both patterns, either side of it"
+    assert sum(found.values()) == len(near)
+
+
+def _widen_counts(rest: str) -> tuple[str, int]:
+    """A `widen` line's tail past its step as its pool tokens and its draws."""
+    draws, _, tail = rest.partition(" ")
+    return tail.removesuffix(" presence=shares"), int(draws.removeprefix("draws="))
+
+
+def _sources(group: Sequence[Mapping[str, object]]) -> patterns.Sources:
+    """A `Sources` whose label group, and every training record, is `group`, ids from 1."""
+    records = [(i, {k: float(v) for k, v in r.items()}) for i, r in enumerate(group, start=1)]
+    return patterns.Sources(
+        cell=YOUNG_WOMEN_1,
+        share={},
+        pairs={},
+        own=[],
+        group=records,
+        banded=[],
+        trees={},
+        everyone=lambda: records,
     )
+
+
+CP_EXANG: Final = FieldGroup(("cp", "exang"), (ANGINA, CHEST_PAIN))
+BY_CONCEPT: Final = by_concept(FIELD_MAPPINGS)
+
+
+def test_nearest_on_an_empty_label_group_refuses_naming_it():
+    message = r"^<55/female/1 cannot draw cp\+exang: label group 1 holds no record$"
+    with pytest.raises(SamplingError, match=message):
+        patterns.widen(CP_EXANG, {ANGINA}, _sources([]), BY_CONCEPT)
 
 
 @pytest.mark.parametrize(

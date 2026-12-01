@@ -21,6 +21,7 @@ and `bko-coherent` wrap a `DirectArm` and change its draw (`WRAPPERS`).
 from __future__ import annotations
 
 import logging
+from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
 from types import MappingProxyType
@@ -145,8 +146,9 @@ class DirectArm:
         self._attempts += 1
         outcome = "failed"
         fell = 0
+        steps: Counter[str] = Counter()
         try:
-            fell = self._draw(attempt, train, request, fill, change)
+            fell = self._draw(attempt, train, request, fill, change, steps)
             outcome = "returned"
         except BaselineError:
             outcome = "refused"
@@ -167,6 +169,15 @@ class DirectArm:
                 outcome,
                 attempt.line(),
                 "" if self._spec == DEFAULT_SPEC else f" fallback_draws={fell}",
+            )
+            logger.info(
+                "widened arm=%s holdout=%d fill=%s seed=%d either=%d nearest=%d",
+                self.name,
+                -1 if fill is None else fill.holdout,
+                "none" if fill is None else fill.kind,
+                request.seed,
+                steps["either"],
+                steps["nearest"],
             )
         logged = {"generator": "direct", "seed": request.seed, **self._spec.params()}
         baseline = Baseline(attempt.rows(), unit_weights(train), {**logged, **params})
@@ -203,8 +214,11 @@ class DirectArm:
         request: Request,
         fill: Fill | None,
         change: Change | None,
+        steps: Counter[str],
     ) -> int:
         """Draw every requested row once; a draw copies training values, so none is dropped.
+
+        `steps` counts the draws that widened, per step, as `sample` counts them.
 
         The sampler's lines name `fill`'s holdout and kind, or none outside a harness fill. With
         `change`, each cell's rows are its changed rows, and each one a call changed carries that
@@ -224,6 +238,7 @@ class DirectArm:
                 frame=request.frame,
                 tag=None if fill is None else (fill.holdout, fill.kind),
                 spec=self._spec,
+                steps=steps,
             )
         except SamplingError as exc:
             raise BaselineError(str(exc)) from exc

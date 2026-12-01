@@ -73,8 +73,9 @@ mapping table (ADR `research/no-mapping-ablation`).
    refuses (`SamplingError`) only when the label group holds no record. A concept drawn absent
    reads as the contrapositive of its rows: a matching record satisfies none of them. A group
    read from outside the cell is a fallback, recorded per field on the draw and logged per cell
-   and field; a widened group is also logged on a `widen` line per cell, field and step with its
-   draw count. The widening reads only on the draws that refused before it, and takes the same
+   and field; a widened group is also logged on a `widen` line per cell, field, step, pool size
+   and substitution with its draw count, and each attempt's draws that widened are counted per
+   step on its `widened` line. The widening reads only on the draws that refused before it, and takes the same
    one `integers(n)` over its pool, so every draw that found a cell or label-group match is
    unchanged byte for byte.
 6. **The other fields.** `thalach`, which no row reads, comes from a cell record, else a label-group

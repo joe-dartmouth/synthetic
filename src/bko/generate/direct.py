@@ -65,7 +65,15 @@ from bko.generate.hierarchy import Hierarchy, log_pairs
 from bko.generate.knowledge_draw import kb_sample
 from bko.generate.logic import Component, components, logic_assignment
 from bko.generate.micro import MeanError, averaged_fields, fill_limits
-from bko.generate.patterns import Sources, concepts_shown, log_widened, matching, showing, widen
+from bko.generate.patterns import (
+    Sources,
+    Widened,
+    concepts_shown,
+    log_widened,
+    matching,
+    showing,
+    widen,
+)
 from bko.generate.pooling import pooled_for
 from bko.generate.presence import Presence
 from bko.generate.tree import column_trees
@@ -88,6 +96,7 @@ def sample(
     frame: FrameSpec,
     tag: tuple[int, str] | None = None,
     spec: DrawSpec = DEFAULT_SPEC,
+    steps: Counter[str] | None = None,
 ) -> dict[Cell, tuple[Draw, ...]]:
     """Draw `quota` records per cell from the fused BKB's concept shares.
 
@@ -99,8 +108,9 @@ def sample(
     record's (step `either`), else a label-group record whose pattern differs from the drawn one in
     the fewest of the group's concepts (step `nearest`, which sets the draw's concepts of that group
     to the ones the record shows); and every other field from a cell record, else a label-group
-    record. A widened group's fields are fallback fields, and a `widen` line per cell, field and
-    step follows the `fallback` lines and counts its draws.
+    record. A widened group's fields are fallback fields, and a `widen` line per cell, field,
+    step, pool size and substitution follows the `fallback` lines and counts its draws
+    (`bko.generate.patterns.log_widened`).
 
     Args:
         train: The training records, never the test split.
@@ -141,6 +151,9 @@ def sample(
             At `microaggregate`, a unit holding a numeric field but `age` is averaged over that
             many donors (`bko.generate.micro.Means.pick`), and a `micro-field` line per cell and
             averaged field follows the `limits` line.
+        steps: When given, counts, per widening step, the draws that read at least one field
+            group from a pool of that step, each as the step is taken, so a call that then
+            raises keeps its counts so far.
 
     Returns:
         Each cell's draws, in quota order.
@@ -178,6 +191,7 @@ def sample(
             frame,
             spec,
             pooled_for(rows, frame, spec, seed=seed, tag=(holdout, fill)),
+            steps,
         )
     except ValueError as exc:
         msg = f"{name} frame={frame.name} holdout={holdout} fill={fill} cannot draw: {exc}"
@@ -278,8 +292,12 @@ class _Plan:
         frame: FrameSpec,
         spec: DrawSpec,
         pooled: Sequence[tuple[str, ...]] = (),
+        steps: Counter[str] | None = None,
     ) -> None:
-        """`spec` is the draw's; `pooled` holds the units the pooled rule copies."""
+        """`spec` is the draw's; `pooled` holds the units the pooled rule copies.
+
+        `steps` counts the draws per widening step (`sample`); a new `Counter` when None.
+        """
         self._frame = frame
         self._spec = spec
         self.limits, self.means = fill_limits(spec, rows, frame)
@@ -300,7 +318,8 @@ class _Plan:
         self._free = frozenset(free_fields(rows, frame=frame)) - self.trees.keys() - held
         self._ontologies = ontologies
         self._drawn = frozenset(self._order)
-        self.widened: Counter[tuple[str, str]] = Counter()
+        self.widened: Widened = Counter()
+        self.steps: Counter[str] = Counter() if steps is None else steps
         self.components: tuple[Component, ...] | None = None
         self.hierarchy = (
             Hierarchy(self._order, self._inner_of, ontologies, pseudo=spec.hierarchy)
@@ -353,6 +372,7 @@ class _Plan:
         fallback: set[str] = set()
         read: dict[str, int] = {}
         shown: set[str] = set()
+        stepped: set[str] = set()
         for column in self._frame.columns:
             if column == "age":
                 picked, fell, ids = self._choose(
@@ -377,7 +397,7 @@ class _Plan:
                 ids = ()
             elif column in self._first:
                 fields = self._first[column].fields
-                picked, fell, ids = self._group(self._first[column], present, sources, rng)
+                picked, fell, ids = self._group(self._first[column], present, sources, rng, stepped)
             elif column in self._free:
                 fields = (column,)
                 picked, fell, ids = self._choose(
@@ -402,22 +422,33 @@ class _Plan:
         present: set[str],
         sources: Sources,
         rng: np.random.Generator,
+        stepped: set[str],
     ) -> tuple[_Source, bool, tuple[int, ...]]:
         """A field group's pick: a record showing exactly its drawn concepts, else `widen`'s.
 
         The cell's records first, else the label group's. When neither shows the drawn pattern,
-        the pick reads `widen`'s pool and counts in `widened`; a `nearest` pick sets the group's
-        concepts in `present` to the ones its record shows.
+        the pick reads `widen`'s pool and counts in `widened`, and the draw counts in `steps`
+        once per step, which `stepped`, the draw's steps so far, records; a `nearest` pick sets
+        the group's concepts in `present` to the ones its record shows.
         """
         own, other = matching(group, present, sources, self._by_concept)
         if own or other:
             return self._choose(sources.cell, group.fields, own, other, rng)
-        other, step = widen(group, present, sources, self._by_concept)
+        other, widening = widen(group, present, sources, self._by_concept)
+        step = widening.step
+        if step not in stepped:
+            stepped.add(step)
+            self.steps[step] += 1
         picked = self._choose(sources.cell, group.fields, own, other, rng)
-        self.widened.update((field, step) for field in group.fields)
+        added = removed = 0
         if step == "nearest":
-            present -= set(group.concepts)
-            present |= concepts_shown(group, picked[0][1], self._by_concept)
+            held = present & set(group.concepts)
+            shows = concepts_shown(group, picked[0][1], self._by_concept)
+            added, removed = len(shows - held), len(held - shows)
+            present -= held
+            present |= shows
+        apart = (len(other), widening.distance, added, removed)
+        self.widened.update((field, step, *apart) for field in group.fields)
         return picked
 
     def _choose(

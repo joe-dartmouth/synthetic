@@ -27,6 +27,7 @@ from bko.evaluate.experiment import ADDS_ROWS, CRITERION_NAMES, DIRECT_ARM, E1, 
 from bko.evaluate.holdout_candidates import KEPT, SCHEMA, read
 from bko.evaluate.named_runs import G2, RUNS, NamedRun
 from bko.evaluate.scores import Source
+from bko.gaps.observe import Cell
 from bko.ontology.mapping import FIELD_MAPPINGS
 from tests._datasets_fixtures import archive, cleveland_line, pin
 from tests._evaluate_bko_fixtures import NARROW, candidates_for, score_argv, scripted
@@ -35,7 +36,7 @@ from tests._gaps_fixtures import ANGINA, STENOSIS, ladder_releases, parse_ladder
 from tests._generate_fixtures import SIZES, ScriptedSend
 from tests._ontology_fixtures import RoutingOpener
 from tests._validate_fixtures import planted
-from tests.test_generate_direct import frame
+from tests.test_generate_direct import LABEL_1_TWO_PATTERNS, YOUNG_WOMEN_1, frame
 
 
 pytestmark = pytest.mark.filterwarnings("error::FutureWarning")
@@ -195,6 +196,32 @@ def test_a_draw_no_record_matches_is_a_refusal_the_harness_may_retry(tmp_path, c
         m.startswith(f"direct arm={DIRECT_ARM} holdout=-1 fill=none seed=0 outcome=refused")
         for m in caplog.messages
     )
+
+
+def _widened(caplog, quota: Mapping[Cell, int]) -> list[str]:
+    """The `widened` lines of one gap-fill attempt of `quota` on two-pattern label-1 records."""
+    caplog.clear()
+    arm = DirectArm(FIELD_MAPPINGS, {}, name=DIRECT_ARM, budget=3, sink=None, dataset="uci-test")
+    request = Request(quota=quota, strata=Strata.CELL, seed=0, frame=UCI_FRAME)
+    token = CURRENT_FILL.set(Fill(0, "gap"))
+    try:
+        arm(frame(LABEL_1_TWO_PATTERNS), request)
+    except BaselineError:
+        assert any(" outcome=refused " in m for m in caplog.messages)
+    finally:
+        CURRENT_FILL.reset(token)
+    return [m for m in caplog.messages if m.startswith("widened ")]
+
+
+def test_each_attempt_logs_its_widened_draws_returned_or_refused(caplog):
+    caplog.set_level(logging.INFO)
+    prefix = f"widened arm={DIRECT_ARM} holdout=0 fill=gap seed=0 either=0 nearest="
+    for quota in ({YOUNG_WOMEN_1: 100}, {YOUNG_WOMEN_1: 100, (">=55", "female", 1): 1}):
+        (line,) = _widened(caplog, quota)
+        assert line.startswith(prefix)
+        assert int(line.removeprefix(prefix)) > 0, "shares of 0.5 drew a single concept"
+    (line,) = _widened(caplog, {(">=55", "female", 1): 1})
+    assert line == f"{prefix}0"
 
 
 def test_the_arm_fills_its_request_from_the_seed_and_names_its_generator(tmp_path):
