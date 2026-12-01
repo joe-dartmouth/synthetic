@@ -92,9 +92,11 @@ def test_each_method_writes_the_training_set(tmp_path, method):
     code, out = run(tmp_path, method.value, *ARGS[method])
     assert code == 0
     frame = read(out)
-    assert list(frame.columns) == [*EVALUATION_COLUMNS, "weight"]
+    assert list(frame.columns) == [*EVALUATION_COLUMNS, "sample_weight"]
     assert (frame.index > 0).tolist() == sorted((frame.index > 0).tolist(), reverse=True)
-    assert frame.loc[frame.index < 0, "weight"].tolist() == [1.0] * int((frame.index < 0).sum())
+    assert frame.loc[frame.index < 0, "sample_weight"].tolist() == [1.0] * int(
+        (frame.index < 0).sum()
+    )
     real = frame.loc[frame.index > 0, EVALUATION_COLUMNS]
     pd.testing.assert_frame_equal(real, TRAIN_SPLIT.loc[:, EVALUATION_COLUMNS])
     assert int((frame.index < 0).sum()) == (5 if method.adds_rows else 0)
@@ -104,8 +106,12 @@ def test_class_weighting_writes_balanced_weights(tmp_path):
     code, out = run(tmp_path, "class-weight", text=UNBALANCED_TEXT)
     assert code == 0
     frame = read(out)
-    assert frame.loc[frame["target"] == 0, "weight"].tolist() == pytest.approx([36 / 24] * 12)
-    assert frame.loc[frame["target"] == 1, "weight"].tolist() == pytest.approx([36 / 48] * 24)
+    assert frame.loc[frame["target"] == 0, "sample_weight"].tolist() == pytest.approx(
+        [36 / 24] * 12
+    )
+    assert frame.loc[frame["target"] == 1, "sample_weight"].tolist() == pytest.approx(
+        [36 / 48] * 24
+    )
 
 
 def test_stderr_carries_the_row_counts(tmp_path, caplog):

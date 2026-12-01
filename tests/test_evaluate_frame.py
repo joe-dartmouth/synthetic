@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import math
+from dataclasses import replace
 from typing import Any
 
 import pandas as pd
@@ -23,6 +24,7 @@ from bko.baselines.records import (
 from bko.baselines.request import Method, Request, Strata, plan, stratum_keys
 from bko.baselines.synthesizers import metadata
 from bko.datasets.cells import cell_counts
+from bko.datasets.frames import SAMPLE_WEIGHT
 from bko.datasets.uci import UCI_FRAME
 from bko.evaluate import fidelity as fidelity_module
 from bko.evaluate import requests as requests_module
@@ -94,7 +96,7 @@ def test_drops_read_the_toy_ranges_and_cells():
 def test_check_holds_a_toy_baseline_to_the_toy_contract():
     request = Request(quota={SHORT[0]: 1}, frame=TOY)
     added = toy_added([{"age": 50, "sex": 0, "level": 1.25, "target": 1}])
-    weights = pd.Series(1.0, index=TOY_TRAIN.index, name="weight")
+    weights = pd.Series(1.0, index=TOY_TRAIN.index, name=SAMPLE_WEIGHT)
     check(Baseline(added, weights, {}), TOY_TRAIN, request)
     with pytest.raises(OutputContractError, match="level has extra decimals"):
         check(Baseline(added.assign(level=1.255), weights, {}), TOY_TRAIN, request)
@@ -110,7 +112,7 @@ def test_smote_fills_a_toy_request():
     assert baseline.added.columns.tolist() == ["age", "sex", "level", "target"]
     assert len(baseline.added) == 5
     real = training_set(TOY_TRAIN, baseline, frame=TOY)
-    assert real.columns.tolist() == ["age", "sex", "level", "target", "weight"]
+    assert real.columns.tolist() == ["age", "sex", "level", "target", SAMPLE_WEIGHT]
     hundredths = (baseline.added["level"] * 100).round().astype(int)
     assert (hundredths % 10 != 0).any(), "SMOTE kept one decimal, not the toy frame's two"
 
@@ -188,9 +190,38 @@ def test_the_classifier_reads_the_frame():
         ("measured", ["age", "level"]),
         ("coded", ["sex"]),
     ]
-    probability = probabilities(TOY_TRAIN.assign(weight=1.0), TOY_PARTS.test, frame=TOY)
+    probability = probabilities(TOY_TRAIN.assign(**{SAMPLE_WEIGHT: 1.0}), TOY_PARTS.test, frame=TOY)
     assert probability.between(0, 1).all()
     assert probability.index.equals(TOY_PARTS.test.index)
+
+
+HEAVY = replace(
+    TOY,
+    name="heavy",
+    features=(*TOY.features, "weight"),
+    categorical=(*TOY.categorical, "weight"),
+    codebook={**TOY.codebook, "weight": {0: "light", 1: "heavy"}},
+    descriptions={**TOY.descriptions, "weight": "toy weight bracket"},
+)
+"""The toy frame with a coded feature named `weight`, as TableShift's Diabetes frame holds."""
+
+HEAVY_TRAIN = TOY_TRAIN.assign(weight=TOY_TRAIN.index % 2).loc[:, list(HEAVY.columns)]
+HEAVY_TEST = TOY_PARTS.test.assign(weight=TOY_PARTS.test.index % 2).loc[:, list(HEAVY.columns)]
+
+
+def test_the_training_set_keeps_a_weight_feature_beside_the_sample_weights():
+    baseline = augment(HEAVY_TRAIN, Method.CLASS_WEIGHT, Request(frame=HEAVY))
+    training = training_set(HEAVY_TRAIN, baseline, frame=HEAVY)
+    assert training.columns.tolist() == [*HEAVY.columns, SAMPLE_WEIGHT]
+    assert training["weight"].tolist() == HEAVY_TRAIN["weight"].tolist()
+    assert training[SAMPLE_WEIGHT].tolist() == baseline.weights.tolist()
+
+
+def test_class_weights_fit_a_frame_with_a_coded_weight_feature():
+    baseline = augment(HEAVY_TRAIN, Method.CLASS_WEIGHT, Request(frame=HEAVY))
+    training = training_set(HEAVY_TRAIN, baseline, frame=HEAVY)
+    probability = probabilities(training, HEAVY_TEST, frame=HEAVY)
+    assert probability.between(0, 1).all()
 
 
 def test_fidelity_reads_the_toy_table():

@@ -20,7 +20,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from itertools import pairwise
 from types import MappingProxyType
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Final
 
 from bko.datasets.cells import LABEL, LABEL_CODES, SEXES
 from bko.datasets.errors import ContractError
@@ -32,6 +32,10 @@ if TYPE_CHECKING:
     import pandas as pd
 
     from bko.datasets.sources import Agreement
+
+
+SAMPLE_WEIGHT: Final = "sample_weight"
+"""The column a training set holds each row's sample weight in, which no frame may name."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -108,12 +112,12 @@ class FrameSpec:
         Raises:
             ValueError: If the frame breaks the cell machinery's fixed shape (the label is not
                 `LABEL`, its codes are not `LABEL_CODES`, `age` is not numeric, `sex` is not
-                categorical with `SEXES`' meanings) or its own consistency: the label is a
-                feature; a numeric or categorical field is not a feature; a field is both, or a
-                feature neither; a fractional field is not numeric; a categorical field has no
-                codes; a numeric field has other than one range, or a range names another field
-                or runs from above its high; a column has no description; or the edges are not
-                strictly increasing.
+                categorical with `SEXES`' meanings) or its own consistency: a column is
+                `SAMPLE_WEIGHT`; the label is a feature; a numeric or categorical field is not a
+                feature; a field is both, or a feature neither; a fractional field is not
+                numeric; a categorical field has no codes; a numeric field has other than one
+                range, or a range names another field or runs from above its high; a column has
+                no description; or the edges are not strictly increasing.
         """
         codebook = {name: MappingProxyType(dict(codes)) for name, codes in self.codebook.items()}
         object.__setattr__(self, "codebook", MappingProxyType(codebook))
@@ -142,6 +146,8 @@ class FrameSpec:
             self._refuse(f"label codes {self.label_codes} are not {codes}")
 
     def _check_fields(self) -> None:
+        if SAMPLE_WEIGHT in self.columns:
+            self._refuse(f"column {SAMPLE_WEIGHT} is reserved for sample weights")
         for kind, names in (("numeric", self.numeric), ("categorical", self.categorical)):
             for name in names:
                 if name not in self.features:

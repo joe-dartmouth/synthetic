@@ -68,7 +68,7 @@ def test_added_rows_follow_the_real_rows_at_weight_one():
 
 
 def test_every_code_has_a_column_whatever_the_training_rows_hold():
-    narrow = TRAIN[TRAIN["restecg"] != 1].assign(weight=1.0)
+    narrow = TRAIN[TRAIN["restecg"] != 1].assign(sample_weight=1.0)
     test = TRAIN[TRAIN["restecg"] == 1]
     assert not test.empty
     probability = probabilities(narrow, test, frame=UCI_FRAME)
@@ -83,11 +83,11 @@ def test_a_fit_that_does_not_converge_stops_the_run():
         return pipeline
 
     with pytest.raises(EvaluationError, match="did not converge"):
-        probabilities(TRAIN.assign(weight=1.0), TRAIN, factory=stingy, frame=UCI_FRAME)
+        probabilities(TRAIN.assign(sample_weight=1.0), TRAIN, factory=stingy, frame=UCI_FRAME)
 
 
 def test_probabilities_are_pinned():
-    probability = probabilities(TRAIN.assign(weight=1.0), GRADED, frame=UCI_FRAME)
+    probability = probabilities(TRAIN.assign(sample_weight=1.0), GRADED, frame=UCI_FRAME)
     np.testing.assert_allclose(
         probability.to_numpy()[[0, 7, 23, 41]],
         [0.2743870822873947, 0.3788422046931614, 0.3911697315854433, 0.38625833787281055],
@@ -145,19 +145,19 @@ def test_a_boosting_leaf_is_smaller_than_the_gap_fills_smallest_cell():
 
 
 def test_two_boosting_fits_score_the_same():
-    training = TRAIN.assign(weight=1.0)
+    training = TRAIN.assign(sample_weight=1.0)
     np.testing.assert_array_equal(_hgb(training), _hgb(training))
 
 
 def test_the_boosting_models_seed_moves_nothing():
-    training = TRAIN.assign(weight=1.0)
+    training = TRAIN.assign(sample_weight=1.0)
     np.testing.assert_array_equal(_hgb(training), _hgb(training, random_state=12345))
 
 
 def test_weights_reach_the_boosting_model():
     weights = np.where(TRAIN[UCI_FRAME.label].to_numpy() == 1, 3.0, 1.0)
-    weighted = _hgb(TRAIN.assign(weight=weights))
-    assert not np.array_equal(weighted, _hgb(TRAIN.assign(weight=1.0)))
+    weighted = _hgb(TRAIN.assign(sample_weight=weights))
+    assert not np.array_equal(weighted, _hgb(TRAIN.assign(sample_weight=1.0)))
 
 
 def test_the_boosting_model_scores_the_same_on_four_threads_as_on_one():
@@ -203,7 +203,7 @@ def test_probabilities_fits_and_predicts_on_one_openmp_thread():
         pipeline.set_params(model=spy)
         return pipeline
 
-    probabilities(TRAIN.assign(weight=1.0), GRADED, factory=factory, frame=UCI_FRAME)
+    probabilities(TRAIN.assign(sample_weight=1.0), GRADED, factory=factory, frame=UCI_FRAME)
     assert spy.fit_threads_
     assert spy.fit_threads_ == [1] * len(spy.fit_threads_)
     assert spy.predict_threads_ == [1] * len(spy.predict_threads_)
@@ -211,7 +211,7 @@ def test_probabilities_fits_and_predicts_on_one_openmp_thread():
 
 def test_boosting_probabilities_are_pinned():
     probability = probabilities(
-        TRAIN.assign(weight=1.0), GRADED, factory=build_hgb, frame=UCI_FRAME
+        TRAIN.assign(sample_weight=1.0), GRADED, factory=build_hgb, frame=UCI_FRAME
     )
     np.testing.assert_allclose(
         probability.to_numpy()[[3, 21, 33, 45]],
@@ -252,7 +252,7 @@ def test_the_panel_holds_every_model_in_order():
 
 @pytest.mark.parametrize("model", NEW, ids=str)
 def test_each_panel_model_fits_and_scores_a_toy_frame(model):
-    probability = _panel(model, TRAIN.assign(weight=1.0))
+    probability = _panel(model, TRAIN.assign(sample_weight=1.0))
     assert probability.index.equals(GRADED.index)
     assert probability.between(0, 1).all()
     assert probability.nunique() > 1
@@ -261,8 +261,8 @@ def test_each_panel_model_fits_and_scores_a_toy_frame(model):
 @pytest.mark.parametrize("model", NEW, ids=str)
 def test_weights_reach_the_panel_model(model):
     weights = np.where(TRAIN[UCI_FRAME.label].to_numpy() == 1, 3.0, 1.0)
-    weighted = _panel(model, TRAIN.assign(weight=weights)).to_numpy()
-    assert not np.array_equal(weighted, _panel(model, TRAIN.assign(weight=1.0)).to_numpy())
+    weighted = _panel(model, TRAIN.assign(sample_weight=weights)).to_numpy()
+    assert not np.array_equal(weighted, _panel(model, TRAIN.assign(sample_weight=1.0)).to_numpy())
 
 
 RF_PARAMS = {
@@ -367,7 +367,7 @@ leaves room for another BLAS build's rounding."""
 @pytest.mark.parametrize("model", NEW, ids=str)
 def test_panel_probabilities_are_pinned(model):
     expected, rtol = PANEL_PINS[model]
-    probability = _panel(model, TRAIN.assign(weight=1.0))
+    probability = _panel(model, TRAIN.assign(sample_weight=1.0))
     assert not GRADED.index[[3, 6, 21, 24]].isin(TRAIN.index).any()
     np.testing.assert_allclose(probability.to_numpy()[[3, 6, 21, 24]], expected, rtol=rtol)
 
@@ -377,7 +377,7 @@ def test_the_mlp_trains_exactly_its_epochs_and_records_not_raises():
     with warnings.catch_warnings():
         warnings.simplefilter("error", ConvergenceWarning)
         probability = _panel(
-            Model.MLP, TRAIN.assign(weight=1.0), on_fit=lambda *fit: fits.append(fit)
+            Model.MLP, TRAIN.assign(sample_weight=1.0), on_fit=lambda *fit: fits.append(fit)
         )
     assert probability.between(0, 1).all()
     assert fits == [(MLP_EPOCHS, False)]
@@ -427,7 +427,7 @@ def _fixed(**kwargs):
 def test_a_fixed_epoch_fit_that_converges_reports_it():
     fits: list[tuple[int, bool]] = []
     probabilities(
-        TRAIN.assign(weight=1.0),
+        TRAIN.assign(sample_weight=1.0),
         GRADED,
         factory=_fixed(),
         frame=UCI_FRAME,
@@ -440,7 +440,7 @@ def test_a_fixed_epoch_fit_that_converges_reports_it():
 def test_a_fixed_epoch_fits_other_warning_is_reissued():
     with pytest.warns(UserWarning, match="stand-in"):
         probabilities(
-            TRAIN.assign(weight=1.0),
+            TRAIN.assign(sample_weight=1.0),
             GRADED,
             factory=_fixed(warning=UserWarning),
             frame=UCI_FRAME,
@@ -451,7 +451,7 @@ def test_a_fixed_epoch_fits_other_warning_is_reissued():
 def test_a_failing_fixed_epoch_fit_still_reissues_its_warnings():
     with pytest.warns(UserWarning, match="stand-in"), pytest.raises(RuntimeError, match="failed"):
         probabilities(
-            TRAIN.assign(weight=1.0),
+            TRAIN.assign(sample_weight=1.0),
             GRADED,
             factory=_fixed(warning=UserWarning, fail=True),
             frame=UCI_FRAME,
@@ -469,7 +469,7 @@ def _stingy(frame):
 def test_a_default_models_non_convergence_keeps_the_default_message(model):
     with pytest.raises(EvaluationError) as raised:
         probabilities(
-            TRAIN.assign(weight=1.0), TRAIN, factory=_stingy, frame=UCI_FRAME, model=model
+            TRAIN.assign(sample_weight=1.0), TRAIN, factory=_stingy, frame=UCI_FRAME, model=model
         )
     assert str(raised.value) == "the classifier did not converge in 1000 iterations"
 
@@ -479,7 +479,7 @@ def test_a_panel_models_non_convergence_names_the_model_holdout_and_arm():
         _fitted(
             3,
             "smote",
-            TRAIN.assign(weight=1.0),
+            TRAIN.assign(sample_weight=1.0),
             TRAIN,
             factory=_stingy,
             frame=UCI_FRAME,
@@ -495,7 +495,7 @@ def test_the_harness_logs_a_fixed_epoch_fit_with_its_holdout_and_arm(caplog):
     _fitted(
         2,
         "none",
-        TRAIN.assign(weight=1.0),
+        TRAIN.assign(sample_weight=1.0),
         GRADED,
         factory=_fixed(),
         frame=UCI_FRAME,
@@ -505,7 +505,7 @@ def test_the_harness_logs_a_fixed_epoch_fit_with_its_holdout_and_arm(caplog):
 
 
 def test_a_test_category_no_training_row_holds_still_scores():
-    training = TRAIN[TRAIN["sex"] == 0].assign(weight=1.0)
+    training = TRAIN[TRAIN["sex"] == 0].assign(sample_weight=1.0)
     test = GRADED[GRADED["sex"] == 1]
     assert len(training)
     assert len(test)
@@ -515,7 +515,7 @@ def test_a_test_category_no_training_row_holds_still_scores():
 
 
 def test_a_constant_column_bins_and_scores():
-    constant = TRAIN.assign(weight=1.0, chol=240)
+    constant = TRAIN.assign(sample_weight=1.0, chol=240)
     probability = _panel(Model.NB, constant)
     assert probability.between(0, 1).all()
     assert probability.notna().all()

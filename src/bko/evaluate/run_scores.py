@@ -19,7 +19,7 @@ import pandas as pd
 
 from bko.baselines.records import Baseline, training_set
 from bko.baselines.request import Stratum
-from bko.datasets.frames import FrameSpec
+from bko.datasets.frames import SAMPLE_WEIGHT, FrameSpec
 from bko.datasets.split import Split
 from bko.evaluate.classifier import MODELS, Factory, Model, probabilities
 from bko.evaluate.copies import copies
@@ -226,7 +226,9 @@ def _replica_scores(
         )
         measured = undefined()
     else:
-        fitted = probabilities(replica.assign(weight=1.0), clean, factory=factory, frame=frame)
+        fitted = probabilities(
+            replica.assign(**{SAMPLE_WEIGHT: 1.0}), clean, factory=factory, frame=frame
+        )
         measured = utility(clean, fitted, cells, edges=frame.edges, cutoff=cutoff)
     found = (
         fidelity(parts.train, replica, frame=frame)

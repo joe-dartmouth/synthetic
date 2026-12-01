@@ -24,7 +24,7 @@ import pandas as pd
 from bko.baselines.errors import OutputContractError
 from bko.baselines.request import Request, Stratum, stratum_keys
 from bko.datasets.cells import SEXES
-from bko.datasets.frames import FrameSpec
+from bko.datasets.frames import SAMPLE_WEIGHT, FrameSpec
 
 
 INDEX_NAME: Final = "record_id"
@@ -113,17 +113,20 @@ def joined(parts: Sequence[pd.DataFrame], frame: FrameSpec) -> pd.DataFrame:
 
 def unit_weights(train: pd.DataFrame) -> pd.Series:
     """Weight 1.0 for every training record."""
-    return pd.Series(1.0, index=train.index, name="weight")
+    return pd.Series(1.0, index=train.index, name=SAMPLE_WEIGHT)
 
 
 def training_set(train: pd.DataFrame, baseline: Baseline, *, frame: FrameSpec) -> pd.DataFrame:
     """The rows a classifier fits on: real rows with their weights, then added rows at 1.0.
 
-    The result has `frame`'s columns and `weight`; the real rows keep `baseline.weights`, read at
-    `train`'s ids, so `train` may be a subset of the rows the weights cover, empty included.
+    The result has `frame`'s columns and `SAMPLE_WEIGHT`, a name no frame holds, so a feature
+    called `weight` survives; the real rows keep `baseline.weights`, read at `train`'s ids, so
+    `train` may be a subset of the rows the weights cover, empty included.
     """
-    real = train.loc[:, list(frame.columns)].assign(weight=baseline.weights.loc[train.index])
-    return pd.concat([real, baseline.added.assign(weight=1.0)])
+    real = train.loc[:, list(frame.columns)].assign(
+        **{SAMPLE_WEIGHT: baseline.weights.loc[train.index]}
+    )
+    return pd.concat([real, baseline.added.assign(**{SAMPLE_WEIGHT: 1.0})])
 
 
 def whole(values: pd.DataFrame, frame: FrameSpec) -> pd.DataFrame:

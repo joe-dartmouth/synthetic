@@ -6,6 +6,7 @@ import pandas as pd
 
 from bko.baselines.records import Baseline, no_rows, unit_weights
 from bko.baselines.request import Request
+from bko.datasets.frames import SAMPLE_WEIGHT
 
 
 def no_augmentation(train: pd.DataFrame, request: Request) -> Baseline:
@@ -26,5 +27,5 @@ def class_weighting(train: pd.DataFrame, request: Request) -> Baseline:
         int(code): len(train) / (len(sizes) * int(n))
         for code, n in zip(sizes.index.tolist(), sizes.tolist(), strict=True)
     }
-    weights = train[label].map(by_label).astype("float64").rename("weight")
+    weights = train[label].map(by_label).astype("float64").rename(SAMPLE_WEIGHT)
     return Baseline(added=no_rows(request.frame), weights=weights, params={"weights": by_label})
