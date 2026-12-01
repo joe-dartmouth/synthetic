@@ -56,7 +56,7 @@ class Sources:
     group: list[_Source]
     banded: list[_Source]
     trees: Mapping[str, Placed]
-    everyone: Callable[[], Sequence[_Source]] = tuple
+    everyone: Callable[[], Sequence[_Source]]
     matched: dict[Drawn, tuple[list[_Source], list[_Source]]] = dataclasses.field(
         default_factory=dict, init=False
     )

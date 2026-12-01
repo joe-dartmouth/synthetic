@@ -358,6 +358,25 @@ CP_EXANG: Final = FieldGroup(("cp", "exang"), (ANGINA, CHEST_PAIN))
 BY_CONCEPT: Final = by_concept(FIELD_MAPPINGS)
 
 
+def test_nearest_keeps_every_record_of_each_equally_near_pattern_in_group_order():
+    pool, step = patterns.widen(CP_EXANG, {ANGINA}, _sources(LABEL_1_TWO_PATTERNS), BY_CONCEPT)
+    assert (step.step, step.distance) == ("nearest", 1)
+    assert [source for source, _ in pool] == list(range(1, 11)), "the tie keeps both patterns"
+
+
+def test_each_cells_widen_lines_count_only_its_own_draws(caplog):
+    caplog.set_level(logging.INFO)
+    men = ("<55", "male", 1)
+    train = frame([*LABEL_1_TWO_PATTERNS, *({**r, "sex": 1} for r in LABEL_1_TWO_PATTERNS)])
+    drawn = draw(train, {YOUNG_WOMEN_1: 200, men: 50}, tag=(0, "gap"))
+    for cell, key in ((YOUNG_WOMEN_1, "<55/female/1"), (men, "<55/male/1")):
+        near = [d for d in drawn[cell] if "cp" in d.fallback]
+        prefix = f"widen holdout=0 fill=gap key={key} field=cp step=nearest "
+        lines = [m.removeprefix(prefix) for m in caplog.messages if m.startswith(prefix)]
+        assert near
+        assert sum(_widen_counts(line)[1] for line in lines) == len(near)
+
+
 def test_nearest_on_an_empty_label_group_refuses_naming_it():
     message = r"^<55/female/1 cannot draw cp\+exang: label group 1 holds no record$"
     with pytest.raises(SamplingError, match=message):

@@ -170,7 +170,7 @@ def test_score_g2_needs_a_candidates_file(tmp_path, caplog):
     assert "--candidates is required: the arms ['bko-direct']" in caplog.text
 
 
-def test_a_draw_no_record_matches_is_a_refusal_the_harness_may_retry(tmp_path, caplog):
+def test_an_empty_source_pool_is_a_refusal_the_harness_may_retry(tmp_path, caplog):
     caplog.set_level(logging.INFO)
     train = frame([planted(age=60 + i, sex=1, target=1) for i in range(5)])
 

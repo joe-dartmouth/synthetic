@@ -200,19 +200,15 @@ def sample(
         raise ValueError(msg) from exc
     cells = record_cells(train, mappings, name=name, edges=frame.edges, pairs=plan.pairs)
     keys = cell_keys(train, edges=frame.edges)
-    labels = {int(cell[2]) for cell in quota}
-    groups = _label_groups(train, keys, labels, mappings, name, frame, plan.pairs)
+    groups = _label_groups(
+        train, keys, {int(cell[2]) for cell in quota}, mappings, name, frame, plan.pairs
+    )
     rng = np.random.default_rng(seed)
+    everyone = cache(partial(_records, train, frame))
     drawn: dict[Cell, tuple[Draw, ...]] = {}
     for cell, count in quota.items():
         own = cell_records(train, keys, cell, frame)
-        sources = plan.sources(
-            cell,
-            cells.each[cell],
-            groups[int(cell[2])],
-            own,
-            cache(partial(_records, train, frame)),
-        )
+        sources = plan.sources(cell, cells.each[cell], groups[int(cell[2])], own, everyone)
         logger.info(
             "direct holdout=%d fill=%s key=%s rows=%d records=%d group_records=%d%s presence=%s",
             holdout,
@@ -340,7 +336,7 @@ class _Plan:
         records: CellRecords,
         group: _Group,
         own: list[_Source],
-        everyone: Callable[[], Sequence[_Source]] = tuple,
+        everyone: Callable[[], Sequence[_Source]],
     ) -> Sources:
         """What `cell`'s draws read: its shares, its pairs' parts and the records it copies.
 
