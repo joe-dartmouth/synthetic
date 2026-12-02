@@ -77,6 +77,21 @@ links to where its blocker is tracked.
 
   **Trigger:** the first dataset unit that pins a `Source` with an `Agreement`.
 
+## docs
+
+- **`cleanup:docs/e10-sleep-evidence-vacuous`: E10's Runs cites an empty sleep check.** E10's
+  Runs in [`docs/EVIDENCE.md`](../docs/EVIDENCE.md) says `pmset -g log` holds no `Sleep`, `Wake`
+  or `DarkWake` event in its window. On the runner, `pmset -g log` records only `Assertions`,
+  `Notification` and `Start` entries over its whole retention (read 2026-12-02), so a zero count
+  shows nothing; E12's and E13's entries were qualified the same way. Deferred because the log's
+  retention no longer covers E10's window, so the replacement evidence (its minute power samples
+  and `caffeinate` assertions) has to be read from E10's own saved artifacts, if any survive.
+
+  **What discharges it:** E10's sentence restated from evidence that covers its window, or
+  qualified as unsupported where none survives.
+
+  **Trigger:** the next change that edits E10's entry.
+
 ## evaluate
 
 - **`cleanup:evaluate/shortfall-line-two-formats`: two log lines share the prefix `shortfall `
