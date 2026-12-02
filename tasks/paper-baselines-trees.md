@@ -1,8 +1,8 @@
 ---
 id: paper-baselines-trees
 title: Run tree-ensemble generators as baselines
-status: blocked
-depends_on: paper-control-results
+status: ready
+depends_on: --
 blocks: evaluate-confirmatory-registration, paper-scarcity
 parallel_safe: false
 milestone: direct-method-research

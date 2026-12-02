@@ -1,8 +1,8 @@
 ---
 id: paper-baselines
 title: Prepare modern synthesis and prediction comparators
-status: blocked
-depends_on: paper-control-results
+status: ready
+depends_on: --
 blocks: evaluate-confirmatory-registration, paper-scarcity
 parallel_safe: false
 milestone: direct-method-research
@@ -36,7 +36,8 @@ TabPFN on E6's Diabetes 130 frame at both removal fractions and on E3's Synthea 
 frames of the control runs. Pin CuTS (Vero et al. 2024) with declarative constraints restricted to
 K (ADR [`research/matched-knowledge-controls`](../docs/adr/research/matched-knowledge-controls.md),
 Decision 1) and run it on E6's Diabetes 130 frame at both removal fractions, whatever
-`paper-control-results` reads: CuTS fine-tunes a generator under declarative constraints, and its
+[E19](../docs/EVIDENCE.md#e19-matched-knowledge-controls-on-the-diabetes-130-removal) reads:
+CuTS fine-tunes a generator under declarative constraints, and its
 full-removal fill shows whether constraint-guided fine-tuning on observed support reaches a cell
 the data lacks. Record any part of K its specification language cannot express, and, where it
 cannot express a whole frame, record why. Add TabPFN trained or conditioned on the same retained

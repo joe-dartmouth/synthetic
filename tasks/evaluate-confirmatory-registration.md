@@ -2,7 +2,7 @@
 id: evaluate-confirmatory-registration
 title: Register the confirmatory runs, endpoint and contrasts on the new datasets and tag the commit
 status: blocked
-depends_on: evaluate-composite-dev-results, paper-baselines, paper-baselines-llm, paper-baselines-recent, paper-baselines-trees, paper-control-results
+depends_on: evaluate-composite-dev-results, paper-baselines, paper-baselines-llm, paper-baselines-recent, paper-baselines-trees
 blocks: evaluate-confirmatory-results, paper-scarcity
 parallel_safe: false
 milestone: direct-method-research
@@ -87,9 +87,9 @@ readings are fixed before any score exists on the new datasets.
 
 **Findings from planning.**
 
-- Its comparator set is fixed after unit [`paper-control-results`](paper-control-results.md)
-  records its decision and the four comparator units land, and holds each matched control that
-  decision names and every arm those units build.
+- Its comparator set is fixed after the four comparator units land,
+  [E19](../docs/EVIDENCE.md#e19-matched-knowledge-controls-on-the-diabetes-130-removal) having recorded its
+  decision, and holds each matched control that decision names and every arm those units build.
 - NVD and VCDB are not registered by it: [RESEARCH section 11](../docs/RESEARCH.md#data) reads
   them as exploratory non-health families, each outside the health family and apart from ACS
   PUMS.

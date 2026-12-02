@@ -13,8 +13,7 @@ unit's `milestone` is `direct-method-research`, the
    [`evaluate-tableshift-results`](evaluate-tableshift-results.md) runs `p1-id-partial` and
    `p1-ood-partial`, and [`ontology-auto-mapping-results`](ontology-auto-mapping-results.md)
    runs E22's families; [`evaluate-quota-sweep-results`](evaluate-quota-sweep-results.md) runs
-   E21's, and [`paper-control-results`](paper-control-results.md) runs E19's; every one of these
-   families is in `RUNS`.
+   E21's; every one of these families is in `RUNS`.
 2. After this batch: [`datasets-generalised-cell-axes`](datasets-generalised-cell-axes.md) lands
    alone; then [`evaluate-crc-acs-benchmark`](evaluate-crc-acs-benchmark.md),
    [`slm-lora-day-budget`](slm-lora-day-budget.md),
@@ -23,7 +22,8 @@ unit's `milestone` is `direct-method-research`, the
 3. The comparators: [`paper-baselines`](paper-baselines.md),
    [`paper-baselines-llm`](paper-baselines-llm.md),
    [`paper-baselines-trees`](paper-baselines-trees.md) and
-   [`paper-baselines-recent`](paper-baselines-recent.md) each follow `paper-control-results`;
+   [`paper-baselines-recent`](paper-baselines-recent.md) follow
+   [E19](../docs/EVIDENCE.md#e19-matched-knowledge-controls-on-the-diabetes-130-removal)'s decision;
    `evaluate-confirmatory-registration` and `paper-scarcity` wait for all four.
 4. After the results and `paper-baselines-recent`: [`paper-novelty`](paper-novelty.md), whose
    edges in the graph name the units it waits for.
@@ -67,7 +67,7 @@ Landing-order constraints that are not dependencies:
 |---|---|---|---|
 | [`evaluate-composite-arm`](evaluate-composite-arm.md) | blocked | evaluate-variant-dev-results, evaluate-quota-sweep-results | direct-method-research |
 | [`evaluate-composite-dev-results`](evaluate-composite-dev-results.md) | blocked | evaluate-composite-arm | direct-method-research |
-| [`evaluate-confirmatory-registration`](evaluate-confirmatory-registration.md) | blocked | evaluate-composite-dev-results, paper-baselines, paper-baselines-llm, paper-baselines-recent, paper-baselines-trees, paper-control-results | direct-method-research |
+| [`evaluate-confirmatory-registration`](evaluate-confirmatory-registration.md) | blocked | evaluate-composite-dev-results, paper-baselines, paper-baselines-llm, paper-baselines-recent, paper-baselines-trees | direct-method-research |
 | [`evaluate-confirmatory-results`](evaluate-confirmatory-results.md) | blocked | evaluate-confirmatory-registration | direct-method-research |
 
 ### Follow-ups
@@ -91,33 +91,28 @@ Benchmarks" among them; limits the main paper to 8 pages; gives a "Suggested Ope
 creation deadline: December 31, 2026 AOE"; states "All submissions must include an AI Disclosure
 Statement."; and has each submission designate one author as a reciprocal reviewer.
 
-The graph below holds the chain to `paper-manuscript`, from `paper-control-results` and from the
-composite chain.
+The graph below holds the chain to `paper-manuscript`, from `paper-baselines` and its three sibling
+comparator units and from the composite chain.
 
 | Unit | Status | Depends on | Milestone |
 |---|---|---|---|
-| [`paper-novelty`](paper-novelty.md) | blocked | evaluate-quota-sweep-results, evaluate-tableshift-results, evaluate-variant-dev-results, ontology-auto-mapping-results, paper-baselines-recent, paper-control-results | direct-method-research |
-| [`paper-control-results`](paper-control-results.md) | ready | -- | direct-method-research |
-| [`paper-baselines`](paper-baselines.md) | blocked | paper-control-results | direct-method-research |
-| [`paper-baselines-llm`](paper-baselines-llm.md) | blocked | paper-control-results | direct-method-research |
-| [`paper-baselines-trees`](paper-baselines-trees.md) | blocked | paper-control-results | direct-method-research |
-| [`paper-baselines-recent`](paper-baselines-recent.md) | blocked | paper-control-results | direct-method-research |
+| [`paper-novelty`](paper-novelty.md) | blocked | evaluate-quota-sweep-results, evaluate-tableshift-results, evaluate-variant-dev-results, ontology-auto-mapping-results, paper-baselines-recent | direct-method-research |
+| [`paper-baselines`](paper-baselines.md) | ready | -- | direct-method-research |
+| [`paper-baselines-llm`](paper-baselines-llm.md) | ready | -- | direct-method-research |
+| [`paper-baselines-trees`](paper-baselines-trees.md) | ready | -- | direct-method-research |
+| [`paper-baselines-recent`](paper-baselines-recent.md) | ready | -- | direct-method-research |
 | [`paper-scarcity`](paper-scarcity.md) | blocked | evaluate-confirmatory-registration, paper-baselines, paper-baselines-llm, paper-baselines-recent, paper-baselines-trees | direct-method-research |
 | [`paper-scarcity-results`](paper-scarcity-results.md) | blocked | paper-scarcity, evaluate-confirmatory-results | direct-method-research |
 | [`paper-manuscript`](paper-manuscript.md) | blocked | paper-novelty, paper-scarcity-results | direct-method-research |
 
 ```mermaid
 flowchart LR
-    p2[paper-control-results] --> p3[paper-baselines]
-    p2 --> p3l[paper-baselines-llm]
-    p2 --> p3t[paper-baselines-trees]
-    p2 --> p3r[paper-baselines-recent]
     u30[evaluate-confirmatory-registration] --> p4[paper-scarcity]
     u31[evaluate-confirmatory-results] --> p5[paper-scarcity-results]
     p3[paper-baselines] --> p4[paper-scarcity]
-    p3l --> p4
-    p3t --> p4
-    p3r --> p4
+    p3l[paper-baselines-llm] --> p4
+    p3t[paper-baselines-trees] --> p4
+    p3r[paper-baselines-recent] --> p4
     p3 --> u30
     p3l --> u30
     p3t --> u30
@@ -137,8 +132,6 @@ flowchart LR
     u31 --> u42
     u29 --> u36[slm-lora-results]
     u51[slm-lora-day-budget] --> u36
-    p2[paper-control-results] --> u30[evaluate-confirmatory-registration]
-    p2[paper-control-results] --> p0[paper-novelty]
     u19[evaluate-variant-dev-results] --> p0[paper-novelty]
     u21[evaluate-quota-sweep-results] --> p0[paper-novelty]
     u55[evaluate-tableshift-results] --> p0[paper-novelty]
