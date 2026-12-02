@@ -34,17 +34,21 @@ readings are fixed before any score exists on the new datasets.
   - candidate from unit [`evaluate-composite-dev-results`](evaluate-composite-dev-results.md).
     When that unit reports the composite failing the non-inferiority margin, `bko-direct` is
     candidate and `bko-direct-2` an ablation arm. Otherwise `bko-direct-2` is candidate and
-    `bko-direct` an ablation arm;
+    `bko-direct` an ablation arm. ADR
+    [`research/bko-direct-candidate`](../docs/adr/research/bko-direct-candidate.md)'s reversal
+    condition, a named comparator `below` on the confirmatory primary measure, cannot be read
+    while E12's endpoint is none;
   - comparators `METHOD_ARMS` (`bko.evaluate.experiment`), `bayes-net`, `tabddpm`,
-    `label-bootstrap` and `prior-shift`, plus every control that
-    [E12](../docs/EVIDENCE.md#e12-control-arms-on-the-diabetes-130-removal) or
-    [E13](../docs/EVIDENCE.md#e13-control-arms-on-the-synthea-removal) records in the `below`
-    branch. This is how the control reading rule's `below` branch is applied, `bko-nomap`
-    included. The comparators also hold every arm units [`paper-baselines`](paper-baselines.md),
+    `label-bootstrap` and `prior-shift`, the two controls
+    [E12](../docs/EVIDENCE.md#e12-control-arms-on-the-diabetes-130-removal) records in the `below`
+    branch; [E13](../docs/EVIDENCE.md#e13-control-arms-on-the-synthea-removal) records none there.
+    This is how the control reading rule's `below` branch is applied: `bko-nomap` reads
+    `equivalent` or `inconclusive` in E12 and E13, never `below`, so it stays an ablation. The
+    comparators also hold every arm units [`paper-baselines`](paper-baselines.md),
     [`paper-baselines-llm`](paper-baselines-llm.md),
     [`paper-baselines-trees`](paper-baselines-trees.md) and
     [`paper-baselines-recent`](paper-baselines-recent.md) build;
-  - ablations `bko-nomap` (unless it joins the comparators), `bko-logic`, and `bko` where the
+  - ablations `bko-nomap`, `bko-logic`, and `bko` where the
     dataset's agreement permits sending records. Pay
     `cleanup:generate/logic-draw-refuses-sparse-cell` or drop `bko-logic` before the tag.
 - The removed cells, each picked from its dataset's training split by the count filter and grid
@@ -52,11 +56,10 @@ readings are fixed before any score exists on the new datasets.
   split's prevalence, and recorded with that split's sha256. A dataset on which no cell passes is
   excluded and that ADR revised before the tag.
 - In [`docs/RESEARCH.md`](../docs/RESEARCH.md) section 11:
-  - the primary endpoint, taken from the branches that
-    [E12](../docs/EVIDENCE.md#e12-control-arms-on-the-diabetes-130-removal) records;
-  - one primary contrast per dataset when the control reading rule registers a superiority
-    hypothesis. When it registers none, the run reports equivalence, privacy and attribution
-    readings, as the rule says;
+  - the primary endpoint: none, as
+    [E12](../docs/EVIDENCE.md#e12-control-arms-on-the-diabetes-130-removal) records, so the
+    control reading rule registers no superiority hypothesis and no primary contrast, and the run
+    reports equivalence, privacy and attribution readings, as the rule says;
   - Holm's correction across the comparators and the four health datasets, with its registry
     entry in [`docs/literature.md`](../docs/literature.md); ACS PUMS is a separate exploratory
     family outside it;
