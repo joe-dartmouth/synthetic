@@ -30,7 +30,7 @@ Whether the differences between generators survive in a fine-tuned language mode
   - the confirmatory candidate that unit
     [`evaluate-composite-dev-results`](evaluate-composite-dev-results.md) names;
   - `bko-direct`, `label-bootstrap`, `ctgan`, `tabddpm` and `smote`;
-  - the controls E12 registers.
+  - `prior-shift`, which with `label-bootstrap` is a control E12 records in the `below` branch.
 - Each arm's fills drawn on E6's frame by this unit, including `label-bootstrap`'s (ADR
   [`research/baseline-augmentation-design`](../docs/adr/research/baseline-augmentation-design.md))
   and `tabddpm`'s (ADR [`research/diffusion-baseline`](../docs/adr/research/diffusion-baseline.md)).

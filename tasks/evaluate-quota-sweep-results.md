@@ -1,8 +1,8 @@
 ---
 id: evaluate-quota-sweep-results
 title: Run the quota sweep and read representativeness and recall per count
-status: blocked
-depends_on: evaluate-diabetes-control-results
+status: ready
+depends_on: --
 blocks: evaluate-composite-arm, paper-novelty
 parallel_safe: true
 milestone: direct-method-research
@@ -38,8 +38,10 @@ ADR [`research/share-based-quota`](../docs/adr/research/share-based-quota.md)); 
 
 - The runs, their slices, the fixed fill they read against and the privacy reference arm:
   [`docs/EVIDENCE.md`](../docs/EVIDENCE.md#e21-share-based-quota-sweep-on-the-diabetes-130-removal),
-  E21's Configuration. E12's runs are this unit's prerequisite, since `compare --beside` reads
-  the fixed fill from them.
+  E21's Configuration. The fixed fill `compare --beside` reads is E12's merged `runs/e12-21`
+  and `runs/e12-22`
+  ([`docs/EVIDENCE.md`](../docs/EVIDENCE.md#e12-control-arms-on-the-diabetes-130-removal), E12's
+  Runs).
 - The `quota-rule` line, the `representativeness` command and its columns:
   [`docs/DEVELOPMENT.md`](../docs/DEVELOPMENT.md#evaluation). How far each count sits from the
   fixed fill at holdout 0: ADR

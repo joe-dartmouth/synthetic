@@ -1,8 +1,8 @@
 ---
 id: paper-control-results
 title: Read the matched development contrasts
-status: blocked
-depends_on: evaluate-diabetes-control-results
+status: ready
+depends_on: --
 blocks: evaluate-confirmatory-registration, paper-baselines, paper-baselines-llm, paper-baselines-recent, paper-baselines-trees, paper-novelty
 parallel_safe: false
 milestone: direct-method-research
@@ -46,8 +46,8 @@ Relate findings to E9, E12 and E13 under
   Consequences).
 - It first reads `real` minus `none` on the supported runs; where that contrast is below the
   margin, the supported runs' contrasts are descriptive.
-- It checks that E19's `bko-direct`, `none` and `real` scores equal E12's (unit
-  [`evaluate-diabetes-control-results`](evaluate-diabetes-control-results.md)) per holdout.
+- It checks that E19's `bko-direct`, `none` and `real` scores equal
+  [E12](../docs/EVIDENCE.md#e12-control-arms-on-the-diabetes-130-removal)'s per holdout.
 - It reads E6's removed-truth reading beside the downstream contrasts: each arm's added rows in
   the removed cell scored against the removal's dropped records (ADR
   [`research/removed-truth-reading`](../docs/adr/research/removed-truth-reading.md)). E6's
