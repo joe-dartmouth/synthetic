@@ -292,7 +292,7 @@ def test_real_at_any_share_trains_on_the_whole_split(share, monkeypatch):
     found = training.loc[:, columns].sort_values(columns).reset_index(drop=True)
     whole = TOY_PARTS.train.loc[:, columns].sort_values(columns).reset_index(drop=True)
     assert found.equals(whole)
-    assert training["weight"].tolist() == pytest.approx([1.0] * 210)
+    assert training["sample_weight"].tolist() == pytest.approx([1.0] * 210)
 
 
 def test_share_1_trains_on_synthetic_rows_alone(monkeypatch):

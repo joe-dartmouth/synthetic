@@ -158,7 +158,7 @@ def test_the_real_arm_adds_back_the_removed_rows(monkeypatch):
     augmented = training.loc[:, columns].sort_values(columns).reset_index(drop=True)
     whole = TOY_PARTS.train.loc[:, columns].sort_values(columns).reset_index(drop=True)
     pd.testing.assert_frame_equal(augmented, whole)
-    assert training["weight"].tolist() == pytest.approx([1.0] * len(training))
+    assert training["sample_weight"].tolist() == pytest.approx([1.0] * len(training))
 
 
 def test_the_real_arm_needs_no_runner():

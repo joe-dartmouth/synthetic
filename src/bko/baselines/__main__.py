@@ -2,8 +2,8 @@
 
 Each subcommand fetches UCI Heart Disease into the data root if it is absent, splits it, builds one
 method's training set from the training split and writes it to stdout as CSV: `record_id`
-(negative for an added row), the predictors, `target` and `weight`. The split, the quota, the row
-counts, the output's sha256 and the method's parameters go to stderr through logging.
+(negative for an added row), the predictors, `target` and `sample_weight`. The split, the quota,
+the row counts, the output's sha256 and the method's parameters go to stderr through logging.
 `docs/DEVELOPMENT.md` (Baselines) is the usage home.
 
 Exit codes: 0 done; 1 an unexpected error, with its traceback; 2 the command could not run; 3 the

@@ -35,7 +35,7 @@ from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import KBinsDiscretizer, OneHotEncoder, OrdinalEncoder, StandardScaler
 from threadpoolctl import threadpool_limits
 
-from bko.datasets.frames import FrameSpec
+from bko.datasets.frames import SAMPLE_WEIGHT, FrameSpec
 from bko.evaluate.errors import EvaluationError
 
 
@@ -217,7 +217,7 @@ def probabilities(
     model: Model = Model.LR,
     on_fit: Callable[[int, bool], None] | None = None,
 ) -> pd.Series:
-    """Fit on `training`, weighted by its `weight` column; return each test record's P(disease).
+    """Fit on `training`, weighted by its `SAMPLE_WEIGHT` column; return each test P(disease).
 
     The fit and the prediction run on one OpenMP thread: the boosting model scores the same on any
     count, and unbounded threads crawl under the gate's parallel workers. A `FIXED_EPOCHS` model's
@@ -231,7 +231,7 @@ def probabilities(
     """
     pipeline = factory(frame)
     features = list(frame.features)
-    fit_params = {"model__sample_weight": training["weight"].to_numpy()}
+    fit_params = {"model__sample_weight": training[SAMPLE_WEIGHT].to_numpy()}
     fit_args = (training.loc[:, features], training[frame.label])
     with threadpool_limits(limits=1, user_api="openmp"):
         if model in FIXED_EPOCHS:

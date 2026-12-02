@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 
-from bko.datasets.frames import FrameSpec
+from bko.datasets.frames import SAMPLE_WEIGHT, FrameSpec
 from bko.datasets.uci import RANGES, UCI_FRAME
 from bko.generate.guidance import Guidance, guide, intervals
 from bko.generate.messages import SETTINGS, Call, Level, record_schema
@@ -325,3 +325,14 @@ def test_the_user_turn_reads_the_toy_frame():
 
 def test_guide_takes_its_edges_from_the_frame():
     assert "edges" not in inspect.signature(guide).parameters
+
+
+def test_a_frame_refuses_the_sample_weight_column():
+    with pytest.raises(ValueError, match="column sample_weight is reserved for sample weights"):
+        replace(
+            TOY,
+            features=(*TOY.features, SAMPLE_WEIGHT),
+            categorical=(*TOY.categorical, SAMPLE_WEIGHT),
+            codebook={**TOY.codebook, SAMPLE_WEIGHT: {0: "x"}},
+            descriptions={**TOY.descriptions, SAMPLE_WEIGHT: "w"},
+        )

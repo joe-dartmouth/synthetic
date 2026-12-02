@@ -115,7 +115,9 @@ def test_an_emptied_cell_is_filled_from_the_other_sex_with_sex_rewritten():
 
 def test_the_weights_are_one_for_every_training_record():
     result = label_bootstrap(TRAIN, Request(quota=QUOTA, frame=UCI_FRAME))
-    pd.testing.assert_series_equal(result.weights, pd.Series(1.0, index=TRAIN.index, name="weight"))
+    pd.testing.assert_series_equal(
+        result.weights, pd.Series(1.0, index=TRAIN.index, name="sample_weight")
+    )
 
 
 def test_an_empty_quota_adds_no_rows_with_the_evaluation_columns_and_dtypes():

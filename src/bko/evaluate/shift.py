@@ -98,7 +98,7 @@ def out_of_fold(
 
     The predictions are on `training`'s index. `StratifiedKFold` over `frame`'s label, shuffled at
     `seed`, the holdout's seed, with FOLDS folds or the smaller label's count when that is fewer;
-    each fold's fit is weighted by `training`'s `weight`. A fixed-epoch model's fold fit logs
+    each fold's fit is weighted by `training`'s `SAMPLE_WEIGHT`. A fixed-epoch model's fold fit logs
     `shift fold holdout=%d model=%s fold=%d converged=true|false`, folds counted from 0.
 
     Raises:

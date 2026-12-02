@@ -2,7 +2,7 @@
 status: accepted
 topic: research
 created: 2026-11-05
-updated: 2026-11-25
+updated: 2026-12-01
 ---
 # Each stage keeps a data contradiction and reports it; only an ablation arm forces the ontology onto the data
 
@@ -89,8 +89,10 @@ or its sample, and the direct sampler draws a child without its parent.
    non-empty cell's share is the formula.
 7. **`bko-direct`**, and every direct arm that shares its concept draw, never forces an `is_a`
    ancestor into a field. A `nested` field pair keeps the outer concept whenever the inner is
-   drawn. A draw no record matches falls back to the label group's records, then raises
-   `SamplingError`. A label group with no record raises `GapError`, once. `bko-hier-0` and
+   drawn. A draw no cell record matches falls back to the label group's records, then
+   widens to either label's records and then to the label group's nearest pattern (ADR
+   `research/bkb-direct-generation`, Decision 5), raising `SamplingError` only when the label
+   group holds no record. A label group with no record raises `GapError`, once. `bko-hier-0` and
    `bko-hier-w` draw a pair's broad concept given its narrow one at the data's conditional shrunk
    toward the `is_a` S-node (ADR `research/bkb-direct-generation`, Decision 12), forcing none.
    `bko-hier-closed` forces each pair's broad concept whenever its narrow one is drawn, and

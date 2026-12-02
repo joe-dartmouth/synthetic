@@ -5,9 +5,11 @@ the gap request or the replica request alike, it draws every requested row once 
 `bko.generate.direct.sample`, seeded by the request's seed, in quota order. Every record goes
 through the same `bko.evaluate.attempts.Attempt` as a BKO arm's candidates: validated, dropped
 where `check` would refuse it, and counted toward the cell its own values name. A drawn record
-copies training values into its own cell, so none is dropped; an attempt that leaves a cell short
-anyway, or whose draw no training record matches, refuses with a plain `BaselineError`, which the
-harness retries with a derived seed.
+copies training values into its own cell, so none is dropped; a field group no cell or
+label-group record matches widens its pool (`bko.generate.patterns.widen`). An attempt that leaves
+a cell short anyway, or whose draw has no source record, such as an `age` with no label-group
+record in the cell's band, refuses with a plain `BaselineError`, which the harness retries with a
+derived seed.
 The arm keeps its validity counts itself and writes every record it drew, with its outcome and a
 null call, to the run's candidates file when the harness drains it
 (`bko.evaluate.holdout_candidates`). `run_direct` runs a run's arms with its direct arms among
@@ -21,6 +23,7 @@ and `bko-coherent` wrap a `DirectArm` and change its draw (`WRAPPERS`).
 from __future__ import annotations
 
 import logging
+from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
 from types import MappingProxyType
@@ -110,7 +113,8 @@ class DirectArm:
         """Fill `request` from `train`'s concept shares, seeded by the request's seed.
 
         Raises:
-            BaselineError: Plain, when a cell is left short or no training record matches a draw.
+            BaselineError: Plain, when a cell is left short or a draw has no source record to
+                read from (`bko.generate.direct.sample`'s `SamplingError`).
             EvaluationError: If the request is not by cell.
         """
         return self.fill(train, request)
@@ -134,7 +138,8 @@ class DirectArm:
             params: What the baseline's params add.
 
         Raises:
-            BaselineError: Plain, when a cell is left short or no training record matches a draw.
+            BaselineError: Plain, when a cell is left short or a draw has no source record to
+                read from (`bko.generate.direct.sample`'s `SamplingError`).
             EvaluationError: If the request is not by cell.
         """
         if request.strata is not Strata.CELL:
@@ -145,8 +150,9 @@ class DirectArm:
         self._attempts += 1
         outcome = "failed"
         fell = 0
+        steps: Counter[str] = Counter()
         try:
-            fell = self._draw(attempt, train, request, fill, change)
+            fell = self._draw(attempt, train, request, fill, change, steps)
             outcome = "returned"
         except BaselineError:
             outcome = "refused"
@@ -167,6 +173,15 @@ class DirectArm:
                 outcome,
                 attempt.line(),
                 "" if self._spec == DEFAULT_SPEC else f" fallback_draws={fell}",
+            )
+            logger.info(
+                "widened arm=%s holdout=%d fill=%s seed=%d either=%d nearest=%d",
+                self.name,
+                -1 if fill is None else fill.holdout,
+                "none" if fill is None else fill.kind,
+                request.seed,
+                steps["either"],
+                steps["nearest"],
             )
         logged = {"generator": "direct", "seed": request.seed, **self._spec.params()}
         baseline = Baseline(attempt.rows(), unit_weights(train), {**logged, **params})
@@ -203,15 +218,19 @@ class DirectArm:
         request: Request,
         fill: Fill | None,
         change: Change | None,
+        steps: Counter[str],
     ) -> int:
         """Draw every requested row once; a draw copies training values, so none is dropped.
+
+        `steps` counts the draws that widened, per step, as `sample` counts them.
 
         The sampler's lines name `fill`'s holdout and kind, or none outside a harness fill. With
         `change`, each cell's rows are its changed rows, and each one a call changed carries that
         call and its position there on its candidate line, and each one a step read its `perturb`.
 
         Returns:
-            How many draws read a field from the label group (`Draw.fallback`).
+            How many draws read a field from outside the cell (the label group, or after
+            widening either label) (`Draw.fallback`).
         """
         try:
             drawn = sample(
@@ -224,6 +243,7 @@ class DirectArm:
                 frame=request.frame,
                 tag=None if fill is None else (fill.holdout, fill.kind),
                 spec=self._spec,
+                steps=steps,
             )
         except SamplingError as exc:
             raise BaselineError(str(exc)) from exc

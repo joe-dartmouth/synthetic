@@ -256,7 +256,7 @@ def test_a_reachable_target_logs_no_bound_warning(caplog):
 
 
 def test_out_of_fold_predicts_every_training_record_from_a_fit_without_it():
-    train = full_records(10).assign(weight=1.0)
+    train = full_records(10).assign(sample_weight=1.0)
     found, folds = out_of_fold(train, factory=build, frame=UCI_FRAME, model=Model.LR, seed=3)
     assert folds == 5
     assert found.index.equals(train.index)
@@ -298,7 +298,7 @@ def _spied(train: pd.DataFrame) -> list[tuple[set[int], set[int]]]:
 
 
 def test_each_fold_fits_without_the_records_it_predicts():
-    train = full_records(10).assign(weight=1.0)
+    train = full_records(10).assign(sample_weight=1.0)
     fits = _spied(train)
     assert len(fits) == 5
     assert all(not (seen & held) for seen, held in fits)
@@ -307,20 +307,20 @@ def test_each_fold_fits_without_the_records_it_predicts():
 
 
 def test_a_label_of_fewer_than_5_records_sets_the_fold_count():
-    train = full_records(10).assign(weight=1.0)
+    train = full_records(10).assign(sample_weight=1.0)
     three = train[(train[LABEL] == 0) | train.index.isin(train.index[train[LABEL] == 1][:3])]
     assert len(_spied(three)) == 3
 
 
 def test_out_of_fold_refuses_a_label_of_fewer_than_2_records():
-    train = full_records(10).assign(weight=1.0)
+    train = full_records(10).assign(sample_weight=1.0)
     lone = train[(train[LABEL] == 0) | (train.index == train.index[train[LABEL] == 1][0])]
     with pytest.raises(EvaluationError, match=r"holdout 0's prior-shift arm, model lr: .*folds"):
         out_of_fold(lone, factory=build, frame=UCI_FRAME, model=Model.LR, seed=0)
 
 
 def test_out_of_fold_refuses_a_training_set_missing_a_label():
-    train = full_records(10).assign(weight=1.0)
+    train = full_records(10).assign(sample_weight=1.0)
     negatives = train[train[LABEL] == 0]
     with pytest.raises(EvaluationError, match="need 2 folds"):
         out_of_fold(negatives, factory=build, frame=UCI_FRAME, model=Model.LR, seed=0)
@@ -335,7 +335,7 @@ class _Unconverged(_Memorizer):
 
 
 def test_a_fold_fit_refusal_names_the_holdout_the_arm_the_model_and_the_fold():
-    train = full_records(10).assign(weight=1.0)
+    train = full_records(10).assign(sample_weight=1.0)
     with pytest.raises(
         EvaluationError,
         match=r"^holdout 3's prior-shift arm, model lr, fold 0: the classifier did not converge",
@@ -350,7 +350,7 @@ def test_a_fold_fit_refusal_names_the_holdout_the_arm_the_model_and_the_fold():
 
 
 def test_a_fixed_epoch_fold_fit_logs_whether_it_converged(caplog):
-    train = full_records(10).assign(weight=1.0)
+    train = full_records(10).assign(sample_weight=1.0)
     with caplog.at_level(logging.INFO):
         out_of_fold(train, factory=build_mlp, frame=UCI_FRAME, model=Model.MLP, seed=3)
     folds = [m for m in caplog.messages if m.startswith("shift fold ")]

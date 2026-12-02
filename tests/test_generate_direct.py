@@ -5,8 +5,8 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
-from collections.abc import Mapping, Sequence
-from typing import Final
+from collections.abc import Callable, Mapping, Sequence
+from typing import Any, Final
 
 import pandas as pd
 import pytest
@@ -15,9 +15,11 @@ from bko.bkb.fusion import fuse, source_component
 from bko.datasets.cells import LABEL, cell_keys
 from bko.datasets.uci import UCI_FRAME
 from bko.gaps.detect import ontology_fragments
-from bko.gaps.observe import Cell, dataset_fragment, observe_records, record_cells
+from bko.gaps.observe import Cell, by_concept, dataset_fragment, observe_records, record_cells
 from bko.gaps.shares import GROUP_WEIGHT, SharePart, label_only, nested, share_parts, shares
+from bko.generate import patterns
 from bko.generate.direct import Draw, FieldGroup, draw_line, field_groups, sample
+from bko.generate.donors import _records
 from bko.generate.errors import SamplingError
 from bko.ontology.mapping import FIELD_MAPPINGS
 from bko.ontology.schema import Codes, FieldMapping
@@ -267,13 +269,156 @@ def test_a_field_the_cell_lacks_the_drawn_side_of_falls_back_and_is_logged(caplo
     assert any(m.startswith("fallback holdout=-1 fill=none key=") for m in caplog.messages)
 
 
-def test_a_draw_no_record_matches_refuses_the_attempt():
+ANGINA: Final = "HP:0001681"
+CHEST_PAIN: Final = "HP:0100749"
+
+
+def _cp_exang(record: Mapping[str, int | float]) -> frozenset[str]:
+    """The `cp`+`exang` group's concepts a record shows under `FIELD_MAPPINGS`."""
+    shown = set()
+    if record["cp"] == 1 or record["exang"] == 1:
+        shown.add(ANGINA)
+    if record["cp"] in {1, 2, 3}:
+        shown.add(CHEST_PAIN)
+    return frozenset(shown)
+
+
+LABEL_1_TWO_PATTERNS: Final = [
+    *(planted(age=40, sex=0, target=1, cp=1, exang=0) for _ in range(5)),
+    *(planted(age=40, sex=0, target=1, cp=4, exang=0) for _ in range(5)),
+]
+"""A label group showing angina with chest pain, or neither, never one alone."""
+
+
+def test_a_pattern_the_label_group_lacks_is_read_from_the_other_labels_records(caplog):
+    caplog.set_level(logging.INFO)
     train = frame(
-        [planted(age=40, sex=0, target=1, cp=1, exang=0) for _ in range(5)]
-        + [planted(age=40, sex=0, target=1, cp=4, exang=0) for _ in range(5)]
+        [
+            *LABEL_1_TWO_PATTERNS,
+            planted(age=63, sex=1, target=0, cp=2, exang=0),
+            planted(age=63, sex=1, target=0, cp=4, exang=1),
+        ]
     )
-    with pytest.raises(SamplingError, match=r"<55/female/1 cannot draw cp\+exang"):
-        draw(train, {YOUNG_WOMEN_1: 200})
+    draws = draw(train, {YOUNG_WOMEN_1: 200}, tag=(0, "gap"))[YOUNG_WOMEN_1]
+    alone = [d for d in draws if len(d.concepts & {ANGINA, CHEST_PAIN}) == 1]
+    assert alone, "shares of 0.5 drew no single concept in 200 records"
+    for d in draws:
+        assert _cp_exang(d.record) == d.concepts & {ANGINA, CHEST_PAIN}
+    assert all({"cp", "exang"} <= d.fallback and d.sources["cp"] in {11, 12} for d in alone)
+    assert all(d.sources["cp"] <= 10 for d in draws if d not in alone)
+    assert (
+        f"widen holdout=0 fill=gap key=<55/female/1 field=cp step=either draws={len(alone)} "
+        "pool=1 presence=shares" in caplog.messages
+    )
+
+
+def test_a_pattern_no_record_shows_is_read_from_the_nearest_label_group_pattern(caplog):
+    caplog.set_level(logging.INFO)
+    train = frame(LABEL_1_TWO_PATTERNS)
+    draws = draw(train, {YOUNG_WOMEN_1: 200}, tag=(0, "gap"))[YOUNG_WOMEN_1]
+    for d in draws:
+        assert _cp_exang(d.record) == d.concepts & {ANGINA, CHEST_PAIN}
+        assert d.record["cp"] in {1, 4}
+    near = [d for d in draws if {"cp", "exang"} <= d.fallback]
+    assert near, "shares of 0.5 drew no single concept in 200 records"
+    lines = [
+        m.removeprefix("widen holdout=0 fill=gap key=<55/female/1 field=cp step=nearest ")
+        for m in caplog.messages
+        if m.startswith("widen holdout=0 fill=gap key=<55/female/1 field=cp step=nearest ")
+    ]
+    found = dict(_widen_counts(line) for line in lines)
+    assert set(found) == {
+        "pool=10 distance=1 added=1 removed=0",
+        "pool=10 distance=1 added=0 removed=1",
+    }, "a single drawn concept is one away from both patterns, either side of it"
+    assert sum(found.values()) == len(near)
+
+
+def _widen_counts(rest: str) -> tuple[str, int]:
+    """A `widen` line's tail past its step as its pool tokens and its draws."""
+    draws, _, tail = rest.partition(" ")
+    return tail.removesuffix(" presence=shares"), int(draws.removeprefix("draws="))
+
+
+def _sources(group: Sequence[Mapping[str, object]]) -> patterns.Sources:
+    """A `Sources` whose label group, and every training record, is `group`, ids from 1."""
+    records = _records(frame(group), UCI_FRAME)
+    return patterns.Sources(
+        cell=YOUNG_WOMEN_1,
+        share={},
+        pairs={},
+        own=[],
+        group=records,
+        banded=[],
+        trees={},
+        everyone=lambda: records,
+    )
+
+
+CP_EXANG: Final = FieldGroup(("cp", "exang"), (ANGINA, CHEST_PAIN))
+BY_CONCEPT: Final = by_concept(FIELD_MAPPINGS)
+
+
+def test_nearest_keeps_every_record_of_each_equally_near_pattern_in_group_order():
+    pool, step = patterns.widen(CP_EXANG, {ANGINA}, _sources(LABEL_1_TWO_PATTERNS), BY_CONCEPT)
+    assert (step.step, step.distance) == ("nearest", 1)
+    assert [source for source, _ in pool] == list(range(1, 11)), "the tie keeps both patterns"
+
+
+def test_each_cells_widen_lines_count_only_its_own_draws(caplog):
+    caplog.set_level(logging.INFO)
+    men = ("<55", "male", 1)
+    train = frame([*LABEL_1_TWO_PATTERNS, *({**r, "sex": 1} for r in LABEL_1_TWO_PATTERNS)])
+    drawn = draw(train, {YOUNG_WOMEN_1: 200, men: 50}, tag=(0, "gap"))
+    for cell, key in ((YOUNG_WOMEN_1, "<55/female/1"), (men, "<55/male/1")):
+        near = [d for d in drawn[cell] if "cp" in d.fallback]
+        prefix = f"widen holdout=0 fill=gap key={key} field=cp step=nearest "
+        lines = [m.removeprefix(prefix) for m in caplog.messages if m.startswith(prefix)]
+        assert near
+        assert sum(_widen_counts(line)[1] for line in lines) == len(near)
+
+
+def test_nearest_on_an_empty_label_group_refuses_naming_it():
+    message = r"^<55/female/1 cannot draw cp\+exang: label group 1 holds no record$"
+    with pytest.raises(SamplingError, match=message):
+        patterns.widen(CP_EXANG, {ANGINA}, _sources([]), BY_CONCEPT)
+
+
+@pytest.mark.parametrize(
+    "train",
+    [
+        frame(LABEL_1_TWO_PATTERNS),
+        frame(
+            [
+                *LABEL_1_TWO_PATTERNS,
+                planted(age=63, sex=1, target=0, cp=2, exang=0),
+                planted(age=63, sex=1, target=0, cp=4, exang=1),
+            ]
+        ),
+    ],
+    ids=["nearest", "either"],
+)
+def test_a_cells_pattern_filter_runs_once_per_group_and_drawn_pattern(train, monkeypatch):
+    calls = 0
+    pattern = patterns.pattern
+
+    def counted(*args: Any) -> Callable[[Mapping[str, float]], bool]:
+        shows = pattern(*args)
+
+        def tally(record: Mapping[str, float]) -> bool:
+            nonlocal calls
+            calls += 1
+            return shows(record)
+
+        return tally
+
+    monkeypatch.setattr(patterns, "pattern", counted)
+    by_draws = {}
+    for rows in (200, 400):
+        calls = 0
+        assert len(draw(train, {YOUNG_WOMEN_1: rows})[YOUNG_WOMEN_1]) == rows
+        by_draws[rows] = calls
+    assert 0 < by_draws[400] == by_draws[200]
 
 
 def test_shares_are_the_fused_bkbs_priors_weighted_by_the_cells_records():
