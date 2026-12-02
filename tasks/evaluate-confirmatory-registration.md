@@ -2,7 +2,7 @@
 id: evaluate-confirmatory-registration
 title: Register the confirmatory runs, endpoint and contrasts on the new datasets and tag the commit
 status: blocked
-depends_on: evaluate-composite-dev-results, evaluate-diabetes-control-results, paper-baselines, paper-baselines-llm, paper-baselines-recent, paper-baselines-trees, paper-control-results
+depends_on: evaluate-composite-dev-results, paper-baselines, paper-baselines-llm, paper-baselines-recent, paper-baselines-trees, paper-control-results
 blocks: evaluate-confirmatory-results, paper-scarcity
 parallel_safe: false
 milestone: direct-method-research
@@ -36,10 +36,10 @@ readings are fixed before any score exists on the new datasets.
     candidate and `bko-direct-2` an ablation arm. Otherwise `bko-direct-2` is candidate and
     `bko-direct` an ablation arm;
   - comparators `METHOD_ARMS` (`bko.evaluate.experiment`), `bayes-net`, `tabddpm`,
-    `label-bootstrap` and `prior-shift`, plus every control that unit
-    [`evaluate-diabetes-control-results`](evaluate-diabetes-control-results.md) reads in the `below`
-    branch, or that [E13](../docs/EVIDENCE.md#e13-control-arms-on-the-synthea-removal) records
-    there. This is how the control reading rule's `below` branch is applied, `bko-nomap`
+    `label-bootstrap` and `prior-shift`, plus every control that
+    [E12](../docs/EVIDENCE.md#e12-control-arms-on-the-diabetes-130-removal) or
+    [E13](../docs/EVIDENCE.md#e13-control-arms-on-the-synthea-removal) records in the `below`
+    branch. This is how the control reading rule's `below` branch is applied, `bko-nomap`
     included. The comparators also hold every arm units [`paper-baselines`](paper-baselines.md),
     [`paper-baselines-llm`](paper-baselines-llm.md),
     [`paper-baselines-trees`](paper-baselines-trees.md) and
@@ -52,8 +52,8 @@ readings are fixed before any score exists on the new datasets.
   split's prevalence, and recorded with that split's sha256. A dataset on which no cell passes is
   excluded and that ADR revised before the tag.
 - In [`docs/RESEARCH.md`](../docs/RESEARCH.md) section 11:
-  - the primary endpoint, taken from the branches that unit
-    [`evaluate-diabetes-control-results`](evaluate-diabetes-control-results.md) records;
+  - the primary endpoint, taken from the branches that
+    [E12](../docs/EVIDENCE.md#e12-control-arms-on-the-diabetes-130-removal) records;
   - one primary contrast per dataset when the control reading rule registers a superiority
     hypothesis. When it registers none, the run reports equivalence, privacy and attribution
     readings, as the rule says;
