@@ -92,6 +92,21 @@ links to where its blocker is tracked.
 
   **Trigger:** the next change that edits E10's entry.
 
+- **`cleanup:docs/e22-auto-local-full-removal-inferred`: E22 reads no mapping effect for
+  `auto-local` at full removal on E6's frame without tracing it.** E22's Read against in
+  [`docs/EVIDENCE.md`](../docs/EVIDENCE.md#e22-automatic-mappings-on-the-diabetes-130-removal)
+  says "`auto-local`'s rows on E6's frame each name one field's state, so by the same construction
+  its 1.0 contrasts, against hand and against `bko-nomap`, read none either; that is an inference
+  from the table, not a traced draw". Unlike `auto-lexical`, whose fills equal `bko-nomap`'s by
+  sha256, no artifact shows `auto-local`'s 1.0 draw. Deferred because the review that found it
+  edits docs only, and a `trace` is a new run.
+
+  **What discharges it:** a `trace` of one `auto-local` 1.0 fill (`e22-auto-local-empty`) showing
+  that its draw is `bko-nomap`'s distribution, or the claim narrowed in E22's entry.
+
+  **Trigger:** the next change that edits E22's entry, or unit
+  [`paper-novelty`](paper-novelty.md).
+
 ## evaluate
 
 - **`cleanup:evaluate/shortfall-line-two-formats`: two log lines share the prefix `shortfall `
@@ -117,6 +132,30 @@ links to where its blocker is tracked.
   format it reads, with a test that a line of the other format is not misread.
 
   **Trigger:** the first reader that parses a `shortfall` line.
+
+- **`cleanup:evaluate/e22-widening-confound`: E22's one `above` branch coincides with widened
+  draws.** `codes-auto-local` minus hand on `bko-direct`'s removed-cell recall at 0.985 is
+  `above`, +0.031924 [+0.012023, +0.051826]
+  ([E22](../docs/EVIDENCE.md#e22-automatic-mappings-on-the-diabetes-130-removal), Read against).
+  Its fills widened 5970 draws, 4.8% of the 125000 rows drawn, against 165 for the hand table's:
+  per arm, draws widened to either label, to the nearest pattern, and fills with any, from
+
+  ```
+  $ awk '$5=="widened"{split($6,a,"=");split($10,e,"=");split($11,n,"=");E[a[2]]+=e[2];N[a[2]]+=n[2];W[a[2]]+=(e[2]+n[2]>0)}END{for(k in E)print k,E[k],N[k],W[k]}' runs/e22-{121..130}/scores.log
+  bko-direct 2886 3084 100
+  ```
+
+  and the same over `runs/e22-{81..90}/scores.log`, `bko-direct 106 59 63`. So the contrast mixes
+  the automatic table with the widened pool. Deferred because separating the two needs new compute,
+  and the host is shared until P1 finishes, or new code.
+
+  **What discharges it:** a widening-off control run of the `codes-auto-local` and `codes-hand`
+  families at 0.985, or a reading that splits each fill's widened records from its unwidened ones,
+  with E22's entry restated from it.
+
+  **Trigger:** unit [`paper-novelty`](paper-novelty.md), or unit
+  [`paper-scarcity`](paper-scarcity.md), whose mapping perturbation draws through the same
+  widening, whichever lands first.
 
 ## generate
 
