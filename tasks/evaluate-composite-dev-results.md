@@ -16,8 +16,9 @@ The set's graph is [`direct-index.md`](direct-index.md).
 
 ## Why this unit exists
 
-Variants can interact. A CART leaf donor, for one, is not under the donor cap. The composite's
-own runs say whether the composition holds.
+Variants can interact. `bko-hier-w`'s `is_a` shares draw the mapped fields that
+`bko-coherent`'s trees then condition the free fields on, and `bko-coherent` brings E17's
+privacy shift against `bko-direct`. The composite's own runs say whether the composition holds.
 
 ## Scope
 
@@ -27,6 +28,10 @@ own runs say whether the composition holds.
   [`evaluate-composite-arm`](evaluate-composite-arm.md), with every reading the
   variant entries E14 to E17 and E20 of [`docs/EVIDENCE.md`](../docs/EVIDENCE.md) record.
 - The [`docs/EVIDENCE.md`](../docs/EVIDENCE.md) entry's Result.
+- `trace` and `attribution` readings of `bko-hier-w`'s and `bko-coherent`'s fills, which E16 and
+  E17 did not run, beside the composite's: ADR
+  [`research/record-explainability`](../docs/adr/research/record-explainability.md), Decision 7,
+  reads attribution per arm, with a class for `bko-coherent`'s leaf donors.
 
 **Out.**
 

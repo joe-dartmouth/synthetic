@@ -25,7 +25,8 @@ The variants were each read alone. The method is their composition.
 - Arm `bko-direct-2`. It takes the `DrawSpec` fields and the `Change`
   (`bko.evaluate.perturb.Change`) of every variant whose
   [`docs/EVIDENCE.md`](../docs/EVIDENCE.md) entry, E14 to E17 or E20, records it as passing the
-  variant inclusion rule, at the value that entry names.
+  variant inclusion rule, at the value that entry names: `bko-hier-w` at `hierarchy=20.0` (E16)
+  and `bko-coherent` (E17).
 - The quota rule that unit
   [`evaluate-quota-sweep-results`](evaluate-quota-sweep-results.md)'s reading supports: the
   smallest registered count within the measure's tolerance.
@@ -38,6 +39,15 @@ The variants were each read alone. The method is their composition.
 
 - A variant or value that its [`docs/EVIDENCE.md`](../docs/EVIDENCE.md) entry does not record as
   passing.
+
+**Findings from planning.**
+
+- `bko-coherent` brings E17's privacy shift: its `match-auc-outside` against `bko-direct` reads
+  `leaks_more=true` at both fractions, and its `dcr` and `nndr` readings lie below `bko-direct`'s
+  ([`docs/EVIDENCE.md`](../docs/EVIDENCE.md#e17-coherent-free-fields-on-the-diabetes-130-removal)).
+  The composite's development entry therefore registers `privacy`'s `match-auc-outside` of
+  `bko-direct-2` against `bko-direct` as a reading, on purpose, so the shift is read in the
+  composition rather than inherited unread.
 
 ## Acceptance
 

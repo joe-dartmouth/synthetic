@@ -66,8 +66,9 @@ whole, so a limit on exposure has to act on who donates.
    value as its donor held it. The two act at different steps and can be read against the same
    reference arm, `bko-direct`.
 8. **Standing.** `bko-capped` is an ablation arm outside `bko-direct-2`. At its one registered
-   value its fill of E6's thinned cell refuses at every attempt on two holdouts of E14's runs,
-   which meets this record's reversal condition; the check is E14's Runs in `docs/EVIDENCE.md`.
+   value its fill of E6's thinned cell refuses at every attempt on some holdouts of E14's runs,
+   which meets this record's reversal condition; E14's Result in `docs/EVIDENCE.md` names the
+   holdouts, and its Runs hold each refusal's log lines.
 
 ## Rationale
 

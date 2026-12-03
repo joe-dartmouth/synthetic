@@ -2,7 +2,7 @@
 status: accepted
 topic: research
 created: 2026-11-25
-updated: 2026-11-25
+updated: 2026-12-03
 ---
 # The `bko-coherent` arm redraws `bko-direct`'s free fields by sequential CART conditioned on the cell, the label and the mapped fields
 
@@ -74,6 +74,12 @@ reads on removed-cell recall; each free field still names one training donor.
 **Accepted**: a leaf donor may hold the other label, since the trees are fit on every training row;
 donors are per field, so a row is still a mosaic of records, and a field's leaf may hold few
 donors, which donor reuse reads.
+**Measured**: on E17's runs `bko-coherent`'s added rows leak more than `bko-direct`'s
+([E17](../../EVIDENCE.md#e17-coherent-free-fields-on-the-diabetes-130-removal)). Its
+`match-auc-outside` against `bko-direct` reads `leaks_more=true` at both fractions, +0.003145
+[+0.000608, +0.005683] at f = 0.985 and +0.002780 [+0.000102, +0.005458] at f = 1.0, and its
+`dcr-p5`, `dcr-median`, `nndr-p5` and `nndr-median` each lie wholly below `bko-direct`'s at both,
+so its rows sit nearer training records.
 
 ## Ruled Out
 

@@ -8,10 +8,11 @@ unit's `milestone` is `direct-method-research`, the
 
 ## Order of work
 
-1. Free runs: [`evaluate-tableshift-results`](evaluate-tableshift-results.md) runs `p1-id-partial` and
-   `p1-ood-partial`, and [`ontology-auto-mapping-results`](ontology-auto-mapping-results.md)
-   runs E22's families; [`evaluate-quota-sweep-results`](evaluate-quota-sweep-results.md) runs
-   E21's; every one of these families is in `RUNS`.
+1. Free runs: [`evaluate-tableshift-results`](evaluate-tableshift-results.md) runs
+   `p1-id-partial` and `p1-ood-partial`, and
+   [`ontology-auto-mapping-results`](ontology-auto-mapping-results.md) runs E22's families;
+   [`evaluate-quota-sweep-results`](evaluate-quota-sweep-results.md) runs E21's; every one of
+   these families is in `RUNS`.
 2. After this batch: [`datasets-generalised-cell-axes`](datasets-generalised-cell-axes.md) lands
    alone; then [`evaluate-crc-acs-benchmark`](evaluate-crc-acs-benchmark.md),
    [`slm-lora-day-budget`](slm-lora-day-budget.md),
