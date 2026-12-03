@@ -13,9 +13,9 @@ before any arm runs (`bko.evaluate.prepare.prepared`), and every gap-filling arm
 to that cell. Its downstream scores say whether a classifier gains from the added rows; they do
 not say whether the added rows resemble the records the removal took out. Whether a fill's gain
 comes from the knowledge it encodes or from the records it copies is a question those scores
-leave open, and one E19's truth reading asks of its matched controls
-([`docs/EVIDENCE.md`](../../EVIDENCE.md#e19-matched-knowledge-controls-on-the-diabetes-130-removal));
-the removed records are the one truth of the thinned cell that no arm saw. A
+leave open; E19 reads its matched controls' fills against the removed records
+([`docs/EVIDENCE.md`](../../EVIDENCE.md#e19-matched-knowledge-controls-on-the-diabetes-130-removal)).
+The removed records are the one truth of the thinned cell that no arm saw. A
 `rows` store (ADR [`research/rebuilt-rows-store`](rebuilt-rows-store.md)) holds every fill of
 a recorded run, checked against the run's log, and the privacy reading already reads a run's
 stores, one per slice (ADR [`research/membership-inference-reading`](membership-inference-reading.md)).
