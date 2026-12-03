@@ -24,8 +24,8 @@ own runs say whether the composition holds.
 **In.**
 
 - The composite's development runs registered by unit
-  [`evaluate-composite-arm`](evaluate-composite-arm.md), with every reading of unit
-  [`evaluate-variant-dev-results`](evaluate-variant-dev-results.md).
+  [`evaluate-composite-arm`](evaluate-composite-arm.md), with every reading the
+  variant entries E14 to E17 and E20 of [`docs/EVIDENCE.md`](../docs/EVIDENCE.md) record.
 - The [`docs/EVIDENCE.md`](../docs/EVIDENCE.md) entry's Result.
 
 **Out.**

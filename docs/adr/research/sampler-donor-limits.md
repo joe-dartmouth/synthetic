@@ -2,7 +2,7 @@
 status: accepted
 topic: research
 created: 2026-11-25
-updated: 2026-11-26
+updated: 2026-12-03
 ---
 # The `bko-capped` arm reads a pattern with fewer cell donors than a floor from outside the cell and skips a donor at a reuse cap per unit
 
@@ -65,6 +65,9 @@ whole, so a limit on exposure has to act on who donates.
    `research/identifier-perturbation`); `bko-capped` changes who donates and leaves each copied
    value as its donor held it. The two act at different steps and can be read against the same
    reference arm, `bko-direct`.
+8. **Standing.** `bko-capped` is an ablation arm outside `bko-direct-2`. At its one registered
+   value its fill of E6's thinned cell refuses at every attempt on two holdouts of E14's runs,
+   which meets this record's reversal condition; the check is E14's Runs in `docs/EVIDENCE.md`.
 
 ## Rationale
 
@@ -95,6 +98,7 @@ may exceed the cap; a pool exhausted on every attempt refuses the fill.
 | A least-used fallback at exhaustion | Gives no bound: the cap breaks whenever the pool runs out | 2026-11-25 |
 | Distance-based rejection of a drawn row | Out of the unit's scope; it bounds similarity after the draw, not who donates | 2026-11-25 |
 | A differential-privacy claim | Values are copied from records, and no mechanism here adds calibrated noise to them | 2026-11-25 |
+| `bko-capped`'s floor of 2 and cap of 1 as a `bko-direct-2` variant | Its fill of E6's thinned cell refuses at every attempt on holdouts 49 and 88, so the variant inclusion rule reads no target (E14) | 2026-12-03 |
 
 ## Enforcement
 
