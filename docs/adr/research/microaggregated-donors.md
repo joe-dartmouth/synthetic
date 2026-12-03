@@ -2,7 +2,7 @@
 status: accepted
 topic: research
 created: 2026-11-26
-updated: 2026-11-26
+updated: 2026-12-03
 ---
 # `bko-micro` averages each numeric field but `age` over three donors of one key class, on `bko-capped`'s floor and cap
 
@@ -94,6 +94,13 @@ a numeric field other than `age`: each loader drops, filters or bands a missing 
     clause sides, with no distance; each numeric value is the equal-weight mean of k = 3 donors,
     not a random point between two; coded fields and `age` are copied from one donor, never
     interpolated; and every donor counts against a reuse cap.
+11. **Standing.** `bko-micro` is an ablation arm outside `bko-direct-2`. It enters only if
+    `bko-capped`'s value enters ([`docs/RESEARCH.md`](../../RESEARCH.md#variant-inclusion-rule),
+    section 11), and that value fails (E14 in `docs/EVIDENCE.md`). E20's runs decide neither of
+    this record's reversal conditions: no `privacy` reading ran, so no `match-auc-outside` line
+    reads `bko-micro`'s match attack against `bko-capped`'s, and every `bko-micro` fill that
+    refused an attempt completed on a retry over the holdouts it drew; E20's Runs and Read
+    against in `docs/EVIDENCE.md` name them.
 
 ## Rationale
 
@@ -154,6 +161,7 @@ is made.
 | Missingness as a part of the class key | No frame holds NaN in an averaged field, so the part keyed nothing; a NaN is refused instead | 2026-11-26 |
 | A `donor-mean` row in every fill's attribution counts | It would change the bytes of every existing fill's `attribution.csv`, though only a microaggregating arm can count one | 2026-11-26 |
 | `bko-direct` as E20's privacy reference arm | `privacy` reads every arm against the reference, so the primary contrast, `bko-micro` minus `bko-capped`, would not be read per holdout | 2026-11-26 |
+| `bko-micro`'s mean over 3 donors as a `bko-direct-2` variant | It enters only if `bko-capped`'s value enters (RESEARCH section 11), and that value fails (E14) | 2026-12-03 |
 
 ## Enforcement
 

@@ -2,7 +2,7 @@
 id: paper-novelty
 title: Define structured support deficiency and audit novelty
 status: blocked
-depends_on: evaluate-quota-sweep-results, evaluate-tableshift-results, evaluate-variant-dev-results, ontology-auto-mapping-results, paper-baselines-recent
+depends_on: evaluate-quota-sweep-results, evaluate-tableshift-results, ontology-auto-mapping-results, paper-baselines-recent
 blocks: paper-manuscript
 parallel_safe: true
 milestone: direct-method-research

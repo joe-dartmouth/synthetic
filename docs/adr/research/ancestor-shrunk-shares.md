@@ -2,7 +2,7 @@
 status: accepted
 topic: research
 created: 2026-11-25
-updated: 2026-11-25
+updated: 2026-12-03
 ---
 # The `bko-tree` arm draws each code field as one categorical whose shares are shrunk node by node along the ontology
 
@@ -71,6 +71,11 @@ changes them, so the rule depends on how deep the release happens to nest a code
 6. **The trace.** For each drawn leaf, the trace names each level's node from the top's child down
    to the leaf, the cell's and the label group's counts at the node and at its parent, the weight,
    the conditional and the share.
+7. **Standing.** `bko-tree` is an ablation arm outside `bko-direct-2`. On E15's runs its
+   removed-cell recall, the variant inclusion rule's target, does not improve on `bko-direct`'s
+   at either fraction, so the rule fails it. Its recall is non-inferior within the margin, so
+   this record's reversal condition is met only through `code-share-error`, which is not below
+   `bko-direct`'s at either fraction; the check is E15's Result in `docs/EVIDENCE.md`.
 
 ## Rationale
 
@@ -101,6 +106,7 @@ depend on the release's hierarchy, so a new release is a new arm's reading.
 | The direct recursion of Context | Does not sum to 1 unless leaves are padded to one depth, and depends on chain length | 2026-11-25 |
 | Shrinking toward the label group only | That is `bko-direct` | 2026-11-25 |
 | One categorical over the three columns' joint pattern | Donors are too sparse | 2026-11-25 |
+| `bko-tree`'s shares as a `bko-direct-2` variant | Its removed-cell recall, the inclusion rule's target, does not improve on `bko-direct`'s at either fraction, though non-inferior, and its `code-share-error` is not below `bko-direct`'s (E15) | 2026-12-03 |
 
 ## Enforcement
 
