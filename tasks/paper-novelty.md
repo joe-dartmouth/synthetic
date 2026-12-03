@@ -20,9 +20,10 @@ A missing subgroup-label cell can admit several target distributions consistent 
 data.
 
 It reads
-[E19](../docs/EVIDENCE.md#e19-matched-knowledge-controls-on-the-diabetes-130-removal)'s decision and
-depends on the results units of this batch that its `depends_on` names, so its claim is
-framed against what those runs show.
+[E19](../docs/EVIDENCE.md#e19-matched-knowledge-controls-on-the-diabetes-130-removal)'s decision: empirical
+controls explain `bko-direct`'s removed-cell recall gain over `none`, so conditional sampling and
+its limits are carried forward as the paper question. It depends on the results units of this
+batch that its `depends_on` names, so its claim is framed against what those runs show.
 
 ## Scope
 

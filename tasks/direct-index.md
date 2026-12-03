@@ -22,8 +22,9 @@ unit's `milestone` is `direct-method-research`, the
 3. The comparators: [`paper-baselines`](paper-baselines.md),
    [`paper-baselines-llm`](paper-baselines-llm.md),
    [`paper-baselines-trees`](paper-baselines-trees.md) and
-   [`paper-baselines-recent`](paper-baselines-recent.md) follow
-   [E19](../docs/EVIDENCE.md#e19-matched-knowledge-controls-on-the-diabetes-130-removal)'s decision;
+   [`paper-baselines-recent`](paper-baselines-recent.md) are ready, with
+   [E19](../docs/EVIDENCE.md#e19-matched-knowledge-controls-on-the-diabetes-130-removal)'s
+   decision recorded;
    `evaluate-confirmatory-registration` and `paper-scarcity` wait for all four.
 4. After the results and `paper-baselines-recent`: [`paper-novelty`](paper-novelty.md), whose
    edges in the graph name the units it waits for.

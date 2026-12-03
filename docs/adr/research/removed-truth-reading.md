@@ -2,7 +2,7 @@
 status: accepted
 topic: research
 created: 2026-11-26
-updated: 2026-12-02
+updated: 2026-12-03
 ---
 # Each fill read against the records its removal took
 
@@ -11,13 +11,12 @@ updated: 2026-12-02
 A run with a removal (`Experiment.removal`) thins one cell of each holdout's training split
 before any arm runs (`bko.evaluate.prepare.prepared`), and every gap-filling arm then adds rows
 to that cell. Its downstream scores say whether a classifier gains from the added rows; they do
-not say whether the added rows resemble the records the removal took out.
-[E19](../../EVIDENCE.md#e19-matched-knowledge-controls-on-the-diabetes-130-removal) asks
-whether a fill's gain comes from the knowledge it encodes or from the records it copies, and the
-removed records are the one truth of the thinned cell that no arm saw. A `rows` store
-(ADR [`research/rebuilt-rows-store`](rebuilt-rows-store.md)) holds every fill of a recorded run,
-checked against the run's log, and the privacy reading already reads a run's stores, one per
-slice (ADR [`research/membership-inference-reading`](membership-inference-reading.md)).
+not say whether the added rows resemble the records the removal took out. Whether a fill's gain
+comes from the knowledge it encodes or from the records it copies is a question those scores
+leave open, and the removed records are the one truth of the thinned cell that no arm saw. A
+`rows` store (ADR [`research/rebuilt-rows-store`](rebuilt-rows-store.md)) holds every fill of
+a recorded run, checked against the run's log, and the privacy reading already reads a run's
+stores, one per slice (ADR [`research/membership-inference-reading`](membership-inference-reading.md)).
 
 ## Decision Drivers
 
