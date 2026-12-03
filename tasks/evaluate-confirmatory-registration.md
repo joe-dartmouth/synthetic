@@ -2,7 +2,7 @@
 id: evaluate-confirmatory-registration
 title: Register the confirmatory runs, endpoint and contrasts on the new datasets and tag the commit
 status: blocked
-depends_on: evaluate-composite-dev-results, paper-baselines, paper-baselines-llm, paper-baselines-recent, paper-baselines-trees, paper-control-results
+depends_on: evaluate-composite-dev-results, paper-baselines, paper-baselines-llm, paper-baselines-recent, paper-baselines-trees
 blocks: evaluate-confirmatory-results, paper-scarcity
 parallel_safe: false
 milestone: direct-method-research
@@ -41,7 +41,10 @@ readings are fixed before any score exists on the new datasets.
   - comparators `METHOD_ARMS` (`bko.evaluate.experiment`), `bayes-net`, `tabddpm`,
     `label-bootstrap` and `prior-shift`, the two controls
     [E12](../docs/EVIDENCE.md#e12-control-arms-on-the-diabetes-130-removal) records in the `below`
-    branch; [E13](../docs/EVIDENCE.md#e13-control-arms-on-the-synthea-removal) records none there.
+    branch ([E13](../docs/EVIDENCE.md#e13-control-arms-on-the-synthea-removal) records none there),
+    and `hb-marginals` and `eb-marginals`, the two controls
+    [E19](../docs/EVIDENCE.md#e19-matched-knowledge-controls-on-the-diabetes-130-removal)'s decision
+    carries forward, chosen after its data were read.
     This is how the control reading rule's `below` branch is applied: `bko-nomap` reads
     `equivalent` or `inconclusive` in E12 and E13, never `below`, so it stays an ablation. The
     comparators also hold every arm units [`paper-baselines`](paper-baselines.md),
@@ -87,9 +90,12 @@ readings are fixed before any score exists on the new datasets.
 
 **Findings from planning.**
 
-- Its comparator set is fixed after unit [`paper-control-results`](paper-control-results.md)
-  records its decision and the four comparator units land, and holds each matched control that
-  decision names and every arm those units build.
+- Its comparator set is fixed after the four comparator units land, and holds the four matched
+  controls `label-bootstrap`, `prior-shift`, `hb-marginals` and `eb-marginals` and every arm those
+  units build.
+  [E19](../docs/EVIDENCE.md#e19-matched-knowledge-controls-on-the-diabetes-130-removal)'s decision carries
+  `hb-marginals` and `eb-marginals` forward beside E12's two, a choice made after E19's data were
+  read; the matched-control reading calls E19's secondaries descriptive.
 - NVD and VCDB are not registered by it: [RESEARCH section 11](../docs/RESEARCH.md#data) reads
   them as exploratory non-health families, each outside the health family and apart from ACS
   PUMS.

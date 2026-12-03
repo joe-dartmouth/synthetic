@@ -2,7 +2,7 @@
 id: paper-novelty
 title: Define structured support deficiency and audit novelty
 status: blocked
-depends_on: evaluate-quota-sweep-results, evaluate-tableshift-results, evaluate-variant-dev-results, ontology-auto-mapping-results, paper-baselines-recent, paper-control-results
+depends_on: evaluate-quota-sweep-results, evaluate-tableshift-results, evaluate-variant-dev-results, ontology-auto-mapping-results, paper-baselines-recent
 blocks: paper-manuscript
 parallel_safe: true
 milestone: direct-method-research
@@ -19,8 +19,11 @@ The set's graph is [direct-index.md](direct-index.md).
 A missing subgroup-label cell can admit several target distributions consistent with the observed
 data.
 
-It depends on `paper-control-results` and on the results units of this batch that its
-`depends_on` names, so its claim is framed against what those runs show.
+It reads
+[E19](../docs/EVIDENCE.md#e19-matched-knowledge-controls-on-the-diabetes-130-removal)'s decision: empirical
+controls explain `bko-direct`'s removed-cell recall gain over `none`, so conditional sampling and
+its limits are carried forward as the paper question. It depends on the results units of this
+batch that its `depends_on` names, so its claim is framed against what those runs show.
 
 ## Scope
 

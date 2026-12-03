@@ -1,8 +1,8 @@
 ---
 id: paper-baselines-recent
 title: Run the recent published methods as baselines where they apply
-status: blocked
-depends_on: paper-control-results
+status: ready
+depends_on: --
 blocks: evaluate-confirmatory-registration, paper-novelty, paper-scarcity
 parallel_safe: false
 milestone: direct-method-research
