@@ -22,7 +22,7 @@ unit's `milestone` is `direct-method-research`, the
    [E19](../docs/EVIDENCE.md#e19-matched-knowledge-controls-on-the-diabetes-130-removal)'s
    decision recorded;
    `evaluate-confirmatory-registration` and `paper-scarcity` wait for all four.
-4. After the results and `paper-baselines-recent`: [`paper-novelty`](paper-novelty.md), whose
+4. After E21's results (item 1) and `paper-baselines-recent`: [`paper-novelty`](paper-novelty.md), whose
    edges in the graph name the units it waits for.
 
 Landing-order constraints that are not dependencies:
