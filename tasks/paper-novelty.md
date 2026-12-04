@@ -2,7 +2,7 @@
 id: paper-novelty
 title: Define structured support deficiency and audit novelty
 status: blocked
-depends_on: evaluate-quota-sweep-results, evaluate-tableshift-results, paper-baselines-recent
+depends_on: evaluate-quota-sweep-results, paper-baselines-recent
 blocks: paper-manuscript
 parallel_safe: true
 milestone: direct-method-research
@@ -22,8 +22,10 @@ data.
 It reads
 [E19](../docs/EVIDENCE.md#e19-matched-knowledge-controls-on-the-diabetes-130-removal)'s decision: empirical
 controls explain `bko-direct`'s removed-cell recall gain over `none`, so conditional sampling and
-its limits are carried forward as the paper question. It depends on the results units of this
-batch that its `depends_on` names, so its claim is framed against what those runs show.
+its limits are carried forward as the paper question. It reads
+[P1](../docs/EVIDENCE.md#p1-tableshift-readmission-split)'s TableShift readings and waits for
+E21's runs, which [`evaluate-quota-sweep-results`](evaluate-quota-sweep-results.md) records, so
+its claim is framed against what those runs show.
 
 ## Scope
 

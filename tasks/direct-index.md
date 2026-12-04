@@ -8,12 +8,10 @@ unit's `milestone` is `direct-method-research`, the
 
 ## Order of work
 
-1. Free runs: [`evaluate-tableshift-results`](evaluate-tableshift-results.md) runs
-   `p1-id-partial` and `p1-ood-partial`;
-   [`evaluate-quota-sweep-results`](evaluate-quota-sweep-results.md) runs E21's; every one of
-   these families is in `RUNS`.
-2. After this batch: [`datasets-generalised-cell-axes`](datasets-generalised-cell-axes.md) lands
-   alone; then [`evaluate-crc-acs-benchmark`](evaluate-crc-acs-benchmark.md),
+1. Free runs: [`evaluate-quota-sweep-results`](evaluate-quota-sweep-results.md) runs E21's,
+   whose families are in `RUNS`.
+2. Then [`datasets-generalised-cell-axes`](datasets-generalised-cell-axes.md) lands alone; then
+   [`evaluate-crc-acs-benchmark`](evaluate-crc-acs-benchmark.md),
    [`slm-lora-day-budget`](slm-lora-day-budget.md),
    [`evaluate-covariate-bias-results`](evaluate-covariate-bias-results.md) and
    [`evaluate-synthetic-share-results`](evaluate-synthetic-share-results.md).
@@ -54,7 +52,6 @@ Landing-order constraints that are not dependencies:
 | Unit | Status | Depends on | Milestone |
 |---|---|---|---|
 | [`evaluate-covariate-bias-results`](evaluate-covariate-bias-results.md) | ready | -- | direct-method-research |
-| [`evaluate-tableshift-results`](evaluate-tableshift-results.md) | ready | -- | direct-method-research |
 | [`evaluate-crc-acs-benchmark`](evaluate-crc-acs-benchmark.md) | ready | -- | direct-method-research |
 | [`evaluate-crc-acs-results`](evaluate-crc-acs-results.md) | blocked | evaluate-crc-acs-benchmark, evaluate-confirmatory-results | direct-method-research |
 | [`evaluate-synthetic-share-results`](evaluate-synthetic-share-results.md) | ready | -- | direct-method-research |
@@ -93,7 +90,7 @@ comparator units and from the composite chain.
 
 | Unit | Status | Depends on | Milestone |
 |---|---|---|---|
-| [`paper-novelty`](paper-novelty.md) | blocked | evaluate-quota-sweep-results, evaluate-tableshift-results, paper-baselines-recent | direct-method-research |
+| [`paper-novelty`](paper-novelty.md) | blocked | evaluate-quota-sweep-results, paper-baselines-recent | direct-method-research |
 | [`paper-baselines`](paper-baselines.md) | ready | -- | direct-method-research |
 | [`paper-baselines-llm`](paper-baselines-llm.md) | ready | -- | direct-method-research |
 | [`paper-baselines-trees`](paper-baselines-trees.md) | ready | -- | direct-method-research |
@@ -129,7 +126,6 @@ flowchart LR
     u29 --> u36[slm-lora-results]
     u51[slm-lora-day-budget] --> u36
     u21[evaluate-quota-sweep-results] --> p0[paper-novelty]
-    u55[evaluate-tableshift-results] --> p0[paper-novelty]
 ```
 
 ## What every unit relies on
