@@ -28,6 +28,7 @@ from bko.gaps.detect import (
     ungrounded,
     ungrounded_from,
 )
+from bko.gaps.errors import GapError
 from bko.gaps.observe import Observed, dataset_fragment
 from bko.ontology.fragments import is_a_fragment
 from bko.ontology.terms import Ontology, Term
@@ -196,6 +197,13 @@ def test_count_gaps_are_the_underrepresented_cells_in_grid_order():
         CellGap(">=55", "male", 1, 0),
     )
     assert gaps[1].cell == ("<55", "female", 1)
+
+
+def test_count_gaps_refuses_counts_whose_third_column_is_not_the_label():
+    counts = cell_counts(records({(40, 0, 1): 19}), axes=UCI_FRAME.cell_axes)
+    reordered = counts[["age_band", "target", "sex", "count", "underrepresented"]]
+    with pytest.raises(GapError, match=r"cell counts must carry 'target' third, not columns"):
+        count_gaps(reordered)
 
 
 DRIVER = """

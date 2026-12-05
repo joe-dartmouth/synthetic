@@ -69,9 +69,13 @@ _VECTORS = {0: "network", 1: "adjacent", 2: "local"}
 _ACCESS = {0: "low", 1: "high"}
 
 NONPERSON_AXES = CellAxes(
-    CodedAxis("vector", "vector", _VECTORS), CodedAxis("access", "access", _ACCESS)
+    CodedAxis("vector", "route", _VECTORS), CodedAxis("access", "complexity", _ACCESS)
 )
-"""The non-person frame's cell axes: an attack vector by an access complexity."""
+"""The non-person frame's cell axes: an attack vector by an access complexity.
+
+Each axis's name, `route` and `complexity`, differs from the field it reads, `vector` and `access`,
+so a test proves a stage reads fields from records and names from cell keys.
+"""
 
 NONPERSON = FrameSpec(
     name="nonperson",

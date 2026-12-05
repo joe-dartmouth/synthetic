@@ -363,7 +363,7 @@ def test_a_repeated_coded_label_is_refused():
 
 def test_cell_keys_reads_a_frames_own_axes():
     keys = cell_keys(nonperson_records(), axes=NONPERSON.cell_axes)
-    assert tuple(keys.columns) == ("vector", "access", "target")
+    assert tuple(keys.columns) == ("route", "complexity", "target")
     assert list(keys.loc[1]) == ["network", "low", 0]
     assert collections.Counter(map(tuple, keys.to_numpy().tolist()))["local", "high", 1] == 6
 
@@ -420,3 +420,48 @@ def test_equal_axes_hash_equal():
 
 def test_a_coded_axis_lists_its_labels_in_codebook_order():
     assert CodedAxis("vector", "route", {2: "local", 0: "network"}).labels == ("local", "network")
+
+
+_LOAD_AXES = CellAxes(
+    BandedAxis("load", "load_band", (50,)),
+    CodedAxis("access", "complexity", {0: "low", 1: "high"}),
+)
+
+
+def test_a_banded_axis_other_than_age_bands_its_own_field():
+    records = nonperson_records()
+    assert _LOAD_AXES.grid((0, 1)) == (
+        ("<50", "low", 0),
+        ("<50", "low", 1),
+        ("<50", "high", 0),
+        ("<50", "high", 1),
+        (">=50", "low", 0),
+        (">=50", "low", 1),
+        (">=50", "high", 0),
+        (">=50", "high", 1),
+    )
+    keys = cell_keys(records, axes=_LOAD_AXES)
+    assert tuple(keys.columns) == ("load_band", "complexity", "target")
+    expected_band = np.where(records["load"] < 50, "<50", ">=50")
+    assert keys["load_band"].tolist() == expected_band.tolist()
+    counts = cell_counts(records, axes=_LOAD_AXES)
+    oracle = collections.Counter(
+        zip(
+            expected_band,
+            records["access"].map({0: "low", 1: "high"}),
+            records["target"],
+            strict=True,
+        )
+    )
+    assert list(
+        zip(counts["load_band"], counts["complexity"], counts["target"], strict=True)
+    ) == list(_LOAD_AXES.grid((0, 1)))
+    assert counts["count"].tolist() == [oracle[cell] for cell in _LOAD_AXES.grid((0, 1))]
+    assert counts["count"].sum() == len(records)
+
+
+def test_a_missing_value_of_a_banded_axis_other_than_age_is_refused():
+    records = nonperson_records().astype({"load": "float64"})
+    records.loc[4, "load"] = np.nan
+    with pytest.raises(ContractError, match=r"load of record 4 is nan, not a finite number"):
+        cell_keys(records, axes=_LOAD_AXES)

@@ -370,5 +370,5 @@ def test_axes_are_keyword_only(helper, args):
 
 def test_score_refuses_a_frame_with_its_own_axes():
     arms = {name: ARMS[name] for name in TOY_EXPERIMENT.arms}
-    with pytest.raises(ContractError, match=r"^score reads person cells .* vector by access$"):
+    with pytest.raises(ContractError, match=r"^score reads person cells .* route by complexity$"):
         run(nonperson_records(), TOY_EXPERIMENT, arms, frame=NONPERSON, rows=(), source_name="")

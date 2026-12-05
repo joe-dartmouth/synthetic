@@ -275,7 +275,7 @@ def test_the_gap_listing_names_a_frames_own_axes():
     axes = NONPERSON.cell_axes
     cells = record_cells(train, (), name="nonperson", axes=axes)
     rows = listed(train, axes=axes, ontologies={}, fragments=(), cells=cells)
-    assert rows[0] == ("detector", *STATEMENT_COLUMNS, "vector", "access", "target", "count")
+    assert rows[0] == ("detector", *STATEMENT_COLUMNS, "route", "complexity", "target", "count")
     assert rows[1:] == [
         ("count", "", "", "", "", "", "local", "low", "1", "6"),
         ("count", "", "", "", "", "", "local", "high", "1", "6"),

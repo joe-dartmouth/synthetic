@@ -355,7 +355,7 @@ def test_a_frame_refuses_the_sample_weight_column():
 
 
 def test_a_frame_may_name_two_other_axes():
-    assert NONPERSON.cell_axes.columns == ("vector", "access", "target")
+    assert NONPERSON.cell_axes.columns == ("route", "complexity", "target")
     assert NONPERSON.cell_axes.fields == ("vector", "access")
 
 
@@ -427,5 +427,5 @@ def test_a_general_check_still_refuses_a_frame_with_axes():
 
 def test_require_person_names_the_reader_and_the_axes():
     require_person(TOY, "score")
-    with pytest.raises(ContractError, match=r"score reads person cells .* vector by access"):
+    with pytest.raises(ContractError, match=r"score reads person cells .* route by complexity"):
         require_person(NONPERSON, "score")
