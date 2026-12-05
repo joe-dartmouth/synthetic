@@ -100,6 +100,22 @@ stored file:
     mkdir runs/<out>-replay && uv run --no-sync python -m bko.evaluate score e1 --replay runs/e1-5/calls.jsonl --log runs/<out>-replay/calls.jsonl --candidates runs/<out>-replay/holdout-candidates.jsonl > runs/<out>-replay/scores.csv 2> runs/<out>-replay/scores.log </dev/null
     cmp runs/<out>-replay/scores.csv runs/e1-5/scores.csv
 
+The gap listings of the UCI and ACS training splits are compared the same way, against the same
+commands run at the source before the axes:
+
+    uv run --no-sync python -m bko.gaps uci > <out>/gaps-uci.csv
+    uv run --no-sync python -m bko.gaps acs > <out>/gaps-acs.csv
+
+Measured 2026-12-05 at commit `153fe8a`, against the same four commands at `23115c4`, the source
+before the axes: every `cmp` exits 0. The stored files are reproduced at both commits.
+
+| Output | sha256 |
+|---|---|
+| `rows.jsonl` (equals `runs/e10-3-rows/rows.jsonl`) | `01a3fff52732facc42ec4e34eec38fdcbb7afbcf293384fd0f3844bf353ff7c4` |
+| replay `scores.csv` (equals `runs/e1-5/scores.csv`) | `eb93a3f8576135ae48fa541e7a4f2edb60348aad2b5e128092b4caf0b70b1887` |
+| `gaps-uci.csv` | `4ade56cc61e05bfb2e77a67c78bbbd94db3d1e21f0d6ee4a74b78913f13840e2` |
+| `gaps-acs.csv` | `530bd629acc8870dbfb18fc5692ba927ce66a2edb5ca9f03889688150e03dbfd` |
+
 ## Consequences
 
 * A non-health frame lists its training split's gaps through the same helpers, quotas and
