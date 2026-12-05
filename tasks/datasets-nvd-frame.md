@@ -21,7 +21,8 @@ ADR
 chooses NVD CVE records with the CISA KEV label, over the CWE hierarchy, as an exploratory
 non-health family. Its record is a vulnerability, not a person, so the frame names its own cell
 axes, which ADR
-[`research/generalised-cell-axes`](../docs/adr/research/generalised-cell-axes.md) makes possible. The CVE API reported 432,554 records, 1,805 of them in KEV, on 2026-11-25 local
+[`research/generalised-cell-axes`](../docs/adr/research/generalised-cell-axes.md) makes possible.
+The CVE API reported 432,554 records, 1,805 of them in KEV, on 2026-11-25 local
 (2026-11-26 UTC; `services.nvd.nist.gov/rest/json/cves/2.0` with `resultsPerPage=1` and with
 `hasKev`), so the frame fixes its snapshot before any gap is read.
 

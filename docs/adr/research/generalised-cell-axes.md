@@ -39,7 +39,9 @@ store) holds cell values, never axis names.
 1. **Two ordered axes.** A frame names a first axis and a second axis
    (`bko.datasets.cells.CellAxes`). The first axis is banded (`BandedAxis`: a numeric field and
    strictly increasing edges, labelled `<a`, `a-(b-1)`, `>=z`) or coded (`CodedAxis`). The second
-   axis is coded: it is set on every added row, and the drop rule checks it.
+   axis is coded: it is set on every added row, and the drop rule checks it. `CellAxes` refuses a
+   second axis that is not coded, `BandedAxis` refuses edges that are empty or do not increase,
+   `CodedAxis` refuses empty codes, and a frame refuses two axes that read one field.
 2. **The cell key.** A cell key is `(first label, second label, label)`, the label last, binary
    and named `target`.
 3. **Grid order.** The grid runs over the first axis in its declared order, then the second axis
@@ -57,10 +59,13 @@ store) holds cell values, never axis names.
    every other value of it.
 8. **Names on disk.** Axis names reach disk only in the gap listing's header and the Synthea
    ablation log. A person frame's names are `age_band` and `sex`.
-9. **`score` stays person-only.** `score` refuses a frame that names its own axes, with a
-   `ContractError` naming the frame's two axis names, before any arm runs. The Messages prompt,
-   its reply schema, the rehearsal parser and the name-keyed baselines are reached only through
-   `score`, so they stay person-only.
+9. **Scoring and `bko-kb` stay person-only.** `score_holdout`, which `score`, `rows`, `panel` and
+   `shared` score each holdout through, refuses a frame that names its own axes, with a
+   `ContractError` naming the frame's two axis names, before any arm runs; `run` refuses it too,
+   before it checks the experiment's cells. The Messages prompt, its reply schema, the rehearsal
+   parser and the name-keyed baselines are reached only through `score_holdout`, so they stay
+   person-only. `bko-kb` (`bko.generate.direct.sample` at `donors=False`,
+   `bko.generate.knowledge_draw.kb_sample`) refuses such a frame with the same error.
 
 ## Rationale
 
@@ -89,8 +94,10 @@ position, so it reads a non-health frame's second axis as it reads sex.
 The Messages prompt states age and sex by name, its reply schema and the rehearsal parser read
 them by name, and the bootstrap baseline and the utility helper read `age` and `sex` columns by
 name (`src/bko/baselines/bootstrap.py`, `src/bko/evaluate/utility.py`). Each is reached only
-through `score`. One refusal at `score`'s entry keeps all of them from silently misreading a
-frame with its own axes, and the NVD and VCDB units score no arm.
+through `score_holdout`. One refusal at its entry keeps all of them from silently misreading a
+frame with its own axes, whichever command scores the holdout, and the NVD and VCDB units score
+no arm. `bko-kb` reads the age range's two ends and draws `age` and `sex` by name, so it refuses
+such a frame at its own entry.
 
 The acceptance reruns read existing run folders under the axes and compare the output with the
 stored file:
@@ -122,8 +129,9 @@ before the axes: every `cmp` exits 0. The stored files are reproduced at both co
   listings as a person frame.
 * A person frame's gap listing keeps its `age_band,sex,target` header, and every stored run and
   digest re-reads unchanged.
-* A frame that names its own axes cannot be scored; the NVD and VCDB units list gaps and score no
-  arm.
+* A frame that names its own axes cannot be scored: `score_holdout`, so `score`, `rows`, `panel`
+  and `shared`, and `bko-kb` refuse it with a `ContractError`. The NVD and VCDB units list gaps
+  and score no arm.
 * A coded axis's codebook meanings are one token each; a longer wording goes in the frame's column
   descriptions.
 
@@ -141,7 +149,8 @@ before the axes: every `cmp` exits 0. The stored files are reproduced at both co
 
 - Owner: `src/bko/datasets/cells.py`, `src/bko/datasets/frames.py`
 - Pinned by: `tests/test_datasets_cells.py`, `tests/test_datasets_frame.py`,
-  `tests/test_gaps_quota.py`, `tests/test_generate_direct.py`, `tests/test_evaluate_direct.py`
+  `tests/test_gaps_quota.py`, `tests/test_generate_direct.py`, `tests/test_evaluate_direct.py`,
+  `tests/test_generate_knowledge_draw.py`, `tests/test_evaluate_frame.py`
 
 ## Reversal Conditions
 

@@ -2108,7 +2108,7 @@ commands, inside `.venv`:
   (`bko.ontology.catalog`) has its own command, `support2`, `acs`, `nhanes`, `nhamcs` and
   `physionet2012` among them: it fetches the dataset's files
   and the releases its field rows name into the data root if absent, splits the records at
-  `SPLIT_SEED` under the frame's age bands, and lists the training split's gaps in `uci`'s
+  `SPLIT_SEED` under the frame's cell axes, and lists the training split's gaps in `uci`'s
   columns, logging as `uci` does (ADR `research/support2-frame`; ACS's releases are HP and OccO,
   ADR `research/acs-frame`).
   Before the listing's lines it logs the loader's `cohort` line, one
