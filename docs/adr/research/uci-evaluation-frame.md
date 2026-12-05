@@ -2,7 +2,7 @@
 status: accepted
 topic: research
 created: 2026-10-14
-updated: 2026-11-22
+updated: 2026-12-05
 ---
 # The UCI evaluation frame: Cleveland records, a binary label and a cell-stratified split
 
@@ -50,13 +50,15 @@ and 40 records are of women with heart disease, 25 of them Cleveland's.
 - **One frame value**: `bko.datasets.frames.FrameSpec` holds what the stages read of a frame: its
   name, its features, which of them are numeric, fractional and categorical, the fractional
   fields' decimals, the codebook, each column's description, the numeric fields' ranges, the label
-  with its codes and meanings, the age band edges, and the study and cohort the system prompt
-  opens with. `bko.datasets.uci.UCI_FRAME` is UCI's, built from the module's constants.
-  The generate stage, the evaluate stage's scoring helpers and `bko.validate`'s entry points take
-  the frame as a required keyword, the call log requires the frame's name, and the cell helpers
-  (`bko.datasets.split.split`, `bko.datasets.cells.cell_keys` and `cell_counts`,
-  `bko.gaps.observe.record_cells`, `bko.fusion.join.join`) require the band edges, so none of
-  them falls back to UCI's for a caller holding another frame. The baselines read the frame from
+  with its codes and meanings, the age band edges, its cell axes, and the study and cohort the
+  system prompt opens with. A person frame's cell is age band by sex. `bko.datasets.uci.UCI_FRAME`
+  is UCI's, built from the module's constants. The generate stage, the evaluate stage's scoring
+  helpers and `bko.validate`'s entry points take the frame as a required keyword, the call log
+  requires the frame's name, and the cell helpers (`bko.datasets.split.split`,
+  `bko.datasets.cells.cell_keys` and `cell_counts`, `bko.gaps.observe.record_cells`,
+  `bko.fusion.join.join`) require the frame's axes (ADR
+  [`research/generalised-cell-axes`](generalised-cell-axes.md)), so none of them falls back to
+  UCI's for a caller holding another frame. The baselines read the frame from
   their `Request`, whose `frame` is a required keyword, and from each records helper's required
   `frame` argument.
 - **One frame value per named run**: `bko.evaluate.named_run.NamedRun.dataset` chooses a
@@ -115,9 +117,11 @@ Test records that reach the gap list or the BKO's frequency weights would inflat
 improvement.
 
 One frame value lets a second frame, such as a Synthea one, run through every stage without
-editing it; a stage that bound UCI's constants at import could read no other. The cell is always
-an age band, a sex and the label (`bko.datasets.cells`), so only the band edges vary between
-frames. Each UCI caller passes `UCI_FRAME`, so every UCI request and score is unchanged.
+editing it; a stage that bound UCI's constants at import could read no other. A person frame's
+cell is an age band, a sex and the label, so between person frames only the band edges vary, and
+the cell helpers take the frame's axes (`bko.datasets.cells`; ADR
+[`research/generalised-cell-axes`](generalised-cell-axes.md)). Each UCI caller passes
+`UCI_FRAME`, so every UCI request and score is unchanged.
 Choosing the data by named run fixes a run's frame in code beside its experiment and settings, so
 `score <run>` reads the same records every time, and one `Data` value hands every stage the same
 frame, records and digest, which the run's logs then name.
@@ -147,7 +151,8 @@ criteria, and no other frame from this archive adds records of women with heart 
 | Stratifying on the label only | A cell of 24 or 25 records lands on either side of 20 depending on the seed | 2026-10-14 |
 | scikit-learn `train_test_split` | Raises on a one-record stratum and brings the `eval` extra into the data stage | 2026-10-14 |
 | A numpy `Generator` permutation | numpy does not keep `Generator` method streams stable across releases | 2026-10-14 |
-| A `cell_columns` field on the frame | Every cell is an age band, a sex and the label, so only the band edges vary between frames; see Rationale | 2026-10-26 |
+| A `cell_columns` tuple of bare names on the frame | A bare name gives no band rule for a numeric axis; ADR [`research/generalised-cell-axes`](generalised-cell-axes.md) holds the axes a frame names | 2026-12-04 |
+| Every frame's cell an age band, a sex and the label, only the band edges varying | A frame whose record is not a person has no age or sex; ADR [`research/generalised-cell-axes`](generalised-cell-axes.md) lets a frame name its own two axes | 2026-12-04 |
 | A dataset flag on `score` | A flag would vary a run's values, which a named run fixes in code | 2026-10-27 |
 | The frame on `Experiment` | `compare` reads only the experiment, which needs no frame | 2026-10-27 |
 | A keyword defaulting to `UCI_FRAME` on the generate stage, the scoring helpers and the cell helpers | A caller holding the Synthea frame that omits it sends a UCI prompt and schema, or bands by UCI's edges, with no error | 2026-10-29 |
@@ -177,3 +182,4 @@ dropped, show how far the other sites fall short.
 - [A dataset gap is an ungrounded BKO statement](bko-formal-gap-definition.md)
 - [src layout](../tooling/src-layout.md)
 - [The CLLM arms and the egress guard](cllm-arm-design.md)
+- [A frame names two ordered cell axes: a banded or coded first axis, a coded second axis, then the label](generalised-cell-axes.md)

@@ -208,8 +208,8 @@ def _holdout(
     """Score one holdout's records, split each cell at its median, and add the paired contrasts."""
     frame = data.frame
     parts = held_split(data, seed)
-    ready = prepared(parts, experiment, edges=frame.edges)
-    tally.ratios.append(held_out_ratio(ready.sized, edges=frame.edges))
+    ready = prepared(parts, experiment, axes=frame.cell_axes)
+    tally.ratios.append(held_out_ratio(ready.sized, axes=frame.cell_axes))
     ablated = ready.ablated
     train = ablated.train
     logger.info(
@@ -307,7 +307,7 @@ def _scored(
     frame = data.frame
     cells = {
         (str(band), str(sex), int(label))
-        for band, sex, label in stratum_keys(train, Strata.CELL, edges=frame.edges)
+        for band, sex, label in stratum_keys(train, Strata.CELL, axes=frame.cell_axes)
     }
     by_key = {cell_key(cell): cell for cell in cells}
     build = Scorers(train, data, frame)

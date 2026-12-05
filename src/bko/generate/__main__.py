@@ -376,7 +376,7 @@ def _quota(train: pd.DataFrame) -> dict[Cell, int]:
     """E1's count-based request: each flagged cell's shortfall below `UNDERREPRESENTED_BELOW`."""
     return {
         gap.cell: UNDERREPRESENTED_BELOW - gap.count
-        for gap in count_gaps(cell_counts(train, edges=UCI_FRAME.edges))
+        for gap in count_gaps(cell_counts(train, axes=UCI_FRAME.cell_axes))
     }
 
 

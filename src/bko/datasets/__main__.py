@@ -126,7 +126,7 @@ def _parser() -> argparse.ArgumentParser:
 
 def _cells(data_dir: Path, context: Context, out: TextIO) -> None:
     parts = uci_split(data_dir, source=context.uci, open_url=context.open_url)
-    counts = cell_counts(parts.train, edges=UCI_FRAME.edges)
+    counts = cell_counts(parts.train, axes=UCI_FRAME.cell_axes)
     under = counts.loc[counts["underrepresented"]]
     cells = zip(*(under[column] for column in (*CELL_COLUMNS, "count")), strict=True)
     logger.info(

@@ -122,7 +122,7 @@ def test_the_frame_bytes_do_not_depend_on_hash_seed(tmp_path):
 def test_indicator_rows_reproduce_observe_population(tmp_path):
     population = _population(tmp_path)
     records = _frame(population, adults_from=0)
-    cells = record_cells(records, SYNTHEA_FIELD_ROWS, name="synthea", edges=SYNTHEA_FRAME.edges)
+    cells = record_cells(records, SYNTHEA_FIELD_ROWS, name="synthea", axes=SYNTHEA_FRAME.cell_axes)
     observed = observe_population(population, CODE_MAPPINGS, name="synthea")
     assert dict(cells.whole.holders) == dict(observed.holders)
     assert cells.whole.records == observed.records

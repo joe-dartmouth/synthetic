@@ -42,6 +42,7 @@ from bko.ontology.obo import parse_obo
 from bko.ontology.schema import Codes, FieldMapping, rows_digest
 from bko.ontology.terms import Ontology
 from tests._diabetes_fixtures import diabetes_releases, pin, toy_archive
+from tests._frame_fixtures import NONPERSON
 from tests._ontology_fixtures import RoutingOpener
 from tests.test_evaluate_hierarchy import MONDO as HIER_MONDO
 
@@ -94,6 +95,12 @@ def test_the_supported_frame_keeps_the_axes_the_label_and_the_mapped_fields():
         DIABETES_FRAME.study,
     )
     assert supported_frame(DIABETES_FRAME, DIABETES_FIELD_ROWS).columns == SUPPORTED_COLUMNS
+
+
+def test_the_supported_frame_keeps_a_frames_own_axes():
+    spec = supported_frame(NONPERSON, ())
+    assert spec.columns == ("vector", "access", "target")
+    assert spec.cell_axes is NONPERSON.cell_axes
 
 
 def test_the_supported_frame_is_one_object():

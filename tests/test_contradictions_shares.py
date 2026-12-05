@@ -44,7 +44,7 @@ def test_an_empty_cells_share_on_the_grid_is_exactly_its_groups():
 @pytest.mark.parametrize("kind", KINDS)
 def test_each_kinds_shares_are_finite_and_inside_0_and_1(kind):
     planted = plant(kind)
-    cells = record_cells(planted.frame, planted.rows, name=NAME, edges=UCI_FRAME.edges)
+    cells = record_cells(planted.frame, planted.rows, name=NAME, axes=UCI_FRAME.cell_axes)
     for cell, records in cells.each.items():
         members = planted.frame.loc[planted.frame[UCI_FRAME.label].eq(cell[2])]
         group = observe_records(members, planted.rows, name=f"{NAME}/group")

@@ -11,7 +11,6 @@ one cell's training rows of a frame the same way, by the same draw and count.
 from __future__ import annotations
 
 import math
-from collections.abc import Sequence
 from dataclasses import dataclass
 from fractions import Fraction
 from typing import Final
@@ -19,7 +18,15 @@ from typing import Final
 import numpy as np
 import pandas as pd
 
-from bko.datasets.cells import LABEL, SEXES, age_band_labels, cell_counts, cell_keys
+from bko.datasets.cells import (
+    LABEL,
+    SEXES,
+    CellAxes,
+    age_band_labels,
+    cell_counts,
+    cell_keys,
+    person_axes,
+)
 from bko.datasets.errors import DatasetError
 from bko.datasets.synthea import (
     ISCHEMIC_HEART_DISEASE,
@@ -110,7 +117,7 @@ def cases(population: Population, spec: AblationSpec) -> pd.Index:
         msg = f"the removed fraction must lie in (0, 1], not {spec.fraction}"
         raise DatasetError(msg)
     people = subjects(population, codes=spec.codes)
-    keys = cell_keys(people, edges=spec.edges)
+    keys = cell_keys(people, axes=person_axes(spec.edges))
     selected = keys[LABEL] == 1
     if spec.age_band is not None:
         selected &= keys["age_band"] == spec.age_band
@@ -202,8 +209,8 @@ def ablate(population: Population, spec: AblationSpec) -> Ablation:
         spec=spec,
         kept=kept,
         removed=removed,
-        before=cell_counts(subjects(population, codes=spec.codes), edges=spec.edges),
-        after=cell_counts(subjects(kept, codes=spec.codes), edges=spec.edges),
+        before=cell_counts(subjects(population, codes=spec.codes), axes=person_axes(spec.edges)),
+        after=cell_counts(subjects(kept, codes=spec.codes), axes=person_axes(spec.edges)),
     )
 
 
@@ -216,7 +223,7 @@ def thinned(
     train: pd.DataFrame,
     *,
     cell: tuple[str | int, ...],
-    edges: Sequence[int],
+    axes: CellAxes,
     fraction: float,
     seed: int,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
@@ -227,9 +234,9 @@ def thinned(
     training rows this way and never its test rows (ADR `research/synthea-downstream-design`).
 
     Args:
-        train: The training rows, with `age`, `sex` and `LABEL`.
-        cell: The age band, sex label and label of the rows to thin.
-        edges: Age band starts.
+        train: The training rows, with the axes' fields and `LABEL`.
+        cell: The key of the cell whose rows to thin: each axis's label, then the label.
+        axes: The cell axes; the cell's keys match their columns by position.
         fraction: The share of the cell's rows to remove, in (0, 1]; 1 removes every row.
         seed: The draw's seed.
 
@@ -242,12 +249,14 @@ def thinned(
     if not 0 < fraction <= 1:
         msg = f"the thinned fraction must lie in (0, 1], not {fraction}"
         raise DatasetError(msg)
-    keys = cell_keys(train, edges=edges)
-    band, sex, label = cell
-    inside = (keys["age_band"] == band) & (keys["sex"] == sex) & (keys[LABEL] == label)
+    keys = cell_keys(train, axes=axes)
+    first, second, label = cell
+    inside = pd.Series(True, index=keys.index)
+    for column, part in zip(axes.columns, cell, strict=True):
+        inside &= keys[column] == part
     selected = train.index[inside.to_numpy()].sort_values()
     if selected.empty:
-        msg = f"cell {band}/{sex}/{label} holds no training row to thin"
+        msg = f"cell {first}/{second}/{label} holds no training row to thin"
         raise DatasetError(msg)
     removed = train.index.isin(
         removal_order(selected, seed)[: removed_count(fraction, len(selected))]

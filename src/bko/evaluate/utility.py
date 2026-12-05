@@ -23,7 +23,7 @@ from sklearn.metrics import (
 )
 
 from bko.baselines.request import Stratum
-from bko.datasets.cells import LABEL, cell_keys
+from bko.datasets.cells import LABEL, cell_keys, person_axes
 from bko.evaluate.scores import Measure, Scope
 
 
@@ -42,7 +42,7 @@ def in_scope(
     if scope is Scope.ALL:
         return pd.Series(True, index=test.index)
     subgroups = {(band, sex) for band, sex, *_ in flagged}
-    cells = cell_keys(test, edges=edges)
+    cells = cell_keys(test, axes=person_axes(edges))
     covered = [
         (band, sex) in subgroups for band, sex in zip(cells["age_band"], cells["sex"], strict=True)
     ]

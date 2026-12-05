@@ -1014,11 +1014,13 @@ start or the supervisor cannot run.
   removal=%s training_fraction=%s decontaminate=%s arms=%s replica=%s threshold=%d fill_to=%d
   budget=%d validity=%s spend_ceiling=%.2f criteria=%s models=%s` (`models=` the downstream
   models the command scores, which `panel` alone extends past `lr,hgb`; `seeds=` the first and last
-  holdout seed, `removal=` the removed cell as `<band>/<sex>/<label>@<fraction>`, the fraction in
-  (0, 1] and 1 removing every row of the cell, or `none`, `training_fraction=` an exact fraction
-  such as `1/4`, or `1`, `decontaminate=` `true` or `false`; ` flagged_cell=<band>/<sex>/<label>`
-  follows `removal=` only when the run's `Experiment.flagged_cell` names the one cell its gap
-  request asks for, flagged whatever its count and restored to `fill_to`;
+  holdout seed, `removal=` the removed cell as `<first>/<second>/<label>@<fraction>` (`<first>`
+  and `<second>` the cell's first- and second-axis labels, an age band and a sex on a person
+  frame), the fraction in (0, 1] and 1 removing every row of the cell, or `none`,
+  `training_fraction=` an exact fraction such as `1/4`, or `1`, `decontaminate=` `true` or
+  `false`; ` flagged_cell=<first>/<second>/<label>` follows `removal=` only when the run's
+  `Experiment.flagged_cell` names the one cell its gap request asks for, flagged whatever its
+  count and restored to `fill_to`;
   ` synthetic_share=<numerator>/<denominator>` follows `training_fraction=` only when the run's
   `Experiment.synthetic_share` replaces that share of each cell's training rows;
   ` replica_rows=<rows>` follows `replica=` only when the run's `Experiment.replica_rows` caps the
@@ -1054,14 +1056,14 @@ start or the supervisor cannot run.
   joined by commas), for a run whose `Experiment.quota_rule` is not `fill-to` (the `e21-*` runs)
   one
   `quota-rule holdout=%d fill=gap key=%s rule=%s count=%d coverage=%d expected=%d asked=%d`
-  line per flagged cell (`key` the cell as `<band>/<sex>/<label>`, as the direct arms' lines
+  line per flagged cell (`key` the cell as `<first>/<second>/<label>`, as the direct arms' lines
   name it; the cell's training records, its coverage, its expected size and the rows its rule
   asks, a cell asked 0 leaving the request; a holdout scored through
   `bko.evaluate.run.score_holdout` writes them once, so `scores.log` and the logs of `shared`,
   `rows` and `panel`, which rescore each holdout, hold them, while `trace`, `privacy`,
   `contradictions <run>` and `shared`'s `--with` exclusion rebuild the request without them),
   one `quota` line per stratum, a
-  `flagged holdout=%d cells=%s` line naming the flagged cells as `<band>/<sex>/<label>`,
+  `flagged holdout=%d cells=%s` line naming the flagged cells as `<first>/<second>/<label>`,
   comma-separated, one `arm` line per fill
   (a replica fill is named `<arm>-replica`) with the attempt, the seed, the added rows' sha256 and
   the method's parameters (the reference arm `real` logs attempt 1, the gap request's seed and
@@ -2081,8 +2083,9 @@ the fragment encoding of ADR `research/bko-fragment-encoding`. One command, insi
 
 `bko.gaps` ([README](../src/bko/gaps/README.md)) lists a dataset's gaps as (cell,
 statement) pairs under each definition of ADR `research/bko-formal-gap-definition`
-(`per-subgroup`, `population-level` and `frequency-aware`, in that order), and as the age-sex
-subgroup-label cells holding fewer records than `UNDERREPRESENTED_BELOW` (`count`). The
+(`per-subgroup`, `population-level` and `frequency-aware`, in that order), and as the
+subgroup-label cells holding fewer records than `UNDERREPRESENTED_BELOW` (`count`); on a person
+frame a cell is an age band by a sex. The
 commands, inside `.venv`:
 
     uv run --no-sync python -m bko.gaps uci [--data-dir <dir>]
@@ -2098,13 +2101,14 @@ commands, inside `.venv`:
   the data root if absent, splits the records as [Data](#data) says, and lists the training
   split's gaps. stdout gets a CSV whose column `detector` names a definition or `count`. A
   definition's row fills the statement's `source`, `antecedent`, `antecedent_label`, `consequent`
-  and `consequent_label` and its cell's `age_band`, `sex` and `target`; a population-level gap
+  and `consequent_label` and its cell's columns, headed by the frame's two axis names (`age_band`
+  and `sex` on a person frame) and `target`; a population-level gap
   holds in every cell, so it has a row per cell. A `count` row fills the cell and its `count`.
 - **What `support2`, `acs`, `nhanes`, `nhamcs` and `physionet2012` do**: each catalogued dataset
   (`bko.ontology.catalog`) has its own command, `support2`, `acs`, `nhanes`, `nhamcs` and
   `physionet2012` among them: it fetches the dataset's files
   and the releases its field rows name into the data root if absent, splits the records at
-  `SPLIT_SEED` under the frame's age bands, and lists the training split's gaps in `uci`'s
+  `SPLIT_SEED` under the frame's cell axes, and lists the training split's gaps in `uci`'s
   columns, logging as `uci` does (ADR `research/support2-frame`; ACS's releases are HP and OccO,
   ADR `research/acs-frame`).
   Before the listing's lines it logs the loader's `cohort` line, one

@@ -408,7 +408,7 @@ def _flagged_recalls(rows: list[str], arm: str) -> list[float]:
 
 def test_a_large_offset_flags_every_shifted_test_record(monkeypatch):
     monkeypatch.setattr(shift_module, "offset", lambda predicted, target: 30.0)
-    parts = split(GRADED, seed=0, edges=UCI_FRAME.edges)
+    parts = split(GRADED, seed=0, axes=UCI_FRAME.cell_axes)
     rows = render(
         score_holdout(parts, WITH, ARMS, frame=UCI_FRAME, rows=(), source_name="")
     ).splitlines()
@@ -426,7 +426,7 @@ def test_prior_shift_scores_each_model(with_shift, caplog):
     assert {"recall", "recall-hgb", "auc-pr", "auc-pr-hgb"} <= measures
     with caplog.at_level(logging.INFO):
         score_holdout(
-            split(GRADED, seed=0, edges=UCI_FRAME.edges),
+            split(GRADED, seed=0, axes=UCI_FRAME.cell_axes),
             WITH,
             ARMS,
             frame=UCI_FRAME,

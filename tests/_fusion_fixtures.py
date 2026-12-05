@@ -37,7 +37,7 @@ def training_split(data_dir: Path, data: bytes) -> pd.DataFrame:
     """The default training split of the archive `data`, fetched into `data_dir`."""
     source = pin(data)
     ensure(source, data_dir, open_url=RoutingOpener({source.url: data}))
-    return split(load_uci(data_dir, source=source), edges=UCI_FRAME.edges).train
+    return split(load_uci(data_dir, source=source), axes=UCI_FRAME.cell_axes).train
 
 
 def young(target: int, **changes: object) -> dict[str, object]:
@@ -83,7 +83,7 @@ def fusion_header(
     with tempfile.TemporaryDirectory() as scratch:
         ensure(source, Path(scratch), open_url=RoutingOpener({source.url: archive}))
         fingerprint = split(
-            load_uci(Path(scratch), source=source), edges=UCI_FRAME.edges
+            load_uci(Path(scratch), source=source), axes=UCI_FRAME.cell_axes
         ).fingerprint
     if plan is None:
         cells: dict[int, str] = {}

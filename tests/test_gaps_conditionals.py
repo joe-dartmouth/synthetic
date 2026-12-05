@@ -108,8 +108,8 @@ def test_shares_and_detect_read_the_same_values_with_pairs_observed(kind):
     pairs = is_a_pairs(concepts, found.ontologies)
     assert pairs
     fragments = ontology_fragments(found.ontologies, set(concepts))
-    plain = record_cells(found.frame, found.rows, name=NAME, edges=UCI_FRAME.edges)
-    paired = record_cells(found.frame, found.rows, name=NAME, edges=UCI_FRAME.edges, pairs=pairs)
+    plain = record_cells(found.frame, found.rows, name=NAME, axes=UCI_FRAME.cell_axes)
+    paired = record_cells(found.frame, found.rows, name=NAME, axes=UCI_FRAME.cell_axes, pairs=pairs)
     assert paired.whole.both
     for definition in Definition:
         assert gaps(definition, fragments, paired) == gaps(definition, fragments, plain)
@@ -132,7 +132,7 @@ def test_each_cell_counts_its_own_records_showing_both():
             planted(sex=0, cp=4, exang=1),
         ]
     )
-    cells = record_cells(split, BASE_ROWS, name=NAME, edges=UCI_FRAME.edges, pairs=[PAIR])
+    cells = record_cells(split, BASE_ROWS, name=NAME, axes=UCI_FRAME.cell_axes, pairs=[PAIR])
     assert cells.whole.both == {PAIR: 4}
     held = {cell[1]: each.observed for cell, each in cells.each.items() if each.observed.records}
     assert {sex: observed.both[PAIR] for sex, observed in held.items()} == {
@@ -173,7 +173,9 @@ def _observe_with(pair: tuple[str, str]) -> object:
 
 
 def _cells_with(pair: tuple[str, str]) -> object:
-    return record_cells(records((1, 1)), BASE_ROWS, name=NAME, edges=UCI_FRAME.edges, pairs=[pair])
+    return record_cells(
+        records((1, 1)), BASE_ROWS, name=NAME, axes=UCI_FRAME.cell_axes, pairs=[pair]
+    )
 
 
 @pytest.mark.parametrize(

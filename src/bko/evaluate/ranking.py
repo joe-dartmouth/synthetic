@@ -58,7 +58,7 @@ class Scorers:
         self._train = train
         self._data = data
         self._frame = frame
-        self._keys = stratum_keys(train, Strata.CELL, edges=frame.edges)
+        self._keys = stratum_keys(train, Strata.CELL, axes=frame.cell_axes)
         self._groups: dict[int, Observed] = {}
 
     def __call__(self, cell: Cell) -> Likelihood:
@@ -79,8 +79,8 @@ class Scorers:
         if members.empty:
             msg = f"the training rows hold no record of cell {cell_key(cell)!r}"
             raise EvaluationError(msg)
-        edges = self._frame.edges
-        found = record_cells(members, rows, name=self._data.name, edges=edges).each[cell]
+        axes = self._frame.cell_axes
+        found = record_cells(members, rows, name=self._data.name, axes=axes).each[cell]
         label = int(cell[2])
         if label not in self._groups:
             group = self._train.loc[self._train[self._frame.label].eq(label)]

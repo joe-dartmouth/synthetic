@@ -72,7 +72,7 @@ FAST = MappingProxyType(
 )
 """The methods the in-process tests run, with small SDV and TabDDPM models."""
 
-TRAIN_SPLIT = split(complete_records(parse_cleveland(CLI_TEXT)), edges=UCI_FRAME.edges).train
+TRAIN_SPLIT = split(complete_records(parse_cleveland(CLI_TEXT)), axes=UCI_FRAME.cell_axes).train
 
 
 def run(tmp_path, *argv, text=CLI_TEXT, methods=None, opener=None):

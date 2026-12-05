@@ -1,6 +1,6 @@
 """The harness: every arm on every holdout of an experiment, scored into one list.
 
-Each holdout splits the records with its seed, under the frame's band edges, and an experiment's
+Each holdout splits the records with its seed, under the frame's cell axes, and an experiment's
 removal then thins its training rows (`bko.evaluate.prepare.prepared`); the test rows are never
 thinned. An arm gets a copy of the split's training rows and the request, which carries the frame,
 never the test rows, so no generator sees a test record. A runner returns a checked `Baseline`;
@@ -31,7 +31,7 @@ import pandas as pd
 from bko.baselines.methods import METHODS, Runner, augment
 from bko.baselines.records import Baseline, number, unit_weights
 from bko.baselines.request import Method, Request
-from bko.datasets.frames import FrameSpec
+from bko.datasets.frames import FrameSpec, require_person
 from bko.datasets.split import Split
 from bko.evaluate.classifier import MODELS, Factory, Model
 from bko.evaluate.copies import copies, decontaminated
@@ -127,6 +127,8 @@ def run(
     no runner.
 
     Raises:
+        ContractError: As `require_person`, if `frame` names its own cell axes: the Messages
+            prompt, the rehearsal and the name-keyed baselines read person cells only.
         EvaluationError: If the removal's or the flagged cell is not a cell of `frame`, an arm
             other than `REAL_ARM` has no runner, no cell needs filling, the experiment holds
             `TREE_ARM` and `rows` hold no tree field, or a fit does not converge.
@@ -134,6 +136,7 @@ def run(
         DatasetError: As `prepared`, if the removal's cell holds no training row of a holdout,
             or as `records_split`, if a held id is not among the records.
     """
+    require_person(frame, "score")
     require_cells(experiment, frame)
     missing = sorted(set(experiment.arms) - set(arms) - {REAL_ARM})
     if missing:
@@ -143,7 +146,7 @@ def run(
     total = len(experiment.holdout_seeds)
     for done, seed in enumerate(experiment.holdout_seeds, start=1):
         started = time.perf_counter()
-        parts = records_split(records, held=held, seed=seed, edges=frame.edges)
+        parts = records_split(records, held=held, seed=seed, axes=frame.cell_axes)
         scores += score_holdout(
             parts,
             experiment,
@@ -216,10 +219,13 @@ def score_holdout(  # ruff: ignore[too-many-arguments]  (the data's rows and nam
             hold no tree field, or a fit does not converge.
         BaselineError: If an arm cannot fill a request.
         DatasetError: As `prepared`, if the removal's cell holds no training row.
+        ContractError: As `require_person`, if `frame` names its own cell axes, before any arm
+            runs.
     """
+    require_person(frame, "score")
     _require_regression(models)
     _require_tree(rows, experiment, frame)
-    ready = prepared(parts, experiment, edges=frame.edges)
+    ready = prepared(parts, experiment, axes=frame.cell_axes)
     ablated = ready.ablated
     train, test, seed = ablated.train, ablated.test, ablated.seed
     logged = Logged() if logged is None else logged
@@ -227,7 +233,7 @@ def score_holdout(  # ruff: ignore[too-many-arguments]  (the data's rows and nam
     logger.info("%s", logged.split)
     gap = gap_request(train, experiment, seed=seed, frame=frame, rows=rows, source_name=source_name)
     _log_quota(seed, gap)
-    cells = flagged(train, experiment, edges=frame.edges)
+    cells = flagged(train, experiment, axes=frame.cell_axes)
     logger.info("flagged holdout=%d cells=%s", seed, ",".join("/".join(map(str, c)) for c in cells))
     fills = {
         name: _collect(
@@ -285,7 +291,7 @@ def score_holdout(  # ruff: ignore[too-many-arguments]  (the data's rows and nam
         HELD_OUT_ARM,
         Source.HELD_OUT,
         {
-            Measure.HELD_OUT_RATIO: held_out_ratio(ready.sized, edges=frame.edges),
+            Measure.HELD_OUT_RATIO: held_out_ratio(ready.sized, axes=frame.cell_axes),
             **distances(test, train, frame=frame),
             Measure.FLAGGED_FINGERPRINT: fingerprint(cells),
             **({} if experiment.decontaminate else {Measure.COPIES_KEPT: 1.0}),

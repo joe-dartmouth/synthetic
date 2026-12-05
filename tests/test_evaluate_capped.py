@@ -133,8 +133,8 @@ def _unit_donors(folder: Path, data_root: Path, arm: str) -> list[Counter[int]]:
     stored = read_folder(folder)
     fill = select(stored, holdout=0, arm=arm)
     frame = data.frame
-    parts = split(data.records, seed=0, edges=frame.edges)
-    train = prepared(parts, named.experiment, edges=frame.edges).ablated.train
+    parts = split(data.records, seed=0, axes=frame.cell_axes)
+    train = prepared(parts, named.experiment, axes=frame.cell_axes).ablated.train
     request = gap_request(train, named.experiment, seed=0, frame=frame, rows=(), source_name="")
     lines = list(stored.lines[0, arm, "gap"])
     rows = rebuilt(lines, dataclasses.replace(request, seed=fill.seed), where="the fill")

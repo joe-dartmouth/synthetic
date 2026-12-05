@@ -215,7 +215,7 @@ def test_the_records_and_the_training_splits_death_rate() -> None:
     assert len(records) == 11988
     assert int(records["target"].sum()) == 1706
     assert int((records["mechvent"] == 1).sum()) == 7576
-    train = split(records, seed=0, edges=frame.edges).train
+    train = split(records, seed=0, axes=frame.cell_axes).train
     assert (len(train), int(train["target"].sum())) == (9590, 1364)
     assert f"{train['target'].mean():.4f}" == "0.1422"
     assert digest(train) == "44566e0ef8113eaa9c230d5db93d0de0214a7ce995abb4541ed926253822a814"

@@ -108,7 +108,7 @@ def test_the_adult_frame_the_composite_and_the_training_split() -> None:
     the selection ADR's 402 to 1,444; a training split of 6,215 records, at least 5,000, 750 with
     the composite, a rate of 0.1207."""
     records, frame = _loaded()
-    train = split(records, seed=0, edges=frame.edges).train
+    train = split(records, seed=0, axes=frame.cell_axes).train
     assert (len(records), int(records["target"].sum())) == (7769, 937)
     assert (len(train), int(train["target"].sum())) == (6215, 750)
     assert f"{train['target'].mean():.4f}" == "0.1207"

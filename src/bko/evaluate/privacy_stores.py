@@ -110,8 +110,7 @@ def checked(seed: int, store: Store, data: Data, experiment: Experiment) -> Prep
     Raises:
         IdentityError: If the split line differs, naming the folder and the store.
     """
-    edges = data.frame.edges
-    ready = prepared(held_split(data, seed), experiment, edges=edges)
+    ready = prepared(held_split(data, seed), experiment, axes=data.frame.cell_axes)
     if split_line(ready.ablated) != store.folder.splits[seed]:
         msg = f"holdout {seed}'s split {split_line(ready.ablated)!r} is not"
         msg += f" {store.folder.path}'s {store.folder.splits[seed]!r}, which the store"

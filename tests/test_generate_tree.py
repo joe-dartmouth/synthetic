@@ -371,14 +371,14 @@ def _tree_oracle(
         column: code_tree({leaf.removesuffix("/self") for leaf in codes.values()}, ONTOLOGIES)
         for column, codes in trees.items()
     }
-    keys = cell_keys(train, edges=UCI_FRAME.edges)
+    keys = cell_keys(train, axes=UCI_FRAME.cell_axes)
     records: list[dict[str, object]] = [
         {str(k): v for k, v in row.items()}
         for row in train[list(UCI_FRAME.columns)].to_dict("records")
     ]
     cells = list(keys.itertuples(index=False, name=None))
     mapped = () if concept is None else (concept,)
-    observed = record_cells(train, mapped, name=NAME, edges=UCI_FRAME.edges).each
+    observed = record_cells(train, mapped, name=NAME, axes=UCI_FRAME.cell_axes).each
     drawn: dict[Cell, list[tuple[dict[str, object], frozenset[str]]]] = {}
     for cell, count in quota.items():
         band, sex, label = cell
@@ -469,7 +469,7 @@ def test_two_tree_fields_and_a_concept_draw_the_concept_first_then_each_field_in
 def test_a_tree_columns_value_comes_from_a_donor_showing_the_drawn_leaf():
     train = varied()
     for cell, draws in _tree_draw(train, {YOUNG_WOMEN_1: 60, YOUNG_WOMEN_0: 60}).items():
-        inside = cell_keys(train, edges=UCI_FRAME.edges).eq(list(cell)).all(axis=1)
+        inside = cell_keys(train, axes=UCI_FRAME.cell_axes).eq(list(cell)).all(axis=1)
         for d in draws:
             source = d.sources["cp"]
             assert _leaf({"cp": train.at[source, "cp"]}) == _leaf(d.record)
@@ -483,7 +483,7 @@ def test_a_tree_columns_value_comes_from_a_donor_showing_the_drawn_leaf():
 def test_a_leaf_the_cell_lacks_is_copied_from_the_label_group():
     """`varied()`'s young women of label 0 all hold `cp` 1, and its men of label 0 `cp` 2."""
     train = varied()
-    keys = cell_keys(train, edges=UCI_FRAME.edges)
+    keys = cell_keys(train, axes=UCI_FRAME.cell_axes)
     inside = keys.eq(list(YOUNG_WOMEN_0)).all(axis=1)
     group = train[LABEL].eq(YOUNG_WOMEN_0[2])
     assert set(train.loc[inside, "cp"]) == {1}
@@ -524,7 +524,7 @@ def test_a_label_group_with_no_record_leaves_no_leaf_to_place():
 def test_a_tree_draw_under_a_donor_floor_and_a_reuse_cap_copies_each_column_within_them():
     train = varied()
     spec = DrawSpec(tree=True, min_donors=2, reuse_cap=1)
-    keys = cell_keys(train, edges=UCI_FRAME.edges)
+    keys = cell_keys(train, axes=UCI_FRAME.cell_axes)
     draws = [d for each in _tree_draw(train, {YOUNG_WOMEN_0: 10}, spec=spec).values() for d in each]
     inside = keys.eq(list(YOUNG_WOMEN_0)).all(axis=1)
     showing = Counter(train.loc[inside, "cp"])

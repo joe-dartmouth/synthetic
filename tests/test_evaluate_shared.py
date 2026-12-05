@@ -66,7 +66,7 @@ def fits_on(monkeypatch: pytest.MonkeyPatch) -> list[list[int]]:
 
 
 def test_no_exclusion_keeps_todays_bytes(caplog):
-    parts = split(GRADED, seed=0, edges=UCI_FRAME.edges)
+    parts = split(GRADED, seed=0, axes=UCI_FRAME.cell_axes)
     today = score_holdout(parts, PAIR, FAST_ARMS, frame=UCI_FRAME, rows=(), source_name="")
     with caplog.at_level(logging.INFO, logger="bko.evaluate"):
         unshared = score_holdout(
@@ -78,7 +78,7 @@ def test_no_exclusion_keeps_todays_bytes(caplog):
 
 
 def test_an_excluded_record_leaves_the_split_and_the_marker_fingerprints_it(monkeypatch, caplog):
-    parts = split(GRADED, seed=0, edges=UCI_FRAME.edges)
+    parts = split(GRADED, seed=0, axes=UCI_FRAME.cell_axes)
     foreign = parts.test.iloc[[3]].loc[:, list(FRAME_COLUMNS)].reset_index(drop=True)
     seen = fits_on(monkeypatch)
     with caplog.at_level(logging.INFO, logger="bko.evaluate"):
@@ -487,7 +487,7 @@ def test_a_missing_file_exits_2(tmp_path, caplog, missing):
 
 
 def test_an_arm_copy_and_a_foreign_copy_are_logged_apart(monkeypatch, caplog):
-    parts = split(GRADED, seed=0, edges=UCI_FRAME.edges)
+    parts = split(GRADED, seed=0, axes=UCI_FRAME.cell_axes)
     cells = cell_list(parts.test)
     copied = parts.test[[cell == (f">={EDGE}", "female", 1) for cell in cells]].iloc[[0]]
     others = parts.test.drop(index=copied.index)

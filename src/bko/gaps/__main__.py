@@ -225,7 +225,7 @@ def _uci(data_dir: Path, context: Context) -> list[Row]:
     )
     return listed(
         scope.parts.train,
-        edges=UCI_FRAME.edges,
+        axes=UCI_FRAME.cell_axes,
         ontologies=scope.ontologies,
         fragments=scope.fragments,
         cells=scope.cells,
@@ -248,15 +248,17 @@ def _catalogued(data_dir: Path, context: Context, *, name: str) -> list[Row]:
         records_digest=digest(records),
         agreement=entry.agreement,
     )
-    parts = split(records, seed=SPLIT_SEED, edges=spec.edges)
+    parts = split(records, seed=SPLIT_SEED, axes=spec.cell_axes)
     log_split(parts)
     train = parts.train
     releases = entry.resolved_releases(context.releases)
     ontologies, fragments = load_scope(
         {row.concept for row in entry.rows}, data_dir, releases=releases, open_url=context.open_url
     )
-    cells = record_cells(train, entry.rows, name=entry.name, edges=spec.edges)
-    return listed(train, edges=spec.edges, ontologies=ontologies, fragments=fragments, cells=cells)
+    cells = record_cells(train, entry.rows, name=entry.name, axes=spec.cell_axes)
+    return listed(
+        train, axes=spec.cell_axes, ontologies=ontologies, fragments=fragments, cells=cells
+    )
 
 
 def _population(

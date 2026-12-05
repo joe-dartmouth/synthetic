@@ -2,7 +2,7 @@
 status: accepted
 topic: research
 created: 2026-11-25
-updated: 2026-11-26
+updated: 2026-12-05
 ---
 # SUPPORT2's frame: in-hospital death as the label, physiology coded at SIRS and SOFA cutoffs
 
@@ -179,7 +179,7 @@ Each cutoff row's source is `singer-2016`, and its limits name the original (`bo
 `vincent-1996`) and say the cutoff was read in Singer et al.'s reproduction.
 
 **5. The order.** The rows are committed; then the training split
-(`split(records, seed=0, edges=frame.edges).train`) is counted; then the gap listing and the
+(`split(records, seed=0, axes=frame.cell_axes).train`) is counted; then the gap listing and the
 census are read. Consequences record each step's commit.
 
 **6. The pin.** The Vanderbilt archive, `agreement=None`, as ADR
@@ -211,7 +211,7 @@ PaO2/FiO2 below 400 reads as on room air.
 **The order, by commit.** The rows are at `cb15592` (Add the SUPPORT2 loader, frame and mapping
 rows). The training split's count is recorded in `7366752`, before any gap listing or census
 ran: `CATALOG["support2"].read` on the data root, then `split(records, seed=0,
-edges=frame.edges).train`. The cohort holds 9,104 records (9,105 rows, one dropped for a missing
+axes=frame.cell_axes).train`. The cohort holds 9,104 records (9,105 rows, one dropped for a missing
 `scoma`, 2,359 in-hospital deaths); the training split holds 7,282 records, 1,887 of them
 in-hospital deaths, an in-hospital death rate of 0.2591, digest
 `a9231c19529069a9bd0cc94a02209bac5c1242baf8da610f4dc93eca868347e7`. The split is above the 5,000

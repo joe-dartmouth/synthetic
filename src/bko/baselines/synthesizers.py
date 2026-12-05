@@ -148,7 +148,7 @@ def fill(
             raise ShortfallError(msg, short, _joined(kept, request))
         rows = whole(draw(batch), request.frame)
         drawn += batch
-        keys = stratum_keys(rows, request.strata, edges=request.frame.edges)
+        keys = stratum_keys(rows, request.strata, axes=request.frame.cell_axes)
         for stratum, need in needed.items():
             if need:
                 hits = rows.loc[[key == stratum for key in keys]].head(need)

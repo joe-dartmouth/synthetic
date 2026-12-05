@@ -17,7 +17,7 @@ import zipfile
 import pandas as pd
 import pytest
 
-from bko.datasets.cells import LABEL, cell_counts
+from bko.datasets.cells import LABEL, cell_counts, person_axes
 from bko.datasets.diabetes import (
     COLUMNS,
     DRUGS,
@@ -135,9 +135,9 @@ def test_the_removed_cell_is_the_only_flagged_cell_on_every_holdout_seed(fractio
     experiment = _experiment(fraction)
     edges = DIABETES_FRAME.edges
     for seed in experiment.holdout_seeds:
-        parts = split(_records(), seed=seed, edges=edges)
-        train = prepared(parts, experiment, edges=edges).ablated.train
-        assert flagged(train, experiment, edges=edges) == (CELL,), seed
+        parts = split(_records(), seed=seed, axes=person_axes(edges))
+        train = prepared(parts, experiment, axes=person_axes(edges)).ablated.train
+        assert flagged(train, experiment, axes=person_axes(edges)) == (CELL,), seed
 
 
 @pytest.mark.parametrize(
@@ -153,8 +153,8 @@ def test_each_perturbation_run_requests_only_the_removed_cell(name, asked):
     experiment = RUNS[name].experiment
     edges = DIABETES_FRAME.edges
     for seed in experiment.holdout_seeds:
-        parts = split(_records(), seed=seed, edges=edges)
-        train = prepared(parts, experiment, edges=edges).ablated.train
+        parts = split(_records(), seed=seed, axes=person_axes(edges))
+        train = prepared(parts, experiment, axes=person_axes(edges)).ablated.train
         request = gap_request(
             train, experiment, seed=seed, frame=DIABETES_FRAME, rows=(), source_name=""
         )
@@ -176,9 +176,9 @@ def test_each_p3_run_asks_only_the_removed_cell(name, remaining, asked):
     fraction = P3_FRACTIONS[name]
     edges = DIABETES_FRAME.edges
     for seed in range(3):
-        parts = split(_records(), seed=seed, edges=edges)
+        parts = split(_records(), seed=seed, axes=person_axes(edges))
         assert _cell_count(parts.train) == 1269, seed
-        train = prepared(parts, experiment, edges=edges).ablated.train
+        train = prepared(parts, experiment, axes=person_axes(edges)).ablated.train
         r = _cell_count(train)
         assert r == remaining, seed
         request = gap_request(
@@ -201,8 +201,8 @@ def test_each_p3_run_asks_only_the_removed_cell(name, remaining, asked):
 def test_each_e18_run_asks_the_dropped_rows_of_every_cell(name, dropped, cell):
     experiment = RUNS[f"e18-{name}"].experiment
     edges = DIABETES_FRAME.edges
-    parts = split(_records(), seed=0, edges=edges)
-    ready = prepared(parts, experiment, edges=edges)
+    parts = split(_records(), seed=0, axes=person_axes(edges))
+    ready = prepared(parts, experiment, axes=person_axes(edges))
     train = ready.ablated.train
     assert len(train) == 55427
     assert len(ready.dropped) == dropped
@@ -218,7 +218,7 @@ def test_each_e18_run_asks_the_dropped_rows_of_every_cell(name, dropped, cell):
 
 def _cell_count(train: pd.DataFrame) -> int:
     """`CELL`'s training rows in `train`."""
-    counts = cell_counts(train, edges=DIABETES_FRAME.edges)
+    counts = cell_counts(train, axes=DIABETES_FRAME.cell_axes)
     keys = zip(counts["age_band"], counts["sex"], counts[LABEL], strict=True)
     found = [int(count) for key, count in zip(keys, counts["count"], strict=True) if key == CELL]
     (count,) = found

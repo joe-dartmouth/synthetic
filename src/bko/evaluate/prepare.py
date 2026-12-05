@@ -19,7 +19,7 @@ import pandas as pd
 
 from bko.baselines.request import Stratum
 from bko.datasets.ablation import thinned
-from bko.datasets.cells import SEXES, age_band_labels, cell_counts
+from bko.datasets.cells import CellAxes, cell_counts
 from bko.datasets.frames import FrameSpec
 from bko.datasets.split import Split, dropped, share_text, subsampled
 from bko.evaluate.errors import EvaluationError
@@ -54,7 +54,7 @@ class Prepared:
     kept: pd.DataFrame
 
 
-def prepared(parts: Split, experiment: Experiment, *, edges: Sequence[int]) -> Prepared:
+def prepared(parts: Split, experiment: Experiment, *, axes: CellAxes) -> Prepared:
     """`parts` sized by `experiment.training_fraction`, then thinned by `experiment.removal`.
 
     Both draws take the split's seed (`bko.datasets.split.subsampled`,
@@ -68,19 +68,19 @@ def prepared(parts: Split, experiment: Experiment, *, edges: Sequence[int]) -> P
     Raises:
         DatasetError: As `thinned`, if the removal's cell holds no training row.
     """
-    sized = _sized(parts, experiment.training_fraction, edges=edges)
-    ablated, removed = _ablated(sized, experiment.removal, edges=edges)
-    lost = _dropped(ablated, experiment.synthetic_share, edges)
+    sized = _sized(parts, experiment.training_fraction, axes=axes)
+    ablated, removed = _ablated(sized, experiment.removal, axes=axes)
+    lost = _dropped(ablated, experiment.synthetic_share, axes)
     train = ablated.train
     kept = train if lost.empty else train.drop(index=lost.index)
     return Prepared(sized, ablated, removed, lost, kept)
 
 
-def _dropped(parts: Split, share: Fraction | None, edges: Sequence[int]) -> pd.DataFrame:
+def _dropped(parts: Split, share: Fraction | None, axes: CellAxes) -> pd.DataFrame:
     train = parts.train
     if share is None:
         return train.iloc[:0]
-    ids = dropped(train, share, seed=parts.seed, edges=edges)
+    ids = dropped(train, share, seed=parts.seed, axes=axes)
     digest = sha256(",".join(str(record) for record in sorted(ids)).encode("ascii")).hexdigest()
     logger.info(
         "share holdout=%d share=%s kept=%d dropped=%d dropped_sha256=%s",
@@ -93,28 +93,28 @@ def _dropped(parts: Split, share: Fraction | None, edges: Sequence[int]) -> pd.D
     return train.loc[ids]
 
 
-def _sized(parts: Split, fraction: Fraction, *, edges: Sequence[int]) -> Split:
+def _sized(parts: Split, fraction: Fraction, *, axes: CellAxes) -> Split:
     if fraction == 1:
         return parts
-    sized = replace(parts, train=subsampled(parts.train, fraction, seed=parts.seed, edges=edges))
+    sized = replace(parts, train=subsampled(parts.train, fraction, seed=parts.seed, axes=axes))
     logger.info(
         "subsample holdout=%d fraction=%s train=%d kept=%d ratio=%.6f",
         parts.seed,
         fraction,
         len(parts.train),
         len(sized.train),
-        held_out_ratio(sized, edges=edges),
+        held_out_ratio(sized, axes=axes),
     )
     return sized
 
 
 def _ablated(
-    parts: Split, removal: Removal | None, *, edges: Sequence[int]
+    parts: Split, removal: Removal | None, *, axes: CellAxes
 ) -> tuple[Split, pd.DataFrame]:
     if removal is None:
         return parts, parts.train.iloc[:0]
     kept, removed = thinned(
-        parts.train, cell=removal.cell, edges=edges, fraction=removal.fraction, seed=parts.seed
+        parts.train, cell=removal.cell, axes=axes, fraction=removal.fraction, seed=parts.seed
     )
     logger.info(
         "removal holdout=%d cell=%s fraction=%s train=%d removed=%d kept=%d",
@@ -128,7 +128,7 @@ def _ablated(
     return replace(parts, train=kept), removed
 
 
-def held_out_ratio(parts: Split, *, edges: Sequence[int]) -> float:
+def held_out_ratio(parts: Split, *, axes: CellAxes) -> float:
     """Nadeau and Bengio's n2/n1: the largest ratio of held-out to training records in a cell.
 
     Taking the largest keeps every scope's interval at least as wide as its own cells need. The
@@ -141,8 +141,8 @@ def held_out_ratio(parts: Split, *, edges: Sequence[int]) -> float:
     """
     if parts.fixed:
         return 0.0
-    kept = cell_counts(parts.train, edges=edges)["count"].tolist()
-    held = cell_counts(parts.test, edges=edges)["count"].tolist()
+    kept = cell_counts(parts.train, axes=axes)["count"].tolist()
+    held = cell_counts(parts.test, axes=axes)["count"].tolist()
     return max(out / into for out, into in zip(held, kept, strict=True) if out)
 
 
@@ -169,14 +169,9 @@ def require_cells(experiment: Experiment, frame: FrameSpec) -> None:
     """Refuse a removal's cell or a flagged cell that is not one of `frame`'s cells.
 
     Raises:
-        EvaluationError: If either cell's band, sex label or label is not `frame`'s.
+        EvaluationError: If either cell's axis labels or label is not `frame`'s.
     """
-    cells = {
-        (band, sex, label)
-        for band in age_band_labels(frame.edges)
-        for sex in SEXES.values()
-        for label in frame.label_codes
-    }
+    cells = set(frame.cell_axes.grid(frame.label_codes))
     removal = experiment.removal
     if removal is not None and removal.cell not in cells:
         msg = f"the removal's cell {removal.cell} is not a cell of the {frame.name} frame"

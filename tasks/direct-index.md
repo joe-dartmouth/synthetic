@@ -10,8 +10,7 @@ unit's `milestone` is `direct-method-research`, the
 
 1. Free runs: [`evaluate-quota-sweep-results`](evaluate-quota-sweep-results.md) runs E21's,
    whose families are in `RUNS`.
-2. Then [`datasets-generalised-cell-axes`](datasets-generalised-cell-axes.md) lands alone; then
-   [`evaluate-crc-acs-benchmark`](evaluate-crc-acs-benchmark.md),
+2. Then [`evaluate-crc-acs-benchmark`](evaluate-crc-acs-benchmark.md),
    [`slm-lora-day-budget`](slm-lora-day-budget.md),
    [`evaluate-covariate-bias-results`](evaluate-covariate-bias-results.md) and
    [`evaluate-synthetic-share-results`](evaluate-synthetic-share-results.md).
@@ -28,8 +27,6 @@ unit's `milestone` is `direct-method-research`, the
 Landing-order constraints that are not dependencies:
 
 - A unit that adds `RUNS` entries inserts them before `p1-id`.
-- `bko.gaps.quota.expected_size` reads the second cell axis by position, which
-  `datasets-generalised-cell-axes` must keep.
 
 ## Graph and status
 
@@ -43,9 +40,8 @@ Landing-order constraints that are not dependencies:
 
 | Unit | Status | Depends on | Milestone |
 |---|---|---|---|
-| [`datasets-generalised-cell-axes`](datasets-generalised-cell-axes.md) | ready | -- | direct-method-research |
-| [`datasets-nvd-frame`](datasets-nvd-frame.md) | blocked | datasets-generalised-cell-axes | direct-method-research |
-| [`datasets-vcdb-frame`](datasets-vcdb-frame.md) | blocked | datasets-generalised-cell-axes | direct-method-research |
+| [`datasets-nvd-frame`](datasets-nvd-frame.md) | ready | -- | direct-method-research |
+| [`datasets-vcdb-frame`](datasets-vcdb-frame.md) | ready | -- | direct-method-research |
 
 ### Published comparisons
 
@@ -115,8 +111,6 @@ flowchart LR
     p4[paper-scarcity] --> p5[paper-scarcity-results]
     p0[paper-novelty] --> p6[paper-manuscript]
     p5[paper-scarcity-results] --> p6[paper-manuscript]
-    u50[datasets-generalised-cell-axes] --> u52[datasets-nvd-frame]
-    u50 --> u53[datasets-vcdb-frame]
     u21[evaluate-quota-sweep-results] --> u28[evaluate-composite-arm]
     u28 --> u29[evaluate-composite-dev-results]
     u29 --> u30

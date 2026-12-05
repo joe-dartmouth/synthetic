@@ -237,7 +237,7 @@ def guide(
     reach = [_reach(row, ontologies) for row in rows]
     sexes = {meaning: code for code, meaning in SEXES.items()}
     basis = Basis.RARE if definition is Definition.FREQUENCY else Basis.ABSENT
-    keys = cell_keys(train, edges=frame.edges)
+    keys = cell_keys(train, axes=frame.cell_axes)
     guided: dict[Cell, Guidance] = {}
     for cell, records in cells.each.items():
         if records.label is None:

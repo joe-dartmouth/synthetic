@@ -184,7 +184,7 @@ def _holdout(
     """
     frame = data.frame
     train = checked(seed, store, data, experiment).ablated.train
-    cells: tuple[Stratum, ...] = flagged(train, experiment, edges=frame.edges)
+    cells: tuple[Stratum, ...] = flagged(train, experiment, axes=frame.cell_axes)
     fused = fused_shares(train, cells, name=data.name, rows=data.field_rows, frame=frame)
     fills = read_fills(seed, store, experiment.arms, frame)
     rows: list[Row] = []

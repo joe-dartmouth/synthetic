@@ -7,7 +7,7 @@ from datetime import date
 import pandas as pd
 import pytest
 
-from bko.datasets.cells import cell_counts
+from bko.datasets.cells import cell_counts, person_axes
 from bko.datasets.errors import ContractError, UnavailableError
 from bko.datasets.synthea import (
     ISCHEMIC_HEART_DISEASE,
@@ -112,7 +112,9 @@ def test_subjects_mark_patients_with_the_code_by_the_snapshot(tmp_path):
 
 
 def test_subjects_are_counted_by_the_cell_grid(tmp_path):
-    counts = cell_counts(subjects(load(tmp_path), codes=IHD), edges=SYNTHEA_AGE_BAND_EDGES)
+    counts = cell_counts(
+        subjects(load(tmp_path), codes=IHD), axes=person_axes(SYNTHEA_AGE_BAND_EDGES)
+    )
     cell = counts.set_index(["age_band", "sex", "target"])["count"]
     assert cell["60-69", "male", 1] == 2
     assert cell["60-69", "female", 1] == 1

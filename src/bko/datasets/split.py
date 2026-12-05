@@ -17,7 +17,7 @@ from __future__ import annotations
 import hashlib
 import logging
 import math
-from collections.abc import Callable, Collection, Sequence
+from collections.abc import Callable, Collection
 from dataclasses import dataclass
 from fractions import Fraction
 from pathlib import Path
@@ -25,7 +25,7 @@ from typing import Final
 
 import pandas as pd
 
-from bko.datasets.cells import CELL_COLUMNS, cell_keys
+from bko.datasets.cells import CellAxes, cell_keys
 from bko.datasets.errors import ContractError
 from bko.datasets.fetch import UrlOpener, ensure
 from bko.datasets.frames import FrameSpec
@@ -72,13 +72,13 @@ def held_out_count(cell_size: int) -> int:
     return (2 * cell_size + TEST_SHARE_DENOMINATOR) // (2 * TEST_SHARE_DENOMINATOR)
 
 
-def split(frame: pd.DataFrame, *, seed: int = SPLIT_SEED, edges: Sequence[int]) -> Split:
+def split(frame: pd.DataFrame, *, seed: int = SPLIT_SEED, axes: CellAxes) -> Split:
     """Hold out `held_out_count` records of every cell, those ranked lowest by hash.
 
     Args:
         frame: Records with a unique integer index and the columns `cell_keys` reads.
         seed: The ranking seed.
-        edges: The age band starts of the cells; pass the ones `cell_counts` will count with.
+        axes: The cell axes; pass the ones `cell_counts` will count with.
 
     Returns:
         The partition, each part a frame of its own that can be changed without touching `frame`.
@@ -86,7 +86,7 @@ def split(frame: pd.DataFrame, *, seed: int = SPLIT_SEED, edges: Sequence[int]) 
     Raises:
         ValueError: If the index has a duplicate.
     """
-    held_out = _lowest(frame, held_out_count, tag="", seed=seed, edges=edges)
+    held_out = _lowest(frame, held_out_count, tag="", seed=seed, axes=axes)
     is_test = frame.index.isin(held_out)
     return Split(train=frame.loc[~is_test].copy(), test=frame.loc[is_test].copy(), seed=seed)
 
@@ -131,7 +131,7 @@ def kept_count(cell_size: int, fraction: Fraction) -> int:
 
 
 def subsampled(
-    train: pd.DataFrame, fraction: Fraction, *, seed: int, edges: Sequence[int]
+    train: pd.DataFrame, fraction: Fraction, *, seed: int, axes: CellAxes
 ) -> pd.DataFrame:
     """`kept_count` of each cell's rows of `train`, those ranked lowest by hash.
 
@@ -147,7 +147,7 @@ def subsampled(
         msg = f"training fraction {fraction!r} must be a Fraction in (0, 1]"
         raise ValueError(msg)
     kept = _lowest(
-        train, lambda n: kept_count(n, fraction), tag="train-fraction:", seed=seed, edges=edges
+        train, lambda n: kept_count(n, fraction), tag="train-fraction:", seed=seed, axes=axes
     )
     return train.loc[train.index.isin(kept)].copy()
 
@@ -181,7 +181,7 @@ def dropped_count(count: int, share: Fraction) -> int:
     return math.floor(share * count + Fraction(1, 2))
 
 
-def dropped(train: pd.DataFrame, share: Fraction, *, seed: int, edges: Sequence[int]) -> pd.Index:
+def dropped(train: pd.DataFrame, share: Fraction, *, seed: int, axes: CellAxes) -> pd.Index:
     """The ids of `dropped_count` of each cell's rows of `train`, those ranked lowest by hash.
 
     Records are ranked by the sha256 of `seed`, the tag `synthetic-share` and the record id, an
@@ -193,7 +193,7 @@ def dropped(train: pd.DataFrame, share: Fraction, *, seed: int, edges: Sequence[
     """
     require_share(share)
     chosen = _lowest(
-        train, lambda n: dropped_count(n, share), tag="synthetic-share:", seed=seed, edges=edges
+        train, lambda n: dropped_count(n, share), tag="synthetic-share:", seed=seed, axes=axes
     )
     return train.index[train.index.isin(chosen)]
 
@@ -229,7 +229,7 @@ def _lowest(
     *,
     tag: str,
     seed: int,
-    edges: Sequence[int],
+    axes: CellAxes,
 ) -> list[int]:
     """Each cell's `count(cell size)` records ranked lowest by `sha256(f"{seed}:{tag}{record}")`.
 
@@ -240,7 +240,7 @@ def _lowest(
         msg = "a per-cell draw needs a unique record index"
         raise ValueError(msg)
     chosen: list[int] = []
-    for records in cell_keys(frame, edges=edges).groupby(list(CELL_COLUMNS)).groups.values():
+    for records in cell_keys(frame, axes=axes).groupby(list(axes.columns)).groups.values():
         ranked = sorted(records, key=lambda record: _rank(seed, f"{tag}{record}"))
         chosen.extend(ranked[: count(len(ranked))])
     return chosen
@@ -259,7 +259,7 @@ def uci_split(
         DatasetError: As `ensure` and `load_uci`.
     """
     ensure(source, data_dir, open_url=open_url)
-    parts = split(load_uci(data_dir, source=source), seed=seed, edges=UCI_FRAME.edges)
+    parts = split(load_uci(data_dir, source=source), seed=seed, axes=UCI_FRAME.cell_axes)
     log_split(parts)
     return parts
 

@@ -62,7 +62,7 @@ def test_the_records_and_the_training_splits_admission_rate() -> None:
     records, frame = _loaded()
     assert len(records) == 16025
     assert int(records["target"].sum()) == 2121
-    train = split(records, seed=0, edges=frame.edges).train
+    train = split(records, seed=0, axes=frame.cell_axes).train
     assert (len(train), int(train["target"].sum())) == (12823, 1698)
     assert f"{train['target'].mean():.4f}" == "0.1324"
     assert digest(train) == "faecee0ac1a59afaeceaf4f1ce2e42bd9e06479f36f05935d3ea6f0ba2eb939b"

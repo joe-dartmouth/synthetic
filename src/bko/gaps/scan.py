@@ -28,7 +28,7 @@ import pandas as pd
 
 from bko.bkb.structure import BKB
 from bko.datasets.ablation import AblationSpec, only, removal_order, without
-from bko.datasets.cells import CELL_COLUMNS, cell_counts, cell_keys
+from bko.datasets.cells import CELL_COLUMNS, cell_counts, cell_keys, person_axes
 from bko.datasets.synthea import Population, subjects
 from bko.gaps.definitions import Definition, StatementGap, gaps
 from bko.gaps.detect import count_gaps, grounded, quiet_fusion
@@ -140,7 +140,9 @@ def _scan(
         " ".join(f"{definition.value}={len(full.truth)}" for definition in Definition),
         len(full.count_truth),
     )
-    keys = cell_keys(subjects(population, codes=spec.codes), edges=spec.edges).loc[order]
+    keys = cell_keys(subjects(population, codes=spec.codes), axes=person_axes(spec.edges)).loc[
+        order
+    ]
     places: dict[Cell, list[int]] = {}
     for nth, (band, sex) in enumerate(keys[["age_band", "sex"]].itertuples(index=False), 1):
         places.setdefault((str(band), str(sex)), []).append(nth)
@@ -234,7 +236,7 @@ def _listings(
         listing: dict[str, Collection[Item]] = {
             definition.value: set(gaps(definition, fragments, cells)) for definition in Definition
         }
-        counts = cell_counts(subjects(kept, codes=spec.codes), edges=spec.edges)
+        counts = cell_counts(subjects(kept, codes=spec.codes), axes=person_axes(spec.edges))
         listing[COUNT] = {gap.cell for gap in count_gaps(counts)}
         listings.append(listing)
     listings.append(last)

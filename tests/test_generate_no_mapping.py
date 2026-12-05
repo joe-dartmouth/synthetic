@@ -66,7 +66,7 @@ def oracle(
     the cell and draw nothing.
     """
     rng = np.random.default_rng(seed)
-    keys = cell_keys(train, edges=UCI_FRAME.edges)
+    keys = cell_keys(train, axes=UCI_FRAME.cell_axes)
     records: list[dict[str, object]] = [
         {str(k): v for k, v in row.items()}
         for row in train[list(UCI_FRAME.columns)].to_dict("records")

@@ -1,17 +1,20 @@
-"""The age-sex subgroup-label cells, and which hold too few records.
+"""The subgroup-label cells, and which hold too few records.
 
 RESEARCH section 2 sets the rule: a cell is underrepresented when it holds fewer than 20 training
-records. A cell is an age band, a sex and a label. Every cell of the grid is reported, those with
-no record included, because an empty cell is the most underrepresented of all. The functions read
-any frame with integer `age`, `sex` (0 female, 1 male) and `target` (0 or 1) columns, so a Synthea
-population shaped that way is counted the same way. ADR `research/uci-evaluation-frame` records why
-the bands split at 55.
+records. A cell is a value of each of two axes and a label; `CellAxes` names the axes, and
+`person_axes` gives every existing frame's, an age band by a sex. Every cell of the grid is
+reported, those with no record included, because an empty cell is the most underrepresented of
+all. The functions read any frame holding the axes' integer fields and `target` (0 or 1), so a
+Synthea population shaped that way is counted the same way. ADR `research/uci-evaluation-frame`
+records why the bands split at 55.
 """
 
 from __future__ import annotations
 
 import itertools
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from types import MappingProxyType
 from typing import Final
 
 import numpy as np
@@ -42,10 +45,11 @@ AGE_BAND_EDGES: Final = (55,)
 """Each edge starts a band, so `(55,)` gives the bands `<55` and `>=55`."""
 
 CELL_COLUMNS: Final = ("age_band", "sex", LABEL)
-"""The columns that name a cell."""
+"""The columns that name a person frame's cell; any frame's are its `CellAxes.columns`."""
 
 COUNT_COLUMNS: Final = (*CELL_COLUMNS, "count", "underrepresented")
-"""The columns of `cell_counts`."""
+"""The columns of `cell_counts` for a person frame; any frame's are its axes' columns, then
+`count` and `underrepresented`."""
 
 
 def age_band_labels(edges: Sequence[int]) -> tuple[str, ...]:
@@ -67,29 +71,182 @@ def age_band_labels(edges: Sequence[int]) -> tuple[str, ...]:
     return (f"<{edges[0]}", *middle, f">={edges[-1]}")
 
 
-def cell_keys(frame: pd.DataFrame, *, edges: Sequence[int]) -> pd.DataFrame:
-    """Return each row's cell, on the same index: `age_band` and `sex` as labels, `target` as 0/1.
+@dataclass(frozen=True, slots=True)
+class BandedAxis:
+    """A cell axis that bands a numeric field at its edges.
+
+    Attributes:
+        field: The record field the axis reads.
+        name: The cell column the axis writes.
+        edges: Strictly increasing band starts (`age_band_labels`).
+    """
+
+    field: str
+    name: str
+    edges: tuple[int, ...]
+
+    def __post_init__(self) -> None:
+        """Snapshot `edges` as a tuple and refuse edges that are empty or do not increase.
+
+        Raises:
+            ValueError: If `edges` is empty or not strictly increasing (`age_band_labels`).
+        """
+        object.__setattr__(self, "edges", tuple(self.edges))
+        age_band_labels(self.edges)
+
+    @property
+    def labels(self) -> tuple[str, ...]:
+        """The band labels, lowest first."""
+        return age_band_labels(self.edges)
+
+    def _label(self, frame: pd.DataFrame) -> np.ndarray:
+        """Each row's band label, refusing a value that is missing or not finite.
+
+        Raises:
+            ContractError: If a value is missing or not finite.
+        """
+        values = frame[self.field].to_numpy(dtype="float64")
+        _refuse_first(frame, self.field, ~np.isfinite(values), "a finite number")
+        labels = np.asarray(self.labels)
+        return labels[np.searchsorted(np.asarray(self.edges), values, side="right")]
+
+
+@dataclass(frozen=True, slots=True)
+class CodedAxis:
+    """A cell axis that reads a coded field's meanings.
+
+    Attributes:
+        field: The record field the axis reads.
+        name: The cell column the axis writes.
+        codes: Each code and the label its cells carry.
+    """
+
+    field: str
+    name: str
+    codes: Mapping[int, str]
+
+    def __post_init__(self) -> None:
+        """Snapshot `codes` read-only and refuse codes no cell key can carry.
+
+        Raises:
+            ValueError: If `codes` is empty, or a label is empty or repeated, or holds `/`, `,`
+                or whitespace.
+        """
+        object.__setattr__(self, "codes", MappingProxyType(dict(self.codes)))
+        if not self.codes:
+            msg = f"axis {self.name} has no codes"
+            raise ValueError(msg)
+        labels = list(self.codes.values())
+        for text in labels:
+            if not text or any(c in "/," or c.isspace() for c in text):
+                msg = f"axis {self.name}: label {text!r} is empty or holds '/', ',' or whitespace"
+                raise ValueError(msg)
+        if len(set(labels)) != len(labels):
+            msg = f"axis {self.name}: labels {labels} repeat"
+            raise ValueError(msg)
+
+    def __hash__(self) -> int:
+        """A hash consistent with `==`, which compares `codes` whatever their order."""
+        return hash((self.field, self.name, frozenset(self.codes.items())))
+
+    def code(self, label: str) -> int:
+        """The code whose label is `label`, a cell key's part.
+
+        Raises:
+            KeyError: If no code carries `label`; the message names the axis and its labels.
+        """
+        for code, text in self.codes.items():
+            if text == label:
+                return code
+        msg = f"axis {self.name} has no label {label!r} among {self.labels}"
+        raise KeyError(msg)
+
+    @property
+    def labels(self) -> tuple[str, ...]:
+        """The labels, in codebook order."""
+        return tuple(self.codes.values())
+
+    def _label(self, frame: pd.DataFrame) -> np.ndarray:
+        """Each row's label, refusing a value outside `codes`.
+
+        Raises:
+            ContractError: If a value is outside `codes`.
+        """
+        codes = list(self.codes)
+        _refuse_first(frame, self.field, ~frame[self.field].isin(codes).to_numpy(), f"in {codes}")
+        return frame[self.field].map(dict(self.codes)).to_numpy()
+
+
+type Axis = BandedAxis | CodedAxis
+"""A cell axis: a banded numeric field or a coded one."""
+
+
+@dataclass(frozen=True, slots=True)
+class CellAxes:
+    """The two axes a frame's cells cross, before the label.
+
+    Attributes:
+        first: The first axis, banded or coded.
+        second: The second axis, coded.
+    """
+
+    first: Axis
+    second: CodedAxis
+
+    def __post_init__(self) -> None:
+        """Refuse a second axis that is not coded: an added row takes its code from the cell.
+
+        Raises:
+            TypeError: If `second` is not a `CodedAxis`.
+        """
+        if not isinstance(self.second, CodedAxis):
+            msg = f"second axis {self.second.name} is not coded"
+            raise TypeError(msg)
+
+    @property
+    def columns(self) -> tuple[str, str, str]:
+        """The columns that name a cell: each axis's name, then `LABEL`."""
+        return (self.first.name, self.second.name, LABEL)
+
+    @property
+    def fields(self) -> tuple[str, str]:
+        """The record fields the axes read."""
+        return (self.first.field, self.second.field)
+
+    def grid(self, label_codes: Sequence[int]) -> tuple[tuple[str, str, int], ...]:
+        """Every cell key, first axis outermost, then the second, then `label_codes` in order."""
+        return tuple(
+            itertools.product(self.first.labels, self.second.labels, (int(y) for y in label_codes))
+        )
+
+
+def person_axes(edges: Sequence[int]) -> CellAxes:
+    """The person cell axes: an age band at `edges` by a sex with `SEXES`' labels."""
+    return CellAxes(BandedAxis("age", "age_band", tuple(edges)), CodedAxis("sex", "sex", SEXES))
+
+
+def cell_keys(frame: pd.DataFrame, *, axes: CellAxes) -> pd.DataFrame:
+    """Return each row's cell, on the same index: each axis's label, then `target` as 0/1.
 
     Args:
-        frame: Records with integer `age`, `sex` and `target`.
-        edges: Age band starts.
+        frame: Records holding the axes' fields and `target`.
+        axes: The cell axes.
 
     Returns:
-        A frame with the `CELL_COLUMNS`.
+        A frame with `axes.columns`.
 
     Raises:
-        ContractError: If an `age` is missing or not finite, or a `sex` or `target` value is outside
-            its codes.
+        ContractError: If a banded value is missing or not finite, or a coded or `target` value
+            is outside its codes; the first axis is checked, then the second, then the label.
     """
-    ages = frame["age"].to_numpy(dtype="float64")
-    _refuse_first(frame, "age", ~np.isfinite(ages), "a finite number")
-    for column, codes in (("sex", list(SEXES)), (LABEL, sorted(LABEL_CODES))):
-        _refuse_first(frame, column, ~frame[column].isin(codes).to_numpy(), f"in {codes}")
-    labels = np.asarray(age_band_labels(edges))
+    first = axes.first._label(frame)
+    second = axes.second._label(frame)
+    codes = sorted(LABEL_CODES)
+    _refuse_first(frame, LABEL, ~frame[LABEL].isin(codes).to_numpy(), f"in {codes}")
     return pd.DataFrame(
         {
-            "age_band": labels[np.searchsorted(np.asarray(edges), ages, side="right")],
-            "sex": frame["sex"].map(dict(SEXES)),
+            axes.first.name: first,
+            axes.second.name: second,
             LABEL: frame[LABEL].astype("int64"),
         },
         index=frame.index,
@@ -108,44 +265,40 @@ def _refuse_first(frame: pd.DataFrame, column: str, bad: np.ndarray, expected: s
 def cell_counts(
     frame: pd.DataFrame,
     *,
-    edges: Sequence[int],
+    axes: CellAxes,
     below: int = UNDERREPRESENTED_BELOW,
 ) -> pd.DataFrame:
     """Count the records in every cell of the grid, empty cells included.
 
     Args:
-        frame: Records with integer `age`, `sex` and `target`.
-        edges: Age band starts.
+        frame: Records holding the axes' fields and `target`.
+        axes: The cell axes.
         below: A cell with fewer records than this is underrepresented.
 
     Returns:
-        One row per cell in grid order (band, then female before male, then 0 before 1), with
-        the `COUNT_COLUMNS`.
+        One row per cell in grid order (first axis, then second, then 0 before 1), with the
+        axes' columns, `count` and `underrepresented`.
     """
-    grid = pd.MultiIndex.from_product(
-        [list(age_band_labels(edges)), list(SEXES.values()), sorted(LABEL_CODES)],
-        names=list(CELL_COLUMNS),
-    )
-    sizes = cell_keys(frame, edges=edges).groupby(list(CELL_COLUMNS)).size()
+    columns = list(axes.columns)
+    grid = pd.MultiIndex.from_tuples(axes.grid(sorted(LABEL_CODES)), names=columns)
+    sizes = cell_keys(frame, axes=axes).groupby(columns).size()
     counts = sizes.reindex(grid, fill_value=0).rename("count").reset_index()
     counts["underrepresented"] = counts["count"] < below
     return counts
 
 
-def counts_by_cell(
-    frame: pd.DataFrame, *, edges: Sequence[int]
-) -> dict[tuple[str | int, ...], int]:
-    """Each cell's record count, keyed `(age_band, sex, target)`, in `cell_counts`' grid order.
+def counts_by_cell(frame: pd.DataFrame, *, axes: CellAxes) -> dict[tuple[str | int, ...], int]:
+    """Each cell's record count, keyed by the axes' labels and the label, in grid order.
 
     A key is a cell key as `bko.gaps.observe.Cell` types it: two strings and an int label.
 
     Args:
-        frame: Records with integer `age`, `sex` and `target`.
-        edges: Age band starts.
+        frame: Records holding the axes' fields and `target`.
+        axes: The cell axes.
     """
-    table = cell_counts(frame, edges=edges)
-    band, sex, label = (table[column] for column in CELL_COLUMNS)
+    table = cell_counts(frame, axes=axes)
+    first, second, label = (table[column] for column in axes.columns)
     return {
-        (str(b), str(s), int(y)): int(n)
-        for b, s, y, n in zip(band, sex, label, table["count"], strict=True)
+        (str(a), str(b), int(y)): int(n)
+        for a, b, y, n in zip(first, second, label, table["count"], strict=True)
     }

@@ -113,7 +113,7 @@ def rebuilt(lines: Sequence[Candidate], request: Request, *, where: str) -> pd.D
     if len(rows) != len(kept):
         msg = f"{where}: {len(kept) - len(rows)} kept candidates no longer pass validation"
         raise IdentityError(msg)
-    keys = stratum_keys(rows, Strata.CELL, edges=frame.edges)
+    keys = stratum_keys(rows, Strata.CELL, axes=frame.cell_axes)
     frames = [rows.loc[[key == cell for key in keys]] for cell in request.quota]
     placed = sum(len(part) for part in frames)
     if placed != len(rows):
@@ -311,7 +311,7 @@ def _exclude(
     `rows` and `source_name` are the data's field rows and source name, which the gap request
     reads; it logs no `quota-rule` line, which `score_holdout` writes for the holdout.
     """
-    ablated = prepared(parts, experiment, edges=frame.edges).ablated
+    ablated = prepared(parts, experiment, axes=frame.cell_axes).ablated
     train, seed = ablated.train, ablated.seed
     gap = gap_request(
         train,

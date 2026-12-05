@@ -21,11 +21,12 @@ import pandas as pd
 
 from bko.bkb.structure import BKB
 from bko.datasets.cells import (
-    CELL_COLUMNS,
     LABEL,
     LABEL_CODES,
+    CellAxes,
     cell_counts,
     cell_keys,
+    person_axes,
 )
 from bko.datasets.synthea import SYNTHEA_AGE_BAND_EDGES, Population, subjects
 from bko.gaps.errors import GapError
@@ -154,28 +155,28 @@ def record_cells(
     rows: Iterable[FieldMapping],
     *,
     name: str,
-    edges: Sequence[int],
+    axes: CellAxes,
     pairs: Sequence[tuple[str, str]] = (),
 ) -> Cells:
-    """Observe the records of `frame` whole and in each age-sex-label cell.
+    """Observe the records of `frame` whole and in each cell of `axes` and the label.
 
     A cell assumes the concepts only another label's rows name: every row naming one reads the
     label and admits no record of the cell's label (ADR `research/bko-formal-gap-definition`).
     Records and their cells are paired by position, so any index will do.
 
     Args:
-        frame: The records, with `age`, `sex` and `target` beside the fields the rows read: the
-            training split, never the test split (ADR `research/uci-evaluation-frame`).
+        frame: The records, with the axes' fields and `target` beside the fields the rows read:
+            the training split, never the test split (ADR `research/uci-evaluation-frame`).
         rows: The field mappings.
         name: The dataset's source name; a cell's fragment takes it followed by the cell's key.
-        edges: Age band starts.
+        axes: The cell axes.
         pairs: As `observe_records`, counted whole and in each cell.
 
     Raises:
         GapError: As `observe_records`, or if `frame` lacks a cell column.
         ContractError: As `bko.datasets.cells.cell_keys`, for a value outside its codes.
     """
-    missing = sorted({"age", "sex", LABEL} - {str(column) for column in frame.columns})
+    missing = sorted({*axes.fields, LABEL} - {str(column) for column in frame.columns})
     if missing:
         msg = f"the cells read fields {name} lacks: {', '.join(missing)}"
         raise GapError(msg)
@@ -183,11 +184,11 @@ def record_cells(
     shows = record_shows(frame, mappings, name=name)
     _check_pairs(name, shows, pairs)
     whole = _whole(name, shows, pairs)
-    keys = cell_keys(frame, edges=edges)
+    keys = cell_keys(frame, axes=axes)
     assumed = {label: _only_other_labels(mappings, label) for label in sorted(LABEL_CODES)}
     each: dict[Cell, CellRecords] = {
         cell: CellRecords(_member(name, shows, keys, cell, pairs), cell[2], assumed[cell[2]])
-        for cell in cell_grid(frame, edges)
+        for cell in cell_grid(frame, axes)
     }
     return Cells(whole=whole, each=each)
 
@@ -230,8 +231,9 @@ def population_cells(
     shows = _population_shows(population, rows)
     whole = _whole(name, shows)
     people = subjects(population, codes=frozenset())
-    keys = cell_keys(people, edges=edges)[list(CELL_COLUMNS[:2])]
-    grid = dict.fromkeys((band, sex) for band, sex, _ in cell_grid(people, edges))
+    axes = person_axes(edges)
+    keys = cell_keys(people, axes=axes)[list(axes.columns[:2])]
+    grid = dict.fromkeys((band, sex) for band, sex, _ in cell_grid(people, axes))
     each: dict[Cell, CellRecords] = {
         cell: CellRecords(_member(name, shows, keys, cell), None, frozenset()) for cell in grid
     }
@@ -388,12 +390,12 @@ def _member(
     )
 
 
-def cell_grid(people: pd.DataFrame, edges: Sequence[int]) -> tuple[tuple[str, str, int], ...]:
-    """Every age-sex-label cell over `edges`, in `cell_counts`' grid order."""
-    counts = cell_counts(people, edges=edges)[list(CELL_COLUMNS)]
+def cell_grid(people: pd.DataFrame, axes: CellAxes) -> tuple[tuple[str, str, int], ...]:
+    """Every cell of `axes` and the label, in `cell_counts`' grid order."""
+    counts = cell_counts(people, axes=axes)[list(axes.columns)]
     return tuple(
-        (str(band), str(sex), int(label))
-        for band, sex, label in counts.itertuples(index=False, name=None)
+        (str(first), str(second), int(label))
+        for first, second, label in counts.itertuples(index=False, name=None)
     )
 
 

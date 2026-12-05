@@ -22,7 +22,8 @@ import pandas as pd
 from bko.bkb.fusion import fuse, is_source
 from bko.bkb.inference import instantiate
 from bko.bkb.structure import BKB, SNode
-from bko.datasets.cells import COUNT_COLUMNS
+from bko.datasets.cells import COUNT_COLUMNS, LABEL
+from bko.gaps.errors import GapError
 from bko.gaps.observe import Observed, dataset_fragment
 from bko.ontology.fragments import INDIVIDUAL, is_a_fragment, scope_of
 from bko.ontology.terms import Ontology
@@ -45,24 +46,24 @@ class Statement:
 
 @dataclass(frozen=True, slots=True)
 class CellGap:
-    """An age-sex subgroup-label cell holding fewer records than the threshold.
+    """A subgroup-label cell holding fewer records than the threshold.
 
     Attributes:
-        age_band: The band's label.
-        sex: `female` or `male`.
+        first: The cell's first-axis label, such as an age band.
+        second: The cell's second-axis label, such as `female` or `male`.
         target: The label, 0 or 1.
         count: The records it holds.
     """
 
-    age_band: str
-    sex: str
+    first: str
+    second: str
     target: int
     count: int
 
     @property
     def cell(self) -> tuple[str, str, int]:
         """The cell without its count: what two lists compare it by."""
-        return (self.age_band, self.sex, self.target)
+        return (self.first, self.second, self.target)
 
 
 def ontology_fragments(
@@ -165,10 +166,13 @@ def ungrounded(fused: BKB, held: Collection[str]) -> tuple[Statement, ...]:
 
 def count_gaps(counts: pd.DataFrame) -> tuple[CellGap, ...]:
     """The cells a `bko.datasets.cells.cell_counts` frame flags underrepresented, in its order."""
-    rows = counts[list(COUNT_COLUMNS)].itertuples(index=False, name=None)
+    if counts.columns[2] != LABEL:
+        msg = f"cell counts must carry {LABEL!r} third, not columns {list(counts.columns)}"
+        raise GapError(msg)
+    rows = counts[[*counts.columns[:3], *COUNT_COLUMNS[3:]]].itertuples(index=False, name=None)
     return tuple(
-        CellGap(age_band=str(band), sex=str(sex), target=int(target), count=int(count))
-        for band, sex, target, count, under in rows
+        CellGap(first=str(first), second=str(second), target=int(target), count=int(count))
+        for first, second, target, count, under in rows
         if under
     )
 

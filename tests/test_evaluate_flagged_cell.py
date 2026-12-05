@@ -30,9 +30,9 @@ TOY_RUN = Experiment(
 
 
 def test_a_flagged_cell_is_flagged_above_the_threshold():
-    assert flagged(TOY_TRAIN, TOY_RUN, edges=TOY.edges) == SHORT
+    assert flagged(TOY_TRAIN, TOY_RUN, axes=TOY.cell_axes) == SHORT
     named = dataclasses.replace(TOY_RUN, flagged_cell=FULL)
-    assert flagged(TOY_TRAIN, named, edges=TOY.edges) == (FULL,)
+    assert flagged(TOY_TRAIN, named, axes=TOY.cell_axes) == (FULL,)
 
 
 def test_the_flagged_cell_is_restored_to_fill_to():

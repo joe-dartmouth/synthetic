@@ -11,7 +11,7 @@ import pytest
 
 from bko.baselines.request import Method, Strata, plan
 from bko.datasets.ablation import removed_count
-from bko.datasets.cells import UNDERREPRESENTED_BELOW
+from bko.datasets.cells import UNDERREPRESENTED_BELOW, person_axes
 from bko.datasets.split import kept_count, split
 from bko.datasets.uci import UCI_FRAME
 from bko.evaluate.cllm import SHOW
@@ -182,23 +182,23 @@ def test_an_ablation_arm_may_be_judged_as_a_dry_run():
 
 @pytest.mark.parametrize("seed", [0, 1, 7])
 def test_the_gap_request_fills_each_flagged_cell_to_the_threshold(seed):
-    train = split(GRADED, seed=seed, edges=UCI_FRAME.edges).train
+    train = split(GRADED, seed=seed, axes=UCI_FRAME.cell_axes).train
     request = gap_request(train, E1, seed=seed, frame=UCI_FRAME, rows=(), source_name="")
     assert dict(request.quota) == {FLAGGED[0]: 18, FLAGGED[1]: 2}
     assert request.strata is Strata.CELL
     assert request.seed == seed
-    assert flagged(train, E1, edges=UCI_FRAME.edges) == FLAGGED
+    assert flagged(train, E1, axes=UCI_FRAME.cell_axes) == FLAGGED
 
 
 def test_the_gap_request_is_what_the_baselines_command_asks_for():
-    train = split(GRADED, seed=0, edges=UCI_FRAME.edges).train
+    train = split(GRADED, seed=0, axes=UCI_FRAME.cell_axes).train
     assert dict(
         gap_request(train, E1, seed=0, frame=UCI_FRAME, rows=(), source_name="").quota
     ) == dict(plan(train, 20, frame=UCI_FRAME).quota)
 
 
 def test_a_cell_at_the_threshold_is_not_filled():
-    train = split(GRADED, seed=0, edges=UCI_FRAME.edges).train
+    train = split(GRADED, seed=0, axes=UCI_FRAME.cell_axes).train
     lower = dataclasses.replace(E1, threshold=18, fill_to=18)
     assert dict(
         gap_request(train, lower, seed=0, frame=UCI_FRAME, rows=(), source_name="").quota
@@ -206,7 +206,7 @@ def test_a_cell_at_the_threshold_is_not_filled():
 
 
 def test_a_target_above_the_threshold_flags_by_the_threshold_and_fills_to_the_target():
-    train = split(GRADED, seed=0, edges=UCI_FRAME.edges).train
+    train = split(GRADED, seed=0, axes=UCI_FRAME.cell_axes).train
     dosed = dataclasses.replace(E1, fill_to=30)
     assert dict(
         gap_request(train, dosed, seed=0, frame=UCI_FRAME, rows=(), source_name="").quota
@@ -215,11 +215,13 @@ def test_a_target_above_the_threshold_flags_by_the_threshold_and_fills_to_the_ta
         FLAGGED[1]: 12,
     }
     edges = UCI_FRAME.edges
-    assert flagged(train, dosed, edges=edges) == flagged(train, E1, edges=edges)
+    assert flagged(train, dosed, axes=person_axes(edges)) == flagged(
+        train, E1, axes=person_axes(edges)
+    )
 
 
 def test_e1_requests_are_unchanged():
-    train = split(GRADED, seed=0, edges=UCI_FRAME.edges).train
+    train = split(GRADED, seed=0, axes=UCI_FRAME.cell_axes).train
     assert (E1.threshold, E1.fill_to) == (UNDERREPRESENTED_BELOW, UNDERREPRESENTED_BELOW)
     assert dict(gap_request(train, E1, seed=0, frame=UCI_FRAME, rows=(), source_name="").quota) == {
         FLAGGED[0]: 18,
@@ -234,7 +236,7 @@ def test_a_target_below_the_threshold_is_refused():
 
 def test_the_attempt_limit_scales_with_the_target():
     """An attempt may ask `budget` times its request's rows (`bko.evaluate.guided`)."""
-    train = split(GRADED, seed=0, edges=UCI_FRAME.edges).train
+    train = split(GRADED, seed=0, axes=UCI_FRAME.cell_axes).train
     rows = {
         target: gap_request(
             train,
@@ -250,13 +252,13 @@ def test_the_attempt_limit_scales_with_the_target():
 
 
 def test_nothing_to_fill_is_refused():
-    train = split(full_records(26), seed=0, edges=UCI_FRAME.edges).train
+    train = split(full_records(26), seed=0, axes=UCI_FRAME.cell_axes).train
     with pytest.raises(EvaluationError, match="nothing to fill"):
         gap_request(train, E1, seed=0, frame=UCI_FRAME, rows=(), source_name="")
 
 
 def test_the_replica_asks_for_every_cells_training_count():
-    train = split(GRADED, seed=0, edges=UCI_FRAME.edges).train
+    train = split(GRADED, seed=0, axes=UCI_FRAME.cell_axes).train
     request = replica_request(train, E1, seed=3, frame=UCI_FRAME)
     assert request.rows == len(train)
     assert request.seed == 3
@@ -264,7 +266,7 @@ def test_the_replica_asks_for_every_cells_training_count():
 
 
 def test_a_capped_replica_asks_kept_count_per_cell():
-    train = split(GRADED, seed=0, edges=UCI_FRAME.edges).train
+    train = split(GRADED, seed=0, axes=UCI_FRAME.cell_axes).train
     cap = len(train) // 2
     capped = dataclasses.replace(E1, replica_rows=cap)
     request = replica_request(train, capped, seed=3, frame=UCI_FRAME)
@@ -278,7 +280,7 @@ def test_a_capped_replica_asks_kept_count_per_cell():
 
 
 def test_no_cap_keeps_the_whole_split_replica():
-    train = split(GRADED, seed=0, edges=UCI_FRAME.edges).train
+    train = split(GRADED, seed=0, axes=UCI_FRAME.cell_axes).train
     request = replica_request(train, E1, seed=3, frame=UCI_FRAME)
     assert request.rows == len(train)
 
@@ -763,7 +765,7 @@ def test_e1_and_e3_keep_0_5(name):
 
 
 def test_score_holdout_calls_positives_at_the_experiments_cutoff():
-    parts = split(GRADED, seed=0, edges=UCI_FRAME.edges)
+    parts = split(GRADED, seed=0, axes=UCI_FRAME.cell_axes)
     experiment = dataclasses.replace(
         SMALL, arms=("none",), candidate="none", comparators=(), replica_arms=()
     )
@@ -783,7 +785,7 @@ def test_score_holdout_calls_positives_at_the_experiments_cutoff():
 
 
 def test_score_holdout_calls_a_replicas_positives_at_the_experiments_cutoff():
-    parts = split(GRADED, seed=0, edges=UCI_FRAME.edges)
+    parts = split(GRADED, seed=0, axes=UCI_FRAME.cell_axes)
     experiment = dataclasses.replace(
         SMALL, arms=("none", "smote"), candidate="none", comparators=(), replica_arms=("smote",)
     )

@@ -145,8 +145,8 @@ def train_of(experiment: Experiment, holdout: int) -> pd.DataFrame:
     """`VARIED`'s training rows on `holdout`, as the harness prepares them."""
     with zipfile.ZipFile(io.BytesIO(VARIED)) as bundle:
         records = complete_records(parse_cleveland(bundle.read(MEMBER).decode("ascii")))
-    parts = split(records, seed=holdout, edges=UCI_FRAME.edges)
-    return prepared(parts, experiment, edges=UCI_FRAME.edges).ablated.train
+    parts = split(records, seed=holdout, axes=UCI_FRAME.cell_axes)
+    return prepared(parts, experiment, axes=UCI_FRAME.cell_axes).ablated.train
 
 
 def lines_of(root: Path, folder: str, holdout: int, arm: str, fill: str) -> list[Candidate]:
@@ -163,7 +163,7 @@ def test_a_direct_trace_holds_each_records_concepts_shares_and_sources(root):
     code, found = trace(root, "mixed", "--holdout", "0", "--arm", DIRECT_ARM)
     assert code == 0
     train = train_of(MIXED, 0)
-    cells = record_cells(train, ROWS, name="t", edges=UCI_FRAME.edges)
+    cells = record_cells(train, ROWS, name="t", axes=UCI_FRAME.cell_axes)
     concepts = by_concept(ROWS)
     lines = lines_of(root, "mixed", 0, DIRECT_ARM, "gap")
     assert len(found) == sum(line.outcome == KEPT for line in lines) > 0
@@ -478,8 +478,8 @@ def test_a_direct_record_names_its_request_fallback_and_s_nodes(root):
     train = train_of(MIXED, 0)
     request = gap_request(train, MIXED, seed=0, frame=UCI_FRAME, rows=(), source_name="")
     attempt, seed = arm_seed(root / "mixed", 0, DIRECT_ARM)
-    cells = record_cells(train, ROWS, name=SOURCE, edges=UCI_FRAME.edges)
-    keys = cell_keys(train, edges=UCI_FRAME.edges)
+    cells = record_cells(train, ROWS, name=SOURCE, axes=UCI_FRAME.cell_axes)
+    keys = cell_keys(train, axes=UCI_FRAME.cell_axes)
     assert any(record["fallback"] for record in found), "the fixture falls back"
     for record in found:
         cell = next(c for c in request.quota if cell_key(c) == record["cell"])

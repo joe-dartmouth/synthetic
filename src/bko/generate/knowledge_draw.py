@@ -26,7 +26,7 @@ from typing import Final
 import numpy as np
 
 from bko.datasets.cells import SEXES, age_band_labels
-from bko.datasets.frames import FrameSpec
+from bko.datasets.frames import FrameSpec, require_person
 from bko.gaps.observe import Cell, by_concept, cell_key
 from bko.gaps.shares import label_only, nested
 from bko.generate.draws import Draw
@@ -95,10 +95,12 @@ def kb_sample(
         Each cell's draws, in quota order; no draw names a source or a fallback field.
 
     Raises:
+        ContractError: As `require_person`, if `frame` names its own cell axes.
         ValueError: As `kb_check`, `nested` and `bko.generate.logic.components`.
         SamplingError: If a group has no codebook tuple showing a drawn pattern, or a cell's band
             holds no integer inside `age_range`.
     """
+    require_person(frame, "bko-kb")
     kb_check(rows, frame)
     plan = _Knowledge(tuple(rows), ontologies, frame)
     holdout, fill = (-1, "none") if tag is None else tag

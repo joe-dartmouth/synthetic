@@ -33,7 +33,7 @@ type _Used = Counter[tuple[tuple[str, ...], int]]
 
 @dataclass(frozen=True, slots=True, eq=False)
 class _Group:
-    """A label's training records: observed, as records, and each record's age band."""
+    """A label's training records: observed, as records, and each record's first-axis label."""
 
     observed: Observed
     records: list[_Source]

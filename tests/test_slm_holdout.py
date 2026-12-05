@@ -48,7 +48,7 @@ def _scored(tmp_path: Path, caplog, experiment: Experiment) -> tuple[Request, Ev
 
 def _prepared(tmp_path: Path, request: Request, reach: EvaluateContext) -> Prepared:
     data = load(Dataset.UCI, tmp_path / "data", reach)
-    return prepared(held_split(data, request.holdout), THREE_ARMS, edges=data.frame.edges)
+    return prepared(held_split(data, request.holdout), THREE_ARMS, axes=data.frame.cell_axes)
 
 
 @pytest.fixture

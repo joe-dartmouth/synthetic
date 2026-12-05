@@ -9,10 +9,19 @@ from fractions import Fraction
 import pandas as pd
 import pytest
 
-from bko.datasets.ablation import AblationSpec, ablate, cases, only, removal_order, without
+from bko.datasets.ablation import (
+    AblationSpec,
+    ablate,
+    cases,
+    only,
+    removal_order,
+    thinned,
+    without,
+)
 from bko.datasets.errors import DatasetError
 from bko.datasets.synthea import ISCHEMIC_HEART_DISEASE, load_population
 from tests._datasets_fixtures import SMALL_POPULATION, condition, patient, synthea_tables
+from tests._frame_fixtures import NONPERSON, nonperson_records
 
 
 pytestmark = pytest.mark.filterwarnings("error::FutureWarning")
@@ -191,3 +200,15 @@ def test_only_and_without_split_a_population_and_its_rows(population):
     assert set(alone.conditions["patient"]) == {"p1", "p2"}
     assert not set(rest.patients.index) & set(chosen)
     assert len(alone.conditions) + len(rest.conditions) == len(population.conditions)
+
+
+def test_the_removed_cell_rule_reads_a_frames_axes():
+    records = nonperson_records()
+    kept, removed = thinned(
+        records, cell=("local", "high", 1), axes=NONPERSON.cell_axes, fraction=0.5, seed=0
+    )
+    assert len(removed) == 3
+    assert set(map(tuple, removed[["vector", "access", "target"]].to_numpy().tolist())) == {
+        (2, 1, 1)
+    }
+    assert len(kept) + len(removed) == len(records)

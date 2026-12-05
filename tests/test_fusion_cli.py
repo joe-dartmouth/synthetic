@@ -248,7 +248,7 @@ def test_a_requested_cell_nothing_joins_is_warned(tmp_path, caplog):
 def held_out_angina(tmp_path: Path) -> bytes:
     """`UCI_X` with angina in the held-out young women without the condition, and no others."""
     training_split(tmp_path / "probe", UCI_X)
-    test = split(load_uci(tmp_path / "probe", source=pin(UCI_X)), edges=UCI_FRAME.edges).test
+    test = split(load_uci(tmp_path / "probe", source=pin(UCI_X)), axes=UCI_FRAME.cell_axes).test
     held = set(test[(test["age"] == 40) & (test["sex"] == 0)].index)
     assert held
     lines: list[str] = []
@@ -259,7 +259,7 @@ def held_out_angina(tmp_path: Path) -> bytes:
             lines.append(cleveland_line(age=age, sex=sex, num=num, cp=cp))
     data = archive("\n".join(lines) + "\n")
     training_split(tmp_path / "rebuilt", data)
-    rebuilt = split(load_uci(tmp_path / "rebuilt", source=pin(data)), edges=UCI_FRAME.edges).test
+    rebuilt = split(load_uci(tmp_path / "rebuilt", source=pin(data)), axes=UCI_FRAME.cell_axes).test
     assert set(rebuilt[(rebuilt["age"] == 40) & (rebuilt["sex"] == 0)].index) == held
     assert set(rebuilt.loc[sorted(held), "cp"]) == {1}
     return data

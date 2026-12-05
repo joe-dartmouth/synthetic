@@ -107,7 +107,7 @@ def trace(
     current = experiment_line(run, experiment, models, frame=frame.name)
     check_folders(folder, [], run=run, current=current, data=data, uci=uci)
     parts = held_split(data, fill.holdout)
-    ablated = prepared(parts, experiment, edges=frame.edges).ablated
+    ablated = prepared(parts, experiment, axes=frame.cell_axes).ablated
     if split_line(ablated) != folder.splits[fill.holdout]:
         msg = (
             f"holdout {fill.holdout}'s split is not {folder.path}'s {folder.splits[fill.holdout]!r}"

@@ -304,7 +304,7 @@ class Attempt:
         kept = rows.loc[[reason is None for reason in reasons]]
         if self.rank is not None:
             self._valid[cell] += [(first + int(at), kept.loc[[at]]) for at in kept.index]
-        keys = stratum_keys(kept, Strata.CELL, edges=frame.edges)
+        keys = stratum_keys(kept, Strata.CELL, axes=frame.cell_axes)
         for stratum in dict.fromkeys(keys):
             self.kept[stratum].append(kept.loc[[key == stratum for key in keys]])
         return frozenset(line for line in assessed.lines if line is not None)

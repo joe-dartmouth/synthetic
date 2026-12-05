@@ -2,13 +2,14 @@
 
 A frame's records have its `features` and its label, each a number. Generation, evaluation and
 validation require a frame, and the baselines read it from their request, which defaults to UCI's
-(`bko.datasets.uci.UCI_FRAME`), so another dataset runs through them without editing them. A cell is
-always an age band, a sex and the label (`bko.datasets.cells`), so a frame holds only its band
-edges. ADR `research/uci-evaluation-frame` records why. `check_records` refuses records whose
-columns or codes a frame does not hold. Beside the standard library it imports
-`bko.datasets.cells` (`LABEL`, `LABEL_CODES`, `SEXES`), which loads pandas, and
-`bko.datasets.errors` (`ContractError`). `digest` hashes a frame's records and `log_data` logs
-the one `data` line that names them.
+(`bko.datasets.uci.UCI_FRAME`), so another dataset runs through them without editing them. A
+frame's cells cross its `cell_axes` with the label (`bko.datasets.cells`): an age band at its band
+edges by a sex (ADR `research/uci-evaluation-frame` records why), unless the frame names its own
+`axes`, which `require_person` refuses for a reader that reads person cells only.
+`check_records` refuses records whose columns or codes a frame does not hold. Beside the standard
+library it imports `bko.datasets.cells` (`LABEL`, `LABEL_CODES`, `SEXES`, `BandedAxis`,
+`CellAxes`, `person_axes`), which loads pandas, and `bko.datasets.errors` (`ContractError`).
+`digest` hashes a frame's records and `log_data` logs the one `data` line that names them.
 """
 
 from __future__ import annotations
@@ -18,11 +19,12 @@ import json
 from collections import Counter
 from collections.abc import Mapping
 from dataclasses import dataclass
+from functools import cache
 from itertools import pairwise
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Final
 
-from bko.datasets.cells import LABEL, LABEL_CODES, SEXES
+from bko.datasets.cells import LABEL, LABEL_CODES, SEXES, BandedAxis, CellAxes, person_axes
 from bko.datasets.errors import ContractError
 
 
@@ -61,12 +63,14 @@ class RangeConstraint:
 
 @dataclass(frozen=True, slots=True, eq=False)
 class FrameSpec:
-    """A dataset's columns, codes, ranges, precision, label and age band edges.
+    """A dataset's columns, codes, ranges, precision, label and cell axes.
 
-    A cell is always an age band, a sex and the label (`bko.datasets.cells`), so every frame has a
-    numeric `age`, a categorical `sex` with `SEXES`' meanings and `LABEL` with `LABEL_CODES`; only
-    the band edges vary (ADR `research/uci-evaluation-frame`). Frames compare by identity, and
-    their mappings are read-only copies, so a stage can cache what it derives from one.
+    A cell crosses the frame's `cell_axes` with the label (`bko.datasets.cells`), and every frame
+    has `LABEL` with `LABEL_CODES`. Without `axes` the cells are an age band at `edges` by a sex,
+    so the frame has a numeric `age` and a categorical `sex` with `SEXES`' meanings (ADR
+    `research/uci-evaluation-frame`); with `axes` they are its two axes and `edges` is `()`.
+    Frames compare by identity, and their mappings are read-only copies, so a stage can cache
+    what it derives from one.
 
     Attributes:
         name: The frame's name, as reports write it.
@@ -80,11 +84,12 @@ class FrameSpec:
         ranges: One plausible range per numeric feature.
         label_codes: The label's codes, ascending.
         label_meanings: Each label code's meaning.
-        edges: The age band starts (`bko.datasets.cells.age_band_labels`).
+        edges: The age band starts (`bko.datasets.cells.age_band_labels`), or `()` with `axes`.
         study: What the records are synthesized for, as the system prompt's opening names it
             after "a study of".
         cohort: Who one record is, as the opening names it after "Each record is one".
         label: The binary label column.
+        axes: The frame's own cell axes, or `None` for the person axes at `edges`.
     """
 
     name: str
@@ -102,6 +107,7 @@ class FrameSpec:
     study: str
     cohort: str
     label: str = LABEL
+    axes: CellAxes | None = None
 
     def __post_init__(self) -> None:
         """Snapshot the mappings read-only, then refuse values that contradict each other.
@@ -110,14 +116,15 @@ class FrameSpec:
         `label_meanings`, so a cache keyed by the frame cannot go stale.
 
         Raises:
-            ValueError: If the frame breaks the cell machinery's fixed shape (the label is not
-                `LABEL`, its codes are not `LABEL_CODES`, `age` is not numeric, `sex` is not
-                categorical with `SEXES`' meanings) or its own consistency: a column is
-                `SAMPLE_WEIGHT`; the label is a feature; a numeric or categorical field is not a
-                feature; a field is both, or a feature neither; a fractional field is not
-                numeric; a categorical field has no codes; a numeric field has other than one
-                range, or a range names another field or runs from above its high; a column has
-                no description; or the edges are not strictly increasing.
+            ValueError: If the frame breaks the cell machinery's fixed shape or its own
+                consistency. Shape: the label is not `LABEL` or its codes are not `LABEL_CODES`;
+                without `axes`, `age` is not numeric, `sex` is not categorical with `SEXES`'
+                meanings or the edges are not strictly increasing; with `axes`, any rule of
+                `_check_axes`. Consistency: a column is `SAMPLE_WEIGHT`; the label is a feature;
+                a numeric or categorical field is not a feature; a field is both, or a feature
+                neither; a fractional field is not numeric; a categorical field has no codes; a
+                numeric field has other than one range, or a range names another field or runs
+                from above its high; a column has no description.
         """
         codebook = {name: MappingProxyType(dict(codes)) for name, codes in self.codebook.items()}
         object.__setattr__(self, "codebook", MappingProxyType(codebook))
@@ -129,8 +136,39 @@ class FrameSpec:
         for name in self.columns:
             if name not in self.descriptions:
                 self._refuse(f"column {name} has no description")
-        if not self.edges or any(low >= high for low, high in pairwise(self.edges)):
+        if self.axes is not None:
+            self._check_axes(self.axes)
+        elif not self.edges or any(low >= high for low, high in pairwise(self.edges)):
             self._refuse(f"edges {self.edges} are not strictly increasing")
+
+    def _check_axes(self, axes: CellAxes) -> None:
+        """Refuse own axes the frame cannot hold: edges beside them, or a field it lacks.
+
+        `edges` must be `()`; each axis field a feature, a banded one numeric, a coded one
+        categorical with the axis's codes; the two axes read different fields (one field twice
+        leaves a diagonal grid); and the two axis names distinct and not `LABEL`. `BandedAxis`
+        refuses its own edges and `CellAxes` a second axis that is not coded.
+        """
+        if self.edges:
+            self._refuse(f"it names its own axes, so its edges {self.edges} must be ()")
+        for axis in (axes.first, axes.second):
+            if axis.field not in self.features:
+                self._refuse(f"axis field {axis.field} is not a feature")
+            if isinstance(axis, BandedAxis):
+                if axis.field not in self.numeric:
+                    self._refuse(f"banded axis field {axis.field} is not numeric")
+            elif axis.field not in self.categorical:
+                self._refuse(f"coded axis field {axis.field} is not categorical")
+            elif dict(self.codebook[axis.field]) != dict(axis.codes):
+                self._refuse(f"axis {axis.name} codes are not field {axis.field}'s codes")
+        if axes.first.field == axes.second.field:
+            self._refuse(
+                f"axes {axes.first.name} and {axes.second.name} read the same field "
+                f"{axes.first.field}"
+            )
+        names = (axes.first.name, axes.second.name)
+        if names[0] == names[1] or LABEL in names:
+            self._refuse(f"axis names {names} repeat or name {LABEL}")
 
     def _refuse(self, problem: str) -> None:
         msg = f"frame {self.name}: {problem}"
@@ -157,9 +195,9 @@ class FrameSpec:
                 self._refuse(f"field {name} is both numeric and categorical")
             if name not in self.numeric and name not in self.categorical:
                 self._refuse(f"feature {name} is neither numeric nor categorical")
-        if "age" not in self.numeric:
+        if self.axes is None and "age" not in self.numeric:
             self._refuse("cell field age is not numeric")
-        if "sex" not in self.categorical:
+        if self.axes is None and "sex" not in self.categorical:
             self._refuse("cell field sex is not categorical")
         for name in self.fractional:
             if name not in self.numeric:
@@ -167,7 +205,7 @@ class FrameSpec:
         for name in self.categorical:
             if name not in self.codebook:
                 self._refuse(f"categorical field {name} has no codes")
-        if dict(self.codebook["sex"]) != dict(SEXES):
+        if self.axes is None and dict(self.codebook["sex"]) != dict(SEXES):
             self._refuse(f"sex codes {dict(self.codebook['sex'])} are not {dict(SEXES)}")
 
     def _check_ranges(self) -> None:
@@ -187,11 +225,41 @@ class FrameSpec:
         return (*self.features, self.label)
 
     @property
+    def cell_axes(self) -> CellAxes:
+        """The axes the frame's cells cross: its own `axes`, else an age band at `edges` by sex."""
+        return _person_axes(self.edges) if self.axes is None else self.axes
+
+    @property
     def dtypes(self) -> Mapping[str, str]:
         """Each column's dtype: fractional fields as float64, every other column as int64."""
         return MappingProxyType(
             {name: "float64" if name in self.fractional else "int64" for name in self.columns}
         )
+
+
+@cache
+def _person_axes(edges: tuple[int, ...]) -> CellAxes:
+    """`person_axes(edges)`, built once per edges, since a draw reads a frame's axes per field."""
+    return person_axes(edges)
+
+
+def require_person(frame: FrameSpec, reader: str) -> None:
+    """Refuse a frame that names its own axes, for a reader that reads person cells only.
+
+    Args:
+        frame: The frame the reader was given.
+        reader: What reads it, as the refusal names it.
+
+    Raises:
+        ContractError: If `frame.axes` is set, naming `reader` and the frame's two axis names.
+    """
+    if frame.axes is not None:
+        first, second = frame.axes.first.name, frame.axes.second.name
+        msg = (
+            f"{reader} reads person cells only, an age band by a sex, but frame {frame.name}'s "
+            f"cells are {first} by {second}"
+        )
+        raise ContractError(msg)
 
 
 def check_records(records: pd.DataFrame, frame: FrameSpec) -> None:

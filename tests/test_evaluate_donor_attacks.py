@@ -341,8 +341,8 @@ def _donors_of(
     if sha is not None:
         fill = Fill(0, arm, re.sub(r" sha256=\w+", f" sha256={sha}", fill.line))
     frame = data.frame
-    parts = split(data.records, seed=0, edges=frame.edges)
-    train = prepared(parts, named.experiment, edges=frame.edges).ablated.train
+    parts = split(data.records, seed=0, axes=frame.cell_axes)
+    train = prepared(parts, named.experiment, axes=frame.cell_axes).ablated.train
     request = gap_request(train, named.experiment, seed=0, frame=frame, rows=(), source_name="")
     edited = lines(list(read.lines[0, arm, "gap"]))
     rows = rebuilt(edited, dataclasses.replace(request, seed=fill.seed), where="the fill")
@@ -508,8 +508,8 @@ def test_a_pram_row_its_own_line_dropped_pairs_the_rest_with_their_draws(prammed
 
     named = named_run("g2", ctx)
     data = load(named.dataset, folder.parent / "data", named)
-    parts = split(data.records, seed=0, edges=UCI_FRAME.edges)
-    train = prepared(parts, named.experiment, edges=UCI_FRAME.edges).ablated.train
+    parts = split(data.records, seed=0, axes=UCI_FRAME.cell_axes)
+    train = prepared(parts, named.experiment, axes=UCI_FRAME.cell_axes).ablated.train
     request = gap_request(train, named.experiment, seed=0, frame=UCI_FRAME, rows=(), source_name="")
     fill = select(read_folder(folder), holdout=0, arm=PRAM_ARM)
     lines = drop_first(list(read_folder(folder).lines[0, PRAM_ARM, "gap"]))

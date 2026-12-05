@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING
 import pandas as pd
 
 from bko.baselines.request import Request, Strata, Stratum
-from bko.datasets.cells import UNDERREPRESENTED_BELOW, counts_by_cell
+from bko.datasets.cells import UNDERREPRESENTED_BELOW, CellAxes, counts_by_cell
 from bko.datasets.frames import FrameSpec
 from bko.datasets.split import dropped_count, kept_count
 from bko.evaluate.errors import EvaluationError
@@ -29,16 +29,14 @@ if TYPE_CHECKING:
 logger = logging.getLogger("bko.evaluate")
 
 
-def flagged(
-    train: pd.DataFrame, experiment: Experiment, *, edges: Sequence[int]
-) -> tuple[Stratum, ...]:
-    """The cells under `edges` holding fewer than `experiment.threshold` records, in grid order.
+def flagged(train: pd.DataFrame, experiment: Experiment, *, axes: CellAxes) -> tuple[Stratum, ...]:
+    """The cells of `axes` holding fewer than `experiment.threshold` records, in grid order.
 
     With `experiment.flagged_cell` set, that cell alone, whatever its count.
     """
     if experiment.flagged_cell is not None:
         return (experiment.flagged_cell,)
-    return tuple(_short(train, experiment, edges=edges))
+    return tuple(_short(train, experiment, axes=axes))
 
 
 def gap_request(
@@ -80,7 +78,7 @@ def gap_request(
             train, experiment, seed=seed, frame=frame, rows=rows, source_name=source_name, log=log
         )
     elif share is not None:
-        cells = _cells(train, edges=frame.edges)
+        cells = _cells(train, axes=frame.cell_axes)
         quota = {cell: asked for cell, count, _ in cells if (asked := dropped_count(count, share))}
         if not quota:
             msg = f"at holdout {seed}, the synthetic share {share} drops no training row;"
@@ -89,7 +87,7 @@ def gap_request(
     elif experiment.flagged_cell is not None:
         quota = _restored(train, experiment, experiment.flagged_cell, frame=frame)
     else:
-        quota = _short(train, experiment, edges=frame.edges)
+        quota = _short(train, experiment, axes=frame.cell_axes)
         if not quota:
             msg = f"at holdout {seed}, no cell holds fewer than {experiment.threshold} training"
             msg += " records; nothing to fill"
@@ -112,7 +110,7 @@ def _ruled(
     if not rows:
         msg = f"quota rule {rule} reads the cells' fused shares, so it needs the data's field rows"
         raise EvaluationError(msg)
-    counts = counts_by_cell(train, edges=frame.edges)
+    counts = counts_by_cell(train, axes=frame.cell_axes)
     cells = tuple(cell for cell, count in counts.items() if count < experiment.threshold)
     found = asks(train, cells, rule, name=source_name, rows=rows, frame=frame, counts=counts)
     for cell in cells if log else ():
@@ -146,7 +144,7 @@ def replica_request(
     cells may sum to a few rows off it; a cap above the training rows asks more rows than they
     hold, at the same share.
     """
-    quota = {cell: count for cell, count, _ in _cells(train, edges=frame.edges) if count}
+    quota = {cell: count for cell, count, _ in _cells(train, axes=frame.cell_axes) if count}
     if experiment.replica_rows is not None:
         share = Fraction(experiment.replica_rows, len(train))
         quota = {cell: kept_count(count, share) for cell, count in quota.items()}
@@ -156,7 +154,7 @@ def replica_request(
 def _restored(
     train: pd.DataFrame, experiment: Experiment, cell: Stratum, *, frame: FrameSpec
 ) -> dict[Stratum, int]:
-    counts = {found: count for found, count, _ in _cells(train, edges=frame.edges)}
+    counts = {found: count for found, count, _ in _cells(train, axes=frame.cell_axes)}
     if cell not in counts:
         msg = f"the flagged cell {cell} is not a cell of the frame {frame.name}"
         raise EvaluationError(msg)
@@ -170,12 +168,10 @@ def _restored(
     return {cell: asked}
 
 
-def _short(
-    train: pd.DataFrame, experiment: Experiment, *, edges: Sequence[int]
-) -> dict[Stratum, int]:
+def _short(train: pd.DataFrame, experiment: Experiment, *, axes: CellAxes) -> dict[Stratum, int]:
     return {
         cell: experiment.fill_to - count
-        for cell, count, short in _cells(train, experiment.threshold, edges=edges)
+        for cell, count, short in _cells(train, experiment.threshold, axes=axes)
         if short
     }
 
@@ -184,7 +180,7 @@ def _cells(
     train: pd.DataFrame,
     below: int = UNDERREPRESENTED_BELOW,
     *,
-    edges: Sequence[int],
+    axes: CellAxes,
 ) -> list[tuple[Stratum, int, bool]]:
-    counts = counts_by_cell(train, edges=edges)
+    counts = counts_by_cell(train, axes=axes)
     return [(cell, count, count < below) for cell, count in counts.items()]

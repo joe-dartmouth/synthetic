@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import hashlib
 import logging
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
@@ -25,6 +25,7 @@ from typing import Final, Protocol, assert_never
 import pandas as pd
 
 from bko.datasets.acs import ACS_NAME
+from bko.datasets.cells import CellAxes
 from bko.datasets.diabetes import load_diabetes
 from bko.datasets.fetch import UrlOpener, ensure
 from bko.datasets.frames import FrameSpec, check_records, digest, digested, log_data
@@ -217,7 +218,7 @@ def held_digest(records: pd.DataFrame, held: frozenset[int]) -> str:
 
 
 def held_split(data: Data, seed: int) -> Split:
-    """Holdout `seed`'s split of `data`'s records under its frame's edges.
+    """Holdout `seed`'s split of `data`'s records under its frame's cell axes.
 
     `bko.datasets.split.split` when `data.held` is None, else `bko.datasets.split.fixed`, the
     same test records at every seed.
@@ -225,11 +226,11 @@ def held_split(data: Data, seed: int) -> Split:
     Raises:
         ContractError: As `fixed`, if a held id is not among the records.
     """
-    return records_split(data.records, held=data.held, seed=seed, edges=data.frame.edges)
+    return records_split(data.records, held=data.held, seed=seed, axes=data.frame.cell_axes)
 
 
 def records_split(
-    records: pd.DataFrame, *, held: frozenset[int] | None, seed: int, edges: Sequence[int]
+    records: pd.DataFrame, *, held: frozenset[int] | None, seed: int, axes: CellAxes
 ) -> Split:
     """`held_split` of bare records: `split` when `held` is None, else `fixed`.
 
@@ -237,7 +238,7 @@ def records_split(
         ContractError: As `fixed`.
     """
     if held is None:
-        return split(records, seed=seed, edges=edges)
+        return split(records, seed=seed, axes=axes)
     return fixed(records, held=held, seed=seed)
 
 

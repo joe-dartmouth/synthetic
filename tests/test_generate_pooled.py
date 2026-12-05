@@ -239,7 +239,7 @@ def test_pool_all_pools_every_feature_but_age_and_sex():
 @pytest.mark.parametrize("spec", [DONOR, POOL_RANDOM, POOL_ALL], ids=["donor", "random", "all"])
 def test_at_an_emptied_cell_every_pooled_pick_reads_the_label_group(spec):
     train = varied()
-    keys = cell_keys(train, edges=UCI_FRAME.edges)
+    keys = cell_keys(train, axes=UCI_FRAME.cell_axes)
     inside = (keys[list(CELL_COLUMNS)].apply(tuple, axis=1) == YOUNG_WOMEN_1).to_numpy()
     assert inside.any()
     drawn = draw(spec, seed=2, quota={YOUNG_WOMEN_1: 25}, train=train.loc[~inside])

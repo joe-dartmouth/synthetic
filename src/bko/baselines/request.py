@@ -1,30 +1,23 @@
 """What a baseline is asked for: the strata, the rows each one gains, and the seed.
 
-A stratum is a cell (age band, sex and label, `bko.datasets.cells`) or a label alone. A method
-fills exactly the `Request` it is given, so methods given one request meet equal row counts stratum
-by stratum. The request carries the frame its rows belong to, whose band edges name its cells (ADR
-`research/baseline-augmentation-design`).
+A stratum is a cell (each cell axis and the label, `bko.datasets.cells`) or a label alone. A
+method fills exactly the `Request` it is given, so methods given one request meet equal row counts
+stratum by stratum. The request carries the frame its rows belong to, whose cell axes name its
+cells (ADR `research/baseline-augmentation-design`).
 """
 
 from __future__ import annotations
 
 import enum
-import itertools
 from collections import Counter
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import Final
 
 import pandas as pd
 
-from bko.datasets.cells import (
-    CELL_COLUMNS,
-    LABEL,
-    SEXES,
-    age_band_labels,
-    cell_keys,
-)
+from bko.datasets.cells import LABEL, CellAxes, cell_keys
 from bko.datasets.frames import FrameSpec
 
 
@@ -75,26 +68,25 @@ class Strata(enum.StrEnum):
     CELL = "cell"
     LABEL = "label"
 
-    @property
-    def columns(self) -> tuple[str, ...]:
-        """The `cell_keys` columns that name a stratum; each key ends with the label."""
-        return CELL_COLUMNS if self is Strata.CELL else (LABEL,)
+    def columns(self, axes: CellAxes) -> tuple[str, ...]:
+        """The `cell_keys` columns of `axes` that name a stratum; each ends with the label."""
+        return axes.columns if self is Strata.CELL else (LABEL,)
 
-    def grid(self, *, edges: Sequence[int]) -> tuple[Stratum, ...]:
-        """Every stratum under the band `edges`, in the grid order of `cell_counts`."""
+    def grid(self, *, axes: CellAxes) -> tuple[Stratum, ...]:
+        """Every stratum under `axes`, in the grid order of `cell_counts`."""
         if self is Strata.LABEL:
             return ((0,), (1,))
-        return tuple(itertools.product(age_band_labels(edges), SEXES.values(), (0, 1)))
+        return axes.grid((0, 1))
 
 
-def stratum_keys(frame: pd.DataFrame, strata: Strata, *, edges: Sequence[int]) -> list[Stratum]:
+def stratum_keys(frame: pd.DataFrame, strata: Strata, *, axes: CellAxes) -> list[Stratum]:
     """Return each row's stratum, in row order, computed from the row's own values.
 
     Raises:
-        ContractError: If an age, sex or label is outside what `cell_keys` accepts.
+        ContractError: If a cell axis value or label is outside what `cell_keys` accepts.
     """
-    cells = cell_keys(frame, edges=edges)
-    return list(zip(*(cells[column].tolist() for column in strata.columns), strict=True))
+    cells = cell_keys(frame, axes=axes)
+    return list(zip(*(cells[column].tolist() for column in strata.columns(axes)), strict=True))
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -105,8 +97,8 @@ class Request:
         quota: Rows to add per stratum, held read-only in grid order; only strata that gain rows.
         strata: What the quota is keyed by.
         seed: The seed every random choice in the method derives from.
-        frame: The frame the rows belong to: their columns, codes and precision, and the band
-            edges of its cells.
+        frame: The frame the rows belong to: their columns, codes and precision, and the axes
+            of its cells.
     """
 
     quota: Mapping[Stratum, int] = field(default_factory=dict)
@@ -121,7 +113,7 @@ class Request:
             ValueError: If a quota key is not a stratum of `strata`, a row count is below 1, or the
                 seed is outside `[0, SEED_LIMIT)`.
         """
-        grid = self.strata.grid(edges=self.frame.edges)
+        grid = self.strata.grid(axes=self.frame.cell_axes)
         for stratum, rows in self.quota.items():
             if stratum not in grid or not _is_int(rows) or rows < 1:
                 msg = (
@@ -179,6 +171,6 @@ def plan(
     frame: FrameSpec,
 ) -> Request:
     """Water-fill `rows` over the strata of `train`, a split of `frame`, into a `Request`."""
-    held = Counter(stratum_keys(train, strata, edges=frame.edges))
-    counts = {stratum: held[stratum] for stratum in strata.grid(edges=frame.edges)}
+    held = Counter(stratum_keys(train, strata, axes=frame.cell_axes))
+    counts = {stratum: held[stratum] for stratum in strata.grid(axes=frame.cell_axes)}
     return Request(quota=water_fill(counts, rows), strata=strata, seed=seed, frame=frame)

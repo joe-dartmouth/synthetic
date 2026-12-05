@@ -17,6 +17,7 @@ import pandas as pd
 import pytest
 
 from bko.baselines.request import Request
+from bko.datasets.cells import person_axes
 from bko.datasets.diabetes import load_diabetes
 from bko.datasets.fetch import default_data_dir
 from bko.datasets.split import split
@@ -65,8 +66,8 @@ def _request(name: str, seed: int) -> tuple[pd.DataFrame, Request, int]:
     """The training split, the gap request and the attempt budget of `name` at `seed`."""
     experiment = RUNS[name].experiment
     edges = DIABETES_FRAME.edges
-    parts = split(_loaded().copy(), seed=seed, edges=edges)
-    train = prepared(parts, experiment, edges=edges).ablated.train
+    parts = split(_loaded().copy(), seed=seed, axes=person_axes(edges))
+    train = prepared(parts, experiment, axes=person_axes(edges)).ablated.train
     return (
         train,
         gap_request(train, experiment, seed=seed, frame=DIABETES_FRAME, rows=(), source_name=""),
