@@ -2,7 +2,7 @@
 status: accepted
 topic: research
 created: 2026-11-26
-updated: 2026-11-26
+updated: 2026-12-05
 ---
 # A flagged cell's quota can be read from its fused shares and its neighbours' label split, beside the fixed fill
 
@@ -84,6 +84,14 @@ splits one call's rows across a field's values and never sets how many rows a ce
     `coverage-x8` as `coverage-two`, `coverage-four` and `coverage-eight`. Every
     E12 arm is free, so the sweep makes no paid call. The fixed fill is read from E12's own runs
     with `compare --beside`.
+11. **Supported rule.** A rule passes when, on each of its two E21 runs, `bko-direct`'s gap on
+    E6's cell, the mean over the run's 100 holdouts of the `representativeness` reading, is at
+    most 0.02 (`SHARE_FLOOR`), and the interval of `bko-direct`'s removed-cell recall contrast
+    against the fixed fill, as `compare --beside` reads the regression's `recall` on
+    `flagged-subgroups`, lies wholly above -0.0480, the control reading rule's margin. The
+    supported rule is the passing rule with the smallest mean `asked` over the 200 holdouts of
+    its two runs, read from their `quota-rule` lines. When no rule passes, none is supported and
+    a fill keeps `fill-to`. The boosting model's contrast is reported beside the regression's.
 
 ## Rationale
 
@@ -112,6 +120,13 @@ coverage rules are the ones that test whether far fewer rows recover the cell.
 Reusing E12's runs as the fixed fill holds every arm, split, seed and cutoff equal, so a paired
 reading isolates the rule. E6's own runs carry paid Messages arms; E12's arms are all free.
 
+The supported rule needs both tests. A gap above the share floor can hide a concept the coverage
+rule exists to draw, since a concept of share 0.02 is the least the count promises to show. The
+recall margin is the one every control contrast is read against
+([`docs/RESEARCH.md`](../../RESEARCH.md#control-reading-rule)), so a supported rule costs no more
+removed-cell recall than a control would be allowed to. A rule asks a different count per fraction
+and holdout, so its mean `asked` over both runs is the one number that orders the rules.
+
 ## Consequences
 
 * A run whose `quota_rule` is `fill-to` asks each flagged cell for `fill_to` less its count, its
@@ -132,6 +147,8 @@ reading isolates the rule. E6's own runs carry paid Messages arms; E12's arms ar
 | A per-concept bound, each concept's own (1 - p)^n at most 0.05 | It bounds each concept's miss alone, so the chance that some concept is missed grows with the concept count | 2026-11-26 |
 | A stopping rule inside the sampler | It would change the direct arms' draw and leave every other arm without the count; a count in the request reaches every arm | 2026-11-26 |
 | Registering the fixed fill again | E12's runs are the fixed fill at the same arms, splits and seeds; `compare --beside` reads them | 2026-11-26 |
+| The recall margin alone as the supported-rule test | A count could keep removed-cell recall and still lose the cell's concept shares | 2026-12-05 |
+| A gap no larger than the fixed fill's as the supported-rule test | The gap shrinks as the count grows, so only the largest counts could pass | 2026-12-05 |
 
 ## Enforcement
 

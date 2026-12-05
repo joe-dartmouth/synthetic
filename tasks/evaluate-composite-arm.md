@@ -29,7 +29,8 @@ The variants were each read alone. The method is their composition.
   and `bko-coherent` (E17).
 - The quota rule that unit
   [`evaluate-quota-sweep-results`](evaluate-quota-sweep-results.md)'s reading supports: the
-  smallest registered count within the measure's tolerance.
+  rule ADR [`research/share-based-quota`](../docs/adr/research/share-based-quota.md) Decision 11
+  names as supported.
 - Development `RUNS` entries on E6's and E3's frames, against `bko-direct`, and the
   [`docs/EVIDENCE.md`](../docs/EVIDENCE.md) entry's Configuration with status `not yet run`.
 - ADR [`research/bko-direct-candidate`](../docs/adr/research/bko-direct-candidate.md), revised in
