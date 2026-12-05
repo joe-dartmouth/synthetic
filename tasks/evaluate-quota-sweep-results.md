@@ -50,4 +50,7 @@ ADR [`research/share-based-quota`](../docs/adr/research/share-based-quota.md)); 
 ## Acceptance
 
 - The entry is `complete`, with the representativeness measure and recall at each count per arm.
+- The Result selects the supported rule by ADR
+  [`research/share-based-quota`](../docs/adr/research/share-based-quota.md) Decision 11, showing
+  each rule's gap and recall-interval tests and its mean `asked`, or records that none passes.
 - `make check` passes.

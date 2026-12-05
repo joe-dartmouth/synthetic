@@ -7,7 +7,7 @@ blocks: evaluate-composite-dev-results
 parallel_safe: true
 milestone: direct-method-research
 paid: false
-adrs: --
+adrs: research/share-based-quota
 ---
 
 # Add the bko-direct-2 arm, composing the variants that passed and the supported quota rule
@@ -30,7 +30,7 @@ The variants were each read alone. The method is their composition.
 - The quota rule that unit
   [`evaluate-quota-sweep-results`](evaluate-quota-sweep-results.md)'s reading supports: the
   rule ADR [`research/share-based-quota`](../docs/adr/research/share-based-quota.md) Decision 11
-  names as supported.
+  selects; when none passes, the arm keeps `fill-to`.
 - Development `RUNS` entries on E6's and E3's frames, against `bko-direct`, and the
   [`docs/EVIDENCE.md`](../docs/EVIDENCE.md) entry's Configuration with status `not yet run`.
 - ADR [`research/bko-direct-candidate`](../docs/adr/research/bko-direct-candidate.md), revised in

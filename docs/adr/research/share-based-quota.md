@@ -84,14 +84,19 @@ splits one call's rows across a field's values and never sets how many rows a ce
     `coverage-x8` as `coverage-two`, `coverage-four` and `coverage-eight`. Every
     E12 arm is free, so the sweep makes no paid call. The fixed fill is read from E12's own runs
     with `compare --beside`.
-11. **Supported rule.** A rule passes when, on each of its two E21 runs, `bko-direct`'s gap on
-    E6's cell, the mean over the run's 100 holdouts of the `representativeness` reading, is at
-    most 0.02 (`SHARE_FLOOR`), and the interval of `bko-direct`'s removed-cell recall contrast
-    against the fixed fill, as `compare --beside` reads the regression's `recall` on
-    `flagged-subgroups`, lies wholly above -0.0480, the control reading rule's margin. The
-    supported rule is the passing rule with the smallest mean `asked` over the 200 holdouts of
-    its two runs, read from their `quota-rule` lines. When no rule passes, none is supported and
-    a fill keeps `fill-to`. The boosting model's contrast is reported beside the regression's.
+11. **Supported rule.** A rule passes when, on each of its two E21 runs (thin and empty),
+    `bko-direct`'s gap on E6's cell, the mean over the run's holdouts of the `representativeness`
+    reading, is at most 0.02, a fixed threshold equal to `SHARE_FLOOR` today, and the interval of
+    `bko-direct`'s removed-cell recall contrast against the fixed fill, as `compare --beside`
+    reads the regression's `recall` on `flagged-subgroups` (not the `recall` column of
+    `representativeness.csv`), lies wholly above minus the
+    [control reading rule](../../RESEARCH.md#control-reading-rule)'s margin. A run that is not
+    read (a refused holdout, a refused pairing) or whose gap is undefined on any holdout fails
+    its rule. The supported rule is the passing rule with the smallest mean `asked` over both
+    runs' holdouts, read from the `quota-rule` lines of their slices' `score` logs (one line per
+    holdout, since E6 flags one cell, `asked=0` included; a `shared` rescore's log is not read);
+    a tie goes to the rule listed first in Decision 5. When no rule passes, none is supported and the composite arm keeps `fill-to`.
+    The boosting model's contrast is reported beside the regression's and decides nothing.
 
 ## Rationale
 
@@ -121,11 +126,13 @@ Reusing E12's runs as the fixed fill holds every arm, split, seed and cutoff equ
 reading isolates the rule. E6's own runs carry paid Messages arms; E12's arms are all free.
 
 The supported rule needs both tests. A gap above the share floor can hide a concept the coverage
-rule exists to draw, since a concept of share 0.02 is the least the count promises to show. The
-recall margin is the one every control contrast is read against
+rule exists to draw. The recall margin is the one every control contrast is read against
 ([`docs/RESEARCH.md`](../../RESEARCH.md#control-reading-rule)), so a supported rule costs no more
 removed-cell recall than a control would be allowed to. A rule asks a different count per fraction
-and holdout, so its mean `asked` over both runs is the one number that orders the rules.
+and holdout, so its mean `asked` over both runs is the one number that orders the rules. The
+first Reversal Condition asks a different question: whether any share-based rule adds anything
+against the fixed fill. Decision 11 asks which rule a fill should use, so it reads an absolute
+floor rather than the fixed fill's gap (Ruled Out).
 
 ## Consequences
 
@@ -135,7 +142,8 @@ and holdout, so its mean `asked` over both runs is the one number that orders th
   `contradictions <run>` rebuild a share-based request from the training split and the data's
   field rows, so each reads an E21 folder as it reads an E12 one.
 * The sweep reads representativeness and recall per rule; whether a count makes the cell
-  representative, and at what cost in recall, is E21's Result.
+  representative, and at what cost in recall, is E21's Result, which selects the supported rule
+  by Decision 11 or records that none passes.
 * The coverage rules ask far fewer rows than the fixed fill on E6's cell, so their flagged
   measures rest on fewer added rows.
 
@@ -171,6 +179,8 @@ and holdout, so its mean `asked` over both runs is the one number that orders th
   `tests/test_evaluate_quota_runs.py` (E21's runs, their slices, no paid arm and the reference
   arm), `tests/test_generate_direct.py` (`DRAW_DIGEST`) and `tests/test_evaluate_direct.py`
   (`ADDED_DIGEST`), the fixed fill's draw unchanged
+- Decision 11 is applied by hand in E21's Result in `docs/EVIDENCE.md`; no code computes it and
+  no test pins it
 
 ## Reversal Conditions
 
