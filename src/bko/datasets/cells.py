@@ -45,10 +45,11 @@ AGE_BAND_EDGES: Final = (55,)
 """Each edge starts a band, so `(55,)` gives the bands `<55` and `>=55`."""
 
 CELL_COLUMNS: Final = ("age_band", "sex", LABEL)
-"""The columns that name a cell."""
+"""The columns that name a person frame's cell; any frame's are its `CellAxes.columns`."""
 
 COUNT_COLUMNS: Final = (*CELL_COLUMNS, "count", "underrepresented")
-"""The columns of `cell_counts`."""
+"""The columns of `cell_counts` for a person frame; any frame's are its axes' columns, then
+`count` and `underrepresented`."""
 
 
 def age_band_labels(edges: Sequence[int]) -> tuple[str, ...]:
@@ -84,6 +85,15 @@ class BandedAxis:
     name: str
     edges: tuple[int, ...]
 
+    def __post_init__(self) -> None:
+        """Snapshot `edges` as a tuple and refuse edges that are empty or do not increase.
+
+        Raises:
+            ValueError: If `edges` is empty or not strictly increasing (`age_band_labels`).
+        """
+        object.__setattr__(self, "edges", tuple(self.edges))
+        age_band_labels(self.edges)
+
     @property
     def labels(self) -> tuple[str, ...]:
         """The band labels, lowest first."""
@@ -116,12 +126,16 @@ class CodedAxis:
     codes: Mapping[int, str]
 
     def __post_init__(self) -> None:
-        """Snapshot `codes` read-only and refuse a label no cell key can carry.
+        """Snapshot `codes` read-only and refuse codes no cell key can carry.
 
         Raises:
-            ValueError: If a label is empty or repeated, or holds `/`, `,` or whitespace.
+            ValueError: If `codes` is empty, or a label is empty or repeated, or holds `/`, `,`
+                or whitespace.
         """
         object.__setattr__(self, "codes", MappingProxyType(dict(self.codes)))
+        if not self.codes:
+            msg = f"axis {self.name} has no codes"
+            raise ValueError(msg)
         labels = list(self.codes.values())
         for text in labels:
             if not text or any(c in "/," or c.isspace() for c in text):
@@ -131,21 +145,26 @@ class CodedAxis:
             msg = f"axis {self.name}: labels {labels} repeat"
             raise ValueError(msg)
 
-    def code(self, label: str | int) -> int:
+    def __hash__(self) -> int:
+        """A hash consistent with `==`, which compares `codes` whatever their order."""
+        return hash((self.field, self.name, frozenset(self.codes.items())))
+
+    def code(self, label: str) -> int:
         """The code whose label is `label`, a cell key's part.
 
         Raises:
-            KeyError: If no code carries `label`.
+            KeyError: If no code carries `label`; the message names the axis and its labels.
         """
         for code, text in self.codes.items():
             if text == label:
                 return code
-        raise KeyError(label)
+        msg = f"axis {self.name} has no label {label!r} among {self.labels}"
+        raise KeyError(msg)
 
     @property
     def labels(self) -> tuple[str, ...]:
         """The labels, in codebook order."""
-        return tuple(self.codes[code] for code in self.codes)
+        return tuple(self.codes.values())
 
     def _label(self, frame: pd.DataFrame) -> np.ndarray:
         """Each row's label, refusing a value outside `codes`.
@@ -173,6 +192,16 @@ class CellAxes:
 
     first: Axis
     second: CodedAxis
+
+    def __post_init__(self) -> None:
+        """Refuse a second axis that is not coded: an added row takes its code from the cell.
+
+        Raises:
+            TypeError: If `second` is not a `CodedAxis`.
+        """
+        if not isinstance(self.second, CodedAxis):
+            msg = f"second axis {self.second.name} is not coded"
+            raise TypeError(msg)
 
     @property
     def columns(self) -> tuple[str, str, str]:

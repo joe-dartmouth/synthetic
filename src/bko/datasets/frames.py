@@ -144,10 +144,10 @@ class FrameSpec:
     def _check_axes(self, axes: CellAxes) -> None:
         """Refuse own axes the frame cannot hold: edges beside them, or a field it lacks.
 
-        `edges` must be `()`; each axis field a feature, a banded one numeric with strictly
-        increasing non-empty edges, a coded one categorical with the axis's codes; the two axes
-        read different fields (one field twice leaves a diagonal grid); and the two axis names
-        distinct and not `LABEL`.
+        `edges` must be `()`; each axis field a feature, a banded one numeric, a coded one
+        categorical with the axis's codes; the two axes read different fields (one field twice
+        leaves a diagonal grid); and the two axis names distinct and not `LABEL`. `BandedAxis`
+        refuses its own edges and `CellAxes` a second axis that is not coded.
         """
         if self.edges:
             self._refuse(f"it names its own axes, so its edges {self.edges} must be ()")
@@ -157,8 +157,6 @@ class FrameSpec:
             if isinstance(axis, BandedAxis):
                 if axis.field not in self.numeric:
                     self._refuse(f"banded axis field {axis.field} is not numeric")
-                if not axis.edges or any(a >= b for a, b in pairwise(axis.edges)):
-                    self._refuse(f"axis {axis.name} edges {axis.edges} are not strictly increasing")
             elif axis.field not in self.categorical:
                 self._refuse(f"coded axis field {axis.field} is not categorical")
             elif dict(self.codebook[axis.field]) != dict(axis.codes):

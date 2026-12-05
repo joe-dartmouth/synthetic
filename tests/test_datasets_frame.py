@@ -384,11 +384,6 @@ _ACCESS = CodedAxis("access", "access", dict(NONPERSON.codebook["access"]))
             CellAxes(BandedAxis("vector", "band", (1, 2)), _ACCESS),
             "banded axis field vector is not",
         ),
-        (CellAxes(BandedAxis("load", "band", ()), _ACCESS), "axis band edges .* not strictly"),
-        (
-            CellAxes(BandedAxis("load", "band", (50, 20)), _ACCESS),
-            "axis band edges .* not strictly",
-        ),
         (
             CellAxes(_VECTOR, CodedAxis("load", "load", {0: "a", 1: "b"})),
             "coded axis field load is not categorical",
@@ -412,8 +407,6 @@ _ACCESS = CodedAxis("access", "access", dict(NONPERSON.codebook["access"]))
     ],
     ids=[
         "banded-not-numeric",
-        "banded-no-edges",
-        "banded-edges-decrease",
         "coded-not-categorical",
         "codes-differ",
         "names-repeat",

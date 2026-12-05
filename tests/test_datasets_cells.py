@@ -18,6 +18,8 @@ from bko.datasets.cells import (
     LABEL_CODES,
     LABEL_MEANINGS,
     UNDERREPRESENTED_BELOW,
+    BandedAxis,
+    CellAxes,
     CodedAxis,
     age_band_labels,
     cell_counts,
@@ -376,5 +378,45 @@ def test_a_value_outside_a_frames_axis_codes_is_refused():
 def test_a_coded_axis_reads_a_label_back_to_its_code():
     axis = CodedAxis("vector", "vector", {0: "network", 3: "local"})
     assert axis.code("local") == 3
-    with pytest.raises(KeyError, match="adjacent"):
+    with pytest.raises(
+        KeyError, match=r"axis vector has no label 'adjacent' among \('network', 'local'\)"
+    ):
         axis.code("adjacent")
+
+
+def test_a_banded_second_axis_is_refused():
+    with pytest.raises(TypeError, match="second axis band is not coded"):
+        CellAxes(
+            CodedAxis("sex", "sex", {0: "female", 1: "male"}),
+            BandedAxis("age", "band", (55,)),  # ty: ignore[invalid-argument-type]
+        )
+
+
+@pytest.mark.parametrize("edges", [(), (50, 20), (20, 20)])
+def test_a_banded_axis_refuses_edges_that_do_not_increase(edges):
+    with pytest.raises(ValueError, match="age band edges must be non-empty and strictly"):
+        BandedAxis("load", "band", edges)
+
+
+def test_a_banded_axis_keeps_its_edges_as_a_tuple():
+    axis = BandedAxis("load", "band", [20, 50])  # ty: ignore[invalid-argument-type]
+    assert axis.edges == (20, 50)
+    assert axis.labels == ("<20", "20-49", ">=50")
+
+
+def test_a_coded_axis_refuses_empty_codes():
+    with pytest.raises(ValueError, match="axis route has no codes"):
+        CodedAxis("vector", "route", {})
+
+
+def test_equal_axes_hash_equal():
+    one = CodedAxis("vector", "route", {0: "network", 1: "local"})
+    two = CodedAxis("vector", "route", {1: "local", 0: "network"})
+    assert one == two
+    assert hash(one) == hash(two)
+    assert hash(person_axes(AGE_BAND_EDGES)) == hash(person_axes(AGE_BAND_EDGES))
+    assert len({person_axes(AGE_BAND_EDGES), person_axes(AGE_BAND_EDGES)}) == 1
+
+
+def test_a_coded_axis_lists_its_labels_in_codebook_order():
+    assert CodedAxis("vector", "route", {2: "local", 0: "network"}).labels == ("local", "network")

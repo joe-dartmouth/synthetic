@@ -356,7 +356,7 @@ class _Plan:
                 )
                 fields: tuple[str, ...] = (column,)
             elif column == self._frame.cell_axes.second.field:
-                record[column] = self._frame.cell_axes.second.code(sources.cell[1])
+                record[column] = self._frame.cell_axes.second.code(str(sources.cell[1]))
                 continue
             elif column == self._frame.label:
                 record[column] = int(sources.cell[2])
