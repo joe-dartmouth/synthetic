@@ -1814,6 +1814,28 @@ correct). It makes no API call:
   `recall * prevalence * (1/precision - 1)`, above the negatives, `1 - prevalence`); a format
   error names its holdout, arm, source and model.
 
+**`means`** writes each arm's mean of any measure, scope and source of a run's `scores.csv`, as a
+description with no verdict. It checks that the file's holdouts are the run's and its arms among
+the run's, then for each arm, `--source` (repeatable, default `augmented`), `--measure` and
+`--scope` (each repeatable) the file holds, writes the mean and the sample standard deviation over
+the holdouts whose value is defined; a blank value is left out and counted. It makes no API call:
+
+    mkdir -p runs/<run-id> && test ! -e runs/<run-id>/means.csv && test ! -e runs/<run-id>/means.log && uv run --no-sync python -m bko.evaluate means <run> runs/<scores-id>/scores.csv --measure <measure>... --scope <scope>... [--source <source>]... > runs/<run-id>/means.csv 2> runs/<run-id>/means.log </dev/null
+
+- **What it writes**: the columns `arm,source,measure,scope,holdouts,undefined,mean,sd`, one row
+  per arm, source, measure and scope the file holds, in the run's arm order and then the order
+  given; `holdouts` counts the defined values and `undefined` the blank ones. `mean` is empty
+  with no defined value and `sd` with fewer than 2.
+- **Log lines**: `versions commit=` first; then `means scores=%s sha256=%s`, the file's path and
+  sha256; one
+  `mean arm=%s source=%s measure=%s scope=%s holdouts=%d undefined=%d mean=%.6f sd=%.6f` line per
+  row; and last `means rows=%d sha256=%s`, the CSV's rows and sha256.
+- **Exit codes**: 0 the CSV is written; 1 an unexpected error, with its traceback; 2 a usage
+  error (no `--measure` or `--scope`, or a measure, scope or source the scores do not name), a
+  repeated measure, scope or source, scores whose holdouts are not the run's or that name an arm
+  the run lacks, a measure and scope that no row of the given sources holds, or a missing scores
+  file; 3 a scores file that is not UTF-8 or breaks its format.
+
 ## BKB fixtures
 
 `bko.bkb` ([README](../src/bko/bkb/README.md)) is tested against what pybkb computes on its own
@@ -2663,6 +2685,8 @@ home; this table mirrors it, and `tests/test_run_folders.py` holds the two equal
 | `attribution.log` | its stderr |
 | `accuracy.csv` | `python -m bko.evaluate accuracy`'s stdout |
 | `accuracy.log` | its stderr |
+| `means.csv` | `python -m bko.evaluate means`'s stdout |
+| `means.log` | its stderr |
 | `candidates.jsonl` | `python -m bko.generate`'s stdout |
 | `candidates.log` | its stderr |
 | `draws.jsonl` | `python -m bko.generate direct`'s draw log |
