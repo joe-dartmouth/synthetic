@@ -31,8 +31,8 @@ POOL_RANDOM_STREAM: Final = 19
 
 
 def features(frame: FrameSpec) -> tuple[str, ...]:
-    """`frame`'s columns less `age`, `sex` and the label, in column order."""
-    return tuple(c for c in frame.columns if c not in {"age", "sex", frame.label})
+    """`frame`'s columns less its cell axes' fields and the label, in column order."""
+    return tuple(c for c in frame.columns if c not in {*frame.cell_axes.fields, frame.label})
 
 
 def pooled_units(

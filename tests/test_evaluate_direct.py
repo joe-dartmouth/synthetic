@@ -32,6 +32,7 @@ from bko.ontology.mapping import FIELD_MAPPINGS
 from tests._datasets_fixtures import archive, cleveland_line, pin
 from tests._evaluate_bko_fixtures import NARROW, candidates_for, score_argv, scripted
 from tests._evaluate_fixtures import FAST_ARMS
+from tests._frame_fixtures import NONPERSON, nonperson_records
 from tests._gaps_fixtures import ANGINA, STENOSIS, ladder_releases, parse_ladders
 from tests._generate_fixtures import SIZES, ScriptedSend
 from tests._ontology_fixtures import RoutingOpener
@@ -383,6 +384,19 @@ def test_the_direct_arms_added_rows_are_pinned():
 def test_the_direct_arms_params_are_pinned(seed):
     train, request, arm = varied_arm(seed)
     assert arm(train, request).params == {"generator": "direct", "seed": seed}
+
+
+def test_a_fixture_frame_with_non_person_axes_fills_a_request():
+    records = nonperson_records()
+    empty = (records["vector"] == 2) & (records["access"] == 0) & (records["target"] == 1)
+    train = records.loc[~empty.to_numpy()]
+    cells: list[Cell] = [("local", "low", 1), ("adjacent", "high", 0)]
+    request = Request(quota=dict.fromkeys(cells, 8), strata=Strata.CELL, seed=0, frame=NONPERSON)
+    arm = DirectArm((), {}, name=DIRECT_ARM, budget=3, sink=None, dataset="nonperson-test")
+    added = arm(train, request).added
+    keys = cell_keys(added, axes=NONPERSON.cell_axes)
+    assert keys.value_counts().to_dict() == dict.fromkeys(cells, 8)
+    assert set(keys.itertuples(index=False, name=None)) == set(request.quota)
 
 
 def _refused_before_any_arm_fits(tmp_path: Path, caplog, arm: str) -> None:

@@ -131,6 +131,17 @@ class CodedAxis:
             msg = f"axis {self.name}: labels {labels} repeat"
             raise ValueError(msg)
 
+    def code(self, label: str | int) -> int:
+        """The code whose label is `label`, a cell key's part.
+
+        Raises:
+            KeyError: If no code carries `label`.
+        """
+        for code, text in self.codes.items():
+            if text == label:
+                return code
+        raise KeyError(label)
+
     @property
     def labels(self) -> tuple[str, ...]:
         """The labels, in codebook order."""

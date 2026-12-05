@@ -31,7 +31,7 @@ import pandas as pd
 from bko.baselines.methods import METHODS, Runner, augment
 from bko.baselines.records import Baseline, number, unit_weights
 from bko.baselines.request import Method, Request
-from bko.datasets.frames import FrameSpec
+from bko.datasets.frames import FrameSpec, require_person
 from bko.datasets.split import Split
 from bko.evaluate.classifier import MODELS, Factory, Model
 from bko.evaluate.copies import copies, decontaminated
@@ -127,6 +127,8 @@ def run(
     no runner.
 
     Raises:
+        ContractError: As `require_person`, if `frame` names its own cell axes: the Messages
+            prompt, the rehearsal and the name-keyed baselines read person cells only.
         EvaluationError: If the removal's or the flagged cell is not a cell of `frame`, an arm
             other than `REAL_ARM` has no runner, no cell needs filling, the experiment holds
             `TREE_ARM` and `rows` hold no tree field, or a fit does not converge.
@@ -134,6 +136,7 @@ def run(
         DatasetError: As `prepared`, if the removal's cell holds no training row of a holdout,
             or as `records_split`, if a held id is not among the records.
     """
+    require_person(frame, "score")
     require_cells(experiment, frame)
     missing = sorted(set(experiment.arms) - set(arms) - {REAL_ARM})
     if missing:

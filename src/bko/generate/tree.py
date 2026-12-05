@@ -125,7 +125,7 @@ def column_trees(
 def tree_fields(rows: Sequence[FieldMapping], frame: FrameSpec) -> tuple[str, ...]:
     """The columns of `frame` whose rows partition some of their codes, in column order.
 
-    A column is a tree field when it is not `age`, `sex` or the label, at least two rows read it,
+    A column is a tree field when it is no cell axis field nor the label, two or more rows read it,
     every row reading it is one `Codes` clause on it alone, and their code sets are pairwise
     disjoint.
     """
@@ -136,7 +136,7 @@ def tree_fields(rows: Sequence[FieldMapping], frame: FrameSpec) -> tuple[str, ..
     found = []
     for column in frame.columns:
         mapped = reading.get(column, [])
-        if column in {"age", "sex", frame.label} or len(mapped) < _MIN_ROWS:
+        if column in {*frame.cell_axes.fields, frame.label} or len(mapped) < _MIN_ROWS:
             continue
         if not all(len(row.when) == 1 and isinstance(row.when[0], Codes) for row in mapped):
             continue

@@ -35,8 +35,12 @@ class MeanError(SamplingError):
 
 
 def averaged_fields(fields: Sequence[str], frame: FrameSpec) -> tuple[str, ...]:
-    """The fields of a unit a micro draw averages: its numeric ones but `age`, in unit order."""
-    return tuple(name for name in fields if name in frame.numeric and name != "age")
+    """The fields of a unit a micro draw averages: its numeric ones but a banded first axis's.
+
+    A coded axis's field is categorical, so only a banded first axis, such as `age`, is left out.
+    """
+    first = frame.cell_axes.first.field
+    return tuple(name for name in fields if name in frame.numeric and name != first)
 
 
 def at_least(rows: Sequence[FieldMapping]) -> tuple[AtLeast, ...]:

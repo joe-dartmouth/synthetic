@@ -8,15 +8,16 @@ from typing import Any
 
 import pytest
 
-from bko.datasets.cells import AGE_BAND_EDGES, CELL_COLUMNS
-from bko.datasets.frames import SAMPLE_WEIGHT, FrameSpec
+from bko.datasets.cells import AGE_BAND_EDGES, CELL_COLUMNS, BandedAxis, CellAxes, CodedAxis
+from bko.datasets.errors import ContractError
+from bko.datasets.frames import SAMPLE_WEIGHT, FrameSpec, require_person
 from bko.datasets.uci import RANGES, UCI_FRAME
 from bko.generate.guidance import Guidance, guide, intervals
 from bko.generate.messages import SETTINGS, Call, Level, record_schema
 from bko.generate.prompt import SYSTEM, render, system
 from bko.ontology.frames import DIABETES_FRAME
 from bko.validate.checks import CHECKS, checks, validate
-from tests._frame_fixtures import TOY, TOY_TRAIN
+from tests._frame_fixtures import NONPERSON, TOY, TOY_TRAIN
 from tests._generate_fixtures import GUIDANCE
 
 
@@ -351,3 +352,87 @@ def test_a_frame_refuses_the_sample_weight_column():
             codebook={**TOY.codebook, SAMPLE_WEIGHT: {0: "x"}},
             descriptions={**TOY.descriptions, SAMPLE_WEIGHT: "w"},
         )
+
+
+def test_a_frame_may_name_two_other_axes():
+    assert NONPERSON.cell_axes.columns == ("vector", "access", "target")
+    assert NONPERSON.cell_axes.fields == ("vector", "access")
+
+
+def test_a_frame_with_axes_and_edges_is_refused():
+    with pytest.raises(ValueError, match=r"names its own axes, so its edges \(45,\) must be \(\)"):
+        replace(NONPERSON, edges=(45,))
+
+
+def test_an_axis_field_that_is_no_feature_is_refused():
+    axes = CellAxes(
+        CodedAxis("vector", "vector", dict(NONPERSON.codebook["vector"])),
+        CodedAxis("scope", "scope", {0: "unchanged", 1: "changed"}),
+    )
+    with pytest.raises(ValueError, match="axis field scope is not a feature"):
+        replace(NONPERSON, axes=axes)
+
+
+_VECTOR = CodedAxis("vector", "vector", dict(NONPERSON.codebook["vector"]))
+_ACCESS = CodedAxis("access", "access", dict(NONPERSON.codebook["access"]))
+
+
+@pytest.mark.parametrize(
+    ("axes", "problem"),
+    [
+        (
+            CellAxes(BandedAxis("vector", "band", (1, 2)), _ACCESS),
+            "banded axis field vector is not",
+        ),
+        (CellAxes(BandedAxis("load", "band", ()), _ACCESS), "axis band edges .* not strictly"),
+        (
+            CellAxes(BandedAxis("load", "band", (50, 20)), _ACCESS),
+            "axis band edges .* not strictly",
+        ),
+        (
+            CellAxes(_VECTOR, CodedAxis("load", "load", {0: "a", 1: "b"})),
+            "coded axis field load is not categorical",
+        ),
+        (
+            CellAxes(_VECTOR, CodedAxis("access", "access", {0: "low", 1: "hard"})),
+            "axis access codes are not field access's codes",
+        ),
+        (
+            CellAxes(_VECTOR, CodedAxis("access", "vector", dict(_ACCESS.codes))),
+            "axis names .* repeat or name target",
+        ),
+        (
+            CellAxes(_VECTOR, CodedAxis("access", "target", dict(_ACCESS.codes))),
+            "axis names .* repeat or name target",
+        ),
+        (
+            CellAxes(_VECTOR, CodedAxis("vector", "other", dict(_VECTOR.codes))),
+            "axes vector and other read the same field vector",
+        ),
+    ],
+    ids=[
+        "banded-not-numeric",
+        "banded-no-edges",
+        "banded-edges-decrease",
+        "coded-not-categorical",
+        "codes-differ",
+        "names-repeat",
+        "name-is-label",
+        "same-field",
+    ],
+)
+def test_own_axes_the_frame_cannot_hold_are_refused(axes, problem):
+    with pytest.raises(ValueError, match=problem):
+        replace(NONPERSON, axes=axes)
+
+
+def test_a_general_check_still_refuses_a_frame_with_axes():
+    descriptions = {k: v for k, v in NONPERSON.descriptions.items() if k != "load"}
+    with pytest.raises(ValueError, match="column load has no description"):
+        replace(NONPERSON, descriptions=descriptions)
+
+
+def test_require_person_names_the_reader_and_the_axes():
+    require_person(TOY, "score")
+    with pytest.raises(ContractError, match=r"score reads person cells .* vector by access"):
+        require_person(NONPERSON, "score")

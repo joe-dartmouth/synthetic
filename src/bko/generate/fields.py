@@ -65,7 +65,7 @@ def field_groups(rows: Sequence[FieldMapping], *, frame: FrameSpec) -> tuple[Fie
 
 
 def free_fields(rows: Sequence[FieldMapping], *, frame: FrameSpec) -> tuple[str, ...]:
-    """`frame`'s columns no field group reads, but `age`, `sex` and the label, in column order."""
+    """`frame`'s columns no field group reads, but its cell axes' fields and label, in order."""
     grouped = {name for group in field_groups(rows, frame=frame) for name in group.fields}
-    cell = {"age", "sex", frame.label}
+    cell = {*frame.cell_axes.fields, frame.label}
     return tuple(name for name in frame.columns if name not in grouped and name not in cell)

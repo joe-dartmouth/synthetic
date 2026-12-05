@@ -34,8 +34,8 @@ from types import MappingProxyType
 import numpy as np
 import pandas as pd
 
-from bko.datasets.cells import SEXES, cell_keys
-from bko.datasets.frames import FrameSpec
+from bko.datasets.cells import cell_keys
+from bko.datasets.frames import FrameSpec, require_person
 from bko.gaps.observe import Cell, CellRecords, by_concept, cell_key, record_cells
 from bko.gaps.shares import GROUP_WEIGHT, label_only, nested, shares
 from bko.generate.donors import (
@@ -140,9 +140,9 @@ def sample(
             a pair's broad concept at its `bko.generate.hierarchy.PairPart` chance; a
             `hier` line per cell counts the pairs and the clamped complements. At
             `Presence.POOLED`, the draw reads `rows` only for `bko.generate.pooling.pooled_for`.
-            At `microaggregate`, a unit holding a numeric field but `age` is averaged over that
-            many donors (`bko.generate.micro.Means.pick`), and a `micro-field` line per cell and
-            averaged field follows the `limits` line.
+            At `microaggregate`, a unit holding a numeric field but a banded first axis's is
+            averaged over that many donors (`bko.generate.micro.Means.pick`), and a `micro-field`
+            line per cell and averaged field follows the `limits` line.
         steps: When given, counts per widening step the draws reading a pool of that step, each
             as it is taken, so a call that raises keeps its counts so far.
 
@@ -169,6 +169,7 @@ def sample(
     holdout, fill = (-1, "none") if tag is None else tag
     try:
         if not spec.donors:  # bko-kb reads no training record beyond the age range's two ends.
+            require_person(frame, "bko-kb")
             return kb_sample(
                 quota,
                 rows=rows,
@@ -349,13 +350,13 @@ class _Plan:
         shown: set[str] = set()
         stepped: set[str] = set()
         for column in self._frame.columns:
-            if column == "age":
+            if column == self._frame.cell_axes.first.field:
                 picked, fell, ids = self._choose(
                     sources.cell, (column,), sources.own, sources.banded, rng
                 )
                 fields: tuple[str, ...] = (column,)
-            elif column == "sex":
-                record[column] = next(code for code, sex in SEXES.items() if sex == sources.cell[1])
+            elif column == self._frame.cell_axes.second.field:
+                record[column] = self._frame.cell_axes.second.code(sources.cell[1])
                 continue
             elif column == self._frame.label:
                 record[column] = int(sources.cell[2])

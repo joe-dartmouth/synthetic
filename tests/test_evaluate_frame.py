@@ -24,6 +24,7 @@ from bko.baselines.records import (
 from bko.baselines.request import Method, Request, Strata, plan, stratum_keys
 from bko.baselines.synthesizers import metadata
 from bko.datasets.cells import cell_counts
+from bko.datasets.errors import ContractError
 from bko.datasets.frames import SAMPLE_WEIGHT
 from bko.datasets.uci import UCI_FRAME
 from bko.evaluate import fidelity as fidelity_module
@@ -45,7 +46,15 @@ from bko.generate.messages import SETTINGS, Call
 from bko.generate.prompt import render
 from bko.validate.checks import validate
 from tests._evaluate_fixtures import FAST_METHODS, GRADED_DATA, SMALL
-from tests._frame_fixtures import SHORT, TOY, TOY_PARTS, TOY_TRAIN, toy_records
+from tests._frame_fixtures import (
+    NONPERSON,
+    SHORT,
+    TOY,
+    TOY_PARTS,
+    TOY_TRAIN,
+    nonperson_records,
+    toy_records,
+)
 
 
 TOY_EXPERIMENT = Experiment(
@@ -357,3 +366,9 @@ def test_axes_are_keyword_only(helper, args):
     with pytest.raises(TypeError, match="positional"):
         helper(*args, TOY.cell_axes)
     assert helper(*args, axes=TOY.cell_axes)
+
+
+def test_score_refuses_a_frame_with_its_own_axes():
+    arms = {name: ARMS[name] for name in TOY_EXPERIMENT.arms}
+    with pytest.raises(ContractError, match=r"^score reads person cells .* vector by access$"):
+        run(nonperson_records(), TOY_EXPERIMENT, arms, frame=NONPERSON, rows=(), source_name="")

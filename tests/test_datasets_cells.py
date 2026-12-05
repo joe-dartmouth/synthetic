@@ -29,6 +29,7 @@ from bko.datasets.errors import ContractError
 from bko.datasets.split import SPLIT_SEED, held_out_count, split, uci_split
 from bko.datasets.uci import UCI_FRAME
 from tests._datasets_fixtures import pin, records
+from tests._frame_fixtures import NONPERSON, nonperson_records
 from tests._generate_fixtures import SIZES, uci
 from tests._ontology_fixtures import RoutingOpener
 
@@ -356,3 +357,24 @@ def test_an_empty_coded_label_is_refused():
 def test_a_repeated_coded_label_is_refused():
     with pytest.raises(ValueError, match="repeat"):
         CodedAxis("sex", "sex", {0: "same", 1: "same"})
+
+
+def test_cell_keys_reads_a_frames_own_axes():
+    keys = cell_keys(nonperson_records(), axes=NONPERSON.cell_axes)
+    assert tuple(keys.columns) == ("vector", "access", "target")
+    assert list(keys.loc[1]) == ["network", "low", 0]
+    assert collections.Counter(map(tuple, keys.to_numpy().tolist()))["local", "high", 1] == 6
+
+
+def test_a_value_outside_a_frames_axis_codes_is_refused():
+    records = nonperson_records()
+    records.loc[3, "access"] = 2
+    with pytest.raises(ContractError, match=r"access of record 3 is 2, not in \[0, 1\]"):
+        cell_keys(records, axes=NONPERSON.cell_axes)
+
+
+def test_a_coded_axis_reads_a_label_back_to_its_code():
+    axis = CodedAxis("vector", "vector", {0: "network", 3: "local"})
+    assert axis.code("local") == 3
+    with pytest.raises(KeyError, match="adjacent"):
+        axis.code("adjacent")

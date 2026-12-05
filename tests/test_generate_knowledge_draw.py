@@ -14,6 +14,7 @@ from typing import Final
 import numpy as np
 import pytest
 
+from bko.datasets.errors import ContractError
 from bko.datasets.frames import FrameSpec, RangeConstraint
 from bko.generate.direct import Draw, sample
 from bko.generate.draw_spec import DrawSpec
@@ -22,6 +23,7 @@ from bko.generate.knowledge_draw import kb_sample
 from bko.generate.logic import components, logic_assignment
 from bko.generate.presence import Presence
 from bko.ontology.schema import AtLeast, Codes, FieldMapping
+from tests._frame_fixtures import NONPERSON
 from tests._kb_fixtures import (
     BROAD,
     FRAME,
@@ -245,3 +247,8 @@ def test_every_codebook_tuple_showing_a_pattern_is_drawn():
     absent = {(d.record["b"], d.record["c"]) for d in draws if JOINT.concept not in d.concepts}
     assert joint == {(1, 2), (1, 3)}
     assert absent == set(itertools.product((0, 1), range(4))) - joint
+
+
+def test_a_frame_with_its_own_axes_is_refused_by_name():
+    with pytest.raises(ContractError, match=r"bko-kb reads person cells only, .* vector by access"):
+        _kb(frame=NONPERSON)

@@ -25,6 +25,7 @@ from bko.gaps.quota import (
     quota,
     recommended,
 )
+from tests._frame_fixtures import NONPERSON, nonperson_records
 from tests._gaps_fixtures import ANGINA, STENOSIS
 
 
@@ -252,3 +253,15 @@ def test_the_module_imports_nothing_from_generate_or_evaluate():
         for alias in node.names
     }
     assert not {name for name in imported if name.startswith(("bko.generate", "bko.evaluate"))}
+
+
+def test_a_frames_quota_reads_the_second_axis_by_position():
+    records = nonperson_records()
+    cell = (records["vector"] == 2) & (records["access"] == 0) & (records["target"] == 1)
+    train = records.drop(records.index[cell.to_numpy()][2:])
+    # (local, low, 1) holds 2; its opposite label 25; across access, (local, high) holds 6 and 25:
+    # 25 * 6.5 / 25.5 = 6.37, so 6, less the 2 held.
+    found = quota(
+        train, [("local", "low", 1)], QuotaRule.EXPECTED, name="nonperson", rows=(), frame=NONPERSON
+    )
+    assert found == {("local", "low", 1): 4}

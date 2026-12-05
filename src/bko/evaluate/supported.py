@@ -12,13 +12,13 @@ from bko.ontology.schema import Codes, FieldMapping
 
 
 def supported_frame(frame: FrameSpec, rows: Sequence[FieldMapping]) -> FrameSpec:
-    """`frame` on `age`, `sex`, the label and every field a `Codes` clause of `rows` reads.
+    """`frame` on its cell axes' fields, the label and every field a `Codes` clause of `rows` reads.
 
     Its name is `frame`'s with `-supported` after it; every other value is `frame`'s, kept for
     the columns it keeps.
     """
     coded = {c.field for row in rows for c in row.when if isinstance(c, Codes)}
-    kept = {"age", "sex", frame.label} | coded
+    kept = {*frame.cell_axes.fields, frame.label} | coded
 
     def keep(names: Sequence[str]) -> tuple[str, ...]:
         return tuple(name for name in names if name in kept)
@@ -39,4 +39,5 @@ def supported_frame(frame: FrameSpec, rows: Sequence[FieldMapping]) -> FrameSpec
         study=frame.study,
         cohort=frame.cohort,
         label=frame.label,
+        axes=frame.axes,
     )

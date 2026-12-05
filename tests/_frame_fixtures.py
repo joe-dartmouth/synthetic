@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import pandas as pd
 
+from bko.datasets.cells import CellAxes, CodedAxis
 from bko.datasets.frames import FrameSpec, RangeConstraint
 from bko.datasets.split import split
 
@@ -62,3 +63,53 @@ TOY_TRAIN = TOY_PARTS.train
 
 SHORT = (("45-69", "female", 1), ("45-69", "male", 1))
 """The toy cells under 20 training records, in grid order."""
+
+
+_VECTORS = {0: "network", 1: "adjacent", 2: "local"}
+_ACCESS = {0: "low", 1: "high"}
+
+NONPERSON_AXES = CellAxes(
+    CodedAxis("vector", "vector", _VECTORS), CodedAxis("access", "access", _ACCESS)
+)
+"""The non-person frame's cell axes: an attack vector by an access complexity."""
+
+NONPERSON = FrameSpec(
+    name="nonperson",
+    features=("vector", "access", "load"),
+    numeric=("load",),
+    fractional=(),
+    fraction_digits=0,
+    categorical=("vector", "access"),
+    codebook={"vector": _VECTORS, "access": _ACCESS},
+    descriptions={
+        "vector": "how the weakness is reached",
+        "access": "how hard the weakness is to reach",
+        "load": "toy exploit load",
+        "target": "whether the weakness was exploited",
+    },
+    ranges=(_range("load", "1", 0, 100),),
+    label_codes=(0, 1),
+    label_meanings={0: "not exploited", 1: "exploited"},
+    edges=(),
+    study="toy exploit prediction",
+    cohort="toy software weakness",
+    axes=NONPERSON_AXES,
+)
+"""A frame that names its own two coded cell axes, neither an age nor a sex."""
+
+
+def nonperson_records() -> pd.DataFrame:
+    """25 records per non-person cell, but 6 in each `local` cell with the label set."""
+    rows: list[dict[str, int]] = []
+    for vector in (0, 1, 2):
+        for access in (0, 1):
+            for target in (0, 1):
+                size = 6 if (vector, target) == (2, 1) else 25
+                for i in range(size):
+                    load = (i * 37 + 13 * vector + 7 * access + 5 * target) % 101
+                    rows.append(
+                        {"vector": vector, "access": access, "load": load, "target": target}
+                    )
+    frame = pd.DataFrame(rows).astype(dict(NONPERSON.dtypes))
+    frame.index = pd.RangeIndex(1, len(frame) + 1, name="record_id")
+    return frame

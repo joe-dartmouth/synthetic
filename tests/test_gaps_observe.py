@@ -13,6 +13,7 @@ from bko.datasets.cells import LABEL
 from bko.datasets.synthea import ISCHEMIC_HEART_DISEASE, load_population
 from bko.datasets.uci import UCI_FRAME
 from bko.gaps.errors import GapError
+from bko.gaps.listing import listed
 from bko.gaps.observe import (
     Observed,
     dataset_fragment,
@@ -21,9 +22,11 @@ from bko.gaps.observe import (
     population_cells,
     record_cells,
 )
+from bko.gaps.report import STATEMENT_COLUMNS
 from bko.ontology.fragments import INDIVIDUAL
 from bko.ontology.schema import AtLeast, CodeMapping, Codes, FieldMapping
 from tests._datasets_fixtures import SMALL_POPULATION, condition, patient, synthea_tables
+from tests._frame_fixtures import NONPERSON, nonperson_records
 from tests._gaps_fixtures import ANGINA, ISCHEMIA, STENOSIS
 
 
@@ -265,3 +268,15 @@ def test_population_cells_follow_the_grid_order_of_their_age_bands(tmp_path):
 def test_record_cells_requires_axes():
     with pytest.raises(TypeError, match="axes"):
         record_cells(pd.DataFrame(), (), name="uci")  # ty: ignore[missing-argument]
+
+
+def test_the_gap_listing_names_a_frames_own_axes():
+    train = nonperson_records()
+    axes = NONPERSON.cell_axes
+    cells = record_cells(train, (), name="nonperson", axes=axes)
+    rows = listed(train, axes=axes, ontologies={}, fragments=(), cells=cells)
+    assert rows[0] == ("detector", *STATEMENT_COLUMNS, "vector", "access", "target", "count")
+    assert rows[1:] == [
+        ("count", "", "", "", "", "", "local", "low", "1", "6"),
+        ("count", "", "", "", "", "", "local", "high", "1", "6"),
+    ]
