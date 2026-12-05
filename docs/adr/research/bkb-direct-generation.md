@@ -2,7 +2,7 @@
 status: accepted
 topic: research
 created: 2026-10-27
-updated: 2026-12-01
+updated: 2026-12-05
 ---
 # Direct generation draws each mapped concept at its fused share and reads fields from matching records
 
@@ -78,15 +78,18 @@ mapping table (ADR `research/no-mapping-ablation`).
    step on its `widened` line. The widening reads only on the draws that refused before it, and
    takes the same one `integers(n)` over its pool, so every draw that found a cell or label-group
    match is unchanged byte for byte.
-6. **The other fields.** `thalach`, which no row reads, comes from a cell record, else a label-group
-   record; `age` from a cell record, else a label-group record in the cell's age band, so the record
-   stays in its cell; each is a fallback when it comes from the label group. `sex` and the label
-   come from the cell.
+6. **The other fields.** A field no row reads, such as UCI's `thalach`, comes from a cell record,
+   else a label-group record. The first cell axis's field (`age` on a person frame) comes from a
+   cell record, else a label-group record of the cell's first-axis value (on a person frame, its
+   age band), so the record stays in its cell; each is a fallback when it comes from the label
+   group. The second axis's field (`sex` on a person frame) and the label come from the cell (ADR
+   [`research/generalised-cell-axes`](generalised-cell-axes.md)).
 7. **Randomness.** One `numpy.random.default_rng(seed)`, held by `bko.generate.direct`, consumed in
    quota order, then record order. Per record, each concept but the label-only ones takes one
    `random()` in the order of Decision 2, a share of 0 or 1 included; an outer whose inner is
    present, or whose inner's share is 1, takes none. Then each pick of a record, in column order
-   (`age`, each field group at its first field, each other field), takes one `integers(n)` over
+   (the first axis's field, `age` on a person frame, then each field group at its first field, then
+   each other field), takes one `integers(n)` over
    the `n` records it may read; numpy draws nothing when `n` is 1.
 8. **The file.** A direct candidates file's call plan is `chunks(quota, per_call)` at
    `SETTINGS.per_call`, the plan a Messages run of the same request writes, so fusion's line

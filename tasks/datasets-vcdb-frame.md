@@ -1,8 +1,8 @@
 ---
 id: datasets-vcdb-frame
 title: Add the VERIS Community Database as an exploratory non-health frame over the VERIS enumerations
-status: blocked
-depends_on: datasets-generalised-cell-axes
+status: ready
+depends_on: --
 blocks: --
 parallel_safe: true
 milestone: direct-method-research
@@ -19,9 +19,9 @@ The set's graph is [`direct-index.md`](direct-index.md).
 ADR
 [`research/non-health-dataset-selection`](../docs/adr/research/non-health-dataset-selection.md)
 chooses the VERIS Community Database as an exploratory non-health family. Its record is a security
-incident, not a person, so the frame names its own cell axes, which unit
-[`datasets-generalised-cell-axes`](datasets-generalised-cell-axes.md) makes possible. Its sample
-mixes random and chosen incidents, and some records are encoded by AI, so the frame records both
+incident, not a person, so the frame names its own cell axes, which ADR
+[`research/generalised-cell-axes`](../docs/adr/research/generalised-cell-axes.md) makes possible.
+Its sample mixes random and chosen incidents, and some records are encoded by AI, so the frame records both
 shares.
 
 ## Scope

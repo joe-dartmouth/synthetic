@@ -2,7 +2,7 @@
 status: accepted
 topic: research
 created: 2026-10-28
-updated: 2026-11-10
+updated: 2026-12-05
 ---
 # The Synthea downstream design: a 40-and-over frame, one thinned cell and an in-run reference
 
@@ -268,13 +268,13 @@ uv run --no-sync python -I - <<'EOF' 2>&1 | grep -v INFO | tail -70
 from pathlib import Path
 from datetime import date
 from bko.datasets.synthea import load_population, subjects, ISCHEMIC_HEART_DISEASE, SYNTHEA_AGE_BAND_EDGES
-from bko.datasets.cells import cell_counts
+from bko.datasets.cells import cell_counts, person_axes
 from bko.datasets.split import held_out_count
 d = Path("data/synthea/ed43c20ad40ba5c3-s1-cs1-p2000-d20260101-massachusetts")
 pop = load_population(d, snapshot_date=date(2026, 1, 1))
 s = subjects(pop, codes=frozenset({ISCHEMIC_HEART_DISEASE}))
 for edges in (SYNTHEA_AGE_BAND_EDGES, (55,), (60,), (65,), (70,)):
-    cc = cell_counts(s, edges=edges)
+    cc = cell_counts(s, axes=person_axes(edges))
     cc["train"] = cc["count"] - cc["count"].map(held_out_count); cc["test"] = cc["count"].map(held_out_count)
     cc["ratio"] = (cc.test / cc.train).round(3)
     print("edges", edges, "max ratio", cc.ratio.max(), " train total", cc.train.sum(), "test total", cc.test.sum(), "test cases", cc[cc.target==1].test.sum())
@@ -358,7 +358,7 @@ uv run --no-sync python -I - <<'EOF' 2>&1 | grep -v INFO | tail -24
 from pathlib import Path
 from datetime import date
 from bko.datasets.synthea import load_population, subjects, ISCHEMIC_HEART_DISEASE
-from bko.datasets.cells import cell_counts
+from bko.datasets.cells import cell_counts, person_axes
 from bko.datasets.split import held_out_count
 d = Path("data/synthea/ed43c20ad40ba5c3-s1-cs1-p2000-d20260101-massachusetts")
 pop = load_population(d, snapshot_date=date(2026, 1, 1))
@@ -366,7 +366,7 @@ s = subjects(pop, codes=frozenset({ISCHEMIC_HEART_DISEASE}))
 for lo in (0, 18, 40):
     f = s[s.age >= lo]
     for edges in ((65,), (70,)):
-        cc = cell_counts(f, edges=edges); cc["train"] = cc["count"] - cc["count"].map(held_out_count); cc["test"] = cc["count"].map(held_out_count)
+        cc = cell_counts(f, axes=person_axes(edges)); cc["train"] = cc["count"] - cc["count"].map(held_out_count); cc["test"] = cc["count"].map(held_out_count)
         cc["ratio"] = (cc.test / cc.train)
         line = " ".join(f"{r.age_band}/{r.sex[0]}/{r.target}:{r.train}+{r.test}" for _, r in cc.iterrows())
         print(f"age>={lo} edges={edges} patients={len(f)} train={cc.train.sum()} test={cc.test.sum()} max_ratio={cc.ratio.max():.3f} | {line}")
@@ -397,7 +397,7 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import recall_score
 from bko.datasets.synthea import load_population, subjects, ISCHEMIC_HEART_DISEASE
 from bko.datasets.split import split
-from bko.datasets.cells import cell_keys
+from bko.datasets.cells import cell_keys, person_axes
 from bko.ontology.mapping import CODE_MAPPINGS
 d = Path("data/synthea/ed43c20ad40ba5c3-s1-cs1-p2000-d20260101-massachusetts")
 pop = load_population(d, snapshot_date=date(2026, 1, 1))
@@ -413,9 +413,9 @@ def fit_recall(train, test, mask):
     t = test.target.to_numpy()[mask]; return recall_score(t, (p[mask] >= 0.5).astype(int)), float(((p >= 0.5).astype(int)[test.target.to_numpy() == 1]).mean())
 rows = []
 for seed in range(40):
-    parts = split(s, seed=seed, edges=EDGES)
+    parts = split(s, seed=seed, axes=person_axes(EDGES))
     tr, te = parts.train, parts.test
-    kt = cell_keys(tr, edges=EDGES); ke = cell_keys(te, edges=EDGES)
+    kt = cell_keys(tr, axes=person_axes(EDGES)); ke = cell_keys(te, axes=person_axes(EDGES))
     in_cell_tr = ((kt.age_band == ">=65") & (kt.sex == "female") & (kt.target == 1)).to_numpy()
     mask = ((ke.age_band == ">=65") & (ke.sex == "female") & (ke.target == 1)).to_numpy()
     sel = tr.index[in_cell_tr].sort_values()
@@ -471,6 +471,7 @@ from datetime import date
 import numpy as np, pandas as pd
 from bko.datasets.synthea import load_population, subjects, ISCHEMIC_HEART_DISEASE
 from bko.datasets.split import split
+from bko.datasets.cells import person_axes
 from bko.ontology.mapping import CODE_MAPPINGS
 d = Path("data/synthea/ed43c20ad40ba5c3-s1-cs1-p2000-d20260101-massachusetts")
 pop = load_population(d, snapshot_date=date(2026, 1, 1))
@@ -484,7 +485,7 @@ for lo in (0, 40):
     f = s[s.age >= lo]
     tw = []
     for seed in range(20):
-        p = split(f, seed=seed, edges=(65,))
+        p = split(f, seed=seed, axes=person_axes((65,)))
         keys = set(map(tuple, p.train[cols].to_numpy()))
         tw.append(np.array([tuple(r) in keys for r in p.test[cols].to_numpy()]).mean())
     print(f"age>={lo} distinct {len(f[cols].drop_duplicates())} of {len(f)}; test records with an exact training twin: mean {np.mean(tw):.3f} (min {min(tw):.3f}, max {max(tw):.3f})")

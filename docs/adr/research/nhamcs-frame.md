@@ -2,7 +2,7 @@
 status: accepted
 topic: research
 created: 2026-11-25
-updated: 2026-11-25
+updated: 2026-12-05
 ---
 # NHAMCS 2022 ED's frame: hospital admission as the label, ICD-10-CM diagnoses and chronic flags on MONDO
 
@@ -147,7 +147,7 @@ admitted or leaves, but `HOSPCODE` and `PATCODE`, columns 544-549, which are rea
 enters.
 
 **8. The order.** The rows are committed; then the training split (`split(records, seed=0,
-edges=frame.edges).train`) is counted, its record count, its admissions and their rate; then the
+axes=frame.cell_axes).train`) is counted, its record count, its admissions and their rate; then the
 gap listing and the census are read. Consequences record each step's commit. A training split
 below 5,000 records excludes the frame until ADR `research/confirmatory-dataset-selection` is
 revised.
@@ -180,10 +180,10 @@ words, and the broader of nested conditions, so a row never asserts more than th
 **The order, by commit.** The rows are at `a1ce476` (Add the NHAMCS frame, field rows and catalog
 entry), the generated ICD-10-CM rows at `a6a08e1` before it. The training split's count is
 recorded in the commit after `a1ce476`, before any gap listing or census ran:
-`CATALOG["nhamcs"].read` on the data root, then `split(records, seed=0, edges=frame.edges).train`,
-as this command does:
+`CATALOG["nhamcs"].read` on the data root, then
+`split(records, seed=0, axes=frame.cell_axes).train`, as this command does:
 
-    uv run --no-sync python -c 'from bko.datasets.fetch import default_data_dir, open_https; from bko.datasets.frames import digest; from bko.datasets.split import split; from bko.ontology.catalog import CATALOG; records, frame = CATALOG["nhamcs"].read(default_data_dir(), open_url=open_https); train = split(records, seed=0, edges=frame.edges).train; print(len(records), int(records["target"].sum()), len(train), int(train["target"].sum()), round(float(train["target"].mean()), 4), digest(train))' </dev/null
+    uv run --no-sync python -c 'from bko.datasets.fetch import default_data_dir, open_https; from bko.datasets.frames import digest; from bko.datasets.split import split; from bko.ontology.catalog import CATALOG; records, frame = CATALOG["nhamcs"].read(default_data_dir(), open_url=open_https); train = split(records, seed=0, axes=frame.cell_axes).train; print(len(records), int(records["target"].sum()), len(train), int(train["target"].sum()), round(float(train["target"].mean()), 4), digest(train))' </dev/null
 
 Run at `a1ce476`, the loader's `cohort` line reads `rows=16025 records=16025 admitted=2121
 chronic_blank=259`: every one of the 16,025 visits is a record, 2,121 of them admitted, and 259

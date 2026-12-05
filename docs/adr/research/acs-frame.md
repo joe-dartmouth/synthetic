@@ -2,7 +2,7 @@
 status: accepted
 topic: research
 created: 2026-11-25
-updated: 2026-11-25
+updated: 2026-12-05
 ---
 # ACS PUMS's frame: Massachusetts 2024, income above $50,000, occupation on the Occupation Ontology
 
@@ -134,7 +134,7 @@ none is.
 the four disability items it holds. No data is pooled.
 
 **8. The order.** The rows are committed; then the training split
-(`split(records, seed=0, edges=frame.edges).train`) is counted; then the gap listing and the
+(`split(records, seed=0, axes=frame.cell_axes).train`) is counted; then the gap listing and the
 census are read. Consequences record each step's commit.
 
 ## Rationale
@@ -166,7 +166,7 @@ and NIST's dictionary calls `DPHY` "Ambulatory (walking) difficulty".
 **The order, by commit.** The rows are at `107c2e5` (Add the ACS loader, frame, field rows and
 catalog entry). The training split's count is recorded in `836f4f3`, before any gap listing or
 census ran: `CATALOG["acs"].read` on the data root, then `split(records, seed=0,
-edges=frame.edges).train`. The file holds 74,617 rows; Folktables' filters keep 63,191 above age
+axes=frame.cell_axes).train`. The file holds 74,617 rows; Folktables' filters keep 63,191 above age
 16, 58,029 with income above $100, 42,543 with usual hours above 0, and all 42,543 with a person
 weight of at least 1. The cohort holds 42,543 records, 24,896 of them with income above $50,000;
 the training split holds 34,035 records, 19,918 of them above $50,000, a rate of 0.5852, digest

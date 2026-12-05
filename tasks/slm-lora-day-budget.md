@@ -40,9 +40,8 @@ holdout. The comparison must run in under one day.
 **Findings from planning.**
 
 - It times each lever on short probes, not on full fine-tunes.
-- It follows [`datasets-generalised-cell-axes`](datasets-generalised-cell-axes.md) in the
-  [order of work](direct-index.md#order-of-work) because its dependant, unit
-  [`slm-lora-results`](slm-lora-results.md), also waits on `evaluate-composite-dev-results`.
+- Its dependant, unit [`slm-lora-results`](slm-lora-results.md), also waits on
+  `evaluate-composite-dev-results`.
 
 ## Acceptance
 

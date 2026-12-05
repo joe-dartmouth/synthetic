@@ -2,7 +2,7 @@
 status: accepted
 topic: research
 created: 2026-11-25
-updated: 2026-11-26
+updated: 2026-12-05
 ---
 # NHANES's frame: adults 20 and over, a cardiovascular composite label, labs coded at cited cutoffs
 
@@ -153,7 +153,7 @@ concentration. A blood-pressure or lipid row's source is the reproduction read, 
 name the original.
 
 **7. The order.** The rows are committed; then the training split
-(`split(records, seed=0, edges=frame.edges).train`, age bands from 40 and 60) is counted, its
+(`split(records, seed=0, axes=frame.cell_axes).train`, age bands from 40 and 60) is counted, its
 record count and its composite count; then the gap listing and the census are read.
 Consequences record each step's commit.
 
@@ -192,9 +192,9 @@ record of BMX_L, children's lower values would pull both cuts down.
 **The order, by commit.** The rows are at `be72ef5` (Add the NHANES loader, frame, field rows and
 catalog entry). The training split's count is recorded in the commit after it, before any gap
 listing or census ran: `CATALOG["nhanes"].read` on the data root, then `split(records, seed=0,
-edges=frame.edges).train`, as this command does:
+axes=frame.cell_axes).train`, as this command does:
 
-    uv run --no-sync python -c 'from bko.datasets.fetch import default_data_dir, open_https; from bko.datasets.frames import digest; from bko.datasets.split import split; from bko.ontology.catalog import CATALOG; records, frame = CATALOG["nhanes"].read(default_data_dir(), open_url=open_https); train = split(records, seed=0, edges=frame.edges).train; print(len(records), int(records["target"].sum()), len(train), int(train["target"].sum()), round(float(train["target"].mean()), 4), digest(train))' </dev/null
+    uv run --no-sync python -c 'from bko.datasets.fetch import default_data_dir, open_https; from bko.datasets.frames import digest; from bko.datasets.split import split; from bko.ontology.catalog import CATALOG; records, frame = CATALOG["nhanes"].read(default_data_dir(), open_url=open_https); train = split(records, seed=0, axes=frame.cell_axes).train; print(len(records), int(records["target"].sum()), len(train), int(train["target"].sum()), round(float(train["target"].mean()), 4), digest(train))' </dev/null
 
 Run at `31b8c6f`, the loader's `cohort` line reads `demographics=11933 with_conditions=11744
 adults=7809 any_yes=937 all_no=6832 left_out=40 records=7769 composite=937 measured_BPXOSY=5839

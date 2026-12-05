@@ -2,7 +2,7 @@
 status: accepted
 topic: research
 created: 2026-11-25
-updated: 2026-11-26
+updated: 2026-12-05
 ---
 # PhysioNet/CinC Challenge 2012's frame: in-hospital death as the label, each stay's 48 hours reduced to its minimum and maximum
 
@@ -188,7 +188,7 @@ related, and every descriptor and time series the fields above do not name, `Hei
 among them.
 
 **8. The order.** The reduction rule and the rows are committed; then the training split
-(`split(records, seed=0, edges=frame.edges).train`) is counted, its record count, its in-hospital
+(`split(records, seed=0, axes=frame.cell_axes).train`) is counted, its record count, its in-hospital
 deaths and their rate; then the gap listing and the census are read. Consequences record each
 step's commit. A training split below 5,000 records excludes the frame until ADR
 `research/confirmatory-dataset-selection` is revised.
@@ -225,9 +225,9 @@ variable the page lists, so no field could hold them; counting them keeps the sk
 PhysioNet 2012 frame ADR and its reduction rule) and coded at `9aef4a3` (Add the PhysioNet 2012
 loader, frame, field rows and catalog entry). The training split's count is recorded in the
 commit after `9aef4a3`, before any gap listing or census ran: `CATALOG["physionet2012"].read` on
-the data root, then `split(records, seed=0, edges=frame.edges).train`, as this command does:
+the data root, then `split(records, seed=0, axes=frame.cell_axes).train`, as this command does:
 
-    uv run --no-sync python -c 'from bko.datasets.fetch import default_data_dir, open_https; from bko.datasets.frames import digest; from bko.datasets.split import split; from bko.ontology.catalog import CATALOG; records, frame = CATALOG["physionet2012"].read(default_data_dir(), open_url=open_https); train = split(records, seed=0, edges=frame.edges).train; print(len(records), int(records["target"].sum()), len(train), int(train["target"].sum()), round(float(train["target"].mean()), 4), digest(train))' </dev/null
+    uv run --no-sync python -c 'from bko.datasets.fetch import default_data_dir, open_https; from bko.datasets.frames import digest; from bko.datasets.split import split; from bko.ontology.catalog import CATALOG; records, frame = CATALOG["physionet2012"].read(default_data_dir(), open_url=open_https); train = split(records, seed=0, axes=frame.cell_axes).train; print(len(records), int(records["target"].sum()), len(train), int(train["target"].sum()), round(float(train["target"].mean()), 4), digest(train))' </dev/null
 
 Run at `9aef4a3`, it printed `11988 1706 9590 1364 0.1422
 b99bf9acdc084ad965060ed868b24db828fe216bc08260c45544536a203b72e2`. The loader's `cohort` line

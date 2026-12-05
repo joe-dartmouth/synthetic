@@ -2,7 +2,7 @@
 status: accepted
 topic: research
 created: 2026-11-25
-updated: 2026-11-26
+updated: 2026-12-05
 ---
 # Non-health frames are chosen by a four-condition rule, with terms quoted from the primary page: NVD with KEV over CWE, and VCDB
 
@@ -199,7 +199,8 @@ Each re-read candidate against the four conditions, from its pages:
 
 **4. The chosen frames.** NVD with KEV over CWE, and VCDB over the VERIS schema. Each is its own
 exploratory family, outside the health multiplicity family and apart from ACS PUMS. Each frame
-waits on the cell machinery reading a frame's own two axes, since neither record describes a
+reads its own two cell axes through ADR
+[`research/generalised-cell-axes`](generalised-cell-axes.md), since neither record describes a
 person. Each frame's `Source` pin carries `agreement=None`, the value ADR
 `research/confirmatory-dataset-selection` point 4 gives open data, so `permits_sending` lets the
 `bko` arm send its records. VCDB's and VERIS's licence grants the right to "produce, reproduce, and
@@ -272,3 +273,4 @@ statement or KEV's licence change.**
 
 - [Confirmatory datasets are chosen by a fixed rule before any record is loaded, and each choice's terms are quoted from its primary page](confirmatory-dataset-selection.md)
 - [ACS PUMS's frame: Massachusetts 2024, income above $50,000, occupation on the Occupation Ontology](acs-frame.md)
+- [A frame names two ordered cell axes: a banded or coded first axis, a coded second axis, then the label](generalised-cell-axes.md)
