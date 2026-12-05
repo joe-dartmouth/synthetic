@@ -84,6 +84,18 @@ def check_holdouts(held: Collection[int], holdouts: Sequence[int], run: str) -> 
         raise EvaluationError(msg)
 
 
+def check_arms(arms: Collection[str], run_arms: Sequence[str], run: str) -> None:
+    """Refuse `arms`, a file's arms, unless they are among the run's `run_arms`.
+
+    Raises:
+        EvaluationError: If one is not.
+    """
+    stray = sorted(set(arms) - set(run_arms))
+    if stray:
+        msg = f"the scores name {stray}, which are not arms of the run {run!r}"
+        raise EvaluationError(msg)
+
+
 def check_series(
     series: Mapping[SeriesKey, object], pairs: Sequence[tuple[SeriesKey, SeriesKey]]
 ) -> None:

@@ -164,3 +164,133 @@ def test_the_csv_and_the_closing_line_agree(tmp_path, caplog):
     )
     assert lines[-1] == f"means rows=3 sha256={hashlib.sha256(out.encode()).hexdigest()}"
     assert frame(out)["source"].tolist() == ["augmented", "augmented", "replica"]
+
+
+def test_an_absent_or_non_finite_holdout_is_undefined(tmp_path, caplog):
+    rows = [
+        *series({"smote": [0.5, 0.7, 0.9]}),
+        Score(0, "none", Source.AUGMENTED, Measure.RECALL, Scope.ALL, 0.2),
+        Score(2, "none", Source.AUGMENTED, Measure.RECALL, Scope.ALL, 0.4),
+        *series({"class-weight": [0.1, math.inf, 0.3]}),
+    ]
+    found = means(rows, measures=[Measure.RECALL], scopes=[Scope.ALL], sources=[Source.AUGMENTED])
+    by_arm = {f.arm: f for f in found}
+    assert (by_arm["none"].holdouts, by_arm["none"].undefined) == (2, 1)
+    assert by_arm["none"].mean == pytest.approx(0.3)
+    assert (by_arm["class-weight"].holdouts, by_arm["class-weight"].undefined) == (2, 1)
+    assert by_arm["class-weight"].mean == pytest.approx(0.2)
+    assert math.isfinite(by_arm["class-weight"].sd)
+
+
+def test_a_source_no_row_holds_is_refused(tmp_path, caplog):
+    rows = series({"smote": [0.5, 0.7, 0.9]})
+    code, out, lines = run(
+        tmp_path, caplog, rows, "--measure", "recall", "--scope", "all", "--source", "replica"
+    )
+    assert code == 2
+    assert out == ""
+    assert any("source=replica" in line and "no row" in line for line in lines)
+
+
+@pytest.mark.parametrize(
+    ("flag", "value"), [("--measure", "recall"), ("--scope", "all"), ("--source", "augmented")]
+)
+def test_a_repeated_value_is_refused_and_named(tmp_path, caplog, flag, value):
+    rows = series({"smote": [0.5, 0.7, 0.9]})
+    base = {"--measure": "recall", "--scope": "all"}
+    args = [token for k, v in base.items() for token in (k, v)]
+    code, out, lines = run(tmp_path, caplog, rows, *args, flag, value, flag, value)
+    assert code == 2
+    assert out == ""
+    assert any(f"{flag} {value} is given twice" in line for line in lines)
+
+
+def test_the_default_source_is_augmented_only(tmp_path, caplog):
+    rows = [
+        *series({"smote": [0.5, 0.7, 0.9]}),
+        *series({"smote": [0.6, 0.6, 0.7]}, source=Source.REPLICA),
+    ]
+    code, out, _ = run(tmp_path, caplog, rows, "--measure", "recall", "--scope", "all")
+    assert code == 0
+    assert frame(out)["source"].tolist() == ["augmented"]
+
+
+def test_a_scope_no_row_holds_is_refused(tmp_path, caplog):
+    rows = series({"smote": [0.5, 0.7, 0.9]})
+    code, out, lines = run(
+        tmp_path, caplog, rows, "--measure", "recall", "--scope", "flagged-subgroups"
+    )
+    assert code == 2
+    assert out == ""
+    assert any("scope=flagged-subgroups" in line and "no row" in line for line in lines)
+
+
+def test_a_pair_held_only_under_another_source_is_refused(tmp_path, caplog):
+    rows = [
+        *series({"smote": [0.5, 0.7, 0.9]}),
+        *series({"smote": [0.6, 0.6, 0.7]}, measure=Measure.PRECISION, source=Source.REPLICA),
+    ]
+    code, out, lines = run(tmp_path, caplog, rows, "--measure", "precision", "--scope", "all")
+    assert code == 2
+    assert out == ""
+    assert any("measure=precision scope=all" in line and "no row" in line for line in lines)
+
+
+def test_an_arm_with_every_holdout_undefined_writes_blanks(tmp_path, caplog):
+    rows = [
+        *series({"smote": [0.5, 0.7, 0.9], "none": [math.nan, math.nan, math.nan]}),
+    ]
+    code, out, lines = run(tmp_path, caplog, rows, "--measure", "recall", "--scope", "all")
+    assert code == 0
+    table = frame(out)
+    none = table[table["arm"] == "none"].iloc[0]
+    assert (none["holdouts"], none["undefined"]) == (0, 3)
+    assert math.isnan(none["mean"])
+    assert math.isnan(none["sd"])
+    assert "none,augmented,recall,all,0,3,," in out
+    assert (
+        "mean arm=none source=augmented measure=recall scope=all holdouts=0 undefined=3 "
+        "mean=nan sd=nan"
+    ) in lines
+
+
+def test_two_measures_come_in_the_order_given(tmp_path, caplog):
+    rows = [
+        *series({"none": [0.1, 0.2, 0.6], "smote": [0.5, 0.7, 0.9]}),
+        *series({"none": [0.3, 0.3, 0.3], "smote": [0.4, 0.4, 0.4]}, measure=Measure.PRECISION),
+        *series({"smote": [0.6, 0.6, 0.7]}, source=Source.REPLICA),
+    ]
+    code, out, _ = run(
+        tmp_path,
+        caplog,
+        rows,
+        "--measure",
+        "precision",
+        "--measure",
+        "recall",
+        "--scope",
+        "all",
+        "--source",
+        "replica",
+        "--source",
+        "augmented",
+    )
+    assert code == 0
+    assert frame(out)[["arm", "source", "measure"]].values.tolist() == [
+        ["none", "augmented", "precision"],
+        ["none", "augmented", "recall"],
+        ["smote", "replica", "recall"],
+        ["smote", "augmented", "precision"],
+        ["smote", "augmented", "recall"],
+    ]
+
+
+def test_a_missing_scores_path_exits_two(tmp_path, caplog):
+    out = io.StringIO()
+    code = main(
+        ["means", "e1", str(tmp_path / "absent.csv"), "--measure", "recall", "--scope", "all"],
+        context=Context(experiment=THREE),
+        out=out,
+    )
+    assert code == 2
+    assert out.getvalue() == ""

@@ -20,7 +20,7 @@ from typing import TYPE_CHECKING, Final
 import pandas as pd
 
 from bko.evaluate.errors import EvaluationError
-from bko.evaluate.paired_inputs import check_holdouts
+from bko.evaluate.paired_inputs import check_arms, check_holdouts
 from bko.evaluate.provenance import log_versions
 from bko.evaluate.scores import Measure, Scope, Score, Source, decoded, parse
 
@@ -44,9 +44,9 @@ class Mean:
         source: The rows the values describe.
         measure: The measure read.
         scope: The test records the values cover.
-        holdouts: The holdouts whose value is defined.
-        undefined: The holdouts whose value is blank, left out.
-        mean: The mean over the defined holdouts; NaN with none.
+        holdouts: The holdouts whose value is finite.
+        undefined: The holdouts of the scores whose value is blank, non-finite or absent, left out.
+        mean: The mean over the finite holdouts; NaN with none.
         sd: Their sample standard deviation; NaN with fewer than 2.
     """
 
@@ -72,15 +72,24 @@ def means(
     Arms come in the order the scores first name them, and within an arm sources, measures and
     scopes in the order given; a combination no score of the arm holds writes no row.
 
+    A holdout counts as undefined for a series when its value is NaN or not finite, or when the
+    series holds none, the holdouts being the union over `scores`.
+
     Raises:
-        EvaluationError: If a measure and scope pair is held by no score of `sources`.
+        EvaluationError: If a source is held by no score, or a measure and scope pair by no score
+            of `sources`.
     """
+    holdouts = {score.holdout for score in scores}
     values: dict[tuple[str, Source, Measure, Scope], list[float]] = {}
     for score in scores:
         values.setdefault((score.arm, score.source, score.measure, score.scope), []).append(
             score.value
         )
     held = {(source, measure, scope) for _, source, measure, scope in values}
+    for source in sources:
+        if not any(held_source == source for held_source, _, _ in held):
+            msg = f"no row holds source={source}"
+            raise EvaluationError(msg)
     for measure in measures:
         for scope in scopes:
             if not any((source, measure, scope) in held for source in sources):
@@ -97,20 +106,22 @@ def means(
                 for scope in scopes:
                     series = values.get((arm, source, measure, scope))
                     if series is not None:
-                        found.append(_mean(arm, source, measure, scope, series))
+                        found.append(_mean(arm, source, measure, scope, series, len(holdouts)))
     return found
 
 
-def _mean(arm: str, source: Source, measure: Measure, scope: Scope, series: list[float]) -> Mean:
-    """`series`' mean and sample standard deviation over its defined values."""
-    defined = [value for value in series if not math.isnan(value)]
+def _mean(
+    arm: str, source: Source, measure: Measure, scope: Scope, series: list[float], total: int
+) -> Mean:
+    """`series`' mean and sample standard deviation over its finite values, of `total` holdouts."""
+    defined = [value for value in series if math.isfinite(value)]
     return Mean(
         arm,
         str(source),
         str(measure),
         str(scope),
         len(defined),
-        len(series) - len(defined),
+        total - len(defined),
         statistics.fmean(defined) if defined else math.nan,
         statistics.stdev(defined) if len(defined) > 1 else math.nan,
     )
@@ -127,7 +138,8 @@ def run_means(args: argparse.Namespace, named: Context) -> str:
 
     Raises:
         EvaluationError: If a measure, scope or source is given twice, the scores' holdouts are
-            not the run's or name an arm the run lacks, or as `means`.
+            not the run's or name an arm the run lacks, or `means` refuses a source, or a measure
+            and scope pair, that no row holds.
         ScoresFormatError: If the scores file is not UTF-8 or breaks the scores' format.
         OSError: If the scores file cannot be read.
     """
@@ -138,8 +150,9 @@ def run_means(args: argparse.Namespace, named: Context) -> str:
         ("--scope", args.scopes),
         ("--source", sources),
     ):
-        if len(set(given)) != len(given):
-            msg = f"a {name} is given twice"
+        repeated = [value for value in dict.fromkeys(given) if given.count(value) > 1]
+        if repeated:
+            msg = f"{name} {repeated[0]} is given twice"
             raise EvaluationError(msg)
     path: Path = args.scores
     raw = path.read_bytes()
@@ -147,10 +160,7 @@ def run_means(args: argparse.Namespace, named: Context) -> str:
     logger.info("means scores=%s sha256=%s", path, hashlib.sha256(raw).hexdigest())
     experiment = named.experiment
     check_holdouts({score.holdout for score in scores}, experiment.holdout_seeds, args.run)
-    stray = sorted({score.arm for score in scores} - set(experiment.arms))
-    if stray:
-        msg = f"the scores name {stray}, which are not arms of the run {args.run!r}"
-        raise EvaluationError(msg)
+    check_arms({score.arm for score in scores}, experiment.arms, args.run)
     order = {arm: index for index, arm in enumerate(experiment.arms)}
     rows = sorted(
         means(scores, measures=args.measures, scopes=args.scopes, sources=sources),

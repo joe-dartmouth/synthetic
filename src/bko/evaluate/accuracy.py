@@ -28,6 +28,7 @@ from bko.evaluate.context import Context
 from bko.evaluate.data import held_split, load
 from bko.evaluate.errors import EvaluationError, ScoresFormatError
 from bko.evaluate.experiment import Experiment
+from bko.evaluate.paired_inputs import check_arms
 from bko.evaluate.provenance import log_versions
 from bko.evaluate.scores import Measure, Scope, Score, Source, decoded, parse, suffixed
 from bko.evaluate.scoring import data_dir
@@ -246,10 +247,7 @@ def _check_run(scores: Sequence[Score], run: str, experiment: Experiment) -> Non
             f"(run {run!r})"
         )
         raise EvaluationError(msg)
-    stray = sorted({score.arm for score in scores} - set(experiment.arms))
-    if stray:
-        msg = f"the scores name {stray}, which are not arms of the run {run!r}"
-        raise EvaluationError(msg)
+    check_arms({score.arm for score in scores}, experiment.arms, run)
 
 
 def _log_means(rows: Sequence[Derived]) -> None:
