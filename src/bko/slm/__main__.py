@@ -170,7 +170,7 @@ def read_holdout(
             raise IdentityError(msg)
         added = frame_of(rows.lines[key], arm_line=folder.arms[key], frame=data.frame)
         training = pd.concat([split.train, added])
-    cells = flagged(split.train, named.experiment, edges=data.frame.edges)
+    cells = flagged(split.train, named.experiment, axes=data.frame.cell_axes)
     return Holdout(data.frame, training, split.test, cells, rows.sha256)
 
 

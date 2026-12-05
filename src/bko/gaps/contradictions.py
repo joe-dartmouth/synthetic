@@ -210,8 +210,8 @@ def survey(
         ValueError: As `code_overlaps`.
     """
     shows = record_shows(train, rows, name=name)
-    keys = cell_keys(train, edges=frame.edges)
-    grid = cell_grid(train, frame.edges)
+    keys = cell_keys(train, axes=frame.cell_axes)
+    grid = cell_grid(train, frame.cell_axes)
     pairs = is_a_pairs(list(shows.columns), ontologies)
     following = label_only(rows, frame=frame)
     found: dict[Kind, list[Finding]] = {kind: [] for kind in KINDS}

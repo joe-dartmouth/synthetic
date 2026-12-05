@@ -29,12 +29,13 @@ def label_bootstrap(train: pd.DataFrame, request: Request) -> Baseline:
         BaselineError: If a stratum has no training record of its label in its band.
     """
     frame = request.frame
-    cells = cell_keys(train, edges=frame.edges)
+    axes = frame.cell_axes
+    cells = cell_keys(train, axes=axes)
     parts: list[pd.DataFrame] = []
     pools: dict[str, int] = {}
     for stratum, rows in request.quota.items():
         name = "/".join(map(str, stratum))
-        keys = dict(zip(request.strata.columns, stratum, strict=True))
+        keys = dict(zip(request.strata.columns(axes), stratum, strict=True))
         held = train.loc[_pool(cells, keys), list(frame.columns)]
         if held.empty:
             msg = (

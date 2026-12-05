@@ -86,7 +86,7 @@ def test_a_fixed_partition_gives_the_same_test_ids_at_every_seed(seed):
 def test_a_dataset_without_held_ids_splits_as_before(seed):
     data = Data(toy_records(), TOY, (), "toy", None)
     assert data.held is None
-    expected = split(data.records, seed=seed, edges=TOY.edges)
+    expected = split(data.records, seed=seed, axes=TOY.cell_axes)
     found = held_split(data, seed)
     pd.testing.assert_frame_equal(found.train, expected.train)
     pd.testing.assert_frame_equal(found.test, expected.test)
@@ -184,7 +184,7 @@ def test_the_p1_runs_are_unchanged():
 
 def _held(records: pd.DataFrame) -> frozenset[int]:
     """A held set of `records`: seed 5's test records, so every cell holds some out."""
-    return frozenset(int(r) for r in split(records, seed=5, edges=UCI_FRAME.edges).test.index)
+    return frozenset(int(r) for r in split(records, seed=5, axes=UCI_FRAME.cell_axes).test.index)
 
 
 def test_a_fixed_split_refuses_no_held_record():
@@ -246,9 +246,9 @@ def test_a_fixed_run_logs_ratio_0_and_reads_the_plain_t_interval(fixed_run):
 
 
 def test_a_seed_split_keeps_its_held_out_ratio():
-    parts = split(GRADED, seed=0, edges=UCI_FRAME.edges)
+    parts = split(GRADED, seed=0, axes=UCI_FRAME.cell_axes)
     assert not parts.fixed
-    assert held_out_ratio(parts, edges=UCI_FRAME.edges) > 0
+    assert held_out_ratio(parts, axes=UCI_FRAME.cell_axes) > 0
 
 
 @pytest.mark.parametrize(
@@ -261,10 +261,10 @@ def test_a_seed_split_keeps_its_held_out_ratio():
 def test_a_fixed_split_stays_fixed_through_the_fraction_and_the_removal(change):
     held = _held(GRADED)
     experiment = dataclasses.replace(SMALL, **change)
-    ready = prepared(fixed(GRADED, held=held, seed=0), experiment, edges=UCI_FRAME.edges)
+    ready = prepared(fixed(GRADED, held=held, seed=0), experiment, axes=UCI_FRAME.cell_axes)
     assert ready.sized.fixed
     assert ready.ablated.fixed
-    assert held_out_ratio(ready.sized, edges=UCI_FRAME.edges) == pytest.approx(0.0, abs=0)
+    assert held_out_ratio(ready.sized, axes=UCI_FRAME.cell_axes) == pytest.approx(0.0, abs=0)
     assert set(ready.ablated.test.index) == held
 
 

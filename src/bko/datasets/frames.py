@@ -2,11 +2,12 @@
 
 A frame's records have its `features` and its label, each a number. Generation, evaluation and
 validation require a frame, and the baselines read it from their request, which defaults to UCI's
-(`bko.datasets.uci.UCI_FRAME`), so another dataset runs through them without editing them. A cell is
-always an age band, a sex and the label (`bko.datasets.cells`), so a frame holds only its band
-edges. ADR `research/uci-evaluation-frame` records why. `check_records` refuses records whose
-columns or codes a frame does not hold. Beside the standard library it imports
-`bko.datasets.cells` (`LABEL`, `LABEL_CODES`, `SEXES`), which loads pandas, and
+(`bko.datasets.uci.UCI_FRAME`), so another dataset runs through them without editing them. A
+frame's cells cross its `cell_axes` with the label (`bko.datasets.cells`); every frame's axes are
+an age band at its band edges by a sex, so a frame holds only its edges. ADR
+`research/uci-evaluation-frame` records why. `check_records` refuses records whose columns or
+codes a frame does not hold. Beside the standard library it imports `bko.datasets.cells`
+(`LABEL`, `LABEL_CODES`, `SEXES`, `CellAxes`, `person_axes`), which loads pandas, and
 `bko.datasets.errors` (`ContractError`). `digest` hashes a frame's records and `log_data` logs
 the one `data` line that names them.
 """
@@ -22,7 +23,7 @@ from itertools import pairwise
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Final
 
-from bko.datasets.cells import LABEL, LABEL_CODES, SEXES
+from bko.datasets.cells import LABEL, LABEL_CODES, SEXES, CellAxes, person_axes
 from bko.datasets.errors import ContractError
 
 
@@ -63,9 +64,10 @@ class RangeConstraint:
 class FrameSpec:
     """A dataset's columns, codes, ranges, precision, label and age band edges.
 
-    A cell is always an age band, a sex and the label (`bko.datasets.cells`), so every frame has a
-    numeric `age`, a categorical `sex` with `SEXES`' meanings and `LABEL` with `LABEL_CODES`; only
-    the band edges vary (ADR `research/uci-evaluation-frame`). Frames compare by identity, and
+    A cell crosses the frame's `cell_axes`, an age band by a sex, with the label
+    (`bko.datasets.cells`), so every frame has a numeric `age`, a categorical `sex` with `SEXES`'
+    meanings and `LABEL` with `LABEL_CODES`; only the band edges vary (ADR
+    `research/uci-evaluation-frame`). Frames compare by identity, and
     their mappings are read-only copies, so a stage can cache what it derives from one.
 
     Attributes:
@@ -185,6 +187,11 @@ class FrameSpec:
     def columns(self) -> tuple[str, ...]:
         """The features, then the label: the columns of a training split and of added rows."""
         return (*self.features, self.label)
+
+    @property
+    def cell_axes(self) -> CellAxes:
+        """The axes the frame's cells cross: an age band at `edges` by a sex."""
+        return person_axes(self.edges)
 
     @property
     def dtypes(self) -> Mapping[str, str]:

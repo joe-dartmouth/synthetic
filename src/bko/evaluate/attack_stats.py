@@ -20,7 +20,7 @@ import pandas as pd
 from sklearn.metrics import roc_auc_score, roc_curve
 
 from bko.baselines.request import Stratum
-from bko.datasets.cells import LABEL, cell_keys
+from bko.datasets.cells import LABEL, cell_keys, person_axes
 
 
 RATES: Final[Mapping[float, str]] = MappingProxyType({0.01: "tpr01", 0.001: "tpr001"})
@@ -70,7 +70,7 @@ def attack(
 
 def scopes(records: pd.DataFrame, cell: Stratum, *, edges: Sequence[int]) -> dict[str, np.ndarray]:
     """Each scope's mask over `records`, by `SCOPES` name."""
-    keys = cell_keys(records, edges=edges)
+    keys = cell_keys(records, axes=person_axes(edges))
     inside = np.ones(len(records), dtype=bool)
     for column, value in zip(keys.columns, cell, strict=True):
         inside &= (keys[column] == value).to_numpy()

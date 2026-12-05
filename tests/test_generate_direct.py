@@ -222,7 +222,7 @@ def varied() -> pd.DataFrame:
 
 def test_every_drawn_record_passes_validation_and_lies_inside_the_training_range():
     train = varied()
-    cells = record_cells(train, FIELD_MAPPINGS, name=NAME, edges=UCI_FRAME.edges)
+    cells = record_cells(train, FIELD_MAPPINGS, name=NAME, axes=UCI_FRAME.cell_axes)
     quota = {cell: 40 for cell, records in cells.each.items() if records.observed.records}
     drawn = draw(train, quota)
     records = [dict(d.record) for draws in drawn.values() for d in draws]
@@ -423,7 +423,7 @@ def test_a_cells_pattern_filter_runs_once_per_group_and_drawn_pattern(train, mon
 
 def test_shares_are_the_fused_bkbs_priors_weighted_by_the_cells_records():
     train = varied()
-    cells = record_cells(train, FIELD_MAPPINGS, name=NAME, edges=UCI_FRAME.edges)
+    cells = record_cells(train, FIELD_MAPPINGS, name=NAME, axes=UCI_FRAME.cell_axes)
     concepts = {row.concept for row in FIELD_MAPPINGS}
     for cell, records in cells.each.items():
         members = train.loc[train[LABEL].eq(cell[2])]
@@ -633,7 +633,7 @@ def test_each_source_record_id_holds_the_copied_values():
 
 def test_fallback_sources_are_label_group_records():
     train = reindexed(varied())
-    keys = cell_keys(train, edges=UCI_FRAME.edges)
+    keys = cell_keys(train, axes=UCI_FRAME.cell_axes)
     fell = [(d, field) for d in _sources_of(train) for field in d.fallback]
     assert fell, "seed 0 on varied() falls back for cp and exang"
     for found, field in fell:
@@ -648,7 +648,7 @@ def _group(train: pd.DataFrame, label: int):
 
 def test_each_trace_share_equals_shares_at_that_cell():
     train = reindexed(varied())
-    cells = record_cells(train, FIELD_MAPPINGS, name=NAME, edges=UCI_FRAME.edges)
+    cells = record_cells(train, FIELD_MAPPINGS, name=NAME, axes=UCI_FRAME.cell_axes)
     for cell, records in cells.each.items():
         group = _group(train, int(cell[2]))
         parts = share_parts(records, group)
@@ -659,7 +659,7 @@ def test_each_trace_share_equals_shares_at_that_cell():
 
 def test_share_parts_recompose_shares():
     train = reindexed(varied())
-    cells = record_cells(train, FIELD_MAPPINGS, name=NAME, edges=UCI_FRAME.edges)
+    cells = record_cells(train, FIELD_MAPPINGS, name=NAME, axes=UCI_FRAME.cell_axes)
     for cell, records in cells.each.items():
         group = _group(train, int(cell[2]))
         mine = {s.head[0]: s.prob for s in dataset_fragment(records.observed).snodes}

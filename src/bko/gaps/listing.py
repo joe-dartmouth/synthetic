@@ -11,13 +11,13 @@ each list's length and D1's sweep (`bko.gaps.sweep`) to the `bko.gaps` logger.
 from __future__ import annotations
 
 import logging
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from typing import Final
 
 import pandas as pd
 
 from bko.bkb.structure import BKB
-from bko.datasets.cells import CELL_COLUMNS, UNDERREPRESENTED_BELOW, cell_counts
+from bko.datasets.cells import CELL_COLUMNS, UNDERREPRESENTED_BELOW, CellAxes, cell_counts
 from bko.gaps.definitions import Definition, gaps, under_represented
 from bko.gaps.detect import count_gaps
 from bko.gaps.observe import Cells, Observed, cell_key
@@ -35,7 +35,7 @@ LISTING_COLUMNS: Final[Row] = ("detector", *STATEMENT_COLUMNS, *CELL_COLUMNS, "c
 def listed(
     train: pd.DataFrame,
     *,
-    edges: Sequence[int],
+    axes: CellAxes,
     ontologies: Mapping[str, Ontology],
     fragments: tuple[BKB, ...],
     cells: Cells,
@@ -44,7 +44,7 @@ def listed(
 
     Args:
         train: The training records.
-        edges: The frame's age band starts.
+        axes: The frame's cell axes.
         ontologies: Each loaded release, by concept prefix, which names each statement's concept.
         fragments: Each release's fragment over the field rows' concepts.
         cells: `train` observed whole and per cell; its whole name is the dataset's.
@@ -71,7 +71,7 @@ def listed(
             for gap in found
         )
     log_listing(cells.whole.name, listing(fragments, cells))
-    counted = count_gaps(cell_counts(train, edges=edges))
+    counted = count_gaps(cell_counts(train, axes=axes))
     logger.info(
         "count dataset=%s flagged=%d below=%d",
         cells.whole.name,

@@ -49,8 +49,8 @@ def read(
     accepted = {cell: validate(batch, frame=UCI_FRAME).accepted for cell, batch in items.items()}
     joined = join(train, accepted, request, edges=UCI_FRAME.edges)
     rows = (ANGINA, STENOSIS)
-    before = record_cells(train, rows, name="t", edges=UCI_FRAME.edges)
-    after = record_cells(joined.frame, rows, name="t-joined", edges=UCI_FRAME.edges)
+    before = record_cells(train, rows, name="t", axes=UCI_FRAME.cell_axes)
+    after = record_cells(joined.frame, rows, name="t-joined", axes=UCI_FRAME.cell_axes)
     return closure(fragments(tmp_path), before, after)
 
 

@@ -165,7 +165,7 @@ def frames(datasets: Sequence[Dataset], data_dir: Path, context: Context) -> lis
     return [
         Framed(
             data.frame.name,
-            split(data.records, seed=SPLIT_SEED, edges=data.frame.edges).train,
+            split(data.records, seed=SPLIT_SEED, axes=data.frame.cell_axes).train,
             data.field_rows,
             {prefix: ontologies[prefix] for prefix in prefixes},
             data.frame,

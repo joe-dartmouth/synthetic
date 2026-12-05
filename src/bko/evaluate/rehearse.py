@@ -82,7 +82,7 @@ def safe_ranges(
 ) -> dict[str, tuple[float, float]]:
     """Each of `frame`'s measured fields' range inside every holdout's training rows.
 
-    Each split bands its cells by `frame`'s edges, and its training rows are those the
+    Each split keys its cells by `frame`'s cell axes, and its training rows are those the
     experiment's training fraction and removal leave (`bko.evaluate.prepare.prepared`), as the
     harness's are; `held` is `bko.evaluate.run.run`'s.
 
@@ -91,9 +91,9 @@ def safe_ranges(
     """
     trains = [
         prepared(
-            records_split(records, held=held, seed=seed, edges=frame.edges),
+            records_split(records, held=held, seed=seed, axes=frame.cell_axes),
             experiment,
-            edges=frame.edges,
+            axes=frame.cell_axes,
         ).ablated.train
         for seed in experiment.holdout_seeds
     ]

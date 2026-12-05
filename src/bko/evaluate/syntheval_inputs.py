@@ -95,7 +95,7 @@ def fills(
         if seed not in folder.splits:
             msg = f"{folder.path} holds no split line for holdout {seed}"
             raise IdentityError(msg)
-        ready = prepared(held_split(data, seed), experiment, edges=frame.edges)
+        ready = prepared(held_split(data, seed), experiment, axes=frame.cell_axes)
         line = split_line(ready.ablated)
         if line != folder.splits[seed]:
             msg = f"holdout {seed}'s split {line!r} is not {folder.path}'s {folder.splits[seed]!r}"

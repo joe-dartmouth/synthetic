@@ -83,7 +83,7 @@ def _oversample(
     train: pd.DataFrame, request: Request, sample: _Sampler, *, method: str
 ) -> Baseline:
     frame = request.frame
-    keys = stratum_keys(train, request.strata, edges=frame.edges)
+    keys = stratum_keys(train, request.strata, axes=frame.cell_axes)
     scaled = _scale(train, frame)
     parts: list[pd.DataFrame] = []
     neighbors: dict[str, int] = {}

@@ -21,7 +21,7 @@ import pytest
 
 from bko.baselines.records import within_split
 from bko.datasets.ablation import removal_order, thinned
-from bko.datasets.cells import cell_keys
+from bko.datasets.cells import cell_keys, person_axes
 from bko.datasets.errors import DatasetError
 from bko.datasets.split import split
 from bko.datasets.synthea import ISCHEMIC_HEART_DISEASE, frame_records, load_population
@@ -78,14 +78,14 @@ def _records(data_dir: Path) -> pd.DataFrame:
 
 
 def _in_cell(frame: pd.DataFrame) -> pd.Series:
-    keys = cell_keys(frame, edges=SYNTHEA_FRAME.edges)
+    keys = cell_keys(frame, axes=SYNTHEA_FRAME.cell_axes)
     return (keys["age_band"] == REMOVED[0]) & (keys["sex"] == REMOVED[1]) & (keys["target"] == 1)
 
 
 def test_the_removal_thins_training_rows_only(tmp_path):
     records = _records(tmp_path)
-    parts = split(records, seed=3, edges=SYNTHEA_FRAME.edges)
-    ready = prepared(parts, E3, edges=SYNTHEA_FRAME.edges)
+    parts = split(records, seed=3, axes=SYNTHEA_FRAME.cell_axes)
+    ready = prepared(parts, E3, axes=SYNTHEA_FRAME.cell_axes)
     kept, removed = ready.ablated, ready.removed
     pd.testing.assert_frame_equal(kept.test, parts.test)
     assert kept.seed == parts.seed
@@ -96,10 +96,12 @@ def test_the_removal_thins_training_rows_only(tmp_path):
     pd.testing.assert_frame_equal(removed, parts.train.loc[removed.index])
     assert sorted(kept.train.index) == sorted(parts.train.index.difference(drawn))
     assert len(selected) - count == int(_in_cell(kept.train).sum())
-    again, out = thinned(parts.train, cell=REMOVED, edges=SYNTHEA_FRAME.edges, fraction=0.9, seed=3)
+    again, out = thinned(
+        parts.train, cell=REMOVED, axes=SYNTHEA_FRAME.cell_axes, fraction=0.9, seed=3
+    )
     pd.testing.assert_frame_equal(again, kept.train)
     pd.testing.assert_frame_equal(out, removed)
-    whole = prepared(parts, E1, edges=SYNTHEA_FRAME.edges)
+    whole = prepared(parts, E1, axes=SYNTHEA_FRAME.cell_axes)
     assert whole.ablated is parts
     assert whole.sized is parts
     assert whole.removed.empty
@@ -107,22 +109,22 @@ def test_the_removal_thins_training_rows_only(tmp_path):
 
 @pytest.mark.parametrize("fraction", [0.0, -0.1, 1.5])
 def test_thinning_refuses_a_fraction_outside_0_and_1(tmp_path, fraction):
-    train = split(_records(tmp_path), seed=0, edges=SYNTHEA_FRAME.edges).train
+    train = split(_records(tmp_path), seed=0, axes=SYNTHEA_FRAME.cell_axes).train
     with pytest.raises(DatasetError, match="must lie in"):
-        thinned(train, cell=REMOVED, edges=SYNTHEA_FRAME.edges, fraction=fraction, seed=0)
+        thinned(train, cell=REMOVED, axes=SYNTHEA_FRAME.cell_axes, fraction=fraction, seed=0)
 
 
 def test_thinning_refuses_an_empty_cell(tmp_path):
-    train = split(_records(tmp_path), seed=0, edges=SYNTHEA_FRAME.edges).train
+    train = split(_records(tmp_path), seed=0, axes=SYNTHEA_FRAME.cell_axes).train
     with pytest.raises(DatasetError, match="holds no training row"):
-        thinned(train, cell=("<40", "female", 1), edges=(40,), fraction=0.5, seed=0)
+        thinned(train, cell=("<40", "female", 1), axes=person_axes((40,)), fraction=0.5, seed=0)
 
 
 def test_thinning_does_not_depend_on_the_rows_order(tmp_path):
-    train = split(_records(tmp_path), seed=0, edges=SYNTHEA_FRAME.edges).train
+    train = split(_records(tmp_path), seed=0, axes=SYNTHEA_FRAME.cell_axes).train
     shuffled = train.sample(frac=1.0, random_state=7)
     assert list(shuffled.index) != list(train.index)
-    options = {"cell": REMOVED, "edges": SYNTHEA_FRAME.edges, "fraction": 0.9, "seed": 5}
+    options = {"cell": REMOVED, "axes": SYNTHEA_FRAME.cell_axes, "fraction": 0.9, "seed": 5}
     removed = thinned(train, **options)[1]
     again = thinned(shuffled, **options)[1]
     assert sorted(again.index) == sorted(removed.index)
@@ -137,13 +139,15 @@ def _one_cell(rows: int) -> pd.DataFrame:
 @pytest.mark.parametrize(("fraction", "removed"), [(0.29, 29), (0.07, 7)])
 def test_thinning_counts_the_fraction_exactly_at_a_float_boundary(fraction, removed):
     assert math.ceil(0.07 * 100) == 8, "the float product overshoots 7"
-    kept, out = thinned(_one_cell(100), cell=REMOVED, edges=(65,), fraction=fraction, seed=0)
+    kept, out = thinned(
+        _one_cell(100), cell=REMOVED, axes=person_axes((65,)), fraction=fraction, seed=0
+    )
     assert (len(out), len(kept)) == (removed, 100 - removed)
 
 
 def test_thinning_at_one_removes_every_row_of_the_cell():
     train = pd.concat([_one_cell(10), _one_cell(3).set_axis(range(11, 14)).assign(target=0)])
-    kept, out = thinned(train, cell=REMOVED, edges=(65,), fraction=1.0, seed=0)
+    kept, out = thinned(train, cell=REMOVED, axes=person_axes((65,)), fraction=1.0, seed=0)
     assert sorted(out.index) == list(range(1, 11))
     assert list(kept.index) == [11, 12, 13]
 
@@ -276,7 +280,7 @@ def test_canned_synthea_records_are_valid_in_cell_and_equal_no_real_record(tmp_p
     send = CannedSend(data, TWO, SETTINGS)
     trains = [
         prepared(
-            split(records, seed=seed, edges=SYNTHEA_FRAME.edges), E3, edges=(65,)
+            split(records, seed=seed, axes=SYNTHEA_FRAME.cell_axes), E3, axes=person_axes((65,))
         ).ablated.train
         for seed in TWO.holdout_seeds
     ]

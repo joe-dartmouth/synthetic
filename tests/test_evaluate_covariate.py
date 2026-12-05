@@ -96,8 +96,8 @@ def test_the_fill_size_is_juwaras_total_less_the_rows_that_remain(fraction, rema
         flagged_cell=FULL,
         fill_to=juwara_total(20, fraction),
     )
-    train = prepared(TOY_PARTS, experiment, edges=TOY.edges).ablated.train
-    counts = cell_counts(train, edges=TOY.edges)
+    train = prepared(TOY_PARTS, experiment, axes=TOY.cell_axes).ablated.train
+    counts = cell_counts(train, axes=TOY.cell_axes)
     kept = counts.set_index(["age_band", "sex", "target"])["count"]
     assert kept[FULL] == remaining
     request = gap_request(train, experiment, seed=0, frame=TOY, rows=(), source_name="")

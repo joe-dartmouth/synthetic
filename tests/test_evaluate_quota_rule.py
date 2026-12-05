@@ -95,7 +95,7 @@ def test_gap_request_with_the_default_rule_equals_fill_to_minus_count(caplog):
     filled = dataclasses.replace(TOY_RUN, fill_to=26)
     counts = {
         (str(band), str(sex), int(label)): int(count)
-        for band, sex, label, count, _ in cell_counts(TOY_TRAIN, edges=TOY.edges).itertuples(
+        for band, sex, label, count, _ in cell_counts(TOY_TRAIN, axes=TOY.cell_axes).itertuples(
             index=False
         )
     }

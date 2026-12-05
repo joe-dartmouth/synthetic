@@ -10,6 +10,7 @@ from fractions import Fraction
 import pytest
 
 import bko.evaluate.likelihood as likelihood_module
+from bko.datasets.cells import person_axes
 from bko.datasets.split import Split, split, subsampled
 from bko.datasets.uci import UCI_FRAME
 from bko.evaluate.classifier import Model
@@ -32,8 +33,8 @@ HALF = dataclasses.replace(
     training_fraction=Fraction(1, 2),
 )
 EDGES = UCI_FRAME.edges
-PARTS = split(GRADED, seed=0, edges=EDGES)
-SIZED = subsampled(PARTS.train, Fraction(1, 2), seed=0, edges=EDGES)
+PARTS = split(GRADED, seed=0, axes=person_axes(EDGES))
+SIZED = subsampled(PARTS.train, Fraction(1, 2), seed=0, axes=person_axes(EDGES))
 
 
 def test_every_stage_reads_the_subsample(caplog):
@@ -61,7 +62,8 @@ def test_every_stage_reads_the_subsample(caplog):
     assert f"split seed=0 train={len(SIZED)} test={len(PARTS.test)} " in "\n".join(caplog.messages)
     assert (
         f"subsample holdout=0 fraction=1/2 train={len(PARTS.train)} kept={len(SIZED)} "
-        f"ratio={held_out_ratio(Split(SIZED, PARTS.test, 0), edges=EDGES):.6f}" in caplog.messages
+        f"ratio={held_out_ratio(Split(SIZED, PARTS.test, 0), axes=person_axes(EDGES)):.6f}"
+        in caplog.messages
     )
 
 
@@ -70,17 +72,19 @@ def test_held_out_ratio_reads_the_subsample():
     (ratio,) = [
         s.value for s in scores if s.arm == HELD_OUT_ARM and s.measure is Measure.HELD_OUT_RATIO
     ]
-    expected = held_out_ratio(Split(SIZED, PARTS.test, 0), edges=EDGES)
+    expected = held_out_ratio(Split(SIZED, PARTS.test, 0), axes=person_axes(EDGES))
     assert ratio == expected
-    assert ratio > held_out_ratio(PARTS, edges=EDGES)
+    assert ratio > held_out_ratio(PARTS, axes=person_axes(EDGES))
 
 
 def test_fraction_one_keeps_e1s_ratio_bitwise(caplog):
     with caplog.at_level(logging.INFO):
-        ready = prepared(PARTS, E1, edges=EDGES)
+        ready = prepared(PARTS, E1, axes=person_axes(EDGES))
     assert ready.sized is PARTS
     assert ready.ablated is PARTS
-    assert held_out_ratio(ready.sized, edges=EDGES) == held_out_ratio(PARTS, edges=EDGES)
+    assert held_out_ratio(ready.sized, axes=person_axes(EDGES)) == held_out_ratio(
+        PARTS, axes=person_axes(EDGES)
+    )
     assert not [m for m in caplog.messages if m.startswith("subsample ")]
 
 
@@ -100,7 +104,12 @@ def test_a_fraction_outside_zero_to_one_is_refused(fraction):
 def test_rehearsal_ranges_follow_the_subsample():
     found = safe_ranges(GRADED, HALF, frame=UCI_FRAME)
     trains = [
-        subsampled(split(GRADED, seed=s, edges=EDGES).train, Fraction(1, 2), seed=s, edges=EDGES)
+        subsampled(
+            split(GRADED, seed=s, axes=person_axes(EDGES)).train,
+            Fraction(1, 2),
+            seed=s,
+            axes=person_axes(EDGES),
+        )
         for s in HALF.holdout_seeds
     ]
     for name in UCI_FRAME.numeric:
@@ -112,8 +121,8 @@ def test_rehearsal_ranges_follow_the_subsample():
 def test_the_flagged_cells_and_gap_request_read_the_subsample(caplog):
     with caplog.at_level(logging.INFO):
         scores = score_holdout(PARTS, HALF, FAST_ARMS, frame=UCI_FRAME, rows=(), source_name="")
-    sized = flagged(SIZED, HALF, edges=EDGES)
-    assert sized != flagged(PARTS.train, HALF, edges=EDGES)
+    sized = flagged(SIZED, HALF, axes=person_axes(EDGES))
+    assert sized != flagged(PARTS.train, HALF, axes=person_axes(EDGES))
     names = ",".join("/".join(map(str, cell)) for cell in sized)
     assert f"flagged holdout=0 cells={names}" in caplog.messages
     (found,) = [
@@ -145,10 +154,13 @@ def test_the_likelihood_gate_reads_the_subsamples_ratio(monkeypatch):
     likelihood_module.likelihood(HALF, DATA, [read(encode(lines))], io.StringIO())
     expected = max(
         held_out_ratio(
-            prepared(split(GRADED, seed=s, edges=EDGES), HALF, edges=EDGES).sized, edges=EDGES
+            prepared(
+                split(GRADED, seed=s, axes=person_axes(EDGES)), HALF, axes=person_axes(EDGES)
+            ).sized,
+            axes=person_axes(EDGES),
         )
         for s in HALF.holdout_seeds
     )
     assert seen
     assert set(seen) == {expected}
-    assert expected > held_out_ratio(PARTS, edges=EDGES)
+    assert expected > held_out_ratio(PARTS, axes=person_axes(EDGES))

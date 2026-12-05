@@ -170,7 +170,7 @@ def ordered(candidates: Sequence[object], request: Request, *, where: str) -> li
         msg = f"{where}: {len(candidates) - len(rows)} kept candidates no longer pass validation"
         raise IdentityError(msg)
     rank = {cell: index for index, cell in enumerate(request.quota)}
-    keys = stratum_keys(rows, Strata.CELL, edges=frame.edges)
+    keys = stratum_keys(rows, Strata.CELL, axes=frame.cell_axes)
     if any(key not in rank for key in keys):
         msg = f"{where}: a kept row falls in no cell its request asks for"
         raise IdentityError(msg)

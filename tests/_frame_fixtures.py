@@ -54,7 +54,7 @@ def toy_records() -> pd.DataFrame:
     return frame
 
 
-TOY_PARTS = split(toy_records(), seed=0, edges=TOY.edges)
+TOY_PARTS = split(toy_records(), seed=0, axes=TOY.cell_axes)
 """The toy records' split at seed 0, under the toy edges."""
 
 TOY_TRAIN = TOY_PARTS.train

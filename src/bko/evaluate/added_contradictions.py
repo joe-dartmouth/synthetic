@@ -94,7 +94,7 @@ def added_counts(
     for finding in findings:
         if finding.kind == "code-overlap":
             overlapping |= added[finding.field].isin(finding.codes)
-    keys = cell_keys(added, edges=frame.edges)
+    keys = cell_keys(added, axes=frame.cell_axes)
     empty = None if asked is None else sum(not in_cell(keys, cell).any() for cell in asked)
     found: dict[str, int | None] = {
         "narrow-without-broad": sum(

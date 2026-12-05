@@ -365,7 +365,7 @@ def varied_arm(seed: int = 0) -> tuple[pd.DataFrame, Request, DirectArm]:
     """
     with zipfile.ZipFile(io.BytesIO(VARIED)) as bundle:
         train = complete_records(parse_cleveland(bundle.read(MEMBER).decode("ascii")))
-    keys = cell_keys(train, edges=UCI_FRAME.edges)
+    keys = cell_keys(train, axes=UCI_FRAME.cell_axes)
     cells = sorted(set(keys.itertuples(index=False, name=None)), key=str)
     request = Request(quota=dict.fromkeys(cells, 8), strata=Strata.CELL, seed=seed, frame=UCI_FRAME)
     arm = DirectArm(

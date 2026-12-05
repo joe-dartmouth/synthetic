@@ -14,6 +14,7 @@ from typing import NoReturn
 import pandas as pd
 import pytest
 
+from bko.datasets.cells import person_axes
 from bko.datasets.diabetes import load_diabetes
 from bko.datasets.fetch import default_data_dir
 from bko.datasets.split import split
@@ -65,8 +66,8 @@ def test_a_capped_fill_of_e6s_cell_completes_at_both_fractions(name, asked, seed
     """
     experiment = RUNS[name].experiment
     edges = DIABETES_FRAME.edges
-    parts = split(_loaded().copy(), seed=seed, edges=edges)
-    train = prepared(parts, experiment, edges=edges).ablated.train
+    parts = split(_loaded().copy(), seed=seed, axes=person_axes(edges))
+    train = prepared(parts, experiment, axes=person_axes(edges)).ablated.train
     request = gap_request(
         train, experiment, seed=seed, frame=DIABETES_FRAME, rows=(), source_name=""
     )

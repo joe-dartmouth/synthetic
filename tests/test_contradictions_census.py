@@ -374,8 +374,8 @@ def test_frames_reads_the_training_split_at_seed_0_and_each_named_release(tmp_pa
     assert found.name == UCI_FRAME.name
     assert found.frame == UCI_FRAME
     assert found.rows == (ANGINA, STENOSIS)
-    assert found.train.equals(split(data.records, seed=0, edges=UCI_FRAME.edges).train)
-    assert not found.train.equals(split(data.records, seed=1, edges=UCI_FRAME.edges).train)
+    assert found.train.equals(split(data.records, seed=0, axes=UCI_FRAME.cell_axes).train)
+    assert not found.train.equals(split(data.records, seed=1, axes=UCI_FRAME.cell_axes).train)
     assert sorted(found.ontologies) == ["HP", "MONDO"]
     assert {o.name for o in found.ontologies.values()} == {"hpo", "mondo"}
 

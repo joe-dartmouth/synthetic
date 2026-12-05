@@ -1,6 +1,6 @@
 """The harness: every arm on every holdout of an experiment, scored into one list.
 
-Each holdout splits the records with its seed, under the frame's band edges, and an experiment's
+Each holdout splits the records with its seed, under the frame's cell axes, and an experiment's
 removal then thins its training rows (`bko.evaluate.prepare.prepared`); the test rows are never
 thinned. An arm gets a copy of the split's training rows and the request, which carries the frame,
 never the test rows, so no generator sees a test record. A runner returns a checked `Baseline`;
@@ -143,7 +143,7 @@ def run(
     total = len(experiment.holdout_seeds)
     for done, seed in enumerate(experiment.holdout_seeds, start=1):
         started = time.perf_counter()
-        parts = records_split(records, held=held, seed=seed, edges=frame.edges)
+        parts = records_split(records, held=held, seed=seed, axes=frame.cell_axes)
         scores += score_holdout(
             parts,
             experiment,
@@ -219,7 +219,7 @@ def score_holdout(  # ruff: ignore[too-many-arguments]  (the data's rows and nam
     """
     _require_regression(models)
     _require_tree(rows, experiment, frame)
-    ready = prepared(parts, experiment, edges=frame.edges)
+    ready = prepared(parts, experiment, axes=frame.cell_axes)
     ablated = ready.ablated
     train, test, seed = ablated.train, ablated.test, ablated.seed
     logged = Logged() if logged is None else logged
@@ -227,7 +227,7 @@ def score_holdout(  # ruff: ignore[too-many-arguments]  (the data's rows and nam
     logger.info("%s", logged.split)
     gap = gap_request(train, experiment, seed=seed, frame=frame, rows=rows, source_name=source_name)
     _log_quota(seed, gap)
-    cells = flagged(train, experiment, edges=frame.edges)
+    cells = flagged(train, experiment, axes=frame.cell_axes)
     logger.info("flagged holdout=%d cells=%s", seed, ",".join("/".join(map(str, c)) for c in cells))
     fills = {
         name: _collect(
@@ -285,7 +285,7 @@ def score_holdout(  # ruff: ignore[too-many-arguments]  (the data's rows and nam
         HELD_OUT_ARM,
         Source.HELD_OUT,
         {
-            Measure.HELD_OUT_RATIO: held_out_ratio(ready.sized, edges=frame.edges),
+            Measure.HELD_OUT_RATIO: held_out_ratio(ready.sized, axes=frame.cell_axes),
             **distances(test, train, frame=frame),
             Measure.FLAGGED_FINGERPRINT: fingerprint(cells),
             **({} if experiment.decontaminate else {Measure.COPIES_KEPT: 1.0}),

@@ -17,6 +17,7 @@ from typing import Final
 
 import pytest
 
+from bko.datasets.cells import person_axes
 from bko.datasets.split import held_out_count, split
 from bko.evaluate.__main__ import main
 from bko.evaluate.attribution import Attribution
@@ -145,8 +146,8 @@ def test_privacys_redraw_of_a_kb_fill_names_no_donor(scored):
     folder = read_folder(scored)
     fill = select(folder, holdout=0, arm=KB_ARM)
     spec = data.frame
-    parts = split(data.records, seed=0, edges=spec.edges)
-    train = prepared(parts, named.experiment, edges=spec.edges).ablated.train
+    parts = split(data.records, seed=0, axes=person_axes(spec.edges))
+    train = prepared(parts, named.experiment, axes=person_axes(spec.edges)).ablated.train
     request = gap_request(train, named.experiment, seed=0, frame=spec, rows=(), source_name="")
     lines = list(folder.lines[0, KB_ARM, "gap"])
     rows = rebuilt(lines, dataclasses.replace(request, seed=fill.seed), where="the fill")

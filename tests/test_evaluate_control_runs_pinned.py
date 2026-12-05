@@ -13,6 +13,7 @@ from typing import NoReturn
 import pandas as pd
 import pytest
 
+from bko.datasets.cells import person_axes
 from bko.datasets.diabetes import load_diabetes
 from bko.datasets.fetch import default_data_dir
 from bko.datasets.split import split
@@ -59,8 +60,8 @@ def test_each_e12_run_requests_only_the_removed_cell(name, asked):
     experiment = RUNS[name].experiment
     edges = DIABETES_FRAME.edges
     for seed in experiment.holdout_seeds:
-        parts = split(_records(), seed=seed, edges=edges)
-        train = prepared(parts, experiment, edges=edges).ablated.train
+        parts = split(_records(), seed=seed, axes=person_axes(edges))
+        train = prepared(parts, experiment, axes=person_axes(edges)).ablated.train
         request = gap_request(
             train, experiment, seed=seed, frame=DIABETES_FRAME, rows=(), source_name=""
         )

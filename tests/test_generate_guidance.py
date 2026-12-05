@@ -119,7 +119,7 @@ def observed(
 ) -> tuple[pd.DataFrame, Cells]:
     """The training frame of `records` and its cells."""
     train = frame(records)
-    return train, record_cells(train, rows, name="uci", edges=UCI_FRAME.edges)
+    return train, record_cells(train, rows, name="uci", axes=UCI_FRAME.cell_axes)
 
 
 def guided(
@@ -448,7 +448,7 @@ def test_a_training_frame_other_than_the_one_observed_is_refused(ladders):
 
 def test_cell_guidance_reads_no_ontology():
     train = TRAIN_A
-    cells = record_cells(train, (), name="uci", edges=UCI_FRAME.edges)
+    cells = record_cells(train, (), name="uci", axes=UCI_FRAME.cell_axes)
     found = cell_guidance(train, cells, frame=UCI_FRAME)
     assert list(found) == list(cells.each)
     for cell, guidance in found.items():

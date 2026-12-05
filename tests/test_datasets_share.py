@@ -36,7 +36,7 @@ def test_the_dropped_count_refuses_a_share_outside_the_unit_interval(share):
     with pytest.raises(ValueError, match=r"synthetic share .* must be a Fraction in \(0, 1\]"):
         dropped_count(10, share)
     with pytest.raises(ValueError, match=r"synthetic share .* must be a Fraction in \(0, 1\]"):
-        dropped(TOY_TRAIN, share, seed=0, edges=TOY.edges)
+        dropped(TOY_TRAIN, share, seed=0, axes=TOY.cell_axes)
 
 
 def test_a_share_of_one_is_a_fraction():
@@ -46,7 +46,7 @@ def test_a_share_of_one_is_a_fraction():
 
 
 def test_the_dropped_rows_nest_across_shares():
-    sets = [set(dropped(TOY_TRAIN, share, seed=3, edges=TOY.edges)) for share in SHARES]
+    sets = [set(dropped(TOY_TRAIN, share, seed=3, axes=TOY.cell_axes)) for share in SHARES]
     for smaller, larger in itertools.pairwise(sets):
         assert smaller <= larger
     assert len(sets[0]) < len(sets[-1])
@@ -55,14 +55,14 @@ def test_the_dropped_rows_nest_across_shares():
 def test_the_dropped_rows_are_the_lowest_ranked():
     share, seed = Fraction(1, 4), 7
     expected: set[int] = set()
-    cells = cell_keys(TOY_TRAIN, edges=TOY.edges).groupby(list(CELL_COLUMNS)).groups
+    cells = cell_keys(TOY_TRAIN, axes=TOY.cell_axes).groupby(list(CELL_COLUMNS)).groups
     for records in cells.values():
         ranked = sorted(
             records,
             key=lambda record: hashlib.sha256(f"7:synthetic-share:{record}".encode()).digest(),
         )
         expected |= set(ranked[: (2 * len(ranked) + 4) // 8])
-    found = dropped(TOY_TRAIN, share, seed=seed, edges=TOY.edges)
+    found = dropped(TOY_TRAIN, share, seed=seed, axes=TOY.cell_axes)
     assert set(found) == expected
     assert found.is_unique
 
@@ -71,9 +71,9 @@ def test_the_ranking_is_not_the_subsamples():
     # At a quarter, each 20-row cell drops 5 rows and `subsampled` keeps 5: the same 5 in every
     # cell were the tag `train-fraction:`, and the split's own lowest 5 were it empty.
     share = Fraction(1, 4)
-    found = set(dropped(TOY_TRAIN, share, seed=0, edges=TOY.edges))
-    kept = set(subsampled(TOY_TRAIN, share, seed=0, edges=TOY.edges).index)
-    cells = cell_keys(TOY_TRAIN, edges=TOY.edges).groupby(list(CELL_COLUMNS)).groups
+    found = set(dropped(TOY_TRAIN, share, seed=0, axes=TOY.cell_axes))
+    kept = set(subsampled(TOY_TRAIN, share, seed=0, axes=TOY.cell_axes).index)
+    cells = cell_keys(TOY_TRAIN, axes=TOY.cell_axes).groupby(list(CELL_COLUMNS)).groups
     full = [set(records) for records in cells.values() if len(records) == 20]
     assert len(full) == 10
     for records in full:
@@ -84,5 +84,5 @@ def test_the_ranking_is_not_the_subsamples():
 
 
 def test_share_1_drops_every_row():
-    found = dropped(TOY_TRAIN, Fraction(1), seed=0, edges=TOY.edges)
+    found = dropped(TOY_TRAIN, Fraction(1), seed=0, axes=TOY.cell_axes)
     assert sorted(found) == sorted(TOY_TRAIN.index)

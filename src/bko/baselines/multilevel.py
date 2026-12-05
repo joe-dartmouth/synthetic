@@ -62,7 +62,7 @@ def hb_marginals(train: pd.DataFrame, request: Request) -> Baseline:
     """
     refuse_label(request, "hb-marginals")
     frame = request.frame
-    cells = cell_keys(train, edges=frame.edges)
+    cells = cell_keys(train, axes=frame.cell_axes)
     rng = np.random.default_rng([request.seed, HB_MARGINALS_STREAM])
     models: dict[tuple[int, str], _Column] = {}
     parts: list[pd.DataFrame] = []
@@ -191,7 +191,7 @@ def _column(
     modal = held.value_counts()
     reference = min(modal.index[modal == modal.max()], key=category_order)
     counts: dict[Stratum, dict[Hashable, int]] = {}
-    for stratum in Strata.CELL.grid(edges=frame.edges):
+    for stratum in Strata.CELL.grid(axes=frame.cell_axes):
         band, sex, code = stratum
         rows = (cells["age_band"] == band) & (cells["sex"] == sex) & (cells[LABEL] == code)
         counts[stratum] = {k: int(n) for k, n in categories[rows].value_counts().items()}

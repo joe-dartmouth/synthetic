@@ -69,8 +69,8 @@ def candidate(seed: int, call: int, cell: str, position: int, row, **fields) -> 
 
 def cells(seed: int, records=GRADED):
     """Each training cell of holdout `seed`: its key and its rows, in order."""
-    train = split(records, seed=seed, edges=UCI_FRAME.edges).train
-    keys = cell_keys(train, edges=UCI_FRAME.edges)
+    train = split(records, seed=seed, axes=UCI_FRAME.cell_axes).train
+    keys = cell_keys(train, axes=UCI_FRAME.cell_axes)
     for cell, members in train.groupby([keys[c] for c in keys.columns]):
         yield "/".join(map(str, cell)), members.loc[:, list(UCI_FRAME.columns)].to_dict("records")
 
@@ -468,8 +468,8 @@ def frame_candidates(data: Data, experiment) -> bytes:
     frame = data.frame
     lines = []
     for seed in experiment.holdout_seeds:
-        train = split(data.records, seed=seed, edges=frame.edges).train
-        keys = cell_keys(train, edges=frame.edges)
+        train = split(data.records, seed=seed, axes=frame.cell_axes).train
+        keys = cell_keys(train, axes=frame.cell_axes)
         groups = train.groupby([keys[c] for c in keys.columns])
         for call, (cell, members) in enumerate(groups, start=1):
             rows = members.loc[:, list(frame.columns)].to_dict("records")

@@ -74,7 +74,7 @@ def test_the_cohort_and_the_training_splits_label_rate() -> None:
     records, frame = _loaded()
     assert len(records) == 42_543
     assert int(records["target"].sum()) == 24_896
-    train = split(records, seed=0, edges=frame.edges).train
+    train = split(records, seed=0, axes=frame.cell_axes).train
     assert (len(train), int(train["target"].sum())) == (34_035, 19_918)
     assert f"{train['target'].mean():.4f}" == "0.5852"
 

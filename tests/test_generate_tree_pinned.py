@@ -53,8 +53,8 @@ def _ontologies() -> dict[str, Ontology]:
 
 def _train(name: str) -> pd.DataFrame:
     records, frame = _loaded()
-    parts = split(records.copy(), seed=0, edges=frame.edges)
-    return prepared(parts, RUNS[name].experiment, edges=frame.edges).ablated.train
+    parts = split(records.copy(), seed=0, axes=frame.cell_axes)
+    return prepared(parts, RUNS[name].experiment, axes=frame.cell_axes).ablated.train
 
 
 def test_the_tree_fields_of_diabetes_codes_are_the_three_diagnosis_columns():
@@ -69,7 +69,7 @@ def test_the_tree_fields_of_diabetes_codes_are_the_three_diagnosis_columns():
 def test_each_columns_shares_sum_to_one_in_e6s_cell_and_its_label_group(name):
     _, frame = _loaded()
     train = _train(name)
-    inside = cell_keys(train, edges=frame.edges).eq(list(E6_CELL)).all(axis=1).to_numpy()
+    inside = cell_keys(train, axes=frame.cell_axes).eq(list(E6_CELL)).all(axis=1).to_numpy()
     group = train.loc[train[frame.label].eq(E6_CELL[2])]
     trees = column_trees(DIABETES_CODES_FIELD_ROWS, frame, _ontologies())
     assert tuple(trees) == DIAGNOSES

@@ -113,7 +113,7 @@ def test_real_is_admitted_under_a_share():
 
 def test_prepared_keeps_the_whole_split_and_names_the_dropped_rows(caplog):
     caplog.set_level(logging.INFO, logger="bko.evaluate.prepare")
-    ready = prepared(TOY_PARTS, SHARE_RUN, edges=TOY.edges)
+    ready = prepared(TOY_PARTS, SHARE_RUN, axes=TOY.cell_axes)
     assert ready.ablated.train.equals(TOY_PARTS.train)
     assert ready.removed.empty
     # Ten cells of 20 training rows drop 5 each and two of 5 drop 1 each.
@@ -132,7 +132,7 @@ def test_prepared_keeps_the_whole_split_and_names_the_dropped_rows(caplog):
 def test_no_share_drops_no_row(caplog):
     caplog.set_level(logging.INFO, logger="bko.evaluate.prepare")
     plain = dataclasses.replace(SHARE_RUN, arms=("none", "smote"), synthetic_share=None)
-    ready = prepared(TOY_PARTS, plain, edges=TOY.edges)
+    ready = prepared(TOY_PARTS, plain, axes=TOY.cell_axes)
     assert ready.dropped.empty
     assert list(ready.dropped.columns) == list(TOY_PARTS.train.columns)
     assert ready.kept is ready.ablated.train
@@ -142,7 +142,7 @@ def test_no_share_drops_no_row(caplog):
 @pytest.mark.parametrize("share", SHARES)
 def test_the_test_split_and_its_fingerprint_are_untouched_at_every_share(share):
     experiment = dataclasses.replace(SHARE_RUN, synthetic_share=share)
-    ready = prepared(TOY_PARTS, experiment, edges=TOY.edges)
+    ready = prepared(TOY_PARTS, experiment, axes=TOY.cell_axes)
     assert ready.ablated.test.equals(TOY_PARTS.test)
     assert ready.ablated.fingerprint == TOY_PARTS.fingerprint
     assert ready.ablated.train.equals(TOY_PARTS.train)
@@ -229,7 +229,7 @@ def _real_ids(training: pd.DataFrame) -> set[int]:
 def test_each_arms_training_set_is_the_training_size_at_every_share(share, monkeypatch):
     experiment = dataclasses.replace(SCORED, synthetic_share=share)
     trainings, _ = _trainings(experiment, monkeypatch)
-    dropped = set(prepared(TOY_PARTS, experiment, edges=TOY.edges).dropped.index)
+    dropped = set(prepared(TOY_PARTS, experiment, axes=TOY.cell_axes).dropped.index)
     assert dropped
     for arm, training in trainings.items():
         assert len(training) == 210, arm
@@ -310,7 +310,7 @@ def _shorting(runner: Runner) -> Runner:
     def short(train: pd.DataFrame, request: Request) -> Baseline:
         full = runner(train, request)
         cell, *_ = request.quota
-        keys = cell_keys(full.added, edges=TOY.edges).loc[:, list(CELL_COLUMNS)]
+        keys = cell_keys(full.added, axes=TOY.cell_axes).loc[:, list(CELL_COLUMNS)]
         keep = [tuple(key) != cell for key in keys.itertuples(index=False)]
         missing = {"/".join(map(str, cell)): request.quota[cell]}
         kept = Baseline(number(full.added.loc[keep]), full.weights, {"short": missing})
@@ -359,7 +359,7 @@ def test_a_share_1_fill_of_fewer_than_two_labels_names_its_holdout_and_arm(
 def test_a_fiftieth_drops_only_the_cells_large_enough(monkeypatch, caplog):
     # `FULL` doubled to 40 training rows drops round(0.8) = 1 at 1/50; every other cell, of 20
     # or 5 rows, drops none and is left out of the request.
-    cell = cell_keys(TOY_PARTS.train, edges=TOY.edges).loc[:, list(CELL_COLUMNS)]
+    cell = cell_keys(TOY_PARTS.train, axes=TOY.cell_axes).loc[:, list(CELL_COLUMNS)]
     inside = [tuple(key) == FULL for key in cell.itertuples(index=False)]
     extra = TOY_PARTS.train.loc[inside].copy()
     extra.index += 1000
@@ -381,7 +381,7 @@ def test_a_fiftieth_drops_only_the_cells_large_enough(monkeypatch, caplog):
     )
     quotas = [r.getMessage() for r in caplog.records if r.getMessage().startswith("quota ")]
     assert quotas == ["quota holdout=0 stratum=<45/male/1 rows=1"]
-    (gone,) = prepared(parts, experiment, edges=TOY.edges).dropped.index
+    (gone,) = prepared(parts, experiment, axes=TOY.cell_axes).dropped.index
     assert gone in set(TOY_PARTS.train.index[inside]) | set(extra.index)
     trainings = dict(zip(experiment.arms, seen, strict=True))
     for arm, training in trainings.items():

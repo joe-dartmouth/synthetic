@@ -233,7 +233,7 @@ def assess(
         raise ValueError(msg)
     frame = request.frame
     inside = within_split(rows, train, frame).all(axis="columns").tolist()
-    keys = stratum_keys(rows, request.strata, edges=frame.edges)
+    keys = stratum_keys(rows, request.strata, axes=frame.cell_axes)
     taken = Counter(held or {})
     consumed: set[int] = set()
     reasons: list[Drop | None] = []
@@ -314,7 +314,7 @@ def check(baseline: Baseline, train: pd.DataFrame, request: Request) -> None:
     for name in frame.fractional:
         scaled = added[name].to_numpy() * 10**frame.fraction_digits
         _require(bool(np.allclose(scaled, np.rint(scaled))), f"{name} has extra decimals")
-    keys = stratum_keys(added, request.strata, edges=frame.edges)
+    keys = stratum_keys(added, request.strata, axes=frame.cell_axes)
     _require(Counter(keys) == Counter(request.quota), f"rows per stratum are {dict(Counter(keys))}")
     in_order = [stratum for stratum, rows in request.quota.items() for _ in range(rows)]
     _require(keys == in_order, "the strata are not together in the quota's order")

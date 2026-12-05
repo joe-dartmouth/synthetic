@@ -36,7 +36,7 @@ from tests.test_generate_direct import frame
 
 def fragments(planted: Planted) -> dict[Cell, list[BKB]]:
     """Per cell: the ontology fragments, the cell's dataset fragment and its label group's."""
-    cells = record_cells(planted.frame, planted.rows, name=NAME, edges=UCI_FRAME.edges)
+    cells = record_cells(planted.frame, planted.rows, name=NAME, axes=UCI_FRAME.cell_axes)
     ontology = ontology_fragments(planted.ontologies, {row.concept for row in planted.rows})
     found: dict[Cell, list[BKB]] = {}
     for cell, records in cells.each.items():

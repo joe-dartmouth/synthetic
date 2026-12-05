@@ -79,9 +79,9 @@ def c8_records() -> pd.DataFrame:
 def test_every_case_stratum_keeps_two_training_rows_on_every_holdout():
     records = c8_records()
     for seed in range(100):
-        parts = split(records, seed=seed, edges=SYNTHEA_FRAME.edges)
-        train = prepared(parts, E3, edges=SYNTHEA_FRAME.edges).ablated.train
-        counts = cell_counts(train, edges=SYNTHEA_FRAME.edges)
+        parts = split(records, seed=seed, axes=SYNTHEA_FRAME.cell_axes)
+        train = prepared(parts, E3, axes=SYNTHEA_FRAME.cell_axes).ablated.train
+        counts = cell_counts(train, axes=SYNTHEA_FRAME.cell_axes)
         cases = counts.loc[counts["target"] == 1, "count"]
         assert (cases >= 2).all(), (seed, counts)
 
@@ -99,10 +99,10 @@ def held_out(scores, measure):
 
 def test_the_held_out_ratio_ignores_the_removal():
     scores = score_holdout(TOY_PARTS, TOY_E3, ARMS, models=LR, frame=TOY, rows=(), source_name="")
-    thinned = prepared(TOY_PARTS, TOY_E3, edges=TOY.edges).ablated
-    expected = held_out_ratio(TOY_PARTS, edges=TOY.edges)
+    thinned = prepared(TOY_PARTS, TOY_E3, axes=TOY.cell_axes).ablated
+    expected = held_out_ratio(TOY_PARTS, axes=TOY.cell_axes)
     assert held_out(scores, Measure.HELD_OUT_RATIO) == expected
-    assert expected != held_out_ratio(thinned, edges=TOY.edges)
+    assert expected != held_out_ratio(thinned, axes=TOY.cell_axes)
 
 
 def copier(test: pd.DataFrame, rows: int):
@@ -148,7 +148,7 @@ def test_copies_are_counted_not_removed_when_decontaminate_is_false(monkeypatch,
 def test_the_real_arm_adds_back_the_removed_rows(monkeypatch):
     seen = fits_on(monkeypatch)
     scores = score_holdout(TOY_PARTS, TOY_E3, ARMS, models=LR, frame=TOY, rows=(), source_name="")
-    removed = prepared(TOY_PARTS, TOY_E3, edges=TOY.edges).removed
+    removed = prepared(TOY_PARTS, TOY_E3, axes=TOY.cell_axes).removed
     asked = TOY_E3.fill_to - 2
     assert len(removed) > asked
     rows = {(s.arm, s.measure): s.value for s in scores if s.source is Source.ADDED}
@@ -189,14 +189,14 @@ def test_the_fingerprint_of_fixed_cells(cells, expected):
 def test_the_flagged_subgroup_is_the_removed_cells_subgroup():
     scores = run(toy_records(), TOY_E3, ARMS, models=LR, frame=TOY, rows=(), source_name="")
     for seed in TOY_E3.holdout_seeds:
-        parts = split(toy_records(), seed=seed, edges=TOY.edges)
-        train = prepared(parts, TOY_E3, edges=TOY.edges).ablated.train
-        assert flagged(train, TOY_E3, edges=TOY.edges) == (REMOVED,)
+        parts = split(toy_records(), seed=seed, axes=TOY.cell_axes)
+        train = prepared(parts, TOY_E3, axes=TOY.cell_axes).ablated.train
+        assert flagged(train, TOY_E3, axes=TOY.cell_axes) == (REMOVED,)
         mine = [s for s in scores if s.holdout == seed]
         value = held_out(mine, Measure.FLAGGED_FINGERPRINT)
         assert value == REMOVED_FINGERPRINT
         assert value < 2**48
-    unthinned = flagged(TOY_PARTS.train, TOY_E3, edges=TOY.edges)
+    unthinned = flagged(TOY_PARTS.train, TOY_E3, axes=TOY.cell_axes)
     assert fingerprint(unthinned) != REMOVED_FINGERPRINT
 
 
@@ -219,7 +219,7 @@ def _lines(caplog, prefix):
 
 
 def test_each_holdout_logs_its_removal_and_flagged_cells(caplog):
-    ready = prepared(TOY_PARTS, TOY_E3, edges=TOY.edges)
+    ready = prepared(TOY_PARTS, TOY_E3, axes=TOY.cell_axes)
     caplog.clear()
     with caplog.at_level(logging.INFO):
         score_holdout(TOY_PARTS, TOY_E3, ARMS, models=LR, frame=TOY, rows=(), source_name="")
@@ -235,14 +235,14 @@ def test_each_holdout_logs_its_removal_and_flagged_cells(caplog):
 
 def test_no_removal_logs_no_removal_line(caplog):
     with caplog.at_level(logging.INFO):
-        prepared(TOY_PARTS, E1, edges=TOY.edges)
+        prepared(TOY_PARTS, E1, axes=TOY.cell_axes)
     assert not _lines(caplog, "removal ")
 
 
 def test_the_real_arms_line_reads_attempt_1_the_gap_seed_and_no_params(caplog):
     with caplog.at_level(logging.INFO):
         score_holdout(TOY_PARTS, TOY_E3, ARMS, models=LR, frame=TOY, rows=(), source_name="")
-    removed = prepared(TOY_PARTS, TOY_E3, edges=TOY.edges).removed
+    removed = prepared(TOY_PARTS, TOY_E3, axes=TOY.cell_axes).removed
     (line,) = _lines(caplog, f"arm holdout={TOY_PARTS.seed} arm={REAL_ARM} ")
     assert line.startswith(
         f"arm holdout={TOY_PARTS.seed} arm={REAL_ARM} attempt=1 seed={TOY_PARTS.seed} "
@@ -266,16 +266,16 @@ def test_the_test_line_says_whether_copies_are_kept(caplog, decontaminate):
 
 
 def _count(train: pd.DataFrame, cell: tuple[str, str, int]) -> int:
-    counts = cell_counts(train, edges=TOY.edges).itertuples(index=False)
+    counts = cell_counts(train, axes=TOY.cell_axes).itertuples(index=False)
     return {(band, sex, label): count for band, sex, label, count, _ in counts}[cell]
 
 
 def test_the_emptied_cell_is_flagged_and_real_adds_back_every_removed_row(caplog):
     emptied = dataclasses.replace(TOY_E3, removal=Removal(REMOVED, 1.0))
-    ready = prepared(TOY_PARTS, emptied, edges=TOY.edges)
+    ready = prepared(TOY_PARTS, emptied, axes=TOY.cell_axes)
     assert _count(ready.ablated.train, REMOVED) == 0
     assert len(ready.removed) == _count(TOY_PARTS.train, REMOVED) > 0
-    assert flagged(ready.ablated.train, emptied, edges=TOY.edges) == (REMOVED,)
+    assert flagged(ready.ablated.train, emptied, axes=TOY.cell_axes) == (REMOVED,)
     with caplog.at_level(logging.INFO):
         scores = score_holdout(
             TOY_PARTS, emptied, ARMS, models=LR, frame=TOY, rows=(), source_name=""

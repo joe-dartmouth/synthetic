@@ -173,7 +173,10 @@ def _run(path: Path, data_dir: Path, context: Context) -> list[Row]:
         accepted[cell] = validate(items, frame=UCI_FRAME).accepted
     joined = join(parts.train, accepted, request, edges=UCI_FRAME.edges)
     after = record_cells(
-        joined.frame, context.field_rows, name=f"{context.uci.name}-joined", edges=UCI_FRAME.edges
+        joined.frame,
+        context.field_rows,
+        name=f"{context.uci.name}-joined",
+        axes=UCI_FRAME.cell_axes,
     )
     _log_join(candidates, accepted, joined, before, after)
     readings = closure(fragments, before, after)

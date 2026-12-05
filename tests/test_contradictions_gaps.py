@@ -107,7 +107,7 @@ EXPECTED: Final[dict[str, dict[Definition, dict[str, str]]]] = {
 def listing(kind: str, definition: Definition) -> dict[str, str]:
     """The gaps of `kind`'s split under `definition`, written as `EXPECTED` writes them."""
     planted = plant(kind)
-    cells = record_cells(planted.frame, planted.rows, name=NAME, edges=UCI_FRAME.edges)
+    cells = record_cells(planted.frame, planted.rows, name=NAME, axes=UCI_FRAME.cell_axes)
     fragments = ontology_fragments(planted.ontologies, {row.concept for row in planted.rows})
     short = {curie: alias for alias, curie in ALIASES.items()}
     found: dict[str, list[str]] = {}

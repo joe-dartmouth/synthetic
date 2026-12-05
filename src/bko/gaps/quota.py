@@ -152,7 +152,7 @@ def fused_shares(
     Raises:
         GapError: As `bko.gaps.observe.record_cells` and `observe_records`.
     """
-    observed = record_cells(train, rows, name=name, edges=frame.edges).each
+    observed = record_cells(train, rows, name=name, axes=frame.cell_axes).each
     groups = {
         label: observe_records(
             train.loc[train[frame.label].eq(label)], rows, name=f"{name}/{frame.label}={label}"
@@ -189,7 +189,7 @@ def asks(
     if not cells:
         return {}
     table: Mapping[Cell, int] = (
-        counts_by_cell(train, edges=frame.edges) if counts is None else counts
+        counts_by_cell(train, axes=frame.cell_axes) if counts is None else counts
     )
     fused = fused_shares(train, cells, name=name, rows=rows, frame=frame)
     found: dict[Cell, Ask] = {}

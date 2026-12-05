@@ -121,7 +121,7 @@ def test_a_planted_removal_biases_all_records_but_not_outside_the_cell():
 
 def test_scopes_split_records_by_the_cell_and_the_label():
     records = random_records(UCI_FRAME, 400, seed=41)
-    keys = cell_keys(records, edges=UCI_FRAME.edges)
+    keys = cell_keys(records, axes=UCI_FRAME.cell_axes)
     inside = (keys["age_band"] == "<55") & (keys["sex"] == "female") & (keys["target"] == 1)
     masks = scopes(records, CELL, edges=UCI_FRAME.edges)
     assert set(masks) == set(SCOPES)

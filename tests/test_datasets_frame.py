@@ -8,11 +8,13 @@ from typing import Any
 
 import pytest
 
+from bko.datasets.cells import AGE_BAND_EDGES, CELL_COLUMNS
 from bko.datasets.frames import SAMPLE_WEIGHT, FrameSpec
 from bko.datasets.uci import RANGES, UCI_FRAME
 from bko.generate.guidance import Guidance, guide, intervals
 from bko.generate.messages import SETTINGS, Call, Level, record_schema
 from bko.generate.prompt import SYSTEM, render, system
+from bko.ontology.frames import DIABETES_FRAME
 from bko.validate.checks import CHECKS, checks, validate
 from tests._frame_fixtures import TOY, TOY_TRAIN
 from tests._generate_fixtures import GUIDANCE
@@ -183,6 +185,19 @@ def test_a_toy_frame_with_other_edges_builds():
 def test_a_frame_refuses_values_that_contradict_it(change, match):
     with pytest.raises(ValueError, match=match):
         replace(TOY, **change)
+
+
+@pytest.mark.parametrize(
+    ("frame", "edges"),
+    [(UCI_FRAME, AGE_BAND_EDGES), (DIABETES_FRAME, (4, 6, 8)), (TOY, (45, 70))],
+    ids=["uci", "diabetes", "toy"],
+)
+def test_the_default_axes_are_age_band_and_sex(frame, edges):
+    axes = frame.cell_axes
+    assert axes.columns == CELL_COLUMNS
+    assert axes.fields == ("age", "sex")
+    assert axes.first.edges == edges
+    assert dict(axes.second.codes) == {0: "female", 1: "male"}
 
 
 def test_frames_compare_by_identity():

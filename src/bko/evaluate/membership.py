@@ -207,7 +207,7 @@ def holdout_scores(
     except ValueError as error:
         msg = f"holdout {seed}'s held-out rows: {error}"
         raise EvaluationError(msg) from error
-    held = {Measure.HELD_OUT_RATIO: held_out_ratio(ready.sized, edges=frame.edges), **distances}
+    held = {Measure.HELD_OUT_RATIO: held_out_ratio(ready.sized, axes=frame.cell_axes), **distances}
     scores = [
         Score(seed, HELD_OUT_ARM, Source.HELD_OUT, measure, Scope.ALL, value)
         for measure, value in held.items()

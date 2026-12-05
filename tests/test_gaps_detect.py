@@ -184,7 +184,7 @@ def test_every_held_subset_matches_an_independent_closure():
 
 def test_count_gaps_are_the_underrepresented_cells_in_grid_order():
     counts = cell_counts(
-        records({(40, 0, 1): 19, (40, 1, 1): 20, (60, 1, 0): 25}), edges=UCI_FRAME.edges
+        records({(40, 0, 1): 19, (40, 1, 1): 20, (60, 1, 0): 25}), axes=UCI_FRAME.cell_axes
     )
     gaps = count_gaps(counts)
     assert gaps == (
@@ -227,7 +227,7 @@ frame = pd.DataFrame(
     {"age": [40, 40, 60, 60, 60], "sex": [0, 0, 1, 1, 1], "target": [0, 1, 1, 1, 0],
      "cp": [1, 4, 1, 1, 4]}
 )
-cells = record_cells(frame, (ANGINA, STENOSIS), name="uci", edges=UCI_FRAME.edges)
+cells = record_cells(frame, (ANGINA, STENOSIS), name="uci", axes=UCI_FRAME.cell_axes)
 fragments = ontology_fragments(ladders, {"HP:9000003", "MONDO:9000004"})
 for definition in Definition:
     sys.stdout.write(repr(gaps(definition, fragments, cells)) + "\\n")

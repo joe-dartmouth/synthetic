@@ -52,7 +52,7 @@ def train() -> pd.DataFrame:
 
 
 def cells_of(rows: pd.DataFrame) -> list[tuple[object, ...]]:
-    return list(cell_keys(rows, edges=UCI_FRAME.edges).itertuples(index=False, name=None))
+    return list(cell_keys(rows, axes=UCI_FRAME.cell_axes).itertuples(index=False, name=None))
 
 
 def shown_frame(shown) -> pd.DataFrame:

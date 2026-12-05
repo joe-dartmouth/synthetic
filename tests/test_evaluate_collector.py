@@ -62,7 +62,7 @@ def test_a_disabled_harness_logger_still_passes(tmp_path, caplog):
 
 
 def test_the_harness_still_logs_its_arm_and_split_lines(caplog):
-    parts = split(GRADED, seed=0, edges=UCI_FRAME.edges)
+    parts = split(GRADED, seed=0, axes=UCI_FRAME.cell_axes)
     logged = Logged()
     with caplog.at_level(logging.INFO, logger="bko.evaluate.run"):
         score_holdout(
@@ -82,7 +82,7 @@ def test_the_harness_still_logs_its_arm_and_split_lines(caplog):
 def test_a_reused_collector_holds_only_its_last_holdouts_fills():
     logged = Logged()
     for seed in (1, 0):
-        parts = split(GRADED, seed=seed, edges=UCI_FRAME.edges)
+        parts = split(GRADED, seed=seed, axes=UCI_FRAME.cell_axes)
         score_holdout(
             parts, PAIR, FAST_ARMS, frame=UCI_FRAME, logged=logged, rows=(), source_name=""
         )

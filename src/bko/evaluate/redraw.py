@@ -110,7 +110,9 @@ class Shares:
         """
         rows, frame = data.field_rows, data.frame
         pairs = () if hierarchy is None else hierarchy.pairs
-        self._cells = record_cells(train, rows, name=data.name, edges=frame.edges, pairs=pairs).each
+        self._cells = record_cells(
+            train, rows, name=data.name, axes=frame.cell_axes, pairs=pairs
+        ).each
         self._groups = {
             label: label_group(train, label, rows, name=data.name, frame=frame, pairs=pairs)
             for label in {int(cell[2]) for cell in cells}
@@ -170,7 +172,7 @@ class TreeShares:
         }
         self._ontologies = ontologies
         frame = data.frame
-        keys = cell_keys(train, edges=frame.edges)
+        keys = cell_keys(train, axes=frame.cell_axes)
         draw = TreeDraw(self._trees)
         groups = {
             label: _records(members(train, label, frame), frame)

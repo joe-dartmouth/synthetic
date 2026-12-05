@@ -250,7 +250,7 @@ def test_a_training_frame_gives_each_definitions_gaps(ladders, settings):
         + [(63, 1, 1, 4)] * 5
     )
     frame = pd.DataFrame(rows, columns=["age", "sex", "target", "cp"], dtype="int64")
-    cells = record_cells(frame, [ANGINA, STENOSIS], name="uci", edges=UCI_FRAME.edges)
+    cells = record_cells(frame, [ANGINA, STENOSIS], name="uci", axes=UCI_FRAME.cell_axes)
     fragments = ontology_fragments(ladders, {A, B})
     every = (H21, H32, M21, M42)
 

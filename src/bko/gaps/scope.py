@@ -111,5 +111,5 @@ def load_uci_scope(
     ontologies, fragments = load_scope(
         {row.concept for row in field_rows}, data_dir, releases=releases, open_url=open_url
     )
-    cells = record_cells(parts.train, field_rows, name=uci.name, edges=UCI_FRAME.edges)
+    cells = record_cells(parts.train, field_rows, name=uci.name, axes=UCI_FRAME.cell_axes)
     return UciScope(parts, ontologies, fragments, cells)

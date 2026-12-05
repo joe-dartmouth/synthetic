@@ -95,11 +95,11 @@ def test_the_dropped_records_are_the_removals(tmp_path, caplog, monkeypatch):
     assert len(seen) == len(PRIVATE.holdout_seeds) * len(arms)
     cell = PRIVATE.removal.cell if PRIVATE.removal else None
     for index, seed in enumerate(PRIVATE.holdout_seeds):
-        removals = prepared(held_split(data, seed), PRIVATE, edges=UCI_FRAME.edges).removed
+        removals = prepared(held_split(data, seed), PRIVATE, axes=UCI_FRAME.cell_axes).removed
         assert len(removals)
         for added, removed in seen[index * len(arms) : (index + 1) * len(arms)]:
             pd.testing.assert_frame_equal(removed, removals)
-            keys = cell_keys(added, edges=UCI_FRAME.edges)
+            keys = cell_keys(added, axes=UCI_FRAME.cell_axes)
             assert all(tuple(key) == cell for key in keys.itertuples(index=False))
 
 

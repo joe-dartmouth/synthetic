@@ -20,7 +20,7 @@ from sklearn.model_selection import StratifiedKFold
 
 from bko.baselines.records import Baseline, no_rows, unit_weights
 from bko.baselines.request import Request, Strata
-from bko.datasets.cells import cell_keys
+from bko.datasets.cells import cell_keys, person_axes
 from bko.datasets.frames import FrameSpec
 from bko.evaluate.classifier import Factory, Model, probabilities
 from bko.evaluate.errors import EvaluationError
@@ -61,7 +61,7 @@ def prior_shift(train: pd.DataFrame, request: Request) -> Baseline:
     if request.strata is not Strata.CELL:
         msg = f"prior-shift needs a request keyed by cell, not by {request.strata}"
         raise EvaluationError(msg)
-    keys = cell_keys(train, edges=frame.edges)
+    keys = cell_keys(train, axes=frame.cell_axes)
     counts: dict[str, list[int]] = {}
     for (band, sex, label), rows in request.quota.items():
         name = f"{band}/{sex}"
@@ -230,5 +230,5 @@ def shifted(
 
 def _subgroups(records: pd.DataFrame, edges: Sequence[int]) -> pd.Series:
     """Each record's `<band>/<sex>`."""
-    keys = cell_keys(records, edges=edges)
+    keys = cell_keys(records, axes=person_axes(edges))
     return keys["age_band"].astype(str) + "/" + keys["sex"].astype(str)

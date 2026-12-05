@@ -154,7 +154,7 @@ def drawn_columns(request: Request) -> list[str]:
 def _evidence(train: pd.DataFrame, request: Request) -> list[list[Term[Hashable]]]:
     """Per drawn column, each informative cell's category counts and prior, for `fit_kappa`."""
     frame = request.frame
-    cells = cell_keys(train, edges=frame.edges)
+    cells = cell_keys(train, axes=frame.cell_axes)
     labels = sorted({int(stratum[-1]) for stratum in request.quota})
     columns: list[list[Term[Hashable]]] = []
     for name in drawn_columns(request):
@@ -199,7 +199,7 @@ def _fill(
     `method` names the method in each cell's `pool` line.
     """
     frame = request.frame
-    cells = cell_keys(train, edges=frame.edges)
+    cells = cell_keys(train, axes=frame.cell_axes)
     drawn = drawn_columns(request)
     slots = 1 if whole else len(drawn)
     rng = np.random.default_rng([request.seed, stream])

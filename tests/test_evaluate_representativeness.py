@@ -102,8 +102,8 @@ def test_a_row_adding_arms_gap_reads_its_rows_in_the_cell_alone(tmp_path, caplog
     ctx = _context(tmp_path)
     data = load(ctx.dataset, tmp_path / "data", ctx)
     for seed in PRIVATE.holdout_seeds:
-        train = prepared(held_split(data, seed), PRIVATE, edges=UCI_FRAME.edges).ablated.train
-        cells = flagged(train, PRIVATE, edges=UCI_FRAME.edges)
+        train = prepared(held_split(data, seed), PRIVATE, axes=UCI_FRAME.cell_axes).ablated.train
+        cells = flagged(train, PRIVATE, axes=UCI_FRAME.cell_axes)
         fused = fused_shares(train, cells, name=data.name, rows=data.field_rows, frame=UCI_FRAME)
         added = _fills(store, seed, "smote")
         inside_total = 0
@@ -170,9 +170,9 @@ def test_the_cell_share_is_read_beside_reals(tmp_path, caplog):
     data = load(ctx.dataset, tmp_path / "data", ctx)
     scores = pd.read_csv(folder / "scores.csv")
     for seed in PRIVATE.holdout_seeds:
-        ready = prepared(held_split(data, seed), PRIVATE, edges=UCI_FRAME.edges)
+        ready = prepared(held_split(data, seed), PRIVATE, axes=UCI_FRAME.cell_axes)
         train = ready.ablated.train
-        cells = flagged(train, PRIVATE, edges=UCI_FRAME.edges)
+        cells = flagged(train, PRIVATE, axes=UCI_FRAME.cell_axes)
         assert cells
         mine = table[table["holdout"] == seed]
         assert len(mine) == len(cells) * len(PRIVATE.arms)

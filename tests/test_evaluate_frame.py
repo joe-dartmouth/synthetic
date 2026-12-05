@@ -64,7 +64,7 @@ def toy_added(rows: list[dict[str, int | float]]) -> pd.DataFrame:
 
 
 def test_the_split_and_the_counts_read_the_toy_edges():
-    counts = cell_counts(TOY_TRAIN, edges=TOY.edges)
+    counts = cell_counts(TOY_TRAIN, axes=TOY.cell_axes)
     assert counts["age_band"].unique().tolist() == ["<45", "45-69", ">=70"]
     short = counts.loc[counts["underrepresented"]]
     assert list(zip(short["age_band"], short["sex"], short["target"], strict=True)) == list(SHORT)
@@ -264,11 +264,11 @@ def test_scopes_and_the_held_out_ratio_read_the_toy_edges():
     scores = utility(test, probability, SHORT, edges=TOY.edges)
     assert not math.isnan(scores[Measure.RECALL, Scope.FLAGGED])
     # Toy cells of 25 hold out 5 of them, 20 kept; under UCI's edge the ratio would be 9/26.
-    assert held_out_ratio(TOY_PARTS, edges=TOY.edges) == pytest.approx(0.25)
+    assert held_out_ratio(TOY_PARTS, axes=TOY.cell_axes) == pytest.approx(0.25)
 
 
 def test_the_experiment_requests_read_the_toy_frame():
-    assert flagged(TOY_TRAIN, TOY_EXPERIMENT, edges=TOY.edges) == SHORT
+    assert flagged(TOY_TRAIN, TOY_EXPERIMENT, axes=TOY.cell_axes) == SHORT
     gap = gap_request(TOY_TRAIN, TOY_EXPERIMENT, seed=0, frame=TOY, rows=(), source_name="")
     assert gap.frame is TOY
     assert list(gap.quota) == list(SHORT)
@@ -321,14 +321,24 @@ def test_a_rehearsal_refuses_a_call_for_another_frame():
         pytest.param(flagged, (TOY_TRAIN, TOY_EXPERIMENT), id="flagged"),
         pytest.param(requests_module._cells, (TOY_TRAIN,), id="_cells"),
         pytest.param(held_out_ratio, (TOY_PARTS,), id="held_out_ratio"),
+        pytest.param(Strata.CELL.grid, (), id="grid"),
+        pytest.param(stratum_keys, (TOY_TRAIN, Strata.CELL), id="stratum_keys"),
+    ],
+)
+def test_named_helpers_require_axes(helper, args):
+    with pytest.raises(TypeError, match="axes"):
+        helper(*args)
+
+
+@pytest.mark.parametrize(
+    ("helper", "args"),
+    [
         pytest.param(in_scope, (TOY_PARTS.test, Scope.ALL, SHORT), id="in_scope"),
         pytest.param(
             utility,
             (TOY_PARTS.test, pd.Series(0.5, index=TOY_PARTS.test.index), SHORT),
             id="utility",
         ),
-        pytest.param(Strata.CELL.grid, (), id="grid"),
-        pytest.param(stratum_keys, (TOY_TRAIN, Strata.CELL), id="stratum_keys"),
     ],
 )
 def test_named_helpers_require_edges(helper, args):
@@ -343,7 +353,7 @@ def test_named_helpers_require_edges(helper, args):
         pytest.param(requests_module._short, (TOY_TRAIN, TOY_EXPERIMENT), id="_short"),
     ],
 )
-def test_edges_are_keyword_only(helper, args):
+def test_axes_are_keyword_only(helper, args):
     with pytest.raises(TypeError, match="positional"):
-        helper(*args, TOY.edges)
-    assert helper(*args, edges=TOY.edges)
+        helper(*args, TOY.cell_axes)
+    assert helper(*args, axes=TOY.cell_axes)

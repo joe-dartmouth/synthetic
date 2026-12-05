@@ -166,7 +166,7 @@ def test_coherent_records_of_no_record_is_empty():
 
 def test_a_free_field_the_draw_fell_back_on_is_no_fallback_once_redrawn():
     train, request, _ = varied_arm()
-    keys = cell_keys(train, edges=UCI_FRAME.edges)
+    keys = cell_keys(train, axes=UCI_FRAME.cell_axes)
     cell = next(iter(request.quota))
     reduced = train[[tuple(key) != cell for key in keys.itertuples(index=False, name=None)]]
     drawn = sample(

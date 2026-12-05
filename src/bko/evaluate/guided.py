@@ -334,9 +334,9 @@ class GuidedArm:
     def _guidance(self, train: pd.DataFrame, frame: FrameSpec) -> dict[Cell, Guidance]:
         known = self._knowledge
         if self._definition is None:
-            cells = record_cells(train, (), name=known.name, edges=frame.edges)
+            cells = record_cells(train, (), name=known.name, axes=frame.cell_axes)
             return cell_guidance(train, cells, frame=frame)
-        cells = record_cells(train, known.field_rows, name=known.name, edges=frame.edges)
+        cells = record_cells(train, known.field_rows, name=known.name, axes=frame.cell_axes)
         found = gaps(self._definition, known.fragments, cells)
         return guide(
             train,

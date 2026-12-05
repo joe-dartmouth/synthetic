@@ -41,7 +41,7 @@ def test_a_free_fill_runs_through_the_page_over_the_pinned_releases(tmp_path):
         gap.cell
         for gap in count_gaps(
             cell_counts(
-                split(load_uci(data_dir), edges=UCI_FRAME.edges).train, edges=UCI_FRAME.edges
+                split(load_uci(data_dir), axes=UCI_FRAME.cell_axes).train, axes=UCI_FRAME.cell_axes
             )
         )
     }

@@ -220,7 +220,7 @@ def test_the_mode_reaches_the_gradient_tolerance():
 def _cell_counts(name: str, group: pd.Series) -> dict[Stratum, dict[object, int]]:
     """`name`'s categories under the label-1 group, counted per cell of `FRAME`'s grid."""
     categories = categorise(TRAIN[name], group, ordered=name in FRAME.numeric)
-    cells = cell_keys(TRAIN, edges=FRAME.edges)
+    cells = cell_keys(TRAIN, axes=FRAME.cell_axes)
     return {
         stratum: categories[
             (cells["age_band"] == stratum[0])
@@ -229,7 +229,7 @@ def _cell_counts(name: str, group: pd.Series) -> dict[Stratum, dict[object, int]
         ]
         .value_counts()
         .to_dict()
-        for stratum in Strata.CELL.grid(edges=FRAME.edges)
+        for stratum in Strata.CELL.grid(axes=FRAME.cell_axes)
     }
 
 
@@ -283,7 +283,7 @@ def test_a_fit_and_a_column_hold_read_only_arrays():
     fit = fit_column(by_sex(("a0", "female", 1)))
     assert not fit.coefficients.flags.writeable
     column = multilevel._column(
-        TRAIN, cell_keys(TRAIN, edges=FRAME.edges), Request(quota=QUOTA, frame=FRAME), "chol", 1
+        TRAIN, cell_keys(TRAIN, axes=FRAME.cell_axes), Request(quota=QUOTA, frame=FRAME), "chol", 1
     )
     for array in (column.values, column.categories, column.label_group):
         assert not array.flags.writeable

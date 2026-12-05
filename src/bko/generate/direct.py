@@ -189,8 +189,8 @@ def sample(
     except ValueError as exc:
         msg = f"{name} frame={frame.name} holdout={holdout} fill={fill} cannot draw: {exc}"
         raise ValueError(msg) from exc
-    cells = record_cells(train, mappings, name=name, edges=frame.edges, pairs=plan.pairs)
-    keys = cell_keys(train, edges=frame.edges)
+    cells = record_cells(train, mappings, name=name, axes=frame.cell_axes, pairs=plan.pairs)
+    keys = cell_keys(train, axes=frame.cell_axes)
     groups = _label_groups(
         train, keys, {int(cell[2]) for cell in quota}, mappings, name, frame, plan.pairs
     )

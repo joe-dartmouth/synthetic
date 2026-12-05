@@ -22,7 +22,8 @@ import pandas as pd
 from bko.bkb.fusion import fuse, is_source
 from bko.bkb.inference import instantiate
 from bko.bkb.structure import BKB, SNode
-from bko.datasets.cells import COUNT_COLUMNS
+from bko.datasets.cells import COUNT_COLUMNS, LABEL
+from bko.gaps.errors import GapError
 from bko.gaps.observe import Observed, dataset_fragment
 from bko.ontology.fragments import INDIVIDUAL, is_a_fragment, scope_of
 from bko.ontology.terms import Ontology
@@ -165,7 +166,10 @@ def ungrounded(fused: BKB, held: Collection[str]) -> tuple[Statement, ...]:
 
 def count_gaps(counts: pd.DataFrame) -> tuple[CellGap, ...]:
     """The cells a `bko.datasets.cells.cell_counts` frame flags underrepresented, in its order."""
-    rows = counts[list(COUNT_COLUMNS)].itertuples(index=False, name=None)
+    if counts.columns[2] != LABEL:
+        msg = f"cell counts must carry {LABEL!r} third, not columns {list(counts.columns)}"
+        raise GapError(msg)
+    rows = counts[[*counts.columns[:3], *COUNT_COLUMNS[3:]]].itertuples(index=False, name=None)
     return tuple(
         CellGap(age_band=str(band), sex=str(sex), target=int(target), count=int(count))
         for band, sex, target, count, under in rows

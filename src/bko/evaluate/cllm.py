@@ -44,7 +44,7 @@ class Shower:
             }
             for record in rows.to_dict("records")
         ]
-        keys = cell_keys(rows, edges=frame.edges)
+        keys = cell_keys(rows, axes=frame.cell_axes)
         self._cells = list(keys.itertuples(index=False, name=None))
         self._rng = np.random.default_rng(derived_seed(seed, "cllm"))
 

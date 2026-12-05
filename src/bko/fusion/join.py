@@ -13,7 +13,7 @@ from types import MappingProxyType
 
 import pandas as pd
 
-from bko.datasets.cells import cell_keys
+from bko.datasets.cells import cell_keys, person_axes
 from bko.gaps.observe import Cell, cell_key
 
 
@@ -70,7 +70,7 @@ def join(
                 "columns or dtypes"
             )
             raise ValueError(msg)
-        keys = cell_keys(frame, edges=edges)
+        keys = cell_keys(frame, axes=person_axes(edges))
         mask = pd.Series(True, index=frame.index)
         for column, part in zip(keys.columns, cell, strict=True):
             mask &= keys[column] == part

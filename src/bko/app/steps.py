@@ -81,15 +81,15 @@ def analyze(context: Context) -> Analysis:
     data_dir = context.data_root()
     data = load(Dataset.UCI, data_dir, context)
     rows = data.field_rows
-    parts = split(data.records, seed=context.experiment.holdout_seeds[0], edges=data.frame.edges)
+    parts = split(data.records, seed=context.experiment.holdout_seeds[0], axes=data.frame.cell_axes)
     ontologies, fragments = load_scope(
         {row.concept for row in rows},
         data_dir,
         releases=context.releases,
         open_url=context.open_url,
     )
-    cells = record_cells(parts.train, rows, name=data.name, edges=data.frame.edges)
-    counts = cell_counts(parts.train, edges=data.frame.edges)
+    cells = record_cells(parts.train, rows, name=data.name, axes=data.frame.cell_axes)
+    counts = cell_counts(parts.train, axes=data.frame.cell_axes)
     return Analysis(
         parts=parts,
         data=data,
@@ -313,7 +313,7 @@ def _outcome(
         training_set(analysis.parts.train, baseline, frame=analysis.data.frame),
         known.field_rows,
         name=f"{known.name}-{name}",
-        edges=analysis.data.frame.edges,
+        axes=analysis.data.frame.cell_axes,
     )
     return Outcome(
         name=name,

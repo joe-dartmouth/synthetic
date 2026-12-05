@@ -77,7 +77,7 @@ def structural(train: pd.DataFrame, request: Request) -> frozenset[str]:
     Each is a structural shortfall (ADR `research/baseline-augmentation-design`): no later attempt
     adds a training row to it, so a gap fill short of such strata alone is not retried.
     """
-    keys = Counter(stratum_keys(train, request.strata, edges=request.frame.edges))
+    keys = Counter(stratum_keys(train, request.strata, axes=request.frame.cell_axes))
     return frozenset(
         "/".join(map(str, stratum)) for stratum in request.quota if keys[stratum] < STRUCTURAL_BELOW
     )

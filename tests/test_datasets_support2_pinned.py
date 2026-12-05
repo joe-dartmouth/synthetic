@@ -65,7 +65,7 @@ def test_the_cohort_and_the_training_splits_death_rate() -> None:
     records, frame = _loaded()
     assert len(records) == 9104
     assert int(records["target"].sum()) == 2359
-    train = split(records, seed=0, edges=frame.edges).train
+    train = split(records, seed=0, axes=frame.cell_axes).train
     assert (len(train), int(train["target"].sum())) == (7282, 1887)
     assert f"{train['target'].mean():.4f}" == "0.2591"
 

@@ -13,6 +13,7 @@ import pandas as pd
 import pytest
 
 from bko.datasets.archive import member_text
+from bko.datasets.cells import person_axes
 from bko.datasets.diabetes import MEMBER, parse_diabetic
 from bko.datasets.fetch import default_data_dir, read_verified
 from bko.datasets.sources import DIABETES_130
@@ -44,7 +45,7 @@ def test_the_pinned_archive_partition_counts_equal_table_12() -> None:
 def test_the_flagged_cells_are_the_three_youngest() -> None:
     records, _, spec = load_tableshift(default_data_dir(), domain="id")
     train = records.loc[_partition().train]
-    assert flagged(train, E1, edges=spec.edges) == (
+    assert flagged(train, E1, axes=person_axes(spec.edges)) == (
         ("<1", "female", 1),
         ("<1", "male", 0),
         ("<1", "male", 1),
