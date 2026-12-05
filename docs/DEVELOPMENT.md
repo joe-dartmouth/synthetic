@@ -1818,23 +1818,26 @@ correct). It makes no API call:
 description with no verdict. It checks that the file's holdouts are the run's and its arms among
 the run's, then for each arm, `--source` (repeatable, default `augmented`), `--measure` and
 `--scope` (each repeatable) the file holds, writes the mean and the sample standard deviation over
-the holdouts whose value is defined; a blank value is left out and counted. It makes no API call:
+the holdouts whose value is finite; a blank, non-finite or absent holdout is left out and counted as
+undefined. It makes no API call:
 
     mkdir -p runs/<run-id> && test ! -e runs/<run-id>/means.csv && test ! -e runs/<run-id>/means.log && uv run --no-sync python -m bko.evaluate means <run> runs/<scores-id>/scores.csv --measure <measure>... --scope <scope>... [--source <source>]... > runs/<run-id>/means.csv 2> runs/<run-id>/means.log </dev/null
 
 - **What it writes**: the columns `arm,source,measure,scope,holdouts,undefined,mean,sd`, one row
-  per arm, source, measure and scope the file holds, in the run's arm order and then the order
-  given; `holdouts` counts the defined values and `undefined` the blank ones. `mean` is empty
-  with no defined value and `sd` with fewer than 2.
+  per arm, source, measure and scope the file holds, in the run's arm order, then the order
+  given for source, measure and scope; `holdouts` counts the finite values and `undefined` the
+  file's other holdouts, whether blank, non-finite or absent from the series. `mean` is an empty cell with no finite value and
+  `sd` with fewer than 2; each logs as `nan`.
 - **Log lines**: `versions commit=` first; then `means scores=%s sha256=%s`, the file's path and
   sha256; one
   `mean arm=%s source=%s measure=%s scope=%s holdouts=%d undefined=%d mean=%.6f sd=%.6f` line per
   row; and last `means rows=%d sha256=%s`, the CSV's rows and sha256.
 - **Exit codes**: 0 the CSV is written; 1 an unexpected error, with its traceback; 2 a usage
-  error (no `--measure` or `--scope`, or a measure, scope or source the scores do not name), a
-  repeated measure, scope or source, scores whose holdouts are not the run's or that name an arm
-  the run lacks, a measure and scope that no row of the given sources holds, or a missing scores
-  file; 3 a scores file that is not UTF-8 or breaks its format.
+  error (no `--measure` or `--scope`, or a measure, scope or source value outside its enum, which
+  argparse refuses), or a refusal: scores whose holdouts are not the run's or that name an arm the
+  run lacks, a source no row holds, a measure and scope that no row of the given sources holds, a
+  repeated measure, scope or source (the message names the value), or a missing scores file; 3 a
+  scores file that is not UTF-8 or breaks its format.
 
 ## BKB fixtures
 
