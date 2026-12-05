@@ -219,7 +219,10 @@ def score_holdout(  # ruff: ignore[too-many-arguments]  (the data's rows and nam
             hold no tree field, or a fit does not converge.
         BaselineError: If an arm cannot fill a request.
         DatasetError: As `prepared`, if the removal's cell holds no training row.
+        ContractError: As `require_person`, if `frame` names its own cell axes, before any arm
+            runs.
     """
+    require_person(frame, "score")
     _require_regression(models)
     _require_tree(rows, experiment, frame)
     ready = prepared(parts, experiment, axes=frame.cell_axes)

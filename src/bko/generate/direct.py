@@ -163,6 +163,7 @@ def sample(
             `bko.generate.hierarchy.Hierarchy`, or at `donors=False` as
             `bko.generate.knowledge_draw.kb_sample`, naming the dataset, the frame, the holdout
             and the fill; at `donors=False`, `SamplingError` as `kb_sample`.
+        ContractError: At `donors=False`, as `require_person`, if `frame` names its own axes.
     """
     presence = spec.presence
     mappings = tuple(rows) if spec.reads_concepts else ()

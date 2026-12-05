@@ -26,6 +26,7 @@ from bko.baselines.synthesizers import metadata
 from bko.datasets.cells import cell_counts
 from bko.datasets.errors import ContractError
 from bko.datasets.frames import SAMPLE_WEIGHT
+from bko.datasets.split import split
 from bko.datasets.uci import UCI_FRAME
 from bko.evaluate import fidelity as fidelity_module
 from bko.evaluate import requests as requests_module
@@ -37,7 +38,7 @@ from bko.evaluate.fidelity import fidelity
 from bko.evaluate.prepare import held_out_ratio
 from bko.evaluate.privacy import distances
 from bko.evaluate.rehearse import CannedSend
-from bko.evaluate.run import ARMS, run
+from bko.evaluate.run import ARMS, run, score_holdout
 from bko.evaluate.scores import Measure, Scope, Source
 from bko.evaluate.utility import in_scope, utility
 from bko.generate.errors import GenerationError
@@ -372,3 +373,10 @@ def test_score_refuses_a_frame_with_its_own_axes():
     arms = {name: ARMS[name] for name in TOY_EXPERIMENT.arms}
     with pytest.raises(ContractError, match=r"^score reads person cells .* route by complexity$"):
         run(nonperson_records(), TOY_EXPERIMENT, arms, frame=NONPERSON, rows=(), source_name="")
+
+
+def test_score_holdout_refuses_a_frame_with_its_own_axes():
+    arms = {name: ARMS[name] for name in TOY_EXPERIMENT.arms}
+    parts = split(nonperson_records(), seed=0, axes=NONPERSON.cell_axes)
+    with pytest.raises(ContractError, match=r"^score reads person cells .* route by complexity$"):
+        score_holdout(parts, TOY_EXPERIMENT, arms, frame=NONPERSON, rows=(), source_name="")

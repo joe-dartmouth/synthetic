@@ -83,7 +83,7 @@ def stratum_keys(frame: pd.DataFrame, strata: Strata, *, axes: CellAxes) -> list
     """Return each row's stratum, in row order, computed from the row's own values.
 
     Raises:
-        ContractError: If an age, sex or label is outside what `cell_keys` accepts.
+        ContractError: If a cell axis value or label is outside what `cell_keys` accepts.
     """
     cells = cell_keys(frame, axes=axes)
     return list(zip(*(cells[column].tolist() for column in strata.columns(axes)), strict=True))
