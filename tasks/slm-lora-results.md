@@ -44,8 +44,10 @@ Whether the differences between generators survive in a fine-tuned language mode
 - `prior-shift` scored from `none`'s adapter with the shift's offset, with no fine-tune of its
   own (ADR Decision 4).
 - The base model scored once per holdout.
-- The cutoff the recall measures read: `src/bko/slm/__main__.py:297` scores at 0.5; E6's cutoff
-  is 0.0902.
+- The cutoff the recall measures read: `_score` in `bko.slm.__main__` calls `utility()` at its
+  default cutoff, `bko.evaluate.utility.THRESHOLD`, where E6 reads its prevalence cutoff
+  ([`docs/EVIDENCE.md`](../docs/EVIDENCE.md#e6-diabetes-130-subgroup-removal)); this unit
+  settles which one the comparison reads.
 - Each test record's probability, in a sha-verified file.
 - The reading beside the tabular classifiers' ranking.
 - The [`docs/EVIDENCE.md`](../docs/EVIDENCE.md) entry's Runs, Result and Read against.

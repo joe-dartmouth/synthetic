@@ -87,8 +87,9 @@ most of the gap to a frontier model at a fraction of cost."
 **Sources.** Brief TL;DR, C7, C8, C9, F15 (bullet 4 and the stretch-goal recommendation), Caveats.
 Works: [Small-model distillation and benchmarks](literature.md#small-model-distillation-and-benchmarks).
 
-ADR [`research/slm-comparison-design`](adr/research/slm-comparison-design.md) fixes the narrowed
-form the study runs.
+ADR [`research/slm-comparison-design`](adr/research/slm-comparison-design.md) holds the study's
+design; under its Decision 8 no measured design fits one day of machine time, so the run waits on
+the user's decision.
 
 ## Track B agentic gap-filling copilot
 

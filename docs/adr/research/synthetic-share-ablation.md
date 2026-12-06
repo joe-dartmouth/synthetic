@@ -2,7 +2,7 @@
 status: accepted
 topic: research
 created: 2026-11-25
-updated: 2026-11-25
+updated: 2026-12-05
 ---
 # The synthetic-share ablation on E6's frame
 
@@ -93,7 +93,7 @@ the whole split, TabDDPM's and CTGAN's the longest, repeats at every share (ADR
 |------|---------------|------|
 | One run with nested shares | The scores carry no share key, so the shares' rows could not be told apart | 2026-11-25 |
 | `kept_count`'s floor of two rows per cell | At share 1 it would keep real rows | 2026-11-25 |
-| The LoRA classifier at each share | It is unit `slm-lora-results`'s, at the mixes ADR [`research/slm-comparison-design`](slm-comparison-design.md) allows | 2026-11-25 |
+| The LoRA classifier at each share | ADR [`research/slm-comparison-design`](slm-comparison-design.md) rules E18's mixes out of E11 (its Decision 8 and Ruled Out) | 2026-11-25 |
 | A replica request, which stops the run on a shortfall | An arm that cannot fill a cell would stop every share; a gap request scores its partial fill | 2026-11-25 |
 
 ## Enforcement
