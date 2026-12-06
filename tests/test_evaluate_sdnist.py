@@ -26,19 +26,21 @@ import bko.evaluate.sdnist_reading as reading
 from bko.datasets.crc import ROOT, excerpt_records
 from bko.datasets.errors import UnavailableError
 from bko.datasets.fetch import read_verified
+from bko.evaluate import bench_runner
 from bko.evaluate.__main__ import main
 from bko.evaluate.arguments import parser
+from bko.evaluate.bench_runner import TIMEOUT_SECONDS, ScriptTimeoutError
 from bko.evaluate.context import Context
 from bko.evaluate.data import Dataset
 from bko.evaluate.errors import EvaluationError, IdentityError
 from bko.evaluate.runs_published import P4
 from bko.evaluate.sdnist_reading import run_script, run_sdnist
 from bko.evaluate.syntheval_inputs import SynthevalFill
-from bko.evaluate.syntheval_reading import TIMEOUT_SECONDS
 from bko.ontology.catalog import CATALOG
 from tests._datasets_fixtures import pin
 from tests._ontology_fixtures import RoutingOpener
 from tests.test_datasets_crc import FIXTURE, MEMBER, bundle, pins
+from tests.test_evaluate_bench_runner import FakePopen, HangingPopen
 
 
 SCRIPT = Path(__file__).resolve().parents[1] / "bench" / "sdnist" / "score.py"
@@ -94,20 +96,25 @@ class FakeRunner:
     """Stands in for `bench/sdnist/score.py`: records each argv and data file, writes `written`."""
 
     def __init__(
-        self, *, code: int = 0, stdout: str = "", stderr: str = "", written: str = ""
+        self,
+        *,
+        code: int = 0,
+        stdout: str = "",
+        stderr: str = "",
+        written: str | None = None,
     ) -> None:
         self.calls: list[list[str]] = []
         self.data: list[bytes] = []
         self.roots: list[list[str]] = []
         self.code, self.stdout, self.stderr = code, stdout, stderr
-        self.written = written or json.dumps(CANNED)
+        self.written = json.dumps(CANNED) if written is None else written
 
     def __call__(self, argv: Sequence[str]) -> subprocess.CompletedProcess[str]:
         self.calls.append(list(argv))
         self.data.append(Path(_flag(argv, "--data")).read_bytes())
         root = Path(_flag(argv, "--data-root"))
         self.roots.append(sorted(str(p.relative_to(root)) for p in root.rglob("*")))
-        if self.code == 0:
+        if self.code == 0 and self.written:
             Path(_flag(argv, "--out")).write_text(self.written, encoding="utf-8")
         return subprocess.CompletedProcess(list(argv), self.code, self.stdout, self.stderr)
 
@@ -240,7 +247,21 @@ def test_a_failing_script_is_reported_with_its_tail(tmp_path, bench, stored):
     assert "report failed" in message
 
 
-@pytest.mark.parametrize("written", ["[]", '{"a": "high"}', '{"a": true}', "{"])
+@pytest.mark.parametrize(
+    "written",
+    [
+        "[]",
+        '{"a": "high"}',
+        '{"a": true}',
+        "{",
+        "{}",
+        '{"a": NaN}',
+        '{"a": Infinity}',
+        '{"a": -Infinity}',
+        '{"a": 1' + "0" * 400 + "}",
+    ],
+    ids=["array", "text", "bool", "broken", "empty", "nan", "inf", "-inf", "overflow"],
+)
 def test_metrics_that_are_not_names_to_numbers_are_refused(tmp_path, bench, stored, written):
     with pytest.raises(EvaluationError, match="metrics"):
         run_sdnist(_args(tmp_path), _context(), runner=FakeRunner(written=written))
@@ -254,38 +275,69 @@ def test_the_csv_and_the_closing_line_agree(tmp_path, bench, stored, caplog):
     assert len(list(csv.reader(io.StringIO(text)))) == len(CANNED) + 1
 
 
-def test_the_script_gets_no_credential_and_a_timeout(monkeypatch):
+def test_the_script_runs_under_the_shared_runner_as_sdnist(monkeypatch):
     monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-test")
-    monkeypatch.setenv("PATH", "/bin")
-    monkeypatch.setenv("HOME", "/home/x")
-    seen = {}
-
-    def fake(argv, **kwargs):
-        seen.update(kwargs)
-        return subprocess.CompletedProcess(argv, 0, "", "")
-
-    monkeypatch.setattr(reading.subprocess, "run", fake)
-    run_script(["python"])
-    assert seen["env"] == {
-        "PATH": "/bin",
-        "HOME": "/home/x",
-        "TZ": "UTC",
-        "LANG": "C.UTF-8",
-        "LC_ALL": "C.UTF-8",
-        "OMP_NUM_THREADS": "1",
-        "VECLIB_MAXIMUM_THREADS": "1",
-    }
-    assert seen["timeout"] == TIMEOUT_SECONDS
-
-
-def test_a_script_that_runs_too_long_is_stopped(monkeypatch):
-    def fake(argv, **kwargs):
-        raise subprocess.TimeoutExpired(argv, kwargs["timeout"])
-
-    monkeypatch.setattr(reading.subprocess, "run", fake)
-    with pytest.raises(EvaluationError, match="longer than") as raised:
+    monkeypatch.setattr(bench_runner.subprocess, "Popen", HangingPopen)
+    monkeypatch.setattr(bench_runner.os, "killpg", lambda *args: None)
+    with pytest.raises(EvaluationError, match="the SDNist script ran longer than") as raised:
         run_script(["python"])
     assert raised.value.exit_code == 2
+    assert "ANTHROPIC_API_KEY" not in FakePopen.seen["env"]
+    assert FakePopen.seen["timeouts"][0] == TIMEOUT_SECONDS
+
+
+def test_a_timeout_names_the_fill_and_the_output_so_far(tmp_path, bench, stored):
+    def runner(argv):
+        raise ScriptTimeoutError("SDNist", TIMEOUT_SECONDS, "computing k-marginal\n", "")
+
+    with pytest.raises(EvaluationError, match="bko-direct-replica/1") as raised:
+        run_sdnist(_args(tmp_path), _context(), runner=runner)
+    assert "computing k-marginal" in str(raised.value)
+
+
+def test_an_exit_0_without_the_output_file_is_refused(tmp_path, bench, stored):
+    with pytest.raises(EvaluationError, match="no readable metrics"):
+        run_sdnist(_args(tmp_path), _context(), runner=FakeRunner(written=""))
+
+
+def test_a_run_over_no_crc_excerpt_is_refused(tmp_path, bench, stored):
+    context = dataclasses.replace(_context(), dataset=Dataset.UCI)
+    with pytest.raises(EvaluationError, match="sdnist reads a CRC excerpt's run; p4-ma reads uci"):
+        run_sdnist(_args(tmp_path), context, runner=FakeRunner())
+
+
+def test_versions_the_environment_does_not_state_are_unknown(tmp_path):
+    venv = tmp_path / ".venv"
+    venv.mkdir()
+    assert reading.environment_versions(venv) == ("unknown", "unknown")
+    (venv / "pyvenv.cfg").write_text("home = /usr/bin\n", encoding="utf-8")
+    site = venv / "lib" / "python3.11" / "site-packages"
+    for version in ("2.3.0", "2.4.0"):
+        (site / f"sdnist-{version}.dist-info").mkdir(parents=True)
+    assert reading.environment_versions(venv) == ("unknown", "unknown")
+
+
+def test_main_writes_the_csv_through_the_real_runner(tmp_path, bench, stored, monkeypatch):
+    """The bench's `python` is a shell script that writes `CANNED` to its `--out`."""
+    python = bench / ".venv" / "bin" / "python"
+    canned = json.dumps(CANNED)
+    python.write_text(
+        "#!/bin/sh\n"
+        "while [ $# -gt 0 ]; do\n"
+        f'  if [ "$1" = --out ]; then printf %s \'{canned}\' > "$2"; fi\n'
+        "  shift\n"
+        "done\n",
+        encoding="utf-8",
+    )
+    python.chmod(0o755)
+    out = io.StringIO()
+    argv = ["sdnist", "p4-ma", "--folder", str(tmp_path / "run"), "--rows", str(tmp_path / "r")]
+    argv += ["--holdout", "1", "--data-dir", str(tmp_path / "data")]
+    assert main(argv, context=_context(), out=out) == 0
+    assert list(csv.reader(io.StringIO(out.getvalue()))) == [
+        ["holdout", "arm", "metric", "value"],
+        *(["1", "bko-direct-replica", name, repr(value)] for name, value in CANNED.items()),
+    ]
 
 
 def test_the_script_argv_passes_exactly_the_scripts_flags():

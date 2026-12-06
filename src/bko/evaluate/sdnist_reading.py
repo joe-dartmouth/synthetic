@@ -17,20 +17,20 @@ import csv
 import functools
 import hashlib
 import io
-import json
 import logging
 import math
 import subprocess  # ruff: ignore[suspicious-subprocess-import]
 import tempfile
 from collections.abc import Callable, Iterable, Sequence
 from pathlib import Path
-from typing import Final
+from typing import Final, cast
 
 from bko.datasets.crc import EXCERPTS, derived_lookup, excerpt_records, excerpt_text, extracted
 from bko.datasets.errors import UnavailableError
-from bko.datasets.fetch import default_data_dir, read_verified
+from bko.datasets.fetch import read_verified
 from bko.datasets.frames import FrameSpec
-from bko.datasets.synthea_run import child_environment
+from bko.evaluate import bench_runner
+from bko.evaluate.bench_runner import Runner, scored
 from bko.evaluate.context import Context
 from bko.evaluate.data import load
 from bko.evaluate.errors import EvaluationError, IdentityError
@@ -40,7 +40,6 @@ from bko.evaluate.rows_read import bind, read_rows
 from bko.evaluate.run_folder import Folder, read_folder
 from bko.evaluate.scoring import data_dir
 from bko.evaluate.syntheval_inputs import REPLICA, SynthevalFill, fills
-from bko.evaluate.syntheval_reading import TAIL, THREADS, TIMEOUT_SECONDS, Runner
 
 
 logger = logging.getLogger("bko.evaluate")
@@ -58,37 +57,26 @@ OUT: Final = "out.json"
 """The file the script writes its metrics to."""
 
 
+TOOL: Final = "SDNist"
+"""The benchmark's name, as the runner's messages give it."""
+
+
 def bench_dir() -> Path:
     """`bench/sdnist/` at the root of the checkout this package runs from.
 
     Raises:
         UnavailableError: As `default_data_dir`, outside a checkout.
     """
-    return default_data_dir().parent / "bench" / "sdnist"
+    return bench_runner.bench_dir("sdnist")
 
 
 def run_script(argv: Sequence[str]) -> subprocess.CompletedProcess[str]:
-    """Run `argv` with no stdin, its stdout and stderr captured as text.
-
-    The script gets `PATH`, `HOME`, the locale variables and `THREADS` only, so no credential
-    reaches it.
+    """`bench_runner.run_script` under `TOOL`'s name and its default timeout.
 
     Raises:
-        EvaluationError: If it runs longer than `TIMEOUT_SECONDS`.
+        ScriptTimeoutError: As `bench_runner.run_script`.
     """
-    try:
-        return subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true]
-            list(argv),
-            stdin=subprocess.DEVNULL,
-            capture_output=True,
-            text=True,
-            check=False,
-            env=child_environment() | THREADS,
-            timeout=TIMEOUT_SECONDS,
-        )
-    except subprocess.TimeoutExpired as exc:
-        msg = f"the SDNist script ran longer than {TIMEOUT_SECONDS:g} s"
-        raise EvaluationError(msg) from exc
+    return bench_runner.run_script(argv, tool=TOOL)
 
 
 def score_argv(
@@ -140,9 +128,10 @@ def run_sdnist(args: argparse.Namespace, context: Context, *, runner: Runner = r
     Raises:
         UnavailableError: If `bench_dir()`'s `.venv` holds no interpreter, naming
             `make sdnist-env`, before any file is read.
-        EvaluationError: If the run's dataset is no CRC excerpt; as `run_script`; or if the
-            script exits non-zero, with the last lines of its stdout and stderr, or writes no
-            JSON object of metric name to finite number.
+        EvaluationError: If the run's dataset is no CRC excerpt; or as `bench_runner.scored`:
+            if the script runs past its timeout or exits non-zero, with the last `TAIL` lines of
+            its stdout and stderr, or writes no non-empty JSON object of metric name to finite
+            number.
         IdentityError: As `bind` and `fills`, or if the folder holds no `bko-direct` replica fill
             of `args.holdout`.
         DatasetError: As `load`, `read_verified` and the excerpt's reading.
@@ -202,7 +191,8 @@ def _scored(
 
     Raises:
         ContractError: As `excerpt_records` and `extracted`.
-        EvaluationError: As `_metrics`.
+        EvaluationError: As `bench_runner.scored`, an empty object or a value other than a
+            finite number refused.
     """
     lookup = derived_lookup(excerpt_records(bundle, name, EXCERPTS))
     with tempfile.TemporaryDirectory(prefix="sdnist-") as work:
@@ -217,8 +207,16 @@ def _scored(
             hashlib.sha256(written).hexdigest(),
         )
         root = extracted(bundle, directory / "root", EXCERPTS)
-        done = runner(argv(data=directory / DATA, root=root, out=directory / OUT))
-        return _metrics(done, directory / OUT, where=f"{fill.arm}/{fill.holdout}")
+        found = scored(
+            runner,
+            argv(data=directory / DATA, root=root, out=directory / OUT),
+            directory / OUT,
+            tool=TOOL,
+            where=f"{fill.arm}/{fill.holdout}",
+            valid=_number,
+            allow_empty=False,
+        )
+    return {metric: float(cast("float", value)) for metric, value in found.items()}
 
 
 def _replica(found: Iterable[SynthevalFill], holdout: int, folder: Folder) -> SynthevalFill:
@@ -234,36 +232,14 @@ def _replica(found: Iterable[SynthevalFill], holdout: int, folder: Folder) -> Sy
     raise IdentityError(msg)
 
 
-def _metrics(done: subprocess.CompletedProcess[str], path: Path, *, where: str) -> dict[str, float]:
-    """The metrics the script wrote to `path`, once it exited 0.
-
-    Raises:
-        EvaluationError: If it exited non-zero, with the last lines of its stdout and stderr, or
-            `path` holds no JSON object of metric name to finite number.
-    """
-    if done.returncode != 0:
-        msg = f"the SDNist script exited {done.returncode} on {where}"
-        msg += f"\nstdout:\n{_tail(done.stdout)}\nstderr:\n{_tail(done.stderr)}"
-        raise EvaluationError(msg)
-    try:
-        found = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError) as exc:
-        msg = f"the SDNist script wrote no readable metrics on {where}: {exc}"
-        raise EvaluationError(msg) from exc
-    if not isinstance(found, dict) or not all(_number(value) for value in found.values()):
-        msg = f"the SDNist script's metrics on {where} are not names to numbers: {found!r}"
-        raise EvaluationError(msg)
-    return {str(metric): float(value) for metric, value in found.items()}
-
-
-def _tail(text: str | None) -> str:
-    """The last `TAIL` lines of `text`."""
-    return "\n".join((text or "").splitlines()[-TAIL:])
-
-
 def _number(value: object) -> bool:
-    """Whether `value` is a finite number (a JSON `true` is not a number)."""
-    return isinstance(value, int | float) and not isinstance(value, bool) and math.isfinite(value)
+    """Whether `value` is a finite number (a JSON `true` is not one, nor an int past a float)."""
+    if not isinstance(value, int | float) or isinstance(value, bool):
+        return False
+    try:
+        return math.isfinite(float(value))
+    except OverflowError:
+        return False
 
 
 def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:

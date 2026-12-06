@@ -1556,8 +1556,8 @@ For each fill it writes the real, test and synthetic tables and the metric set i
 directory, runs `score.py` under the `.venv` of `--bench-dir DIR` (default: this checkout's
 `bench/syntheval/`), seeded with the fill's holdout seed, and reads back the metric name to value
 object it writes. The script gets `PATH`, `HOME`, the locale variables and
-`OMP_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1`, nothing else, and stops at
-`bko.evaluate.syntheval_reading.TIMEOUT_SECONDS`. A reading run from a frozen worktree under
+`OMP_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1`, nothing else, runs in its own process group, and
+stops at `bko.evaluate.bench_runner.TIMEOUT_SECONDS`, its whole group killed. A reading run from a frozen worktree under
 `PYTHONPATH` passes `--bench-dir <repo>/bench/syntheval`, since the worktree holds no
 environment. The `syntheval.csv` holds one row per holdout, replica fill (`<arm>-replica`) and
 metric SynthEval returns, `holdout,arm,metric,value`, a value SynthEval could not compute or
@@ -1568,8 +1568,8 @@ replica that filled partially, read from its `arm` line's `short` params and oth
 any, one `syntheval input holdout=%d arm=%s file=%s sha256=%s` line per input file and
 `syntheval holdout=%d arm=%s rows=%d metrics=%d`, and closes with `syntheval rows=%d sha256=%s`,
 the CSV's rows and sha256. It exits 2 when the environment is absent, naming
-`make syntheval-env`, when the script exits non-zero, with the last lines of its stdout and
-stderr, runs past its timeout, or writes no metrics; 3 for a folder or store that fails `rows`'
+`make syntheval-env`, when the script exits non-zero or runs past its timeout, with the last
+lines of its stdout and stderr, or writes no metrics; 3 for a folder or store that fails `rows`'
 identity checks, or a holdout or replica arm the folder and store do not hold.
 
 **`sdnist`** scores one holdout's `bko-direct` replica fill of a P4 run's `rows` store under
@@ -2954,8 +2954,9 @@ subprocess and never imports the tool.
   export, the call and the parsing with a fake runner and parses the script with `ast`, its flags
   against `score_argv`'s, and a PR that changes the script runs `make syntheval-test`. Nor does it
   import SDNist: `tests/test_evaluate_sdnist.py` parses `bench/sdnist/score.py` with `ast` under
-  Python 3.11's grammar and checks it imports no `bko`, and a PR that changes the script runs
-  `make sdnist-test`.
+  Python 3.11's grammar and checks it imports no `bko`, `tests/test_bench_sdnist_score.py` loads
+  the script, which imports the standard library alone, and tests its leaf walk and exit codes
+  with SDNist's report stubbed, and a PR that changes the script runs `make sdnist-test`.
 
 ## Platforms
 

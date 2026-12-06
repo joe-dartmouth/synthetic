@@ -41,9 +41,10 @@ gate has no other use for runs in a hashed environment outside the lock, as Mani
   `uv pip sync --require-hashes --only-binary :all:` from `requirements.txt`, as `make video-env`
   does; `make <tool>-test` runs the script's test with that environment's interpreter. Neither is
   part of the gate.
-- **The call.** `bko` runs the script as a subprocess through an injectable runner, with a
-  timeout and an environment of `PATH`, `HOME`, the locale and thread caps only, so no credential
-  reaches the tool. It exports the script's inputs to a temporary directory, logs each input's
+- **The call.** `bko` runs the script as a subprocess through an injectable runner, in its own
+  process group with a timeout that kills the whole group, and an environment of `PATH`, `HOME`,
+  the locale and thread caps only, so no credential reaches the tool. `bko.evaluate.bench_runner`
+  holds the runner and the metric map's shape check every reading shares. It exports the script's inputs to a temporary directory, logs each input's
   sha256, and refuses with exit 2, naming `make <tool>-env`, when the environment is absent.
 - **The tests.** `bko`'s side of a reading is tested in the gate without the tool; the script's
   real test runs under `make <tool>-test`, and a PR that changes the script says it ran.
@@ -81,14 +82,16 @@ when someone runs `make <tool>-test`. Each tool's environment must be rebuilt wh
 - Owner: `Makefile` (`syntheval-env`, `syntheval-test`, `sdnist-env`, `sdnist-test`),
   `tools/check_file_size.py`,
   `bench/syntheval/requirements.txt`, `bench/sdnist/requirements.txt`,
-  `src/bko/evaluate/syntheval_reading.py`
+  `src/bko/evaluate/bench_runner.py`, `src/bko/evaluate/syntheval_reading.py`
 - Pinned by: `tests/test_repo_gate.py` (the `syntheval-env` and `syntheval-test` recipes; the
   `sdnist-env` and `sdnist-test` recipes, `sdnist==2.3.0` among the hashed pins),
   `tests/test_file_size.py` (the `bench/` cap, `CAPS` in `tools/check_file_size.py`; ruff's
   configuration reaches `bench/`), `tests/test_evaluate_syntheval.py` (a fake runner for the
   export, the call and the parsing; the runner's environment and timeout; the missing
   environment; a failing script; the script parsed with `ast`, its imports and its flags against
-  `score_argv`); outside the gate, `bench/syntheval/tests/test_score.py` under
+  `score_argv`), `tests/test_evaluate_bench_runner.py` (the group killed at the timeout, a
+  sleeping grandchild included, the output so far named, the metric map's shape); outside the
+  gate, `bench/syntheval/tests/test_score.py` under
   `make syntheval-test`
 
 ## Reversal Conditions
