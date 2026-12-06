@@ -14,7 +14,6 @@ import pytest
 
 from bko.evaluate.context import Context
 from bko.evaluate.data import (
-    VARIANTS,
     Dataset,
     Variant,
     dataset_releases,
@@ -24,6 +23,7 @@ from bko.evaluate.data import (
     held_split,
     load,
 )
+from bko.evaluate.data_reach import VARIANTS
 from bko.evaluate.direct_arms import DIRECT_ARMS, HIER_W_ARM
 from bko.evaluate.runs_diabetes import E6_CELL
 from bko.evaluate.supported import supported_frame
@@ -170,7 +170,7 @@ def test_a_row_swap_variant_reads_its_bases_frame_and_its_own_rows(
 ):
     rows = DIABETES_FIELD_ROWS[:3]
     swapped = {Dataset.DIABETES_SUPPORTED: Variant(Dataset.DIABETES, rows=rows)}
-    monkeypatch.setattr("bko.evaluate.data.VARIANTS", swapped)
+    monkeypatch.setattr("bko.evaluate.data_reach.VARIANTS", swapped)
     context = _context()
     assert frame(Dataset.DIABETES_SUPPORTED) is DIABETES_FRAME
     assert field_rows(Dataset.DIABETES_SUPPORTED, context) == rows

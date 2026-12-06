@@ -24,8 +24,10 @@ import pytest
 import bko.evaluate.syntheval_inputs as inputs_module
 import bko.evaluate.syntheval_reading as reading
 from bko.datasets.uci import UCI_FRAME
+from bko.evaluate import bench_runner
 from bko.evaluate.__main__ import main
 from bko.evaluate.arguments import parser
+from bko.evaluate.bench_runner import TIMEOUT_SECONDS
 from bko.evaluate.data import Dataset, load
 from bko.evaluate.errors import EvaluationError, IdentityError
 from bko.evaluate.experiment import E1
@@ -34,8 +36,9 @@ from bko.evaluate.rows_read import bind, frame_of, read_rows
 from bko.evaluate.run_folder import fields, read_folder
 from bko.evaluate.runs_published import P2
 from bko.evaluate.syntheval_inputs import METRICS, OUT, SynthevalFill, fills, score_argv
-from bko.evaluate.syntheval_reading import COLUMNS, TIMEOUT_SECONDS, run_script, run_syntheval
+from bko.evaluate.syntheval_reading import COLUMNS, run_script, run_syntheval
 from bko.generate.messages import SETTINGS
+from tests.test_evaluate_bench_runner import FakePopen, HangingPopen
 from tests.test_evaluate_membership import _context, _stored
 from tests.test_evaluate_rows import BASELINE
 
@@ -386,14 +389,9 @@ def test_the_script_gets_no_credential_and_a_timeout(monkeypatch):
     monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-test")
     monkeypatch.setenv("PATH", "/bin")
     monkeypatch.setenv("HOME", "/home/x")
-    seen = {}
-
-    def fake(argv, **kwargs):
-        seen.update(kwargs)
-        return subprocess.CompletedProcess(argv, 0, "", "")
-
-    monkeypatch.setattr(reading.subprocess, "run", fake)
+    monkeypatch.setattr(bench_runner.subprocess, "Popen", FakePopen)
     run_script(["python"])
+    seen = FakePopen.seen
     assert seen["env"] == {
         "PATH": "/bin",
         "HOME": "/home/x",
@@ -403,14 +401,12 @@ def test_the_script_gets_no_credential_and_a_timeout(monkeypatch):
         "OMP_NUM_THREADS": "1",
         "VECLIB_MAXIMUM_THREADS": "1",
     }
-    assert seen["timeout"] == TIMEOUT_SECONDS
+    assert seen["timeouts"] == [TIMEOUT_SECONDS]
 
 
 def test_a_script_that_runs_too_long_is_stopped(monkeypatch):
-    def fake(argv, **kwargs):
-        raise subprocess.TimeoutExpired(argv, kwargs["timeout"])
-
-    monkeypatch.setattr(reading.subprocess, "run", fake)
+    monkeypatch.setattr(bench_runner.subprocess, "Popen", HangingPopen)
+    monkeypatch.setattr(bench_runner.os, "killpg", lambda *args: None)
     with pytest.raises(EvaluationError, match="longer than") as raised:
         run_script(["python"])
     assert raised.value.exit_code == 2

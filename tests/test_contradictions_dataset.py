@@ -92,6 +92,9 @@ def test_every_catalog_name_is_a_dataset() -> None:
         "nhanes": Dataset.NHANES,
         "nhamcs": Dataset.NHAMCS,
         "physionet2012": Dataset.PHYSIONET2012,
+        "crc-ma": Dataset.CRC_MA,
+        "crc-tx": Dataset.CRC_TX,
+        "crc-national": Dataset.CRC_NATIONAL,
     }
 
 
@@ -105,8 +108,20 @@ def test_the_choices_are_the_census_and_the_catalog() -> None:
         Dataset.NHANES,
         Dataset.NHAMCS,
         Dataset.PHYSIONET2012,
+        Dataset.CRC_MA,
+        Dataset.CRC_TX,
+        Dataset.CRC_NATIONAL,
     )
-    assert tuple(CATALOG) == ("support2", "acs", "nhanes", "nhamcs", "physionet2012")
+    assert tuple(CATALOG) == (
+        "support2",
+        "acs",
+        "nhanes",
+        "nhamcs",
+        "physionet2012",
+        "crc-ma",
+        "crc-tx",
+        "crc-national",
+    )
 
 
 @pytest.mark.parametrize(

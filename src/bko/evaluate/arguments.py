@@ -21,6 +21,7 @@ from bko.evaluate.paired import add_parser as add_paired
 from bko.evaluate.panel import add_parser as add_panel
 from bko.evaluate.representativeness import add_parser as add_representativeness
 from bko.evaluate.rows import add_parser as add_rows
+from bko.evaluate.sdnist_reading import add_parser as add_sdnist
 from bko.evaluate.shared import add_parser
 from bko.evaluate.syntheval_reading import add_parser as add_syntheval
 from bko.evaluate.trace import add_parser as add_trace
@@ -166,6 +167,7 @@ def parser(description: str | None) -> argparse.ArgumentParser:
         add_trace,
         add_attribution,
         add_syntheval,
+        add_sdnist,
         add_accuracy,
         add_paired,
         add_means,

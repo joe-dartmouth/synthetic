@@ -10,8 +10,7 @@ unit's `milestone` is `direct-method-research`, the
 
 1. Free runs: [`evaluate-quota-sweep-results`](evaluate-quota-sweep-results.md) runs E21's,
    whose families are in `RUNS`.
-2. Then [`evaluate-crc-acs-benchmark`](evaluate-crc-acs-benchmark.md),
-   [`slm-lora-day-budget`](slm-lora-day-budget.md),
+2. Then [`slm-lora-day-budget`](slm-lora-day-budget.md),
    [`evaluate-covariate-bias-results`](evaluate-covariate-bias-results.md) and
    [`evaluate-synthetic-share-results`](evaluate-synthetic-share-results.md).
 3. The comparators: [`paper-baselines`](paper-baselines.md),
@@ -48,8 +47,7 @@ Landing-order constraints that are not dependencies:
 | Unit | Status | Depends on | Milestone |
 |---|---|---|---|
 | [`evaluate-covariate-bias-results`](evaluate-covariate-bias-results.md) | ready | -- | direct-method-research |
-| [`evaluate-crc-acs-benchmark`](evaluate-crc-acs-benchmark.md) | ready | -- | direct-method-research |
-| [`evaluate-crc-acs-results`](evaluate-crc-acs-results.md) | blocked | evaluate-crc-acs-benchmark, evaluate-confirmatory-results | direct-method-research |
+| [`evaluate-crc-acs-results`](evaluate-crc-acs-results.md) | blocked | evaluate-confirmatory-results | direct-method-research |
 | [`evaluate-synthetic-share-results`](evaluate-synthetic-share-results.md) | ready | -- | direct-method-research |
 
 ### Composite and confirmation
@@ -115,8 +113,7 @@ flowchart LR
     u28 --> u29[evaluate-composite-dev-results]
     u29 --> u30
     u30 --> u31[evaluate-confirmatory-results]
-    u41[evaluate-crc-acs-benchmark] --> u42[evaluate-crc-acs-results]
-    u31 --> u42
+    u31 --> u42[evaluate-crc-acs-results]
     u29 --> u36[slm-lora-results]
     u51[slm-lora-day-budget] --> u36
     u21[evaluate-quota-sweep-results] --> p0[paper-novelty]

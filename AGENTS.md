@@ -37,6 +37,10 @@ import it (ADR `tooling/agent-config-single-home`).
   lock, then run its scoring script's real test on a tiny fixture fill. On macOS it needs
   `brew install libomp`
   ([`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md#benchmark-environments)).
+- `make sdnist-env`, then `make sdnist-test`: build SDNist 2.3.0's own Python 3.11 environment
+  outside the lock, then run its scoring script's real test on the CRC bundle's Massachusetts
+  excerpt, already in `data/`
+  ([`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md#benchmark-environments)).
 - `uv run --no-sync python -m bko.baselines <method> [--rows N]`: build one comparison method's
   training set from the UCI training split and print it as CSV
   ([`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md#baselines)).
@@ -87,6 +91,11 @@ import it (ADR `tooling/agent-config-single-home`).
 - `mkdir -p runs/<run-id>-syntheval && test ! -e runs/<run-id>-syntheval/syntheval.csv && test ! -e runs/<run-id>-syntheval/syntheval.log && uv run --no-sync python -m bko.evaluate syntheval <run> --folder runs/<run-id> --rows runs/<run-id>-rows/rows.jsonl > runs/<run-id>-syntheval/syntheval.csv 2> runs/<run-id>-syntheval/syntheval.log </dev/null`:
   score each replica fill of a run's `rows` store under SynthEval's metrics in the environment
   `make syntheval-env` builds outside the lock. It makes no API call
+  ([`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md#evaluation) holds the paragraph).
+- `mkdir -p runs/<run-id>-sdnist && test ! -e runs/<run-id>-sdnist/sdnist.csv && test ! -e runs/<run-id>-sdnist/sdnist.log && uv run --no-sync python -m bko.evaluate sdnist <run> --folder runs/<run-id> --rows runs/<run-id>-rows/rows.jsonl --holdout <h> > runs/<run-id>-sdnist/sdnist.csv 2> runs/<run-id>-sdnist/sdnist.log </dev/null`:
+  write one holdout's `bko-direct` replica fill of a P4 run's `rows` store back in its CRC
+  excerpt's coding and score it under SDNist 2.3.0 in the environment `make sdnist-env` builds
+  outside the lock. It makes no API call
   ([`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md#evaluation) holds the paragraph).
 - `test ! -e runs/<run-id>/likelihood.csv && mkdir -p runs/<run-id> && uv run --no-sync python -m bko.evaluate likelihood [<run>] --candidates <file> > runs/<run-id>/likelihood.csv 2> runs/<run-id>/likelihood.log`:
   split each cell's `bko` replica candidates at their median BKB log-probability and log whether
@@ -168,10 +177,13 @@ import it (ADR `tooling/agent-config-single-home`).
   ([`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md#ontologies)).
 - `uv run --no-sync python -m bko.gaps uci`, `uv run --no-sync python -m bko.gaps support2`,
   `uv run --no-sync python -m bko.gaps acs`, `uv run --no-sync python -m bko.gaps nhanes`,
-  `uv run --no-sync python -m bko.gaps nhamcs`, `uv run --no-sync python -m bko.gaps physionet2012`
-  or `uv run --no-sync python -m bko.gaps synthea`: list the gaps under each BKO gap definition and
-  the count-based gaps of the UCI, SUPPORT2, ACS, NHANES, NHAMCS or PhysioNet 2012 training split,
-  or of the Synthea population before and after each of E2's ablations
+  `uv run --no-sync python -m bko.gaps nhamcs`, `uv run --no-sync python -m bko.gaps physionet2012`,
+  `uv run --no-sync python -m bko.gaps crc-ma`, `uv run --no-sync python -m bko.gaps crc-tx`,
+  `uv run --no-sync python -m bko.gaps crc-national` or
+  `uv run --no-sync python -m bko.gaps synthea`: list the gaps under each BKO gap definition and
+  the count-based gaps of the UCI, SUPPORT2, ACS, NHANES, NHAMCS, PhysioNet 2012 or CRC excerpt
+  (`crc-ma`, `crc-tx`, `crc-national`) training split, or of the Synthea population before and
+  after each of E2's ablations
   ([`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md#gap-detection)).
 - `uv run --no-sync python -m bko.gaps first-flag`: remove each whole E2 ablation's cases one at a
   time in its seed's draw order and list, per detector and truth item, the removed count at which
@@ -179,8 +191,8 @@ import it (ADR `tooling/agent-config-single-home`).
 - `mkdir -p runs/<run-id> && test ! -e runs/<run-id>/contradictions.csv && uv run --no-sync python -m bko.evaluate contradictions [--dataset NAME]... > runs/<run-id>/contradictions.csv 2> runs/<run-id>/contradictions.log </dev/null`:
   list where each mapped frame's training split contradicts its ontology, in the five kinds of ADR
   `research/data-contradiction-handling`: UCI's, Synthea's and Diabetes 130's frames, or those
-  `--dataset` names, such as `support2`, `acs`, `nhanes`, `nhamcs` or `physionet2012`. It makes no
-  API call ([`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md#gap-detection)).
+  `--dataset` names, such as `support2`, `acs`, `nhanes`, `nhamcs`, `physionet2012`, `crc-ma`,
+  `crc-tx` or `crc-national`. It makes no API call ([`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md#gap-detection)).
 - `mkdir -p runs/<run-id> && test ! -e runs/<run-id>/contradictions.csv && test ! -e runs/<run-id>/contradictions.log && uv run --no-sync python -m bko.evaluate contradictions <run> [--runs-dir DIR] $(printf -- '--rows %s ' runs/<store-id>-rows/rows.jsonl <more>...) > runs/<run-id>/contradictions.csv 2> runs/<run-id>/contradictions.log </dev/null`:
   count those kinds and the three Diabetes coherence rules' breaks in each fill's added rows of a
   run's `rows` stores, `--rows` once per slice's store. It makes no API call
@@ -246,6 +258,11 @@ synthetic/
   `make syntheval-env` from a hashed requirements file; on macOS it needs `brew install libomp`.
   `bko` runs its script as a subprocess, the gate never imports it, and `make syntheval-test` runs
   the script's real test (ADR `tooling/benchmark-tools-outside-the-lock`).
+- **SDNist is not a dependency.** It lives in `bench/sdnist/.venv`, built by `make sdnist-env` on
+  Python 3.11 from a hashed requirements file, since SDNist 2.3.0's exact numpy and scipy
+  requirements need Python below 3.12. `bko` runs its script as a subprocess, the gate never
+  imports it, and `make sdnist-test` runs the script's real test (ADR
+  `research/crc-acs-comparison`).
 - **`make setup` installs every declared extra: `dev`, `data`, `synth`, `eval`, `ontology`, `llm`,
   `app` and `slm`.** ADR `tooling/uv-ruff-ty` says when a new extra joins `make setup`, and
   [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md#environment) says how to try one before it does. Never

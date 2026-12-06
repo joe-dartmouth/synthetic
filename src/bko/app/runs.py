@@ -42,6 +42,8 @@ ROLES: Final[Mapping[str, str]] = MappingProxyType(
         "representativeness.log": "its stderr",
         "syntheval.csv": "`python -m bko.evaluate syntheval`'s stdout",
         "syntheval.log": "its stderr",
+        "sdnist.csv": "`python -m bko.evaluate sdnist`'s stdout",
+        "sdnist.log": "its stderr",
         "trace.jsonl": "`python -m bko.evaluate trace`'s stdout",
         "trace.log": "its stderr",
         "attribution.csv": "`python -m bko.evaluate attribution`'s stdout",

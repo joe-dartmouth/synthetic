@@ -2,7 +2,7 @@
 status: accepted
 topic: tooling
 created: 2026-10-14
-updated: 2026-11-24
+updated: 2026-12-05
 ---
 # uv, ruff and ty, wrapped by a Makefile
 
@@ -50,8 +50,8 @@ We will use:
   `test`, `sizes`, `synced`, `rebased`, `rebased-final`, `check`, `cells`, `synthea` and
   `reproduce`, which run dataset and ontology commands outside the gate, `app`, which serves
   the Streamlit interface outside it, `video-env` and `video`, which build and run the demo
-  video's environment outside the lock, and `syntheval-env` and `syntheval-test`, which build and
-  test SynthEval's.
+  video's environment outside the lock, `syntheval-env` and `syntheval-test`, which build and
+  test SynthEval's, and `sdnist-env` and `sdnist-test`, which build and test SDNist's.
 
 ## Rationale
 

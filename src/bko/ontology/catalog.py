@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 from types import MappingProxyType
 from typing import Final, Protocol
@@ -19,6 +20,8 @@ import pandas as pd
 
 from bko.datasets.acs import ACS_NAME, load_acs
 from bko.datasets.acs_frame import acs_frame
+from bko.datasets.crc import load_crc_ma, load_crc_national, load_crc_tx
+from bko.datasets.crc_frame import coded_records, crc_frame
 from bko.datasets.fetch import UrlOpener, ensure
 from bko.datasets.frames import FrameSpec, check_records
 from bko.datasets.nhamcs import NHAMCS_NAME, load_nhamcs
@@ -29,6 +32,7 @@ from bko.datasets.physionet2012 import PHYSIONET2012_NAME, load_physionet2012
 from bko.datasets.physionet2012_frame import physionet2012_frame
 from bko.datasets.sources import (
     ACS_MA_2024,
+    CRC_EXCERPTS_2_3_0,
     HPO,
     NHAMCS_ED_2022,
     NHANES,
@@ -40,7 +44,7 @@ from bko.datasets.sources import (
 )
 from bko.datasets.support2 import SUPPORT2_NAME, load_support2
 from bko.datasets.support2_frame import support2_frame
-from bko.ontology.acs_rows import ACS_FIELD_ROWS
+from bko.ontology.acs_rows import ACS_FIELD_ROWS, DISABILITY_ROWS
 from bko.ontology.nhamcs_rows import NHAMCS_FIELD_ROWS
 from bko.ontology.nhanes_rows import NHANES_FIELD_ROWS
 from bko.ontology.physionet2012_rows import PHYSIONET2012_FIELD_ROWS
@@ -52,7 +56,10 @@ class Loader(Protocol):
     """Reads a dataset's records from the verified snapshots of its sources."""
 
     def __call__(self, data_dir: Path, *, sources: Sequence[Source]) -> pd.DataFrame:
-        """Return the records, indexed by `record_id`, every column int64."""
+        """Return the records, indexed by `record_id`.
+
+        Every column is int64, or, for an entry with `code`, the literals `code` turns into them.
+        """
         ...
 
 
@@ -68,6 +75,8 @@ class Catalogued:
         rows: Its field rows.
         releases: The pinned ontology release for each concept prefix its rows name; None reads
             the command's own releases (`resolved_releases`).
+        code: Turns the loaded literals into the records under the frame built from them, for a
+            frame whose codes the literals make; None when the loader returns the records.
     """
 
     name: str
@@ -76,6 +85,7 @@ class Catalogued:
     frame: Callable[[pd.DataFrame], FrameSpec]
     rows: tuple[FieldMapping, ...]
     releases: Mapping[str, Source] | None = None
+    code: Callable[[pd.DataFrame, FrameSpec], pd.DataFrame] | None = None
 
     def __post_init__(self) -> None:
         """Refuse an entry with no source, or sources held under different agreements.
@@ -102,6 +112,8 @@ class Catalogued:
     def read(self, data_dir: Path, *, open_url: UrlOpener) -> tuple[pd.DataFrame, FrameSpec]:
         """Ensure each source, load the records, build their frame and check them against it.
 
+        An entry with `code` builds the frame from the loaded literals, then codes them.
+
         Raises:
             DatasetError: As `bko.datasets.fetch.ensure`, the loader and
                 `bko.datasets.frames.check_records`.
@@ -109,8 +121,9 @@ class Catalogued:
         """
         for source in self.sources:
             ensure(source, data_dir, open_url=open_url)
-        records = self.load(data_dir, sources=self.sources)
-        spec = self.frame(records)
+        loaded = self.load(data_dir, sources=self.sources)
+        spec = self.frame(loaded)
+        records = loaded if self.code is None else self.code(loaded, spec)
         check_records(records, spec)
         return records, spec
 
@@ -153,6 +166,22 @@ CATALOG: Final[Mapping[str, Catalogued]] = MappingProxyType(
             frame=physionet2012_frame,
             rows=PHYSIONET2012_FIELD_ROWS,
         ),
+        **{
+            name: Catalogued(
+                name=name,
+                sources=(CRC_EXCERPTS_2_3_0,),
+                load=load,
+                frame=partial(crc_frame, name=name),
+                rows=DISABILITY_ROWS,
+                releases=MappingProxyType({"HP": HPO}),
+                code=coded_records,
+            )
+            for name, load in (
+                ("crc-ma", load_crc_ma),
+                ("crc-tx", load_crc_tx),
+                ("crc-national", load_crc_national),
+            )
+        },
     }
 )
 """Each catalogued dataset by name, in the order the frames were added."""

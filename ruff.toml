@@ -33,8 +33,9 @@ line-length = 100
 indent-width = 4
 
 target-version = "py314"
-# `tests/pybkb/export.py` runs under Python 3.11, outside the lock (`docs/DEVELOPMENT.md`).
-per-file-target-version = { "tests/pybkb/export.py" = "py311" }
+# `tests/pybkb/export.py` and `bench/sdnist/` run under Python 3.11, outside the lock
+# (`docs/DEVELOPMENT.md`).
+per-file-target-version = { "tests/pybkb/export.py" = "py311", "bench/sdnist/**" = "py311" }
 
 [lint]
 # Required: rules are selected and suppressed by name, which ruff accepts only in preview mode, and
