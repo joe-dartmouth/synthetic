@@ -157,6 +157,31 @@ links to where its blocker is tracked.
   [`paper-scarcity`](paper-scarcity.md), whose mapping perturbation draws through the same
   widening, whichever lands first.
 
+- **`cleanup:evaluate/catalogued-dataset-union`: the catalogued datasets' `case` union is
+  written four times.** `frame`, `field_rows` and `dataset_releases`
+  (`src/bko/evaluate/data_reach.py`) and `_read` (`src/bko/evaluate/data.py`) each spell the
+  catalogued datasets as one `case Dataset.SUPPORT2 | ... | Dataset.CRC_NATIONAL` chain before
+  `assert_never`:
+
+  ```
+  $ grep -c "| Dataset.CRC_NATIONAL" src/bko/evaluate/data_reach.py src/bko/evaluate/data.py
+  src/bko/evaluate/data_reach.py:3
+  src/bko/evaluate/data.py:1
+  ```
+
+  so a new catalogued dataset is four edits where one would do, and a chain that misses it fails
+  only through `assert_never` under `make typecheck`. One `TypeIs` guard over a `Literal` alias of
+  the catalogued members keeps the exhaustiveness: `ty` narrows the enum past such a guard to
+  the remaining members and still fails `assert_never` when the guard is dropped (checked on a
+  scratch module, 2026-12-05). Deferred because the CRC change that found it adds members to the
+  chains and does not restructure them.
+
+  **What discharges it:** one guard, or one alias the four functions share, naming the catalogued
+  datasets once, with `assert_never` still reached in each function and a test that every
+  catalogued `Dataset` member passes the guard.
+
+  **Trigger:** the next change that adds a catalogued dataset.
+
 ## generate
 
 - **`cleanup:generate/logic-draw-refuses-sparse-cell`: `bko-logic`'s draw stops a run on a sparse
