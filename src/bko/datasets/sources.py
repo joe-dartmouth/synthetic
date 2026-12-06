@@ -234,6 +234,25 @@ The Census Bureau's terms bar identification, linkage and identifying publicatio
 it is open data (ADR `research/confirmatory-dataset-selection`, point 4).
 """
 
+CRC_EXCERPTS_2_3_0: Final = Source(
+    name="crc-excerpts-2-3-0",
+    url=(
+        "https://github.com/usnistgov/SDNist/releases/download/v2.3.0/"
+        "diverse_communities_data_excerpts.zip"
+    ),
+    filename="diverse_communities_data_excerpts.zip",
+    size=615_847,
+    sha256="2c244e4f7e61b1e15dffc3e6f6bea5ec755f34106253cf5c42bf422f6964d3c9",
+    agreement=None,
+)
+"""SDNist v2.3.0's data bundle, the NIST Diverse Communities Data Excerpts: the Massachusetts,
+Texas and national 2019 files with SDNist's configuration, data dictionary and mappings, which
+`bko.datasets.crc` extracts as SDNist's data root.
+
+Size and sha256 were measured from the bytes the release asset serves. It is NIST's public data,
+held under no agreement, so it is open data.
+"""
+
 
 def _nhanes(component: str, size: int, sha256: str) -> Source:
     """One NHANES August 2021 to August 2023 component file as NCHS serves it."""

@@ -361,6 +361,40 @@ def test_the_syntheval_env_recipe_syncs_hashed_requirements():
     assert {"syntheval-env", "syntheval-test"} <= set(phony.split()[1:])
 
 
+def test_the_sdnist_env_recipe_syncs_hashed_requirements():
+    """`make sdnist-env` installs SDNist 2.3.0 from hashes into its own Python 3.11 environment.
+
+    ADR `tooling/benchmark-tools-outside-the-lock`, as `make syntheval-env`: binary only, never
+    touching `uv.lock` or `.venv`; `make sdnist-test` refuses with exit 2 without the environment.
+    Neither target is a dependency of `make check`.
+    """
+    venv, sync = _recipe("sdnist-env")
+    assert venv.split() == [
+        "uv", "venv", "--allow-existing", "--python", "3.11", "bench/sdnist/.venv"
+    ]  # fmt: skip
+    assert sync.split() == [
+        "uv",
+        "pip",
+        "sync",
+        "--python",
+        "bench/sdnist/.venv/bin/python",
+        "--require-hashes",
+        "--only-binary",
+        ":all:",
+        "bench/sdnist/requirements.txt",
+    ]
+    requirements = (REPO_ROOT / "bench/sdnist/requirements.txt").read_text(encoding="utf-8")
+    pins = re.findall(r"^([A-Za-z0-9_.-]+==\S+) \\$", requirements, flags=re.MULTILINE)
+    assert "sdnist==2.3.0" in pins
+    assert requirements.count("--hash=sha256:") >= len(pins)
+    guard, run = _recipe("sdnist-test")
+    assert "make sdnist-env" in guard
+    assert "exit 2" in guard
+    assert run == "uv run --no-sync pytest bench/sdnist/tests -q -p no:cacheprovider --no-cov"
+    phony = next(line for line in makefile_text().splitlines() if line.startswith(".PHONY:"))
+    assert {"sdnist-env", "sdnist-test"} <= set(phony.split()[1:])
+
+
 def stray_tests(paths: list[str]) -> list[str]:
     """The tracked test files outside `tests/`, ignoring dot-directories and `scratchpad/`."""
     return sorted(

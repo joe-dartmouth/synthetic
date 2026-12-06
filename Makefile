@@ -1,5 +1,5 @@
 .NOTPARALLEL:
-.PHONY: setup sync lint format typecheck test sizes rebased rebased-final synced check cells synthea reproduce app video-env video syntheval-env syntheval-test
+.PHONY: setup sync lint format typecheck test sizes rebased rebased-final synced check cells synthea reproduce app video-env video syntheval-env syntheval-test sdnist-env sdnist-test
 
 # Install the extras the gate needs from the lock (ADR tooling/uv-ruff-ty says when an extra joins
 # this line). `--locked` refuses a lock that disagrees with pyproject.toml rather than rewriting it;
@@ -101,6 +101,21 @@ syntheval-env:
 syntheval-test:
 	@test -x bench/syntheval/.venv/bin/python || { echo "syntheval-test: no bench/syntheval/.venv; run make syntheval-env" >&2; exit 2; }
 	uv run --no-sync pytest bench/syntheval/tests -q -p no:cacheprovider --no-cov
+
+# Build SDNist 2.3.0's own environment in bench/sdnist/.venv from the hashed
+# bench/sdnist/requirements.txt (ADR tooling/benchmark-tools-outside-the-lock). Not part of the
+# gate; it installs outside the lock and leaves uv.lock and .venv untouched. SDNist 2.3.0 needs
+# Python 3.11; the interpreter flag is the environment's, not one of the project pin's homes.
+sdnist-env:
+	uv venv --allow-existing --python 3.11 bench/sdnist/.venv
+	uv pip sync --python bench/sdnist/.venv/bin/python --require-hashes --only-binary :all: bench/sdnist/requirements.txt
+
+# Score the CRC bundle's Massachusetts excerpt with the real SDNist through bench/sdnist/score.py
+# (docs/DEVELOPMENT.md, Benchmark environments). Not part of the gate; needs make sdnist-env and
+# the bundle's snapshot under data/.
+sdnist-test:
+	@test -x bench/sdnist/.venv/bin/python || { echo "sdnist-test: no bench/sdnist/.venv; run make sdnist-env" >&2; exit 2; }
+	uv run --no-sync pytest bench/sdnist/tests -q -p no:cacheprovider --no-cov
 
 # The whole gate, ordered by what invalidates what and then by cost (docs/DEVELOPMENT.md).
 check: rebased synced lint sizes typecheck test rebased-final
