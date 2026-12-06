@@ -115,6 +115,11 @@ import it (ADR `tooling/agent-config-single-home`).
   test split, one that sets `decontaminate`, and scores whose holdouts or arms are not the run's.
   It makes no API call
   ([`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md#evaluation) holds the paragraph).
+- `mkdir -p runs/<run-id> && test ! -e runs/<run-id>/means.csv && test ! -e runs/<run-id>/means.log && uv run --no-sync python -m bko.evaluate means <run> runs/<scores-id>/scores.csv --measure <measure>... --scope <scope>... [--source <source>]... > runs/<run-id>/means.csv 2> runs/<run-id>/means.log </dev/null`:
+  write each arm's mean and sample standard deviation over its defined holdouts of any measure,
+  scope and source of a run's scores, counting the blank ones, with no verdict, refusing scores
+  whose holdouts or arms are not the run's. It makes no API call
+  ([`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md#evaluation) holds the paragraph).
 - `uv run --no-sync python -m bko.evaluate launch <run-id> [<run>] [--runs-dir DIR] [--dry-run] [--in-flight N] [--retries R] [--rehearse | --resume <calls.jsonl> [--ceiling USD]]`:
   start a new paid `score` run detached, kept awake and refused on battery power, into
   `runs/<run-id>/`, `<run>` defaulting to the run id's entry; it spends money. It supervises the

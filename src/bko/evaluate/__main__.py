@@ -2,7 +2,7 @@
 
 The subcommands are `score`, `compare`, `merge`, `shared`, `rows`, `panel`, `privacy`, `truth`,
 `representativeness`, `likelihood`, `contradictions`, `trace`, `attribution`, `syntheval`,
-`accuracy`, `paired`, `launch` and `supervise`.
+`accuracy`, `paired`, `means`, `launch` and `supervise`.
 
 `score` loads the named run's dataset (`bko.evaluate.data`; for UCI it fetches UCI Heart Disease
 into the data root if it is absent), runs every arm of E1 on each of its holdouts and writes the
@@ -62,6 +62,9 @@ as the prevalence, to stdout as CSV, with no API call (`bko.evaluate.accuracy`).
 COUNTS --pair ARM:AGAINST... --kind K... [--total] --ratio-from SCORES [--confidence LEVEL]
 [--holm-with PAIRED_CSV]...` reads a `contradictions --rows` CSV's kinds the same way, at the
 held-out ratio of the run's scores file.
+`means RUN SCORES --measure M... --scope S... [--source SOURCE]...` writes each arm's mean and
+sample standard deviation of each source, measure and scope over its defined holdouts, counting
+the blank ones, to stdout as CSV, with no verdict and no API call (`bko.evaluate.means`).
 `likelihood [RUN] --candidates FILE...` reads one run's candidates files, one per slice of a sliced
 run, as one, and logs G7's gate (`bko.evaluate.likelihood`).
 `score --in-flight N` keeps at most N BKO calls in flight at once (`bko.generate.flight`).
@@ -141,6 +144,7 @@ from bko.evaluate.experiment import PAID_ARMS
 from bko.evaluate.holdout_candidates import HoldoutCandidates
 from bko.evaluate.launch import launch
 from bko.evaluate.likelihood import candidates_file, likelihood
+from bko.evaluate.means import run_means
 from bko.evaluate.merge import merge
 from bko.evaluate.named_runs import NamedRun, sliced
 from bko.evaluate.paired import run_paired
@@ -220,6 +224,7 @@ _NAMED: Final[Mapping[str, Callable[[argparse.Namespace, Context], str]]] = Mapp
         "syntheval": run_syntheval,
         "accuracy": run_accuracy,
         "paired": run_paired,
+        "means": run_means,
     }
 )
 """The subcommands that read their named run's context alone, by name."""
