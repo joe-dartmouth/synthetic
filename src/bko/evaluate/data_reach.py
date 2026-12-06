@@ -171,6 +171,9 @@ def frame(dataset: Dataset) -> FrameSpec:
             | Dataset.NHANES
             | Dataset.NHAMCS
             | Dataset.PHYSIONET2012
+            | Dataset.CRC_MA
+            | Dataset.CRC_TX
+            | Dataset.CRC_NATIONAL
         ):
             msg = f"the {dataset} frame is built from its records; load them"
             raise RecordBuiltFrameError(msg)
@@ -198,7 +201,14 @@ def field_rows(dataset: Dataset, context: Reach) -> tuple[FieldMapping, ...]:
         case Dataset.TABLESHIFT_ID | Dataset.TABLESHIFT_OOD:
             return LAB_FIELD_ROWS
         case (
-            Dataset.SUPPORT2 | Dataset.ACS | Dataset.NHANES | Dataset.NHAMCS | Dataset.PHYSIONET2012
+            Dataset.SUPPORT2
+            | Dataset.ACS
+            | Dataset.NHANES
+            | Dataset.NHAMCS
+            | Dataset.PHYSIONET2012
+            | Dataset.CRC_MA
+            | Dataset.CRC_TX
+            | Dataset.CRC_NATIONAL
         ):
             return context.catalog[dataset.value].rows
         case (
@@ -234,7 +244,14 @@ def dataset_releases(dataset: Dataset, context: Reach) -> Mapping[str, Source]:
         ):
             return context.releases
         case (
-            Dataset.SUPPORT2 | Dataset.ACS | Dataset.NHANES | Dataset.NHAMCS | Dataset.PHYSIONET2012
+            Dataset.SUPPORT2
+            | Dataset.ACS
+            | Dataset.NHANES
+            | Dataset.NHAMCS
+            | Dataset.PHYSIONET2012
+            | Dataset.CRC_MA
+            | Dataset.CRC_TX
+            | Dataset.CRC_NATIONAL
         ):
             return context.catalog[dataset.value].resolved_releases(context.releases)
         case (

@@ -292,5 +292,7 @@ def test_every_dataset_reads_the_contexts_releases_or_its_own(dataset):
     context = _toy_context()
     if dataset is Dataset.ACS:
         assert dict(dataset_releases(dataset, context)) == {"HP": HPO, "OCCO": OCCO}
+    elif dataset in {Dataset.CRC_MA, Dataset.CRC_TX, Dataset.CRC_NATIONAL}:
+        assert dict(dataset_releases(dataset, context)) == {"HP": HPO}
     else:
         assert dataset_releases(dataset, context) is context.releases

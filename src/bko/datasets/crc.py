@@ -1,4 +1,9 @@
-"""The CRC excerpts: each CRC dataset's member of SDNist's pinned bundle, and SDNist's data root.
+"""The CRC excerpts: each one's bundle member, loader and writer, and SDNist's data root.
+
+Each loader reads its 2019 CSV from the verified bundle without extracting it, after checking the
+member against its pin, and returns its 24 fields as text, indexed by `record_id`, a record's row
+position from 0; `bko.datasets.crc_frame` codes them. `excerpt_text` writes coded rows back in the
+excerpt's own layout, deriving `DERIVED`'s fields through `derived_lookup`.
 
 `data_root` extracts the verified bundle's `diverse_communities_data_excerpts/` members into a
 directory, leaving out the archive's `__MACOSX/` and `.DS_Store` entries, after checking each
@@ -8,18 +13,22 @@ nothing at run time.
 
 from __future__ import annotations
 
+import csv
 import hashlib
 import io
 import zipfile
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import Final
 
-from bko.datasets.archive import MEMBER_LIMIT
-from bko.datasets.errors import ContractError
+import pandas as pd
+
+from bko.datasets.archive import MEMBER_LIMIT, member_text
+from bko.datasets.errors import ContractError, DatasetError
 from bko.datasets.fetch import read_verified
-from bko.datasets.sources import CRC_EXCERPTS_2_3_0
+from bko.datasets.frames import FrameSpec
+from bko.datasets.sources import CRC_EXCERPTS_2_3_0, Source
 
 
 ROOT: Final = "diverse_communities_data_excerpts"
@@ -59,6 +68,184 @@ EXCERPTS: Final[Mapping[str, Excerpt]] = {
     ),
 }
 """Each CRC dataset's excerpt; each sha256 is the CSV's Git LFS oid in the CRC archive."""
+
+CRC_FIELDS: Final = (
+    "PUMA",
+    "AGEP",
+    "SEX",
+    "MSP",
+    "HISP",
+    "RAC1P",
+    "NOC",
+    "NPF",
+    "HOUSING_TYPE",
+    "OWN_RENT",
+    "DENSITY",
+    "INDP",
+    "INDP_CAT",
+    "EDU",
+    "PINCP",
+    "PINCP_DECILE",
+    "POVPIP",
+    "DVET",
+    "DREM",
+    "DPHY",
+    "DEYE",
+    "DEAR",
+    "PWGTP",
+    "WGTP",
+)
+"""The excerpts' 24 fields in header order, which the loader reads and the writer writes."""
+
+DERIVED: Final[Mapping[str, str]] = {"INDP_CAT": "INDP", "DENSITY": "PUMA"}
+"""Each field that is no frame feature and the field it is a function of on every excerpt."""
+
+SEX_CODES: Final[Mapping[str, int]] = {"1": 1, "2": 0}
+"""Each `SEX` literal and its frame code (`bko.datasets.cells.SEXES`)."""
+
+THRESHOLD: Final = 50_000
+"""The label is 1 where `PINCP` is not `N` and is strictly above this."""
+
+MISSING: Final = "N"
+"""The literal the excerpts write for a value that does not apply."""
+
+
+def check_fields(columns: Collection[str], name: str) -> None:
+    """Refuse an excerpt whose columns lack a field of `CRC_FIELDS`.
+
+    Raises:
+        DatasetError: Naming the excerpt and each field it lacks, in header order.
+    """
+    missing = [field for field in CRC_FIELDS if field not in columns]
+    if missing:
+        msg = f"{name}: the excerpt lacks the fields {', '.join(missing)}"
+        raise DatasetError(msg)
+
+
+def excerpt_records(
+    bundle: bytes, name: str, excerpts: Mapping[str, Excerpt] = EXCERPTS
+) -> pd.DataFrame:
+    """Excerpt `name`'s records of the bundle `bundle`, every field as text.
+
+    Returns:
+        `CRC_FIELDS` as strings, one row per data line in file order, indexed by `record_id`, its
+        row position from 0.
+
+    Raises:
+        ContractError: If the member is absent, oversized, not UTF-8, differs from its pin or is
+            not readable CSV, or a row's width is not the header's.
+        DatasetError: If the header lacks a field of `CRC_FIELDS`.
+    """
+    excerpt = excerpts[name]
+    text = member_text(bundle, excerpt.member, CRC_EXCERPTS_2_3_0)
+    digest = hashlib.sha256(text.encode()).hexdigest()
+    if digest != excerpt.sha256:
+        msg = f"{name}: {excerpt.member} has sha256 {digest}; pinned {excerpt.sha256}"
+        raise ContractError(msg)
+    try:
+        rows = list(csv.reader(io.StringIO(text, newline="")))
+    except csv.Error as exc:
+        msg = f"{name}: {excerpt.member} is not readable CSV: {exc}"
+        raise ContractError(msg) from exc
+    header, body = rows[0], rows[1:]
+    check_fields(header, name)
+    for line, row in enumerate(body, start=2):
+        if len(row) != len(header):
+            msg = f"{name} line {line}: {len(row)} fields, expected {len(header)}"
+            raise ContractError(msg)
+    frame = pd.DataFrame(body, columns=header, dtype=str)[list(CRC_FIELDS)]
+    frame.index = pd.RangeIndex(len(frame), name="record_id")
+    return frame
+
+
+def _load(name: str, data_dir: Path, sources: Sequence[Source]) -> pd.DataFrame:
+    """`excerpt_records` of `name` from the verified snapshot of the one source in `sources`."""
+    if len(sources) != 1:
+        msg = f"{name} reads one bundle, not {len(sources)}"
+        raise ValueError(msg)
+    return excerpt_records(read_verified(sources[0], data_dir), name)
+
+
+def load_crc_ma(data_dir: Path, *, sources: Sequence[Source]) -> pd.DataFrame:
+    """The Massachusetts excerpt's text records; never fetches (`excerpt_records`).
+
+    Raises:
+        ValueError: If `sources` holds other than one source.
+        UnavailableError: If the snapshot is absent.
+        DatasetError: As `excerpt_records`.
+    """
+    return _load("crc-ma", data_dir, sources)
+
+
+def load_crc_tx(data_dir: Path, *, sources: Sequence[Source]) -> pd.DataFrame:
+    """The Texas excerpt's text records; never fetches (`excerpt_records`).
+
+    Raises:
+        ValueError: If `sources` holds other than one source.
+        UnavailableError: If the snapshot is absent.
+        DatasetError: As `excerpt_records`.
+    """
+    return _load("crc-tx", data_dir, sources)
+
+
+def load_crc_national(data_dir: Path, *, sources: Sequence[Source]) -> pd.DataFrame:
+    """The national excerpt's text records; never fetches (`excerpt_records`).
+
+    Raises:
+        ValueError: If `sources` holds other than one source.
+        UnavailableError: If the snapshot is absent.
+        DatasetError: As `excerpt_records`.
+    """
+    return _load("crc-national", data_dir, sources)
+
+
+def derived_lookup(text: pd.DataFrame) -> dict[str, dict[str, str]]:
+    """Each `DERIVED` field's map from its determinant's literal to its own, over `text`.
+
+    Raises:
+        ContractError: If a determinant's literal carries two literals of its derived field.
+    """
+    lookup: dict[str, dict[str, str]] = {}
+    for field, determinant in DERIVED.items():
+        pairs = text[[determinant, field]].drop_duplicates()
+        twice = pairs[determinant].duplicated(keep=False)
+        if twice.any():
+            first = str(pairs.loc[twice, determinant].iloc[0])
+            msg = f"{field} is no function of {determinant}: {determinant} {first} carries two"
+            raise ContractError(msg)
+        lookup[field] = dict(zip(pairs[determinant], pairs[field], strict=True))
+    return lookup
+
+
+def excerpt_text(
+    rows: pd.DataFrame, frame: FrameSpec, *, lookup: Mapping[str, Mapping[str, str]]
+) -> str:
+    """Write coded `rows` of `frame` as an excerpt: `CRC_FIELDS` in order, CRLF line ends.
+
+    Args:
+        rows: Records holding `frame`'s features, coded as `bko.datasets.crc_frame` codes them.
+        frame: Their CRC frame, whose codebook gives each code's literal.
+        lookup: `derived_lookup` of the excerpt the frame was built from.
+
+    Raises:
+        KeyError: If a code is not in its codebook or a determinant's literal not in `lookup`.
+    """
+    sexes = {code: literal for literal, code in SEX_CODES.items()}
+    literal: dict[str, list[str]] = {
+        "AGEP": [str(int(age)) for age in rows["age"]],
+        "SEX": [sexes[int(code)] for code in rows["sex"]],
+    }
+    for name in frame.categorical:
+        if name != "sex":
+            book = frame.codebook[name]
+            literal[name] = [book[int(code)] for code in rows[name]]
+    for field, determinant in DERIVED.items():
+        literal[field] = [lookup[field][value] for value in literal[determinant]]
+    buffer = io.StringIO(newline="")
+    writer = csv.writer(buffer, lineterminator="\r\n")
+    writer.writerow(CRC_FIELDS)
+    writer.writerows(zip(*(literal[field] for field in CRC_FIELDS), strict=True))
+    return buffer.getvalue()
 
 
 def data_root(data_dir: Path, directory: Path) -> Path:

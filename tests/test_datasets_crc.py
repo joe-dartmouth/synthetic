@@ -1,4 +1,4 @@
-"""The CRC excerpts' pinned bundle and the SDNist data root extracted from it."""
+"""The CRC excerpts' pinned bundle, the SDNist data root, the loader, the frame and the writer."""
 
 from __future__ import annotations
 
@@ -6,12 +6,33 @@ import hashlib
 import io
 import zipfile
 
+import pandas as pd
 import pytest
 
-from bko.datasets.crc import EXCERPTS, Excerpt, data_root, extracted
-from bko.datasets.errors import ContractError, UnavailableError
-from bko.datasets.fetch import default_data_dir
-from bko.datasets.sources import CRC_EXCERPTS_2_3_0
+from bko.datasets.crc import (
+    CRC_FIELDS,
+    DERIVED,
+    EXCERPTS,
+    Excerpt,
+    check_fields,
+    data_root,
+    derived_lookup,
+    excerpt_records,
+    excerpt_text,
+    extracted,
+    load_crc_ma,
+    load_crc_national,
+    load_crc_tx,
+)
+from bko.datasets.crc_frame import coded_records, crc_frame
+from bko.datasets.errors import ContractError, DatasetError, UnavailableError
+from bko.datasets.fetch import default_data_dir, read_verified
+from bko.datasets.frames import FrameSpec
+from bko.datasets.sources import CRC_EXCERPTS_2_3_0, HPO
+from bko.datasets.split import split
+from bko.ontology.acs_rows import DISABILITY_ROWS
+from bko.ontology.catalog import CATALOG
+from bko.ontology.schema import rows_digest
 
 
 ROOT = "diverse_communities_data_excerpts"
@@ -125,3 +146,172 @@ def test_each_excerpt_member_matches_its_pinned_digest(tmp_path):
         path = tmp_path / excerpt.member
         assert path.is_relative_to(root)
         assert hashlib.sha256(path.read_bytes()).hexdigest() == excerpt.sha256
+
+
+FIXTURE = (
+    "PUMA,AGEP,SEX,MSP,HISP,RAC1P,NOC,NPF,HOUSING_TYPE,OWN_RENT,DENSITY,INDP,INDP_CAT,EDU,PINCP,"
+    "PINCP_DECILE,POVPIP,DVET,DREM,DPHY,DEYE,DEAR,PWGTP,WGTP\r\n"
+    "25-00503,18,1,6,0,1,N,N,3,0,2872.7,8680,14,5,7000.0,1,N,N,2,2,2,2,72,0\r\n"
+    "25-00703,70,2,3,0,1,0,2,1,1,2195.3,N,N,6,60000.0,9,501,N,1,1,1,2,10,5\r\n"
+    "25-00503,3,2,N,0,2,N,4,1,2,2872.7,N,N,N,N,N,250,N,N,N,2,2,15,15\r\n"
+    "25-00703,45,1,1,4,6,2,4,1,1,2195.3,8680,14,7,-100.0,0,120,1,2,2,2,1,20,15\r\n"
+)
+"""An invented excerpt in the real layout: CRLF line ends, `N` where the files write it."""
+
+MEMBER = f"{ROOT}/massachusetts/ma2019.csv"
+
+
+def fixture_text() -> pd.DataFrame:
+    """The fixture excerpt's text records, read from a bundle pinned to it."""
+    body = FIXTURE.encode()
+    return excerpt_records(bundle({MEMBER: body}), "crc-ma", pins(body))
+
+
+def fixture_frame() -> tuple[pd.DataFrame, FrameSpec]:
+    """The fixture excerpt's coded records and its frame."""
+    text = fixture_text()
+    frame = crc_frame(text, name="crc-ma")
+    return coded_records(text, frame), frame
+
+
+def test_an_excerpt_missing_a_read_field_is_refused():
+    columns = [name for name in CRC_FIELDS if name not in {"DEAR", "PINCP"}]
+    with pytest.raises(DatasetError, match=r"crc-ma.*PINCP.*DEAR"):
+        check_fields(columns, "crc-ma")
+
+
+def test_an_excerpt_member_missing_a_field_is_refused():
+    body = FIXTURE.replace(",WGTP\r\n", "\r\n", 1).encode()
+    with pytest.raises(DatasetError, match=r"WGTP"):
+        excerpt_records(bundle({MEMBER: body}), "crc-ma", pins(body))
+
+
+def test_a_loaded_excerpt_holds_the_frames_columns():
+    text = fixture_text()
+    assert tuple(text.columns) == CRC_FIELDS
+    assert list(text.index) == [0, 1, 2, 3]
+    assert text.index.name == "record_id"
+    assert text.loc[2, "PINCP"] == "N"
+    records, frame = fixture_frame()
+    assert tuple(records.columns) == frame.columns
+    assert list(records.index) == [0, 1, 2, 3]
+    assert set(records.dtypes.astype(str)) == {"int64"}
+    assert list(records["age"]) == [18, 70, 3, 45]
+    assert list(records["sex"]) == [1, 0, 0, 1]
+
+
+def test_the_frame_holds_the_excerpts_fields():
+    _, frame = fixture_frame()
+    read = {"age": "AGEP", "sex": "SEX"}
+    fields = [read.get(name, name) for name in frame.features]
+    assert fields == [name for name in CRC_FIELDS if name not in DERIVED]
+    assert sorted([*fields, *DERIVED]) == sorted(CRC_FIELDS)
+    assert DERIVED == {"INDP_CAT": "INDP", "DENSITY": "PUMA"}
+    assert frame.numeric == ("age",)
+    assert frame.edges == (18, 45, 65)
+    assert frame.name == "crc-ma"
+
+
+def test_the_disability_items_keep_their_codes():
+    _, frame = fixture_frame()
+    assert dict(frame.codebook["DEAR"]) == {1: "1", 2: "2"}
+    assert dict(frame.codebook["DREM"]) == {1: "1", 2: "2", 3: "N"}
+
+
+def test_income_is_coded_in_numeric_order():
+    records, frame = fixture_frame()
+    assert dict(frame.codebook["PINCP"]) == {0: "-100.0", 1: "7000.0", 2: "60000.0", 3: "N"}
+    assert list(records["PINCP"]) == [1, 2, 3, 0]
+    assert dict(frame.codebook["PUMA"]) == {0: "25-00503", 1: "25-00703"}
+
+
+def test_n_income_reads_as_label_zero():
+    records, _ = fixture_frame()
+    assert list(records["target"]) == [0, 1, 0, 0]
+
+
+def test_the_writer_round_trips_the_excerpt():
+    text = fixture_text()
+    records, frame = fixture_frame()
+    assert excerpt_text(records, frame, lookup=derived_lookup(text)) == FIXTURE
+
+
+def test_a_derived_field_that_is_no_function_is_refused():
+    text = fixture_text()
+    text.loc[3, "DENSITY"] = "1.0"
+    with pytest.raises(ContractError, match=r"DENSITY.*PUMA"):
+        derived_lookup(text)
+
+
+def test_the_frame_fields_match_the_acs_mapping():
+    _, frame = fixture_frame()
+    assert CATALOG["crc-ma"].rows is DISABILITY_ROWS
+    for row in DISABILITY_ROWS:
+        [clause] = row.when
+        assert clause.field in frame.features
+        assert frame.codebook[clause.field][1] == "1"
+    assert rows_digest(DISABILITY_ROWS) == (
+        "42fb27eb180c190cc49341d66ce3df5df7027be5be4b4740eee550e484f00e39"
+    )
+    for name in EXCERPTS:
+        entry = CATALOG[name]
+        assert entry.sources == (CRC_EXCERPTS_2_3_0,)
+        assert entry.rows is DISABILITY_ROWS
+        assert dict(entry.releases or {}) == {"HP": HPO}
+
+
+def _real_text(name: str) -> pd.DataFrame:
+    loader = {"crc-ma": load_crc_ma, "crc-tx": load_crc_tx, "crc-national": load_crc_national}
+    return loader[name](default_data_dir(), sources=(CRC_EXCERPTS_2_3_0,))
+
+
+def _real_bytes(name: str) -> bytes:
+    with zipfile.ZipFile(io.BytesIO(read_verified(CRC_EXCERPTS_2_3_0, default_data_dir()))) as z:
+        return z.read(EXCERPTS[name].member)
+
+
+@pytest.mark.releases
+@pytest.mark.integration
+@pytest.mark.parametrize("name", list(EXCERPTS))
+def test_the_writer_round_trips_each_real_excerpt(name):
+    text = _real_text(name)
+    frame = crc_frame(text, name=name)
+    records = coded_records(text, frame)
+    written = excerpt_text(records, frame, lookup=derived_lookup(text))
+    assert written.encode() == _real_bytes(name)
+
+
+@pytest.mark.releases
+@pytest.mark.integration
+@pytest.mark.parametrize("name", list(EXCERPTS))
+def test_the_derived_fields_are_functions_of_their_determinants(name):
+    text = _real_text(name)
+    for field, determinant in (("INDP_CAT", "INDP"), ("DENSITY", "PUMA")):
+        assert text.groupby(determinant)[field].nunique().max() == 1
+
+
+@pytest.mark.releases
+@pytest.mark.integration
+def test_the_decile_is_no_function_of_income_on_the_national_file():
+    text = _real_text("crc-national")
+    assert text.groupby("PINCP")["PINCP_DECILE"].nunique().max() > 1
+
+
+def _refusing_opener(url: str, timeout: float):
+    msg = f"no download in this test: {url} ({timeout} s)"
+    raise AssertionError(msg)
+
+
+@pytest.mark.releases
+@pytest.mark.integration
+@pytest.mark.parametrize(
+    ("name", "records", "flagged"),
+    [("crc-ma", 7_634, 202), ("crc-tx", 9_276, 150), ("crc-national", 27_253, 542)],
+)
+def test_the_flagged_cell_holds_the_planned_training_counts(name, records, flagged):
+    loaded, frame = CATALOG[name].read(default_data_dir(), open_url=_refusing_opener)
+    assert len(loaded) == records
+    for seed in (0, 1):
+        train = split(loaded, seed=seed, axes=frame.cell_axes).train
+        cell = (train["age"] >= 65) & (train["sex"] == 0) & (train["target"] == 1)
+        assert int(cell.sum()) == flagged

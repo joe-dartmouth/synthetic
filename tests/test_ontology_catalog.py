@@ -31,7 +31,16 @@ def _refusing_opener(url: str, timeout: float) -> BinaryIO:
 
 
 def test_the_catalog_holds_support2() -> None:
-    assert list(CATALOG) == ["support2", "acs", "nhanes", "nhamcs", "physionet2012"]
+    assert list(CATALOG) == [
+        "support2",
+        "acs",
+        "nhanes",
+        "nhamcs",
+        "physionet2012",
+        "crc-ma",
+        "crc-tx",
+        "crc-national",
+    ]
     entry = CATALOG["support2"]
     assert entry.name == "support2"
     assert entry.sources == (SUPPORT2,)

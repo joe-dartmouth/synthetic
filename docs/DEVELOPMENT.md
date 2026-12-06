@@ -195,8 +195,10 @@ root or to see the module's own code, run it directly:
   `INDP` and `DENSITY` from `PUMA` through a lookup built from the records. The three share ACS's
   four disability rows on HPO through their catalog entries. `tests/test_datasets_crc.py` holds
   the loader, the frame and the writer's round trip on fixtures; under `--releases` it checks
-  each excerpt against its pin, the writer's round trip on each real excerpt and that `INDP_CAT`
-  and `DENSITY` are functions of `INDP` and `PUMA`:
+  each excerpt against its pin, the writer's round trip on each real excerpt, that `INDP_CAT`
+  and `DENSITY` are functions of `INDP` and `PUMA` and `PINCP_DECILE` is none of `PINCP` on the
+  national file, and each excerpt's record count and the flagged cell's training count at P4's
+  seeds against the counts ADR `research/crc-acs-comparison` measured:
 
       uv run --no-sync pytest tests/test_datasets_crc.py --releases -q -p no:cacheprovider --no-cov </dev/null
 

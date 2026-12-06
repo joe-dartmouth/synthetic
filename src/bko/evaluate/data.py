@@ -221,7 +221,14 @@ def _read(dataset: Dataset, data_dir: Path, context: Reach) -> Data:
             check_records(records, spec)
             data = Data(records, spec, rows, source.name, source.agreement, held=held)
         case (
-            Dataset.SUPPORT2 | Dataset.ACS | Dataset.NHANES | Dataset.NHAMCS | Dataset.PHYSIONET2012
+            Dataset.SUPPORT2
+            | Dataset.ACS
+            | Dataset.NHANES
+            | Dataset.NHAMCS
+            | Dataset.PHYSIONET2012
+            | Dataset.CRC_MA
+            | Dataset.CRC_TX
+            | Dataset.CRC_NATIONAL
         ):
             entry = context.catalog[dataset.value]
             records, spec = entry.read(data_dir, open_url=context.open_url)

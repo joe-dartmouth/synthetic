@@ -34,3 +34,6 @@ class Dataset(StrEnum):
     DIABETES_CODES_AUTO_LEXICAL = "diabetes-codes-auto-lexical"
     DIABETES_CODES_AUTO_LOCAL = "diabetes-codes-auto-local"
     DIABETES_CODES_PERMUTED = "diabetes-codes-permuted"
+    CRC_MA = "crc-ma"
+    CRC_TX = "crc-tx"
+    CRC_NATIONAL = "crc-national"
