@@ -10,8 +10,7 @@ unit's `milestone` is `direct-method-research`, the
 
 1. Free runs: [`evaluate-quota-sweep-results`](evaluate-quota-sweep-results.md) runs E21's,
    whose families are in `RUNS`.
-2. Then [`slm-lora-day-budget`](slm-lora-day-budget.md),
-   [`evaluate-covariate-bias-results`](evaluate-covariate-bias-results.md) and
+2. Then [`evaluate-covariate-bias-results`](evaluate-covariate-bias-results.md) and
    [`evaluate-synthetic-share-results`](evaluate-synthetic-share-results.md).
 3. The comparators: [`paper-baselines`](paper-baselines.md),
    [`paper-baselines-llm`](paper-baselines-llm.md),
@@ -63,8 +62,7 @@ Landing-order constraints that are not dependencies:
 
 | Unit | Status | Depends on | Milestone |
 |---|---|---|---|
-| [`slm-lora-day-budget`](slm-lora-day-budget.md) | ready | -- | direct-method-research |
-| [`slm-lora-results`](slm-lora-results.md) | blocked | evaluate-composite-dev-results, slm-lora-day-budget | direct-method-research |
+| [`slm-lora-results`](slm-lora-results.md) | blocked | evaluate-composite-dev-results | direct-method-research |
 
 
 ### Paper readiness
@@ -115,7 +113,6 @@ flowchart LR
     u30 --> u31[evaluate-confirmatory-results]
     u31 --> u42[evaluate-crc-acs-results]
     u29 --> u36[slm-lora-results]
-    u51[slm-lora-day-budget] --> u36
     u21[evaluate-quota-sweep-results] --> p0[paper-novelty]
 ```
 
