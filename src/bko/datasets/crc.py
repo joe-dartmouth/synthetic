@@ -24,7 +24,7 @@ from typing import Final
 
 import pandas as pd
 
-from bko.datasets.archive import MEMBER_LIMIT, member_text
+from bko.datasets.archive import MEMBER_LIMIT, ZIP_ERRORS, is_regular, member_text
 from bko.datasets.errors import ContractError, DatasetError
 from bko.datasets.fetch import read_verified
 from bko.datasets.frames import FrameSpec
@@ -132,8 +132,9 @@ def excerpt_records(
         row position from 0.
 
     Raises:
-        ContractError: If the member is absent, oversized, not UTF-8, differs from its pin or is
-            not readable CSV, or a row's width is not the header's.
+        ContractError: If the member is absent, oversized, not UTF-8, differs from its pin, is
+            empty or not readable CSV, its header repeats a name, or a row's width is not the
+            header's.
         DatasetError: If the header lacks a field of `CRC_FIELDS`.
     """
     excerpt = excerpts[name]
@@ -147,7 +148,14 @@ def excerpt_records(
     except csv.Error as exc:
         msg = f"{name}: {excerpt.member} is not readable CSV: {exc}"
         raise ContractError(msg) from exc
+    if not rows:
+        msg = f"{name}: {excerpt.member} is empty"
+        raise ContractError(msg)
     header, body = rows[0], rows[1:]
+    repeated = sorted({field for field in header if header.count(field) > 1})
+    if repeated:
+        msg = f"{name}: {excerpt.member}'s header repeats {', '.join(repeated)}"
+        raise ContractError(msg)
     check_fields(header, name)
     for line, row in enumerate(body, start=2):
         if len(row) != len(header):
@@ -163,7 +171,7 @@ def _load(name: str, data_dir: Path, sources: Sequence[Source]) -> pd.DataFrame:
     if len(sources) != 1:
         msg = f"{name} reads one bundle, not {len(sources)}"
         raise ValueError(msg)
-    return excerpt_records(read_verified(sources[0], data_dir), name)
+    return excerpt_records(read_verified(sources[0], data_dir), name, EXCERPTS)
 
 
 def load_crc_ma(data_dir: Path, *, sources: Sequence[Source]) -> pd.DataFrame:
@@ -267,33 +275,15 @@ def extracted(bundle: bytes, directory: Path, excerpts: Mapping[str, Excerpt] = 
     Every member is read and every pin checked before anything is written.
 
     Raises:
-        ContractError: If a member has an absolute or parent path, lies outside the root folder,
-            states or holds more than `MEMBER_LIMIT` bytes, or an excerpt is absent or differs
-            from its pin.
+        ContractError: As `_members`, if the bundle or a member cannot be read, or if an excerpt
+            is absent or differs from its pin.
     """
     where = CRC_EXCERPTS_2_3_0.name
-    bodies: dict[str, bytes] = {}
-    with zipfile.ZipFile(io.BytesIO(bundle)) as archive:
-        for info in archive.infolist():
-            name = info.filename
-            parts = PurePosixPath(name).parts
-            if name.startswith("/") or ".." in parts:
-                msg = f"{where}: {name}: an absolute or parent path"
-                raise ContractError(msg)
-            if info.is_dir() or parts[0] == "__MACOSX" or parts[-1] == ".DS_Store":
-                continue
-            if parts[0] != ROOT:
-                msg = f"{where}: {name}: outside {ROOT}/"
-                raise ContractError(msg)
-            if info.file_size > MEMBER_LIMIT:
-                msg = f"{where}: {name}: {info.file_size} bytes, over the {MEMBER_LIMIT}-byte cap"
-                raise ContractError(msg)
-            with archive.open(info) as handle:
-                body = handle.read(MEMBER_LIMIT + 1)
-            if len(body) > MEMBER_LIMIT:
-                msg = f"{where}: {name}: over the {MEMBER_LIMIT}-byte cap"
-                raise ContractError(msg)
-            bodies[name] = body
+    try:
+        bodies = _members(bundle, where)
+    except ZIP_ERRORS as exc:
+        msg = f"{where}: cannot read the bundle: {type(exc).__name__}: {exc}"
+        raise ContractError(msg) from exc
     for excerpt in excerpts.values():
         if excerpt.member not in bodies:
             msg = f"{where}: the bundle has no member {excerpt.member}"
@@ -307,3 +297,49 @@ def extracted(bundle: bytes, directory: Path, excerpts: Mapping[str, Excerpt] = 
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(body)
     return directory / ROOT
+
+
+def _members(bundle: bytes, where: str) -> dict[str, bytes]:
+    """Each data-root file member of the zip `bundle` and its bytes, by name, in archive order.
+
+    Directory entries and the archive's `__MACOSX/` and `.DS_Store` entries are skipped.
+
+    Raises:
+        ContractError: If a member has an empty, absolute or parent path, lies outside the root
+            folder, is a link or any other entry but a regular file, repeats a name, or states
+            or holds more than `MEMBER_LIMIT` bytes.
+    """
+    bodies: dict[str, bytes] = {}
+    seen: set[tuple[str, ...]] = set()
+    with zipfile.ZipFile(io.BytesIO(bundle)) as archive:
+        for info in archive.infolist():
+            name = info.filename
+            parts = PurePosixPath(name).parts
+            if not parts:
+                msg = f"{where}: {name!r}: an empty name"
+                raise ContractError(msg)
+            if name.startswith("/") or ".." in parts:
+                msg = f"{where}: {name}: an absolute or parent path"
+                raise ContractError(msg)
+            if info.is_dir() or parts[0] == "__MACOSX" or parts[-1] == ".DS_Store":
+                continue
+            if parts[0] != ROOT:
+                msg = f"{where}: {name}: outside {ROOT}/"
+                raise ContractError(msg)
+            if not is_regular(info):
+                msg = f"{where}: {name}: not a regular file: a link or a device"
+                raise ContractError(msg)
+            if parts in seen:
+                msg = f"{where}: {name}: a repeated name"
+                raise ContractError(msg)
+            seen.add(parts)
+            if info.file_size > MEMBER_LIMIT:
+                msg = f"{where}: {name}: {info.file_size} bytes, over the {MEMBER_LIMIT}-byte cap"
+                raise ContractError(msg)
+            with archive.open(info) as handle:
+                body = handle.read(MEMBER_LIMIT + 1)
+            if len(body) > MEMBER_LIMIT:
+                msg = f"{where}: {name}: over the {MEMBER_LIMIT}-byte cap"
+                raise ContractError(msg)
+            bodies[name] = body
+    return bodies

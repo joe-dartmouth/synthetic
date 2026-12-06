@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
+import dataclasses
 import hashlib
 import io
+import stat
 import zipfile
 
 import pandas as pd
 import pytest
 
+from bko.datasets import crc
 from bko.datasets.crc import (
     CRC_FIELDS,
     DERIVED,
@@ -27,12 +30,15 @@ from bko.datasets.crc import (
 from bko.datasets.crc_frame import coded_records, crc_frame
 from bko.datasets.errors import ContractError, DatasetError, UnavailableError
 from bko.datasets.fetch import default_data_dir, read_verified
-from bko.datasets.frames import FrameSpec
+from bko.datasets.frames import FrameSpec, check_records
 from bko.datasets.sources import CRC_EXCERPTS_2_3_0, HPO
 from bko.datasets.split import split
+from bko.evaluate.runs_published import P4
 from bko.ontology.acs_rows import DISABILITY_ROWS
 from bko.ontology.catalog import CATALOG
 from bko.ontology.schema import rows_digest
+from tests._datasets_fixtures import pin
+from tests._ontology_fixtures import RoutingOpener
 
 
 ROOT = "diverse_communities_data_excerpts"
@@ -315,3 +321,197 @@ def test_the_flagged_cell_holds_the_planned_training_counts(name, records, flagg
         train = split(loaded, seed=seed, axes=frame.cell_axes).train
         cell = (train["age"] >= 65) & (train["sex"] == 0) & (train["target"] == 1)
         assert int(cell.sum()) == flagged
+    assert P4[name.replace("crc-", "p4-")].fill_to == flagged + 1
+
+
+# The loader's refusals, the extraction's guards and the frame's refusals.
+
+
+def test_a_member_that_is_no_readable_csv_is_refused():
+    body = (FIXTURE + '"' + "x" * 200_000 + '"\r\n').encode()
+    with pytest.raises(ContractError, match="not readable CSV"):
+        excerpt_records(bundle({MEMBER: body}), "crc-ma", pins(body))
+
+
+def test_a_row_whose_width_is_not_the_headers_is_refused():
+    body = (FIXTURE + "25-00503,40\r\n").encode()
+    with pytest.raises(ContractError, match=r"crc-ma line 6: 2 fields, expected 24"):
+        excerpt_records(bundle({MEMBER: body}), "crc-ma", pins(body))
+
+
+def test_an_empty_member_is_refused():
+    with pytest.raises(ContractError, match="empty"):
+        excerpt_records(bundle({MEMBER: b""}), "crc-ma", pins(b""))
+
+
+def test_a_repeated_header_name_is_refused():
+    body = FIXTURE.replace("PWGTP,WGTP\r\n", "PWGTP,WGTP,PUMA\r\n", 1)
+    body = "\r\n".join(
+        line if index == 0 or not line else f"{line},25-00503"
+        for index, line in enumerate(body.split("\r\n"))
+    ).encode()
+    with pytest.raises(ContractError, match=r"repeats PUMA"):
+        excerpt_records(bundle({MEMBER: body}), "crc-ma", pins(body))
+
+
+def test_a_loader_reads_one_source_only(tmp_path):
+    with pytest.raises(ValueError, match="one bundle, not 2"):
+        load_crc_ma(tmp_path, sources=(CRC_EXCERPTS_2_3_0, CRC_EXCERPTS_2_3_0))
+
+
+def test_an_absolute_path_is_refused(tmp_path):
+    data = bundle({MEMBER: CSV, f"/{ROOT}/x.txt": b"x"})
+    with pytest.raises(ContractError, match="an absolute or parent path"):
+        extracted(data, tmp_path / "out", pins(CSV))
+
+
+def test_a_member_outside_the_root_is_refused(tmp_path):
+    data = bundle({MEMBER: CSV, "elsewhere/x.txt": b"x"})
+    with pytest.raises(ContractError, match=rf"elsewhere/x\.txt: outside {ROOT}/"):
+        extracted(data, tmp_path / "out", pins(CSV))
+    assert not (tmp_path / "out").exists()
+
+
+def test_a_member_stating_more_than_the_cap_is_refused(tmp_path, monkeypatch):
+    monkeypatch.setattr(crc, "MEMBER_LIMIT", len(CSV) - 1)
+    with pytest.raises(ContractError, match=rf"{len(CSV)} bytes, over the"):
+        extracted(bundle({MEMBER: CSV}), tmp_path / "out", pins(CSV))
+
+
+def test_a_member_reading_past_the_cap_is_refused(tmp_path, monkeypatch):
+    data = bundle({MEMBER: CSV})
+
+    def opened(self, info, *args, **kwargs):
+        return io.BytesIO(b"x" * (crc.MEMBER_LIMIT + 1))
+
+    monkeypatch.setattr(zipfile.ZipFile, "open", opened)
+    with pytest.raises(ContractError, match=r"ma2019\.csv: over the"):
+        extracted(data, tmp_path / "out", pins(CSV))
+
+
+def _linked(name: str, target: bytes) -> bytes:
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        archive.writestr(MEMBER, CSV)
+        info = zipfile.ZipInfo(name)
+        info.external_attr = (stat.S_IFLNK | 0o777) << 16
+        archive.writestr(info, target)
+    return buffer.getvalue()
+
+
+def test_a_link_member_is_refused(tmp_path):
+    data = _linked(f"{ROOT}/link", b"/etc/passwd")
+    with pytest.raises(ContractError, match=rf"{ROOT}/link: not a regular file"):
+        extracted(data, tmp_path / "out", pins(CSV))
+    assert not (tmp_path / "out").exists()
+
+
+def test_a_repeated_member_is_refused(tmp_path):
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        archive.writestr(MEMBER, CSV)
+        with pytest.warns(UserWarning, match="Duplicate"):
+            archive.writestr(MEMBER, b"PUMA\r\n")
+    with pytest.raises(ContractError, match="a repeated name"):
+        extracted(buffer.getvalue(), tmp_path / "out", pins(CSV))
+
+
+@pytest.mark.parametrize("name", ["", "."])
+def test_an_empty_member_name_is_refused(tmp_path, name):
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        archive.writestr(MEMBER, CSV)
+        archive.writestr(zipfile.ZipInfo(name), b"x")
+    with pytest.raises(ContractError, match="an empty name"):
+        extracted(buffer.getvalue(), tmp_path / "out", pins(CSV))
+
+
+def test_a_corrupt_member_is_refused(tmp_path):
+    data = bytearray(bundle({MEMBER: CSV}))
+    at = bytes(data).index(CSV)
+    data[at] ^= 0xFF
+    with pytest.raises(ContractError, match="BadZipFile"):
+        extracted(bytes(data), tmp_path / "out", pins(CSV))
+
+
+def test_a_truncated_bundle_is_refused(tmp_path):
+    data = bundle({MEMBER: CSV})
+    with pytest.raises(ContractError, match="BadZipFile"):
+        extracted(data[: len(data) // 2], tmp_path / "out", pins(CSV))
+
+
+def test_the_label_is_strictly_above_the_threshold():
+    text = fixture_text()
+    text.loc[0, "PINCP"] = "50000.0"
+    text.loc[1, "PINCP"] = "50000.5"
+    frame = crc_frame(text, name="crc-ma")
+    assert list(coded_records(text, frame)["target"]) == [0, 1, 0, 0]
+
+
+def test_a_non_numeric_income_is_refused():
+    text = fixture_text()
+    text.loc[0, "PINCP"] = "seven"
+    with pytest.raises(ContractError, match=r"PINCP holds 'seven'"):
+        crc_frame(text, name="crc-ma")
+    frame = crc_frame(fixture_text(), name="crc-ma")
+    with pytest.raises(ContractError, match=r"PINCP holds 'seven'"):
+        coded_records(text, dataclasses.replace(frame, codebook=_with(frame, "PINCP", "seven")))
+
+
+def _with(frame: FrameSpec, field: str, literal: str) -> dict[str, dict[int, str]]:
+    """`frame`'s codebook with `literal` added to `field`'s under a new code."""
+    book = {name: dict(codes) for name, codes in frame.codebook.items()}
+    book[field][max(book[field]) + 1] = literal
+    return book
+
+
+@pytest.mark.parametrize(
+    ("field", "literal", "message"),
+    [
+        ("MSP", "06", "MSP holds '06', not integer text"),
+        ("NOC", "1.0", "NOC holds '1.0', not integer text"),
+        ("AGEP", "018", "AGEP holds a value that is not integer text"),
+        ("AGEP", "x", "AGEP holds a value that is not integer text"),
+        ("SEX", "3", r"SEX holds \['3'\], not 1 or 2"),
+    ],
+)
+def test_a_literal_off_its_fields_form_is_refused(field, literal, message):
+    text = fixture_text()
+    text.loc[0, field] = literal
+    with pytest.raises(ContractError, match=message):
+        crc_frame(text, name="crc-ma")
+
+
+def test_a_literal_the_frame_has_not_seen_is_refused_when_coding_and_writing():
+    text = fixture_text()
+    frame = crc_frame(text, name="crc-ma")
+    unseen = text.copy()
+    unseen.loc[0, "MSP"] = "4"
+    with pytest.raises(KeyError, match="'4'"):
+        coded_records(unseen, frame)
+    records = coded_records(text, frame)
+    records.loc[0, "MSP"] = 99
+    with pytest.raises(KeyError, match="99"):
+        excerpt_text(records, frame, lookup=derived_lookup(text))
+
+
+def test_the_age_range_is_the_records_least_and_greatest():
+    _, frame = fixture_frame()
+    [age] = frame.ranges
+    assert (age.field, age.low, age.high) == ("age", 3, 70)
+
+
+FIXTURE_ARCHIVE = bundle({MEMBER: FIXTURE.encode()})
+FIXTURE_PIN = pin(FIXTURE_ARCHIVE, "crc-excerpts-2-3-0")
+
+
+def test_the_catalogued_entry_reads_a_fixture_bundle(tmp_path, monkeypatch):
+    monkeypatch.setattr(crc, "EXCERPTS", pins(FIXTURE.encode()))
+    entry = dataclasses.replace(CATALOG["crc-ma"], sources=(FIXTURE_PIN,))
+    opener = RoutingOpener({FIXTURE_PIN.url: FIXTURE_ARCHIVE})
+    records, frame = entry.read(tmp_path, open_url=opener)
+    assert frame.name == "crc-ma"
+    assert tuple(records.columns) == frame.columns
+    assert set(records.dtypes.astype(str)) == {"int64"}
+    assert len(records) == 4
+    check_records(records, frame)

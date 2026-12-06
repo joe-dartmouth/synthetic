@@ -11,6 +11,7 @@ records the frames.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Callable, Mapping
 from typing import Final
 
@@ -62,8 +63,25 @@ _DESCRIPTIONS: Final[Mapping[str, str]] = {
     LABEL: f"person's total income above ${THRESHOLD:,}",
 }
 
+
+def _income(literal: str) -> float:
+    """`PINCP`'s `literal` as a number.
+
+    Raises:
+        ContractError: If it is no finite decimal number.
+    """
+    try:
+        value = float(literal)
+    except ValueError:
+        value = math.nan
+    if not math.isfinite(value):
+        msg = f"PINCP holds {literal!r}, not a number"
+        raise ContractError(msg)
+    return value
+
+
 _RANKED: Final[Mapping[str, Callable[[str], tuple[float, str]]]] = {
-    "PINCP": lambda literal: (float(literal), literal),
+    "PINCP": lambda literal: (_income(literal), literal),
     "PUMA": lambda literal: (0.0, literal),
 }
 """The fields coded by rank, each with its sort key: `PINCP` numeric, `PUMA` lexicographic."""
@@ -102,7 +120,8 @@ def crc_frame(records: pd.DataFrame, *, name: str) -> FrameSpec:
 
     Raises:
         ContractError: If `AGEP` is not canonical integer text, `SEX` holds other than `1` and `2`,
-            or an integer-text field holds a literal that is not canonical integer text.
+            an integer-text field holds a literal that is not canonical integer text, or `PINCP`
+            one that is neither `N` nor a finite number.
     """
     ages = records["AGEP"]
     if not ages.map(_canonical).all():
@@ -161,6 +180,7 @@ def coded_records(records: pd.DataFrame, frame: FrameSpec) -> pd.DataFrame:
 
     Raises:
         KeyError: If a literal is not in its field's codebook.
+        ContractError: If `PINCP` holds a literal that is neither `N` nor a finite number.
     """
     columns: dict[str, pd.Series] = {
         "age": records["AGEP"].astype("int64"),
@@ -170,10 +190,9 @@ def coded_records(records: pd.DataFrame, frame: FrameSpec) -> pd.DataFrame:
         if field != "sex":
             codes = {literal: code for code, literal in frame.codebook[field].items()}
             columns[field] = records[field].map(lambda literal, codes=codes: codes[literal])
-    income = records["PINCP"]
-    known = income != MISSING
-    above = pd.to_numeric(income.where(known), errors="raise") > THRESHOLD
-    columns[LABEL] = known & above
+    columns[LABEL] = records["PINCP"].map(
+        lambda literal: literal != MISSING and _income(literal) > THRESHOLD
+    )
     coded = pd.DataFrame({name: columns[name] for name in frame.columns}).astype("int64")
     coded.index = records.index
     return coded

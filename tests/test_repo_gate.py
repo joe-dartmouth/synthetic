@@ -384,9 +384,16 @@ def test_the_sdnist_env_recipe_syncs_hashed_requirements():
         "bench/sdnist/requirements.txt",
     ]
     requirements = (REPO_ROOT / "bench/sdnist/requirements.txt").read_text(encoding="utf-8")
-    pins = re.findall(r"^([A-Za-z0-9_.-]+==\S+) \\$", requirements, flags=re.MULTILINE)
+    blocks = re.findall(
+        r"^([A-Za-z0-9_.-]+==\S+)(?: ;[^\\\n]*)? \\\n"
+        r"((?:    --hash=sha256:[0-9a-f]{64}(?: \\)?\n)*)",
+        requirements,
+        flags=re.MULTILINE,
+    )
+    pins = [pin for pin, _ in blocks]
     assert "sdnist==2.3.0" in pins
-    assert requirements.count("--hash=sha256:") >= len(pins)
+    assert len(pins) == len(re.findall(r"^[A-Za-z0-9_.-]+==", requirements, flags=re.MULTILINE))
+    assert [pin for pin, hashes in blocks if "--hash=sha256:" not in hashes] == []
     guard, run = _recipe("sdnist-test")
     assert "make sdnist-env" in guard
     assert "exit 2" in guard

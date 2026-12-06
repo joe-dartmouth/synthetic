@@ -75,16 +75,6 @@ _SUPPORTED_FRAMES: Final[Mapping[Dataset, FrameSpec]] = MappingProxyType(
 """Each supported variant's one frame, built once so frame identity checks hold."""
 
 
-def _variants() -> Mapping[Dataset, Variant]:
-    """`bko.evaluate.data.VARIANTS` read at call time, so a patch of that name reaches every lookup.
-
-    The import is local because `data` imports this module.
-    """
-    from bko.evaluate import data  # ruff: ignore[import-outside-top-level]
-
-    return data.VARIANTS
-
-
 class Reach(Protocol):
     """What `load` reads of a command's context: the evaluate and app contexts both have it."""
 
@@ -160,7 +150,7 @@ def frame(dataset: Dataset) -> FrameSpec:
             | Dataset.DIABETES_CODES_AUTO_LOCAL
             | Dataset.DIABETES_CODES_PERMUTED
         ):
-            variant = _variants()[dataset]
+            variant = VARIANTS[dataset]
             return _SUPPORTED_FRAMES[dataset] if variant.supported else frame(variant.base)
         case (
             Dataset.DIABETES_CODES
@@ -220,7 +210,7 @@ def field_rows(dataset: Dataset, context: Reach) -> tuple[FieldMapping, ...]:
             | Dataset.DIABETES_CODES_AUTO_LOCAL
             | Dataset.DIABETES_CODES_PERMUTED
         ):
-            variant = _variants()[dataset]
+            variant = VARIANTS[dataset]
             return field_rows(variant.base, context) if variant.rows is None else variant.rows
         case _:
             assert_never(dataset)
@@ -263,6 +253,6 @@ def dataset_releases(dataset: Dataset, context: Reach) -> Mapping[str, Source]:
             | Dataset.DIABETES_CODES_AUTO_LOCAL
             | Dataset.DIABETES_CODES_PERMUTED
         ):
-            return dataset_releases(_variants()[dataset].base, context)
+            return dataset_releases(VARIANTS[dataset].base, context)
         case _:
             assert_never(dataset)

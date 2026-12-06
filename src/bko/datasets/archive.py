@@ -30,7 +30,7 @@ MEMBER_LIMIT: Final = 64 * 2**20
 TOTAL_LIMIT: Final = 256 * 2**20
 """The most bytes `members` and `tar_members` read from one archive's members in all."""
 
-_ZIP_ERRORS: Final = (
+ZIP_ERRORS: Final = (
     zipfile.BadZipFile,
     zlib.error,
     UnicodeDecodeError,
@@ -47,6 +47,15 @@ _TAR_ERRORS: Final = (tarfile.TarError, zlib.error, UnicodeDecodeError, EOFError
 """What reading a damaged gzip stream, tar or non-UTF-8 member raises."""
 
 
+def is_regular(info: zipfile.ZipInfo) -> bool:
+    """Whether a zip file entry is a regular file: no link or device in its Unix mode bits.
+
+    An entry written with no Unix mode reads as regular.
+    """
+    kind = stat.S_IFMT(info.external_attr >> 16)
+    return not kind or kind == stat.S_IFREG
+
+
 def member_text(data: bytes, member: str, source: Source) -> str:
     """Return `member` of the zip `data` as UTF-8 text, refusing one over `MEMBER_LIMIT` bytes.
 
@@ -60,7 +69,7 @@ def member_text(data: bytes, member: str, source: Source) -> str:
     except KeyError as exc:
         msg = f"{where}: the archive has no such member"
         raise ContractError(msg) from exc
-    except _ZIP_ERRORS as exc:
+    except ZIP_ERRORS as exc:
         msg = f"{where}: {type(exc).__name__}: {exc}"
         raise ContractError(msg) from exc
 
@@ -138,7 +147,7 @@ def members(data: bytes, pattern: re.Pattern[str], source: Source) -> Iterator[t
     """
     try:
         yield from _zip_members(data, _Tally(pattern, source))
-    except _ZIP_ERRORS as exc:
+    except ZIP_ERRORS as exc:
         msg = f"{source.name}: cannot read the archive: {type(exc).__name__}: {exc}"
         raise ContractError(msg) from exc
 
@@ -150,8 +159,7 @@ def _zip_members(data: bytes, tally: _Tally) -> Iterator[tuple[str, str]]:
             tally.safe(info.filename)
             if info.is_dir():
                 continue
-            kind = stat.S_IFMT(info.external_attr >> 16)
-            if kind and kind != stat.S_IFREG:
+            if not is_regular(info):
                 raise tally.refuse(info.filename, "not a regular file")
             tally.admit(info.filename, info.file_size)
             files.append(info)

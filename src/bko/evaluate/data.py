@@ -31,9 +31,8 @@ from bko.datasets.synthea import ISCHEMIC_HEART_DISEASE, frame_records, load_pop
 from bko.datasets.synthea_run import check_population, population_dir
 from bko.datasets.tableshift import load_tableshift
 from bko.datasets.uci import load_uci
+from bko.evaluate import data_reach
 from bko.evaluate.data_reach import (
-    _SUPPORTED_FRAMES,  # ruff: ignore[unused-import]  (re-exported)
-    VARIANTS,
     Reach,
     RecordBuiltFrameError,  # ruff: ignore[unused-import]  (re-exported)
     Variant,  # ruff: ignore[unused-import]  (re-exported)
@@ -162,7 +161,7 @@ def load(dataset: Dataset, data_dir: Path, context: Reach) -> Data:
         records_digest=data.digest,
         agreement=data.agreement,
     )
-    variant = VARIANTS.get(dataset)
+    variant = data_reach.VARIANTS.get(dataset)
     if variant is not None and variant.rows is not None:
         logger.info(
             "mapping dataset=%s rows=%d sha256=%s",
@@ -257,7 +256,7 @@ def _read_variant(
         DatasetError: As `load` of its base.
         OSError: As `load`.
     """
-    variant = VARIANTS[dataset]
+    variant = data_reach.VARIANTS[dataset]
     data = _read(variant.base, data_dir, context)
     spec = frame(dataset) if variant.supported else data.frame
     records = data.records[list(spec.columns)] if variant.supported else data.records

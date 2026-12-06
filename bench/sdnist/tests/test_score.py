@@ -41,8 +41,16 @@ def test_the_bundles_own_excerpt_scores_offline_into_finite_numbers(tmp_path):
         "--out",
         str(out),
     ]
+    work = tmp_path / "work"
+    work.mkdir()
     done = subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true]
-        argv, stdin=subprocess.DEVNULL, capture_output=True, text=True, check=False, timeout=1200
+        argv,
+        cwd=work,
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=1200,
     )
     assert done.returncode == 0, done.stderr[-4000:]
     found = json.loads(out.read_text(encoding="utf-8"))
@@ -58,5 +66,4 @@ def test_the_bundles_own_excerpt_scores_offline_into_finite_numbers(tmp_path):
     assert not (root / "data.zip").exists()
     assert not (root / "sdnist_data").exists()
     assert sorted(path.name for path in out.parent.iterdir()) == ["sdnist.json"]
-    assert not (BENCH / "reports").exists()
-    assert not (BENCH.parents[1] / "reports").exists()
+    assert list(work.iterdir()) == []
