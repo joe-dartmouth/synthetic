@@ -94,7 +94,9 @@ ceiling, projects to it or stalled, a `launch` on battery power or into a folder
 run, a `privacy` run with no reference arm or removed cell, a `truth` run with no removal, a
 `representativeness` run with no `real` arm or whose store's folder holds no `scores.csv`, a
 `contradictions` run without `--rows`, a `syntheval` run with no `make syntheval-env`
-environment or whose script fails or runs past its timeout, a `trace` of a holdout, arm or
+environment or whose script fails or runs past its timeout, an `sdnist` run with no
+`make sdnist-env` environment, over no CRC excerpt, or whose script fails or runs past its
+timeout, a `trace` of a holdout, arm or
 record the folder does not hold or over a call log line it cannot read, an `accuracy` run with
 no fixed test split, one that sets `decontaminate` or whose test split is empty, `accuracy`
 scores whose holdouts or arms are not the run's or that hold no recall and precision, a `paired`
@@ -107,7 +109,8 @@ UTF-8, closes on a sha256 other than its file's, or repeating a contrast of its 
 scores whose validity cannot be read;
 3 the data, a method's output, a scores file, a replay or a stopped log that cannot be resumed
 contradicts its contract, or a `shared`, `rows`, `panel`, `privacy`, `truth`,
-`representativeness`, `syntheval` or `trace` run folder or store fails an identity check, a
+`representativeness`, `syntheval`, `sdnist` or `trace` run folder or store fails an identity
+check, an `sdnist` holdout without a `bko-direct` replica fill, a
 `trace` re-draw and a `representativeness` folder's `scores.csv` whose sha256 is not its
 `scores` line's included, or a `contradictions --rows` store does, or an `accuracy` scores file
 holds a recall without its precision, or the reverse, or a recall and precision no calls give,

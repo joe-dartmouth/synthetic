@@ -13,7 +13,7 @@ published numbers. NIST's Collaborative Research Cycle archive
 ([`task-2024`](../../literature.md#evaluation-and-failure-modes)) publishes deidentified versions
 of three ACS 2019 excerpts, Massachusetts (`MA`), Texas (`TX`) and a national sample (`NATIONAL`),
 each with an evaluation report from SDNist
-([`sdnist-2023`](../../literature.md#evaluation-and-failure-modes)). The excerpts' 24 fields are
+([`task-2023`](../../literature.md#evaluation-and-failure-modes)). The excerpts' 24 fields are
 those of SDNist's data dictionary ([`sdnist-2025`](../../literature.md#datasets)): four disability
 items, `DEAR`, `DEYE`, `DREM` and `DPHY`, which ADR [`research/acs-frame`](acs-frame.md) maps to
 HPO, and no occupation code, so a reading on them tests the sampler's fidelity and privacy on a
@@ -114,16 +114,17 @@ published benchmark more than the ontology's part. SDNist runs outside the lock 
 4. **The label.** `PINCP` above $50,000; a record whose `PINCP` is `N` is 0.
 5. **The runs.** Experiment P4, runs `p4-ma`, `p4-tx` and `p4-national`, with arms `none` and
    `bko-direct`, holdout seeds 0 and 1 (the fewest an `Experiment` allows), the flagged cell
-   `(>=65, female, 1)` with `fill_to` 203, 151 and 543 (one above each cell's training count), and a `bko-direct` replica of the
-   training split's cells at the excerpt's row count, `replica_rows` 7,634, 9,276 and 27,253.
-   Seed 0's replica is the one file per excerpt.
+   `(>=65, female, 1)` with `fill_to` 203, 151 and 543 (one above each cell's training count),
+   and a `bko-direct` replica of the training split's cells at the excerpt's row count,
+   `replica_rows` 7,634, 9,276 and 27,253. Seed 0's replica is the one file per excerpt.
 6. **The reading.** A `sdnist` reading takes one holdout's `bko-direct` replica fill from the
    run's `rows` store, writes it back in the excerpt's coding (24 columns in header order, CRLF
    line ends, no index), and runs `bench/sdnist/score.py`, which runs SDNist's report command as
    its README gives it, `python -m sdnist.report <deidentified csv> <target dataset name>`, per
    target `MA`, `TX` or `NATIONAL`, with `--data-root` the extracted bundle. The script keeps
    every numeric leaf of the report's `report.json` reached through objects only, keyed by its
-   dotted path.
+   dotted path. A code unit adds the reading and a later results unit runs it, so the reading's
+   code is reviewed and merged before any number it writes is recorded.
 7. **The protocol.** Our file is read beside a fixed list of the archive's submissions
    re-scored under the same pin, rather than beside the archive's published scores; the archive
    publishes its reports from the same SDNist version, so the re-scored numbers check the pin
@@ -181,7 +182,7 @@ count; a second Python, 3.11, is installed for SDNist alone.
 | Idea | Why ruled out | When |
 |------|---------------|------|
 | SDNist 2.4 from PyPI | Not the version the archive's reports were made with, so re-scoring a submission could not reproduce its published report as a check | 2026-12-05 |
-| SDNist 2.5 by commit | No wheel, and its metrics differ from the archive's version | 2026-12-05 |
+| SDNist 2.5 by commit | PyPI's `sdnist` project lists no 2.5 wheel as read 2026-12-05 (its releases are `2.3.0` and `2.4`), and 2.5 is not the version the archive's reports name | 2026-12-05 |
 | Three `Source`s from the LFS media URLs | SDNist would score a download of its own, unverified, rather than the bytes the frame was built from | 2026-12-05 |
 | Numeric fields with a missing-value flag column | The writer could not restore the excerpt's values byte for byte | 2026-12-05 |
 | A disability item or an income decile as the label | Income above $50,000 is the ACS frame's label, so P4 asks the question that frame asks; a disability item is one of the four fields the shared rows map | 2026-12-05 |
@@ -192,13 +193,19 @@ count; a second Python, 3.11, is installed for SDNist alone.
 - Owner: `bench/sdnist/README.md`, `docs/EVIDENCE.md` (P4), `src/bko/datasets/sources.py`
   (`CRC_EXCERPTS_2_3_0`), `src/bko/datasets/crc.py`, `src/bko/datasets/crc_frame.py`,
   `src/bko/ontology/catalog.py` (the CRC entries), `src/bko/evaluate/runs_published.py` (`P4`),
-  `src/bko/evaluate/sdnist_reading.py`, `bench/sdnist/score.py`
+  `src/bko/evaluate/sdnist_reading.py`, `src/bko/evaluate/bench_runner.py` (the script runner
+  and metric map check the reading shares with `syntheval`), `bench/sdnist/score.py`
 - Pinned by: `tests/test_datasets_crc.py` (the bundle's pin, each excerpt's member, target and
-  sha256, the data root without archive metadata, the loader, the frame, the label and the
-  writer's round trip), `tests/test_repo_gate.py::test_the_sdnist_env_recipe_syncs_hashed_requirements`,
-  `tests/test_evaluate_sdnist.py` (the script parsed under Python 3.11 and importing no `bko`, the
-  named holdout's replica written in the excerpt's shape and scored, the environment named before
-  any read, the script's tail on failure, the CSV and its closing line),
+  sha256, the data root without archive metadata, the extraction's refusals, the loader and its
+  refusals, the frame and its refusals, the label at its boundary, the catalogued entry over a
+  fixture bundle and the writer's round trip),
+  `tests/test_repo_gate.py::test_the_sdnist_env_recipe_syncs_hashed_requirements` (a hash under
+  every pin), `tests/test_evaluate_sdnist.py` (the script parsed under Python 3.11 and importing
+  no `bko`, the named holdout's replica written in the excerpt's shape and scored, the
+  environment named before any read, the script's tail on failure or timeout, the metric map's
+  refusals, the CSV and its closing line), `tests/test_evaluate_bench_runner.py` (the process
+  group killed at the timeout), `tests/test_bench_sdnist_score.py` (the script's leaf walk and
+  exit codes with SDNist's report stubbed),
   `tests/test_ontology_catalog.py` (the CRC entries), `tests/test_contradictions_dataset.py` (the
   CRC datasets), `tests/test_named_runs_slices.py` (the P4 runs' configuration and place in
   `RUNS`), `tests/test_run_folders.py` (the `sdnist` roles); outside the gate,

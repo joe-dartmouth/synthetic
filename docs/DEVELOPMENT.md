@@ -39,7 +39,7 @@ converting an OWL-only release writes beside its OWL ([Ontologies](#ontologies))
 as a hidden partial file renamed into place, and ROBOT's stderr, kept only when the conversion
 fails. Each download (UCI Heart Disease, UCI Diabetes 130-US Hospitals, SUPPORT2, the ACS
 Massachusetts file, the NHANES component files, the NHAMCS 2022 ED file, the PhysioNet 2012
-files, the Synthea jar, the MONDO, HPO and DO releases, OccO's OWL file, and the OWL files and
+files, the CRC excerpts' bundle (`CRC_EXCERPTS_2_3_0`), the Synthea jar, the MONDO, HPO and DO releases, OccO's OWL file, and the OWL files and
 ROBOT jar the `elk` command reads) is pinned by size and sha256 in `bko.datasets.sources`. A
 download that differs from its pin is refused; the commands delete and fetch again a snapshot on
 disk that fails its pin, and the UCI and Diabetes loaders refuse one. A generated population is checked against its own `run.json`: the
@@ -1585,14 +1585,25 @@ root, both into a temporary directory, then runs `bench/sdnist/score.py`, which 
 `python -m sdnist.report <csv> <target> --data-root <dir>` for the excerpt's target, `MA`, `TX`
 or `NATIONAL`, and keeps every numeric leaf of the report's `report.json` reached through objects
 only, keyed by its dotted path. The script gets the scrubbed environment and thread caps
-`syntheval` gives its script, with its own timeout. The `sdnist.csv` holds one row per metric,
+`syntheval` gives its script and shares its runner and its timeout,
+`bko.evaluate.bench_runner.TIMEOUT_SECONDS`, past which its whole process group is killed. The
+script passes SDNist's report only `PATH`, `HOME`, `LANG`, `LC_ALL` and `TMPDIR` of its
+environment, with `BROWSER=true`, and stops it at its own `REPORT_TIMEOUT_SECONDS`, below the
+reading's, so a slow report is named before the reading stops the script. The script exits 1
+when the report fails or runs past that timeout, or holds a non-finite number, no numeric leaf,
+or two leaves on one dotted path. The `sdnist.csv` holds one row per metric,
 `holdout,arm,metric,value`. Its `sdnist.log` logs the versions, `sdnist python=%s version=%s`,
 `sdnist store=%s sha256=%s`, `sdnist start holdout=%d arm=%s`,
 `sdnist file holdout=%d arm=%s rows=%d sha256=%s` and `sdnist holdout=%d arm=%s metrics=%d`, and
 closes with `sdnist rows=%d sha256=%s`, the CSV's rows and sha256. It refuses, naming
-`make sdnist-env`, before any file is read when the environment is absent, and reports the last
-lines of the script's output when the script exits non-zero or runs past its timeout. The
-report's inconsistency section holds lists rather than numeric leaves, so `sdnist.csv` carries
+`make sdnist-env`, before any file is read when the environment is absent. When the script exits
+non-zero it reports the exit code and the last `bko.evaluate.bench_runner.TAIL` lines of its
+stdout and stderr; when it runs past its timeout it reports that, on the fill, with the last
+lines of the output captured so far. It exits 2 when the environment is absent or the bundle cannot
+be obtained, the run reads no CRC excerpt, or the script exits non-zero, runs past its timeout or
+writes no non-empty object of metric name to finite number; 3 for a folder or store that fails
+`rows`' identity checks, a holdout without a `bko-direct` replica fill, or a bundle or excerpt
+that breaks its pin or its schema. The report's inconsistency section holds lists rather than numeric leaves, so `sdnist.csv` carries
 none of it.
 
 **The perturbation runs.** `e10-pilot-thin` and `e10-pilot-empty` run two holdouts per removal
@@ -1746,7 +1757,7 @@ record among them. A pooled field of `bko-donor`, `bko-pool-random` or
 except for a frame built from its records, which it loads from `--data-dir` to build the frame,
 fetching the pinned archive into the data root if absent: `diabetes-codes` and its row-swap
 variants, `tableshift-id`, `tableshift-ood` and the catalogued datasets (SUPPORT2, ACS, NHANES,
-NHAMCS and PhysioNet 2012). Each record arm's fill gets one row per class, zeros included, in
+NHAMCS, PhysioNet 2012 and the CRC excerpts `crc-ma`, `crc-tx` and `crc-national`). Each record arm's fill gets one row per class, zeros included, in
 the unit `field`, but a `donor-mean` row only for an arm whose spec sets `microaggregate`, so
 every other fill's rows keep their bytes, and a fill naming an averaged field under any other
 arm exits 2; a baseline's fill gets one `method-seed` row in the unit `fill`, since its trace
@@ -2170,6 +2181,9 @@ commands, inside `.venv`:
     uv run --no-sync python -m bko.gaps nhanes [--data-dir <dir>]
     uv run --no-sync python -m bko.gaps nhamcs [--data-dir <dir>]
     uv run --no-sync python -m bko.gaps physionet2012 [--data-dir <dir>]
+    uv run --no-sync python -m bko.gaps crc-ma [--data-dir <dir>]
+    uv run --no-sync python -m bko.gaps crc-tx [--data-dir <dir>]
+    uv run --no-sync python -m bko.gaps crc-national [--data-dir <dir>]
     uv run --no-sync python -m bko.gaps synthea [--data-dir <dir>]
     uv run --no-sync python -m bko.gaps first-flag [--data-dir <dir>]
 
@@ -2180,9 +2194,10 @@ commands, inside `.venv`:
   and `consequent_label` and its cell's columns, headed by the frame's two axis names (`age_band`
   and `sex` on a person frame) and `target`; a population-level gap
   holds in every cell, so it has a row per cell. A `count` row fills the cell and its `count`.
-- **What `support2`, `acs`, `nhanes`, `nhamcs` and `physionet2012` do**: each catalogued dataset
-  (`bko.ontology.catalog`) has its own command, `support2`, `acs`, `nhanes`, `nhamcs` and
-  `physionet2012` among them: it fetches the dataset's files
+- **What `support2`, `acs`, `nhanes`, `nhamcs`, `physionet2012`, `crc-ma`, `crc-tx` and
+  `crc-national` do**: each catalogued dataset (`bko.ontology.catalog`) has its own command,
+  `support2`, `acs`, `nhanes`, `nhamcs`, `physionet2012`, `crc-ma`, `crc-tx` and `crc-national`
+  among them: it fetches the dataset's files
   and the releases its field rows name into the data root if absent, splits the records at
   `SPLIT_SEED` under the frame's cell axes, and lists the training split's gaps in `uci`'s
   columns, logging as `uci` does (ADR `research/support2-frame`; ACS's releases are HP and OccO,
@@ -2284,8 +2299,8 @@ commands, inside `.venv`:
 
 - **Which frames**: UCI Heart Disease's, Synthea's and Diabetes 130's, in that order, with no
   `--dataset`. A repeatable `--dataset NAME` reads the named frames instead, in the order given:
-  `uci`, `synthea`, `diabetes` or a catalogued dataset, `support2`, `acs`, `nhanes`, `nhamcs` or
-  `physionet2012`; a name given twice is read once, at its first place. `--dataset` and `--rows`
+  `uci`, `synthea`, `diabetes` or a catalogued dataset, `support2`, `acs`, `nhanes`, `nhamcs`,
+  `physionet2012`, `crc-ma`, `crc-tx` or `crc-national`; a name given twice is read once, at its first place. `--dataset` and `--rows`
   exclude each other, and `--dataset` takes no run.
 - **What it needs**: for the default frames, the pinned Synthea population in the data root,
   which `make synthea` generates and the command never does. It fetches UCI Heart Disease,
@@ -2990,7 +3005,7 @@ probe, so it passes only in its degraded form and never confirms the trunk is cu
 | `video` | `python -m video.render` in `video/.venv` | Not part of the gate; needs `make video-env` and FFmpeg; no API call ([Video](#video)) |
 | `syntheval-env` | `uv venv` then `uv pip sync --require-hashes --only-binary :all: bench/syntheval/requirements.txt` into `bench/syntheval/.venv` | Not part of the gate; installs outside the lock; on macOS needs `brew install libomp` ([Benchmark environments](#benchmark-environments)) |
 | `syntheval-test` | `pytest bench/syntheval/tests` | Not part of the gate; needs `make syntheval-env`; runs the SynthEval script's real test ([Benchmark environments](#benchmark-environments)) |
-| `sdnist-env` | `uv venv --python 3.11` then `uv pip sync --require-hashes --only-binary :all: bench/sdnist/requirements.txt` into `bench/sdnist/.venv` | Not part of the gate; installs outside the lock ([Benchmark environments](#benchmark-environments)) |
+| `sdnist-env` | `uv venv --allow-existing --python 3.11 bench/sdnist/.venv` then `uv pip sync --python bench/sdnist/.venv/bin/python --require-hashes --only-binary :all: bench/sdnist/requirements.txt` | Not part of the gate; installs outside the lock ([Benchmark environments](#benchmark-environments)) |
 | `sdnist-test` | `pytest bench/sdnist/tests` | Not part of the gate; needs `make sdnist-env`; runs the SDNist script's real test ([Benchmark environments](#benchmark-environments)) |
 
 Every step from `lint` down runs as `uv run --no-sync`, except `video-env` and `video`, which run
