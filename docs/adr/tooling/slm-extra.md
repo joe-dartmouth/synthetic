@@ -2,7 +2,7 @@
 status: accepted
 topic: tooling
 created: 2026-11-24
-updated: 2026-11-24
+updated: 2026-12-05
 ---
 # A LoRA stack resolves beside the lock as an `slm` extra, and OLMo 3 7B fine-tunes on this machine
 
@@ -79,19 +79,22 @@ that revision on 2026-11-24), as safetensors alone.
 
 The scratch lock shows the stack sits beside the locked torch and numpy without moving either, so
 `bko.slm` imports from `src/` in the project environment rather than in a second one. The
-transferable figure for the comparison's design (its holdouts, seeds and share mixes, which unit
-`slm-lora-day-budget` fixes in ADR `research/slm-comparison-design`) is the rate per
-training row, 1.153 to 1.858 s, times the rows each fine-tune trains on: an arm's set is the
-training split plus its fill, larger than the 54,177 rows measured here, and a share mix holds the
-total at the split's size. The design should budget at the loaded rate. OLMo 3 7B publishes its
-weights and code under Apache-2.0 and its training data under ODC-By; its tokenizer gives ` yes` and
-` no` one token each, so the classifier reads one position.
+transferable figure for the comparison's design is the rate per training row times the rows each
+fine-tune trains on. ADR `research/slm-comparison-design` measures that rate for OLMo 3 7B and for
+OLMo 2 1B (its Context, Measurement), and under it no design fits one day of machine time (its
+Decision 8). The smaller candidates do not replace OLMo 3 7B: OLMo 2 1B fails that record's
+quality probe, and SmolLM2-360M fails this record's published-training-data driver. OLMo 3 7B
+publishes its weights and code under Apache-2.0 and its training data under ODC-By; its tokenizer
+gives ` yes` and ` no` one token each, so the classifier reads one position.
 
 ## Consequences
 
 **Gained**: a resolved, measured stack and a pinned base model that `bko.slm` adopts.
 **Accepted**: a fine-tune of a full split takes 17 to 28 hours here, so the trainer's design runs
-few fine-tunes; every clone that runs `make setup` downloads the stack.
+few fine-tunes; every clone that runs `make setup` downloads the stack. A design that names
+another base model needs that model's files at one revision held by size and sha256 in
+`bko.slm.weights`, as `OLMO_3_7B` holds OLMo 3 7B's, and this record's Decision revised to name
+it.
 
 ## Ruled Out
 
@@ -100,7 +103,7 @@ few fine-tunes; every clone that runs `make setup` downloads the stack.
 | Adding the extra to the lock before `bko.slm` imported it | Weighed before the first import: ADR `tooling/uv-ruff-ty` adds an extra when its first import lands | 2026-11-22 |
 | `uv pip install` into the project environment | Resolves past the lock, and `make synced` refuses the result | 2026-11-22 |
 | A separate hashed environment, as `video/` has | The trainer imports from `src/`, which a separate environment would need installed a second way | 2026-11-22 |
-| A smaller model, such as OLMo 2 1B or SmolLM2-360M | The team chose OLMo 3 7B as the one base model to measure; no smaller model was measured here, so unit `slm-lora-day-budget` may still pick one against this rate | 2026-11-22 |
+| A smaller model, OLMo 2 1B or SmolLM2-360M | OLMo 2 1B fails the quality probe of ADR `research/slm-comparison-design` (Context, Measurement), its AUC-PR interval not above test prevalence; SmolLM2-360M's card leaves some training data unreleased, against this record's published-training-data driver | 2026-12-05 |
 | A model whose training data is not published | A reader could not say what the classifier saw before the study's records | 2026-11-22 |
 
 ## Enforcement

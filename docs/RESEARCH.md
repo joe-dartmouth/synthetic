@@ -649,8 +649,9 @@ On E6's frame, a language model fine-tuned with LoRA on each arm's training set,
 plus the arm's fill, is scored beside the tabular classifiers, with the base model, `none` and
 `real` as controls ([E11](EVIDENCE.md#e11-lora-classifier-comparison-on-the-diabetes-130-removal)).
 It asks whether the arms' ranking survives a different kind of classifier. ADR
-[`research/slm-comparison-design`](adr/research/slm-comparison-design.md) holds the design, whose
-budget is under one day of machine time. It is a development reading and registers no confirmatory
+[`research/slm-comparison-design`](adr/research/slm-comparison-design.md) holds the design and its
+budget of one day of machine time, which no measured design fits (its Decision 8), so the run
+waits on the user's decision. It is a development reading and registers no confirmatory
 claim.
 
 ### Control reading rule
