@@ -73,7 +73,7 @@ from bko.evaluate.runs_direct import (
     E21,
     E22,
 )
-from bko.evaluate.runs_published import P1, P1_PARTIAL, P1_SLICES, P2, P3
+from bko.evaluate.runs_published import P1, P1_PARTIAL, P1_SLICES, P2, P3, P4
 from bko.generate.messages import LEVELS, SETTINGS, Level, Settings
 
 
@@ -340,6 +340,11 @@ RUNS: Final[Mapping[str, NamedRun]] = MappingProxyType(
         **holdout_slices(P1_PARTIAL, P1_SLICES, SETTINGS, Dataset.TABLESHIFT_ID, "p1-id-partial"),
         **holdout_slices(P1_PARTIAL, P1_SLICES, SETTINGS, Dataset.TABLESHIFT_OOD, "p1-ood-partial"),
         "e13-controls": NamedRun(E13_CONTROLS, SETTINGS, Dataset.SYNTHEA),
+        "p4-ma": NamedRun(P4["p4-ma"], settings=E6_SETTINGS, dataset=Dataset.CRC_MA),
+        "p4-tx": NamedRun(P4["p4-tx"], settings=E6_SETTINGS, dataset=Dataset.CRC_TX),
+        "p4-national": NamedRun(
+            P4["p4-national"], settings=E6_SETTINGS, dataset=Dataset.CRC_NATIONAL
+        ),
         "p1-id": NamedRun(P1, SETTINGS, Dataset.TABLESHIFT_ID),
         "p1-ood": NamedRun(P1, SETTINGS, Dataset.TABLESHIFT_OOD),
         "p1-id-partial": NamedRun(P1_PARTIAL, SETTINGS, Dataset.TABLESHIFT_ID),
@@ -355,9 +360,10 @@ runs `e15-*` on `diabetes-codes`, the conditional `is_a` runs `e16-*`, the coher
 knowledge controls `e19-thin*`, `e19-empty*` and, on `diabetes-supported`, `e19-supported-*`, the
 microaggregation runs `e20-*`, the quota sweep `e21-*`, the automatic-mapping runs `e22-*`, each
 family on its own mapping's dataset, the two-holdout slices `p1-id-partiala` to `p1-id-partiale` and
-`p1-ood-partiala` to `p1-ood-partiale` of TableShift's partial-replica runs, TableShift's `p1-id`
-and `p1-ood` and their partial-replica runs `p1-id-partial` and `p1-ood-partial`, and SynthEval's
-`p2`, each family's experiment saying what it is. A variant adds its own entry in its own change,
+`p1-ood-partiala` to `p1-ood-partiale` of TableShift's partial-replica runs, the CRC ACS runs
+`p4-ma`, `p4-tx` and `p4-national` on their excerpts, TableShift's `p1-id` and `p1-ood` and their
+partial-replica runs `p1-id-partial` and `p1-ood-partial`, and SynthEval's `p2`, each family's
+experiment saying what it is. A variant adds its own entry in its own change,
 with its arms, candidate, comparators and ceiling."""
 
 

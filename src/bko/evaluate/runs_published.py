@@ -1,13 +1,14 @@
-"""The experiments run beside published numbers: P1, P2 and P3.
+"""The experiments run beside published numbers: P1, P2, P3 and P4.
 
-P1 is TableShift's readmission partition, P2 UCI Heart Disease under SynthEval's metrics, and P3
-Juwara et al.'s removal fractions on E6's cell. `bko.evaluate.named_runs.RUNS` names P1's four
-runs, `p1-id` and `p1-ood`, one per test split, and their partial-replica runs `p1-id-partial` and
-`p1-ood-partial`, with those two runs' `P1_SLICES` two-holdout slices
-(`bko.evaluate.named_run.holdout_slices`; ADR `research/tableshift-comparison`;
-`docs/EVIDENCE.md`, P1), P2's run `p2` (ADR `research/syntheval-reading`; `docs/EVIDENCE.md`, P2)
-and P3's runs `p3-<fraction>` with their slices (ADR `research/covariate-bias-comparison`;
-`docs/EVIDENCE.md`, P3).
+P1 is TableShift's readmission partition, P2 UCI Heart Disease under SynthEval's metrics, P3
+Juwara et al.'s removal fractions on E6's cell, and P4 the NIST CRC's ACS excerpts under SDNist.
+`bko.evaluate.named_runs.RUNS` names P1's four runs, `p1-id` and `p1-ood`, one per test split, and
+their partial-replica runs `p1-id-partial` and `p1-ood-partial`, with those two runs' `P1_SLICES`
+two-holdout slices (`bko.evaluate.named_run.holdout_slices`; ADR `research/tableshift-comparison`;
+`docs/EVIDENCE.md`, P1), P2's run `p2` (ADR `research/syntheval-reading`; `docs/EVIDENCE.md`, P2),
+P3's runs `p3-<fraction>` with their slices (ADR `research/covariate-bias-comparison`;
+`docs/EVIDENCE.md`, P3) and P4's runs `p4-ma`, `p4-tx` and `p4-national` (ADR
+`research/crc-acs-comparison`; `docs/EVIDENCE.md`, P4).
 """
 
 from __future__ import annotations
@@ -146,3 +147,36 @@ arm but `real`, no replica, `fraction` of `E6_CELL`'s training rows removed, tha
 name and each row-adding arm filling it to `juwara_total` of its training rows, which
 `E6_THIN.fill_to` holds (ADR `research/covariate-bias-comparison`). No arm calls the API, so the
 ceiling is inert."""
+
+
+P4_CELL: Final = (">=65", "female", 1)
+"""P4's flagged cell: women of 65 and over with income above $50,000, each excerpt's smallest cell
+of at least 20 training records."""
+
+P4: Final[Mapping[str, Experiment]] = MappingProxyType(
+    {
+        name: replace(
+            E6_THIN,
+            removal=None,
+            holdout_seeds=(0, 1),
+            arms=(str(Method.NONE), DIRECT_ARM),
+            candidate=DIRECT_ARM,
+            comparators=(str(Method.NONE),),
+            replica_arms=(DIRECT_ARM,),
+            replica_rows=rows,
+            flagged_cell=P4_CELL,
+            fill_to=fill_to,
+            criteria=(),
+        )
+        for name, rows, fill_to in (
+            ("p4-ma", 7_634, 203),
+            ("p4-tx", 9_276, 151),
+            ("p4-national", 27_253, 543),
+        )
+    }
+)
+"""One experiment per CRC excerpt: `E6_THIN` with no removal, holdout seeds 0 and 1 (the fewest an
+`Experiment` allows), arms `none` and `bko-direct`, `bko-direct` the candidate against `none`,
+`P4_CELL` flagged and filled to one above its training count, a `bko-direct` replica at the
+excerpt's row count and no criterion (ADR `research/crc-acs-comparison`). Seed 0's replica is the
+one file per excerpt `sdnist` scores. No arm calls the API, so the ceiling is inert."""

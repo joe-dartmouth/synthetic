@@ -189,8 +189,21 @@ count; a second Python, 3.11, is installed for SDNist alone.
 
 ## Enforcement
 
-- Owner: `bench/sdnist/README.md`, `docs/EVIDENCE.md` (P4)
-- Pinned by: nothing -- convention only
+- Owner: `bench/sdnist/README.md`, `docs/EVIDENCE.md` (P4), `src/bko/datasets/sources.py`
+  (`CRC_EXCERPTS_2_3_0`), `src/bko/datasets/crc.py`, `src/bko/datasets/crc_frame.py`,
+  `src/bko/ontology/catalog.py` (the CRC entries), `src/bko/evaluate/runs_published.py` (`P4`),
+  `src/bko/evaluate/sdnist_reading.py`, `bench/sdnist/score.py`
+- Pinned by: `tests/test_datasets_crc.py` (the bundle's pin, each excerpt's member, target and
+  sha256, the data root without archive metadata, the loader, the frame, the label and the
+  writer's round trip), `tests/test_repo_gate.py::test_the_sdnist_env_recipe_syncs_hashed_requirements`,
+  `tests/test_evaluate_sdnist.py` (the script parsed under Python 3.11 and importing no `bko`, the
+  named holdout's replica written in the excerpt's shape and scored, the environment named before
+  any read, the script's tail on failure, the CSV and its closing line),
+  `tests/test_ontology_catalog.py` (the CRC entries), `tests/test_contradictions_dataset.py` (the
+  CRC datasets), `tests/test_named_runs_slices.py` (the P4 runs' configuration and place in
+  `RUNS`), `tests/test_run_folders.py` (the `sdnist` roles); outside the gate,
+  `bench/sdnist/tests/test_score.py` under `make sdnist-test` (the bundle's own excerpt scored
+  offline into finite numbers)
 
 ## Reversal Conditions
 

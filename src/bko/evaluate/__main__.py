@@ -162,6 +162,7 @@ from bko.evaluate.resumes import resumable
 from bko.evaluate.run_context import named as named_run
 from bko.evaluate.run_context import runs_root
 from bko.evaluate.scoring import data_dir, score
+from bko.evaluate.sdnist_reading import run_sdnist
 from bko.evaluate.supervise import supervise
 from bko.evaluate.syntheval_reading import run_syntheval
 from bko.evaluate.trace import run_trace
@@ -222,6 +223,7 @@ _NAMED: Final[Mapping[str, Callable[[argparse.Namespace, Context], str]]] = Mapp
         "trace": run_trace,
         "attribution": run_attribution,
         "syntheval": run_syntheval,
+        "sdnist": run_sdnist,
         "accuracy": run_accuracy,
         "paired": run_paired,
         "means": run_means,

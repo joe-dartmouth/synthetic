@@ -9,6 +9,7 @@ import pytest
 from bko.evaluate.data import Dataset
 from bko.evaluate.named_run import holdout_slices
 from bko.evaluate.named_runs import RUNS, NamedRun, sliced, wholes_of
+from bko.evaluate.runs_diabetes import E6_SETTINGS
 from bko.evaluate.runs_published import P1, P1_PARTIAL
 from bko.generate.messages import SETTINGS
 
@@ -438,6 +439,9 @@ KEYS = [
     ),
     *(f"p1-{domain}-partial{letter}" for domain in ("id", "ood") for letter in P1_LETTERS),
     "e13-controls",
+    "p4-ma",
+    "p4-tx",
+    "p4-national",
     "p1-id",
     "p1-ood",
     "p1-id-partial",
@@ -449,11 +453,35 @@ E10's pilots, E10's PRAM-only runs, the control runs E12 and E13, the donor-limi
 tree-share runs E15, the conditional `is_a` runs E16, the coherent free-field runs E17, P3's
 removal fractions, the synthetic-share runs E18, the matched knowledge controls E19, the
 microaggregation runs E20, the quota sweep E21, the automatic-mapping runs E22, P1's partial
-runs' two-holdout slices, P1's runs, P1's partial-replica runs and P2's."""
+runs' two-holdout slices, P4's CRC runs, P1's runs, P1's partial-replica runs and
+P2's."""
 
 
 def test_the_runs_keys_are_the_literal_list():
     assert list(RUNS) == KEYS
+
+
+@pytest.mark.parametrize(
+    ("name", "dataset", "rows", "fill_to"),
+    [
+        ("p4-ma", Dataset.CRC_MA, 7_634, 203),
+        ("p4-tx", Dataset.CRC_TX, 9_276, 151),
+        ("p4-national", Dataset.CRC_NATIONAL, 27_253, 543),
+    ],
+)
+def test_the_p4_runs_ask_a_replica_at_the_excerpts_row_count(name, dataset, rows, fill_to):
+    run = RUNS[name]
+    assert (run.dataset, run.settings) == (dataset, E6_SETTINGS)
+    experiment = run.experiment
+    assert experiment.replica_rows == rows
+    assert experiment.fill_to == fill_to
+    assert experiment.removal is None
+    assert experiment.holdout_seeds == (0, 1)
+    assert experiment.arms == ("none", "bko-direct")
+    assert (experiment.candidate, experiment.comparators) == ("bko-direct", ("none",))
+    assert experiment.replica_arms == ("bko-direct",)
+    assert experiment.flagged_cell == (">=65", "female", 1)
+    assert experiment.criteria == ()
 
 
 @pytest.mark.parametrize(
