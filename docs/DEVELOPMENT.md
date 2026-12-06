@@ -180,6 +180,27 @@ root or to see the module's own code, run it directly:
 
   It reads and never fetches or converts, and an absent snapshot fails it; `gaps acs` fetches
   and converts.
+- **The CRC ACS frames**: `crc-ma`, `crc-tx` and `crc-national` are the NIST CRC's ACS 2019
+  excerpts for Massachusetts, Texas and the nation, read from one verified snapshot,
+  `crc-excerpts-2-3-0`, SDNist's own `v2.3.0` data bundle, held under no agreement (ADR
+  [`research/crc-acs-comparison`](adr/research/crc-acs-comparison.md)). `bko.datasets.crc` names
+  each dataset's member, SDNist target and sha256, refuses a 2019 CSV whose sha256 is not its pin,
+  and extracts the bundle, less its `__MACOSX/` and `.DS_Store` entries, as SDNist's data root.
+  Every column is read as text; an excerpt that lacks a field the frame reads is refused, naming
+  each; `record_id` is a record's row position from 0; the label is `PINCP` above 50,000, and a
+  `PINCP` of `N` is 0. `bko.datasets.crc_frame` builds its frame from the records, band edges 18,
+  45 and 65: `age` is `AGEP`, `sex` is `SEX`, `INDP_CAT` and `DENSITY` are no feature, and every
+  other field is coded by the literals the records hold, `N` its own code. The writer puts a fill
+  back in the excerpt's 24 columns, header order and CRLF line ends, deriving `INDP_CAT` from
+  `INDP` and `DENSITY` from `PUMA` through a lookup built from the records. The three share ACS's
+  four disability rows on HPO through their catalog entries. `tests/test_datasets_crc.py` holds
+  the loader, the frame and the writer's round trip on fixtures; under `--releases` it checks
+  each excerpt against its pin, the writer's round trip on each real excerpt and that `INDP_CAT`
+  and `DENSITY` are functions of `INDP` and `PUMA`:
+
+      uv run --no-sync pytest tests/test_datasets_crc.py --releases -q -p no:cacheprovider --no-cov </dev/null
+
+  It reads and never fetches, and an absent snapshot fails it; `gaps crc-ma` fetches.
 - **The NHANES frame**: `bko.datasets.nhanes` reads the NHANES component files, SAS XPORT, of August
   2021 to August 2023 from their verified `nhanes-*` snapshots with `pandas.read_sas`, never writing
   them elsewhere (ADR [`research/nhanes-frame`](adr/research/nhanes-frame.md)). Each file's columns
@@ -1336,7 +1357,12 @@ start or the supervisor cannot run.
   P2's run, `p2` (`bko.evaluate.runs_published.P2`: E1 on UCI Heart Disease with P1's arms, the
   candidate `bko-direct`, a replica for every row-adding arm and the candidate and no criterion),
   whose replica fills `syntheval` scores (ADR
-  [`research/syntheval-reading`](adr/research/syntheval-reading.md)). No flag changes a value;
+  [`research/syntheval-reading`](adr/research/syntheval-reading.md)). It holds P4's runs,
+  `p4-ma` on `crc-ma`, `p4-tx` on `crc-tx` and `p4-national` on `crc-national`
+  (`bko.evaluate.runs_published.P4`: arms `none` and `bko-direct`, holdout seeds 0 and 1, the
+  flagged cell `(>=65, female, 1)`, a `bko-direct` replica at the excerpt's row count and no
+  criterion), whose seed-0 replica `sdnist` scores (ADR
+  [`research/crc-acs-comparison`](adr/research/crc-acs-comparison.md)). No flag changes a value;
   `--log`, `--candidates`, `--replay`, `--resume` and `--rehearse` choose where calls and candidates
   are recorded and where calls are answered from, and `--in-flight` how many calls overlap, never a
   value a call sends. The rate budget is `bko.generate.flight.IN_FLIGHT` per run.
@@ -1543,6 +1569,29 @@ the CSV's rows and sha256. It exits 2 when the environment is absent, naming
 `make syntheval-env`, when the script exits non-zero, with the last lines of its stdout and
 stderr, runs past its timeout, or writes no metrics; 3 for a folder or store that fails `rows`'
 identity checks, or a holdout or replica arm the folder and store do not hold.
+
+**`sdnist`** scores one holdout's `bko-direct` replica fill of a P4 run's `rows` store under
+SDNist 2.3.0, against the excerpt the run's dataset names (ADR
+[`research/crc-acs-comparison`](adr/research/crc-acs-comparison.md)). It needs
+`make sdnist-env` ([Benchmark environments](#benchmark-environments)), runs `rows` first, and
+makes no API call:
+
+    mkdir -p runs/<run-id>-sdnist && test ! -e runs/<run-id>-sdnist/sdnist.csv && test ! -e runs/<run-id>-sdnist/sdnist.log && uv run --no-sync python -m bko.evaluate sdnist <run> --folder runs/<run-id> --rows runs/<run-id>-rows/rows.jsonl --holdout <h> > runs/<run-id>-sdnist/sdnist.csv 2> runs/<run-id>-sdnist/sdnist.log </dev/null
+
+It writes the fill back in the excerpt's coding and extracts the verified bundle as SDNist's data
+root, both into a temporary directory, then runs `bench/sdnist/score.py`, which runs
+`python -m sdnist.report <csv> <target> --data-root <dir>` for the excerpt's target, `MA`, `TX`
+or `NATIONAL`, and keeps every numeric leaf of the report's `report.json` reached through objects
+only, keyed by its dotted path. The script gets the scrubbed environment and thread caps
+`syntheval` gives its script, with its own timeout. The `sdnist.csv` holds one row per metric,
+`holdout,arm,metric,value`. Its `sdnist.log` logs the versions, `sdnist python=%s version=%s`,
+`sdnist store=%s sha256=%s`, `sdnist start holdout=%d arm=%s`,
+`sdnist file holdout=%d arm=%s rows=%d sha256=%s` and `sdnist holdout=%d arm=%s metrics=%d`, and
+closes with `sdnist rows=%d sha256=%s`, the CSV's rows and sha256. It refuses, naming
+`make sdnist-env`, before any file is read when the environment is absent, and reports the last
+lines of the script's output when the script exits non-zero or runs past its timeout. The
+report's inconsistency section holds lists rather than numeric leaves, so `sdnist.csv` carries
+none of it.
 
 **The perturbation runs.** `e10-pilot-thin` and `e10-pilot-empty` run two holdouts per removal
 fraction, each at a $5.00 ceiling, and judge no criterion (ADR
@@ -2682,6 +2731,8 @@ home; this table mirrors it, and `tests/test_run_folders.py` holds the two equal
 | `representativeness.log` | its stderr |
 | `syntheval.csv` | `python -m bko.evaluate syntheval`'s stdout |
 | `syntheval.log` | its stderr |
+| `sdnist.csv` | `python -m bko.evaluate sdnist`'s stdout |
+| `sdnist.log` | its stderr |
 | `trace.jsonl` | `python -m bko.evaluate trace`'s stdout |
 | `trace.log` | its stderr |
 | `attribution.csv` | `python -m bko.evaluate attribution`'s stdout |
@@ -2884,14 +2935,25 @@ subprocess and never imports the tool.
   `bench/syntheval/score.py` under the environment's interpreter on a tiny fixture fill and exits
   2 without the environment. `python -m bko.evaluate syntheval` reads with it
   ([Evaluation](#evaluation)).
+- **SDNist** ([README](../bench/sdnist/README.md)): `make sdnist-env` builds `bench/sdnist/.venv`
+  from `bench/sdnist/requirements.txt`, with hashes and wheels only, on Python 3.11, since SDNist
+  2.3.0's exact numpy and scipy requirements need Python below 3.12; `uv.lock` and `.venv` are
+  untouched. `make sdnist-test` runs `bench/sdnist/tests/` with the project's pytest; it scores
+  the CRC bundle's own Massachusetts excerpt through `bench/sdnist/score.py` under the
+  environment's interpreter, with the bundle already in `data/`, and exits 2 without the
+  environment. `python -m bko.evaluate sdnist` reads with it ([Evaluation](#evaluation)).
 - **Changing the requirements**: edit `bench/<tool>/requirements.in`, then from the repository root:
 
       uv pip compile bench/syntheval/requirements.in --universal --python-version 3.14 --generate-hashes -o bench/syntheval/requirements.txt
+      uv pip compile bench/sdnist/requirements.in --universal --python-version 3.11 --generate-hashes -o bench/sdnist/requirements.txt
 
 - **What the gate checks**: `make lint` and `make sizes` reach `bench/`; `make typecheck` and
   coverage do not. The gate never imports SynthEval: `tests/test_evaluate_syntheval.py` tests the
   export, the call and the parsing with a fake runner and parses the script with `ast`, its flags
-  against `score_argv`'s, and a PR that changes the script runs `make syntheval-test`.
+  against `score_argv`'s, and a PR that changes the script runs `make syntheval-test`. Nor does it
+  import SDNist: `tests/test_evaluate_sdnist.py` parses `bench/sdnist/score.py` with `ast` under
+  Python 3.11's grammar and checks it imports no `bko`, and a PR that changes the script runs
+  `make sdnist-test`.
 
 ## Platforms
 
@@ -2925,9 +2987,12 @@ probe, so it passes only in its degraded form and never confirms the trunk is cu
 | `video` | `python -m video.render` in `video/.venv` | Not part of the gate; needs `make video-env` and FFmpeg; no API call ([Video](#video)) |
 | `syntheval-env` | `uv venv` then `uv pip sync --require-hashes --only-binary :all: bench/syntheval/requirements.txt` into `bench/syntheval/.venv` | Not part of the gate; installs outside the lock; on macOS needs `brew install libomp` ([Benchmark environments](#benchmark-environments)) |
 | `syntheval-test` | `pytest bench/syntheval/tests` | Not part of the gate; needs `make syntheval-env`; runs the SynthEval script's real test ([Benchmark environments](#benchmark-environments)) |
+| `sdnist-env` | `uv venv --python 3.11` then `uv pip sync --require-hashes --only-binary :all: bench/sdnist/requirements.txt` into `bench/sdnist/.venv` | Not part of the gate; installs outside the lock ([Benchmark environments](#benchmark-environments)) |
+| `sdnist-test` | `pytest bench/sdnist/tests` | Not part of the gate; needs `make sdnist-env`; runs the SDNist script's real test ([Benchmark environments](#benchmark-environments)) |
 
 Every step from `lint` down runs as `uv run --no-sync`, except `video-env` and `video`, which run
-in `video/.venv`, and `syntheval-env`, which builds `bench/syntheval/.venv`: the gate measures the
+in `video/.venv`, and `syntheval-env` and `sdnist-env`, which build `bench/syntheval/.venv` and
+`bench/sdnist/.venv`: the gate measures the
 environment `make setup` built and never re-locks or installs during a run.
 
 The `check` order puts what invalidates other steps first: a rebase can move `uv.lock`, which

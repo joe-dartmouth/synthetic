@@ -2,7 +2,7 @@
 status: accepted
 topic: tooling
 created: 2026-11-24
-updated: 2026-11-26
+updated: 2026-12-05
 ---
 # Benchmark tools in `bench/<tool>/`, each in a hashed environment outside the lock
 
@@ -11,10 +11,10 @@ updated: 2026-11-26
 The study scores fills under published benchmark tools beside its own measures
 ([`docs/RESEARCH.md`](../../RESEARCH.md#published-comparisons)). Such a tool brings what the
 pipeline has no other use for: SynthEval imports LightGBM, whose macOS wheel loads Homebrew's
-`libomp` at import. SDNist 2.4, the only release on PyPI, pins scipy 1.10.1, which needs Python
-below 3.12; SDNist 2.5, tag `v2.5.0` on GitHub with no wheel, states Python 3.9 to 3.12, and its
-pins have Python 3.12 wheels ([PyPI metadata](https://pypi.org/pypi/sdnist/json) and
-[the tag](https://github.com/usnistgov/SDNist/tree/v2.5.0), read 2026-11-26). The project's
+`libomp` at import. PyPI holds SDNist 2.3.0 and 2.4
+([PyPI metadata](https://pypi.org/pypi/sdnist/json), read 2026-12-05); the NIST CRC archive's
+reports name 2.3.0, whose exact scipy 1.10.1 requirement needs Python below 3.12 (ADR
+[`research/crc-acs-comparison`](../research/crc-acs-comparison.md)). The project's
 environment is one lock, installed exactly by `make setup`, type-checked and covered by the gate,
 which needs no system library and runs on Python 3.14. ManimGL already runs outside that lock in
 a hashed environment under `video/` (ADR [`tooling/video-scenes-outside-the-lock`](video-scenes-outside-the-lock.md)).
@@ -74,13 +74,16 @@ when someone runs `make <tool>-test`. Each tool's environment must be rebuilt wh
 |------|---------------|------|
 | A locked extra for SynthEval | Every machine that runs `make check` would need `brew install libomp`, because LightGBM loads it at import on macOS | 2026-11-24 |
 | `make setup` installing Homebrew packages | The gate needs no system library today, and `make setup` installs only from the lock | 2026-11-24 |
-| One environment shared by every benchmark tool | SDNist 2.4 needs Python below 3.12 and SDNist 2.5 Python 3.9 to 3.12, while SynthEval resolves on 3.14 | 2026-11-24 |
+| One environment shared by every benchmark tool | SDNist 2.3.0 needs Python below 3.12, while SynthEval resolves on 3.14 | 2026-11-24 |
 
 ## Enforcement
 
-- Owner: `Makefile` (`syntheval-env`, `syntheval-test`), `tools/check_file_size.py`,
-  `bench/syntheval/requirements.txt`, `src/bko/evaluate/syntheval_reading.py`
-- Pinned by: `tests/test_repo_gate.py` (the `syntheval-env` and `syntheval-test` recipes),
+- Owner: `Makefile` (`syntheval-env`, `syntheval-test`, `sdnist-env`, `sdnist-test`),
+  `tools/check_file_size.py`,
+  `bench/syntheval/requirements.txt`, `bench/sdnist/requirements.txt`,
+  `src/bko/evaluate/syntheval_reading.py`
+- Pinned by: `tests/test_repo_gate.py` (the `syntheval-env` and `syntheval-test` recipes; the
+  `sdnist-env` and `sdnist-test` recipes, `sdnist==2.3.0` among the hashed pins),
   `tests/test_file_size.py` (the `bench/` cap, `CAPS` in `tools/check_file_size.py`; ruff's
   configuration reaches `bench/`), `tests/test_evaluate_syntheval.py` (a fake runner for the
   export, the call and the parsing; the runner's environment and timeout; the missing
@@ -98,3 +101,4 @@ a machine with no `libomp`. SynthEval could then join the lock as an extra under
 
 - [Demo video scenes in `video/`, with ManimGL outside the lock](video-scenes-outside-the-lock.md)
 - [uv, ruff and ty](uv-ruff-ty.md)
+- [The NIST CRC ACS comparison: SDNist 2.3.0 on Python 3.11, the excerpts as one verified bundle, a replica written back in the excerpt's coding](../research/crc-acs-comparison.md)

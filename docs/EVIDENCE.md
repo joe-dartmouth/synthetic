@@ -447,3 +447,14 @@ folder is its record.
 | Runs | |
 | Result | |
 | Read against | [RESEARCH.md section 11](RESEARCH.md#published-comparisons) (Published comparisons: a development comparison, outside the confirmatory family) and Juwara et al.'s Table 2, simulation results whose AUC is the full model's; no criterion applies, so no verdict |
+
+## P4. NIST CRC ACS excerpts under SDNist
+
+| Field | Entry |
+|---|---|
+| Status | `not yet run` |
+| Question | On the NIST CRC's three ACS 2019 excerpts, how does `bko-direct`'s replica score under SDNist 2.3.0, beside the archive's deidentified submissions re-scored under the same version? |
+| Configuration | Data: SDNist's `v2.3.0` data bundle, `diverse_communities_data_excerpts.zip`, 615,847 bytes, sha256 `2c244e4f7e61b1e15dffc3e6f6bea5ec755f34106253cf5c42bf422f6964d3c9`, one `Source` with `agreement=None`, each 2019 excerpt checked on load: `crc-ma` from `massachusetts/ma2019.csv` (sha256 `4f1e49c938674f6f623a86f6abef75c6c466012cc9296df21c3d678fb08ad0b0`), `crc-tx` from `texas/tx2019.csv` (sha256 `33b17bc20ea97c7b1752e1d42cd90dbd1b368700c88ea4273b0b95466e9a579f`) and `crc-national` from `national/national2019.csv` (sha256 `b49ba83e18472b6b76438bb511a01668bdbe2c1ace54521614a32edcc748f79a`), each split by `bko.datasets.split`, the label `PINCP` above $50,000, edges `(18, 45, 65)`. Runs: `p4-ma`, `p4-tx` and `p4-national`, arms `none` and `bko-direct`, holdout seeds 0 and 1, seed 0's `bko-direct` replica the file scored, the flagged cell `(>=65, female, 1)` with `fill_to` 203, 151 and 543, `replica_rows` 7,634, 9,276 and 27,253, no criterion. Scoring: SDNist 2.3.0 [`sdnist-2023`](literature.md#evaluation-and-failure-modes) on Python 3.11 in the environment `make sdnist-env` builds, the file written back in the excerpt's coding and scored by `python -m sdnist.report <csv> MA`, `python -m sdnist.report <csv> TX` and `python -m sdnist.report <csv> NATIONAL` with `--data-root` the extracted bundle, through the `sdnist` reading. Design: ADR [`research/crc-acs-comparison`](adr/research/crc-acs-comparison.md). |
+| Runs | |
+| Result | |
+| Read against | [RESEARCH.md section 11](RESEARCH.md#published-comparisons) (Published comparisons: a development comparison, outside the confirmatory family) and the archive's submissions [`task-2024`](literature.md#evaluation-and-failure-modes) re-scored under SDNist 2.3.0; no criterion applies, so no verdict. It waits on unit `evaluate-confirmatory-results`, since the CRC ACS reading runs only after the confirmatory ACS run is recorded. |

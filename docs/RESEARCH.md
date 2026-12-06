@@ -570,6 +570,7 @@ not a test of it.
 | [P1](EVIDENCE.md#p1-tableshift-readmission-split) | Development comparison |
 | [P2](EVIDENCE.md#p2-uci-heart-disease-scored-by-syntheval) | Development comparison |
 | [P3](EVIDENCE.md#p3-juwara-removal-fractions-on-the-diabetes-130-frame) | Development comparison |
+| [P4](EVIDENCE.md#p4-nist-crc-acs-excerpts-under-sdnist) | Development comparison |
 
 ### Completeness and validity for bko-direct
 
@@ -590,7 +591,9 @@ their Table 2, whose AUC is the full model's on simulated data [`juwara-2024`][j
 TableShift's `diabetes_readmission` splits [`gardner-2023`][gardner-2023], reproduced as ADR
 [`research/tableshift-comparison`](adr/research/tableshift-comparison.md) records and registered
 as [P1](EVIDENCE.md#p1-tableshift-readmission-split). The NIST CRC ACS excerpts, scored with SDNist
-[`task-2024`][task-2024]. UCI Heart Disease under SynthEval's metrics
+[`task-2024`][task-2024], as ADR
+[`research/crc-acs-comparison`](adr/research/crc-acs-comparison.md) records and registered as
+[P4](EVIDENCE.md#p4-nist-crc-acs-excerpts-under-sdnist). UCI Heart Disease under SynthEval's metrics
 [`lautrup-2024`][lautrup-2024], beside the heart-disease results Lautrup et al. report in figures
 [`lautrup-2026`][lautrup-2026], as ADR
 [`research/syntheval-reading`](adr/research/syntheval-reading.md) records and registered as

@@ -129,9 +129,9 @@ HPO and MONDO rows still check. A surveyed column whose ontology is openly
 licensed and converts to OBO would be mapped as `OCCP` is, with its own pin and release-map entry;
 none is.
 
-**7. The CRC excerpts.** The CRC reading is a separate experiment on NIST's own schema (unit
-`evaluate-crc-acs-benchmark`): a frame over the excerpt's own 24 fields that shares the rows of
-the four disability items it holds. No data is pooled.
+**7. The CRC excerpts.** The CRC reading is a separate experiment on NIST's own schema (ADR
+[`research/crc-acs-comparison`](crc-acs-comparison.md)): a frame over the excerpt's own 24 fields
+that shares the rows of the four disability items it holds. No data is pooled.
 
 **8. The order.** The rows are committed; then the training split
 (`split(records, seed=0, axes=frame.cell_axes).train`) is counted; then the gap listing and the

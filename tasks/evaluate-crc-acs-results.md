@@ -2,12 +2,12 @@
 id: evaluate-crc-acs-results
 title: Run the CRC ACS excerpts through SDNist and read them beside the archive's methods
 status: blocked
-depends_on: evaluate-crc-acs-benchmark, evaluate-confirmatory-results
+depends_on: evaluate-confirmatory-results
 blocks: --
 parallel_safe: true
 milestone: direct-method-research
 paid: false
-adrs: --
+adrs: research/crc-acs-comparison
 ---
 
 # Run the CRC ACS excerpts through SDNist and read them beside the archive's methods
@@ -18,16 +18,17 @@ The set's graph is [`direct-index.md`](direct-index.md).
 
 The CRC ACS reading runs only after the confirmatory ACS run is recorded
 ([`docs/RESEARCH.md`](../docs/RESEARCH.md#published-comparisons)), so this unit waits for unit
-[`evaluate-confirmatory-results`](evaluate-confirmatory-results.md) as well as for the code unit
-[`evaluate-crc-acs-benchmark`](evaluate-crc-acs-benchmark.md).
+[`evaluate-confirmatory-results`](evaluate-confirmatory-results.md). The environment, the frames,
+the named runs and the reading are in ADR
+[`research/crc-acs-comparison`](../docs/adr/research/crc-acs-comparison.md).
 
 ## Scope
 
 **In.**
 
 - Run the named runs, write one `bko-direct` file per excerpt, and score each with SDNist in the
-  environment the code unit builds.
-- Re-score a fixed list of the archive's submissions under the code unit's own SDNist pin, rather
+  environment `make sdnist-env` builds.
+- Re-score a fixed list of the archive's submissions under the ADR's SDNist pin, rather
   than reading the archive's published scores from another SDNist version, with the archive
   pinned by its release tag and a sha256 measured at first fetch.
 - The EVIDENCE entry's Runs, Result and Read against, beside the re-scored submissions.
