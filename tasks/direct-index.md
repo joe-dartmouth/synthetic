@@ -63,6 +63,7 @@ Landing-order constraints that are not dependencies:
 | Unit | Status | Depends on | Milestone |
 |---|---|---|---|
 | [`slm-lora-results`](slm-lora-results.md) | blocked | evaluate-composite-dev-results | direct-method-research |
+| [`evaluate-stored-fills`](evaluate-stored-fills.md) | ready | -- | direct-method-research |
 
 
 ### Paper readiness
