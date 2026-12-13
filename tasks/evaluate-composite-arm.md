@@ -1,8 +1,8 @@
 ---
 id: evaluate-composite-arm
 title: Add the bko-direct-2 arm, composing the variants that passed and the supported quota rule
-status: blocked
-depends_on: evaluate-quota-sweep-results
+status: ready
+depends_on: --
 blocks: evaluate-composite-dev-results
 parallel_safe: true
 milestone: direct-method-research
@@ -27,10 +27,11 @@ The variants were each read alone. The method is their composition.
   [`docs/EVIDENCE.md`](../docs/EVIDENCE.md) entry, E14 to E17 or E20, records it as passing the
   variant inclusion rule, at the value that entry names: `bko-hier-w` at `hierarchy=20.0` (E16)
   and `bko-coherent` (E17).
-- The quota rule that unit
-  [`evaluate-quota-sweep-results`](evaluate-quota-sweep-results.md)'s reading supports: the
-  rule ADR [`research/share-based-quota`](../docs/adr/research/share-based-quota.md) Decision 11
-  selects; when none passes, the arm keeps `fill-to`.
+- The quota rule
+  [E21](../docs/EVIDENCE.md#e21-share-based-quota-sweep-on-the-diabetes-130-removal)'s
+  Result supports under ADR
+  [`research/share-based-quota`](../docs/adr/research/share-based-quota.md) Decision 11:
+  `expected-size`.
 - Development `RUNS` entries on E6's and E3's frames, against `bko-direct`, and the
   [`docs/EVIDENCE.md`](../docs/EVIDENCE.md) entry's Configuration with status `not yet run`.
 - ADR [`research/bko-direct-candidate`](../docs/adr/research/bko-direct-candidate.md), revised in
