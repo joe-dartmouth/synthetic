@@ -8,8 +8,7 @@ unit's `milestone` is `direct-method-research`, the
 
 ## Order of work
 
-1. [`evaluate-covariate-bias-results`](evaluate-covariate-bias-results.md) and
-   [`evaluate-synthetic-share-results`](evaluate-synthetic-share-results.md).
+1. [`evaluate-synthetic-share-results`](evaluate-synthetic-share-results.md).
 2. The composite chain: [`evaluate-composite-arm`](evaluate-composite-arm.md) is ready, with
    [E21](../docs/EVIDENCE.md#e21-share-based-quota-sweep-on-the-diabetes-130-removal)'s
    supported rule recorded, then `evaluate-composite-dev-results`.
@@ -41,7 +40,6 @@ Landing-order constraints that are not dependencies:
 
 | Unit | Status | Depends on | Milestone |
 |---|---|---|---|
-| [`evaluate-covariate-bias-results`](evaluate-covariate-bias-results.md) | ready | -- | direct-method-research |
 | [`evaluate-crc-acs-results`](evaluate-crc-acs-results.md) | blocked | evaluate-confirmatory-results | direct-method-research |
 | [`evaluate-synthetic-share-results`](evaluate-synthetic-share-results.md) | ready | -- | direct-method-research |
 
