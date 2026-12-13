@@ -23,8 +23,9 @@ It reads
 [E19](../docs/EVIDENCE.md#e19-matched-knowledge-controls-on-the-diabetes-130-removal)'s decision: empirical
 controls explain `bko-direct`'s removed-cell recall gain over `none`, so conditional sampling and
 its limits are carried forward as the paper question. It reads
-[P1](../docs/EVIDENCE.md#p1-tableshift-readmission-split)'s TableShift readings and reads
-[E21](../docs/EVIDENCE.md#e21-share-based-quota-sweep-on-the-diabetes-130-removal)'s runs, so its claim is framed against what those runs show.
+[P1](../docs/EVIDENCE.md#p1-tableshift-readmission-split)'s TableShift readings and
+[E21](../docs/EVIDENCE.md#e21-share-based-quota-sweep-on-the-diabetes-130-removal)'s runs,
+so its claim is framed against what those runs show.
 
 ## Scope
 

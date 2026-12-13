@@ -627,7 +627,7 @@ arms, splits and seeds, it reads per count how far each arm's added rows sit fro
 shares, the cell's share of the training set beside `real`'s, and removed-cell recall against
 the fixed fill. ADR [`research/share-based-quota`](adr/research/share-based-quota.md) holds the design and
 [E21](EVIDENCE.md#e21-share-based-quota-sweep-on-the-diabetes-130-removal) the runs. E21's
-Result selects `expected-size` by the ADR's Decision 11. It is a development reading and registers no
+Result selects a supported rule by the ADR's Decision 11. It is a development reading and registers no
 confirmatory claim.
 
 ### Automatic mapping

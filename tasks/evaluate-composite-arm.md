@@ -27,7 +27,9 @@ The variants were each read alone. The method is their composition.
   [`docs/EVIDENCE.md`](../docs/EVIDENCE.md) entry, E14 to E17 or E20, records it as passing the
   variant inclusion rule, at the value that entry names: `bko-hier-w` at `hierarchy=20.0` (E16)
   and `bko-coherent` (E17).
-- The quota rule [E21](../docs/EVIDENCE.md#e21-share-based-quota-sweep-on-the-diabetes-130-removal)'s Result supports under ADR
+- The quota rule
+  [E21](../docs/EVIDENCE.md#e21-share-based-quota-sweep-on-the-diabetes-130-removal)'s
+  Result supports under ADR
   [`research/share-based-quota`](../docs/adr/research/share-based-quota.md) Decision 11:
   `expected-size`.
 - Development `RUNS` entries on E6's and E3's frames, against `bko-direct`, and the

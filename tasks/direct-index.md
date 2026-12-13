@@ -10,14 +10,18 @@ unit's `milestone` is `direct-method-research`, the
 
 1. [`evaluate-covariate-bias-results`](evaluate-covariate-bias-results.md) and
    [`evaluate-synthetic-share-results`](evaluate-synthetic-share-results.md).
-2. The comparators: [`paper-baselines`](paper-baselines.md),
+2. The composite chain: [`evaluate-composite-arm`](evaluate-composite-arm.md) is ready, with
+   [E21](../docs/EVIDENCE.md#e21-share-based-quota-sweep-on-the-diabetes-130-removal)'s
+   supported rule recorded, then `evaluate-composite-dev-results`.
+3. The comparators: [`paper-baselines`](paper-baselines.md),
    [`paper-baselines-llm`](paper-baselines-llm.md),
    [`paper-baselines-trees`](paper-baselines-trees.md) and
    [`paper-baselines-recent`](paper-baselines-recent.md) are ready, with
    [E19](../docs/EVIDENCE.md#e19-matched-knowledge-controls-on-the-diabetes-130-removal)'s
    decision recorded;
-   `evaluate-confirmatory-registration` and `paper-scarcity` wait for all four.
-3. After `paper-baselines-recent`: [`paper-novelty`](paper-novelty.md), whose
+   `evaluate-confirmatory-registration` waits for all four and the composite chain, and
+   `paper-scarcity` for all four.
+4. After `paper-baselines-recent`: [`paper-novelty`](paper-novelty.md), whose
    edges in the graph name the units it waits for.
 
 Landing-order constraints that are not dependencies:
