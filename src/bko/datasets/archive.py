@@ -8,8 +8,9 @@ device, an absolute or parent path, a name outside its pattern, a repeated name,
 `MEMBER_LIMIT`, more than `TOTAL_LIMIT` bytes in all and a damaged archive. `gzip_bytes` reads a
 gzip stream's bytes under its caller's cap: `bko.datasets.nvd` reads NVD's yearly feeds through it.
 `tar_selected` reads the bytes of the members of a gzipped tar whose name a pattern matches,
-checking every entry but reading none outside the pattern: `bko.datasets.vcdb` reads VCDB's
-validated incidents through it.
+checking every entry's header but handing none outside the pattern to its caller:
+`bko.datasets.vcdb` reads VCDB's validated incidents through it. Both tar readers refuse more than
+`ENTRY_LIMIT` entries, and decompress the whole stream, skipped members included, as they pass.
 """
 
 from __future__ import annotations
@@ -33,7 +34,12 @@ MEMBER_LIMIT: Final = 64 * 2**20
 """The most bytes a member may hold once decompressed; the archive's largest holds under 20 MiB."""
 
 TOTAL_LIMIT: Final = 256 * 2**20
-"""The most bytes `members` and `tar_members` read from one archive's members in all."""
+"""The most bytes `members`, `tar_members` and `tar_selected` read from one archive's members in
+all."""
+
+ENTRY_LIMIT: Final = 2**16
+"""The most entries `tar_members` and `tar_selected` pass in one gzipped tar, directories and
+skipped members included; VCDB's archive holds under 12,000."""
 
 ZIP_ERRORS: Final = (
     zipfile.BadZipFile,
@@ -206,29 +212,15 @@ def tar_members(data: bytes, pattern: re.Pattern[str], source: Source) -> Iterat
     directory entry is skipped.
 
     Raises:
-        ContractError: As `members`, and for a member that is a link, a device or any other entry
-            but a regular file or a directory.
+        ContractError: As `members`, for a member that is a link, a device or any other entry but
+            a regular file or a directory, and for more than `ENTRY_LIMIT` entries.
     """
     try:
-        yield from _tar_members(data, _Tally(pattern, source))
+        for name, body in _tar_entries(data, _Tally(pattern, source), skip_unmatched=False):
+            yield name, body.decode("utf-8")
     except _TAR_ERRORS as exc:
         msg = f"{source.name}: cannot read the archive: {type(exc).__name__}: {exc}"
         raise ContractError(msg) from exc
-
-
-def _tar_members(data: bytes, tally: _Tally) -> Iterator[tuple[str, str]]:
-    with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as bundle:
-        for member in bundle:
-            tally.safe(member.name)
-            if member.isdir():
-                continue
-            if not member.isreg():
-                raise tally.refuse(member.name, "not a regular file: a link or a device")
-            tally.admit(member.name, member.size)
-            # A regular member always has a file object; only other kinds read as None.
-            with cast("IO[bytes]", bundle.extractfile(member)) as handle:
-                body = handle.read(MEMBER_LIMIT + 1)
-            yield member.name, tally.text(member.name, body)
 
 
 def tar_selected(
@@ -237,30 +229,40 @@ def tar_selected(
     """Yield each file member of the gzipped tar `data` that `pattern` matches, with its bytes.
 
     Every entry is checked from its header, in archive order; a member outside the pattern is
-    skipped unread, and the caps count the selected members only. A directory entry is skipped.
+    skipped, never extracted or handed on, though the gzip stream is decompressed through it, and
+    the byte caps count the selected members only. A directory entry is skipped.
 
     Raises:
         ContractError: If any entry has an absolute or parent path or is a link, a device or any
-            other entry but a regular file or a directory, a selected name repeats, a selected
-            member states or holds more than `MEMBER_LIMIT` bytes, the selected members state more
-            than `TOTAL_LIMIT` in all, or the archive cannot be read.
+            other entry but a regular file or a directory, the archive holds more than
+            `ENTRY_LIMIT` entries, a selected name repeats, a selected member states or holds more
+            than `MEMBER_LIMIT` bytes, the selected members state more than `TOTAL_LIMIT` in all,
+            or the archive cannot be read.
     """
     try:
-        yield from _tar_selected(data, _Tally(pattern, source))
+        yield from _tar_entries(data, _Tally(pattern, source), skip_unmatched=True)
     except _TAR_ERRORS as exc:
         msg = f"{source.name}: cannot read the archive: {type(exc).__name__}: {exc}"
         raise ContractError(msg) from exc
 
 
-def _tar_selected(data: bytes, tally: _Tally) -> Iterator[tuple[str, bytes]]:
+def _tar_entries(
+    data: bytes, tally: _Tally, *, skip_unmatched: bool
+) -> Iterator[tuple[str, bytes]]:
+    """Each file member's name and bytes, every entry checked from its header in archive order.
+
+    A name outside the pattern is skipped when `skip_unmatched` holds, and refused otherwise.
+    """
     with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as bundle:
-        for member in bundle:
+        for entries, member in enumerate(bundle, start=1):
+            if entries > ENTRY_LIMIT:
+                raise tally.refuse(member.name, f"over the {ENTRY_LIMIT}-entry cap")
             tally.safe(member.name)
             if member.isdir():
                 continue
             if not member.isreg():
                 raise tally.refuse(member.name, "not a regular file: a link or a device")
-            if not tally.pattern.fullmatch(member.name):
+            if skip_unmatched and not tally.pattern.fullmatch(member.name):
                 continue
             tally.admit(member.name, member.size)
             # A regular member always has a file object; only other kinds read as None.

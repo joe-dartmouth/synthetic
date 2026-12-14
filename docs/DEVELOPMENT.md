@@ -274,8 +274,8 @@ root or to see the module's own code, run it directly:
 - **The VCDB frame**: `bko.datasets.vcdb` reads the validated incidents of VCDB's archive, pinned
   at one commit, and `bko.datasets.vcdb_frame` holds its frame, whose cells are `sector` by
   `size`; ADR [`research/vcdb-frame`](adr/research/vcdb-frame.md) holds the rules. The archive's
-  other members are skipped unread. `gaps vcdb` and `contradictions --dataset vcdb` read it
-  through its catalog entry; `score` refuses it, since it names its own cell axes.
+  other members are never extracted or handed on. `gaps vcdb` and `contradictions --dataset vcdb`
+  read it through its catalog entry; `score` refuses it, since it names its own cell axes.
   `tests/test_datasets_vcdb_pinned.py` checks the archive's selection and the counts that ADR
   records; the gate skips it, and `--releases` runs it:
 
@@ -286,15 +286,15 @@ root or to see the module's own code, run it directly:
   2012 set's three archives, sets A and B as zips and set C as a gzipped tar, from their verified
   `physionet2012-*` snapshots without extracting them, through `bko.datasets.archive`'s `members`
   and `tar_members`, which refuse a link, a device, an absolute or parent path, a name outside the
-  set, a repeated name, an oversize member or total and a damaged archive (ADR
-  [`research/physionet2012-frame`](adr/research/physionet2012-frame.md)). Each stay is one record,
-  its `RecordID` the id; each set's outcomes file must hold one line per stay of the set, and the
-  label is in-hospital death. A stay whose age or sex is -1 is left out, and a line with an empty
-  parameter name is skipped; the `cohort` line counts both. Each variable is reduced over the 48
-  hours, over values at or above 0, to its minimum and maximum, coded at its SIRS or SOFA cutoff; a
-  0 of a variable of `IMPLAUSIBLE_ZERO` is no reading, and `map_min` is the minimum over `MAP` and
-  `NIMAP` readings together. Before the `cohort` line the loader logs one `zeros
-  dataset=physionet2012 field=<variable> readings=<n> records=<n>` line per listed variable,
+  set, a repeated name, an oversize member or total, a tar of too many entries and a damaged
+  archive (ADR [`research/physionet2012-frame`](adr/research/physionet2012-frame.md)). Each stay
+  is one record, its `RecordID` the id; each set's outcomes file must hold one line per stay of
+  the set, and the label is in-hospital death. A stay whose age or sex is -1 is left out, and a
+  line with an empty parameter name is skipped; the `cohort` line counts both. Each variable is
+  reduced over the 48 hours, over values at or above 0, to its minimum and maximum, coded at its
+  SIRS or SOFA cutoff; a 0 of a variable of `IMPLAUSIBLE_ZERO` is no reading, and `map_min` is the
+  minimum over `MAP` and `NIMAP` readings together. Before the `cohort` line the loader logs one
+  `zeros dataset=physionet2012 field=<variable> readings=<n> records=<n>` line per listed variable,
   `field` naming the raw variable, such as `NIMAP`, `readings` its 0 lines and `records` the stays
   holding one, both over every stay read, as the `cohort` line's `missing` and `below_zero` are.
   `bko.datasets.physionet2012_frame` builds its frame, band edges 50, 65 and 80, and

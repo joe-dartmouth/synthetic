@@ -2,7 +2,7 @@
 status: accepted
 topic: research
 created: 2026-11-25
-updated: 2026-12-05
+updated: 2026-12-14
 ---
 # PhysioNet/CinC Challenge 2012's frame: in-hospital death as the label, each stay's 48 hours reduced to its minimum and maximum
 
@@ -85,7 +85,7 @@ content-length and each sha256 measured from the bytes served:
 **1. Reading the archives.** Each archive is read in memory, never extracted. A member must be a
 regular file named `set-x/<digits>.txt` of its own set; a directory entry is skipped. A link, a
 device, an absolute or parent path, a repeated name, a member over 64 MiB, more than 256 MiB in
-all, and a damaged archive are refused.
+all, a gzipped tar of more than 65,536 entries, and a damaged archive are refused.
 
 **2. The records.** One record per stay, `record_id` its `RecordID`, which must equal its member's
 name; a `RecordID` repeated across the three sets is refused. Each set's outcomes file must hold
