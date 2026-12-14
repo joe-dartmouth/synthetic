@@ -15,9 +15,8 @@ from datetime import datetime, timedelta
 
 import pytest
 
-from bko.baselines.errors import ToolError
 from bko.baselines.bench_files import CHILD_FIELDS
-from bko.baselines.errors import OutputContractError
+from bko.baselines.errors import OutputContractError, ToolError
 from bko.core.child import ChildError, ChildTimeoutError
 from tests._bench_fixtures import (
     LOG_TEXT,
