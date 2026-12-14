@@ -19,7 +19,7 @@ pytestmark = pytest.mark.filterwarnings("error::FutureWarning")
 
 
 def test_the_runs_keys_are_the_literal_list():
-    assert list(RUNS) == KEYS
+    assert tuple(RUNS) == KEYS
 
 
 @pytest.mark.parametrize(

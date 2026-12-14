@@ -11,7 +11,7 @@ LETTERS: Final = "abcdefghij"
 P1_LETTERS: Final = "abcde"
 """The five slice letters of a P1 partial-replica run."""
 
-KEYS: Final[list[str]] = [
+KEYS: Final[tuple[str, ...]] = (
     "e1",
     "g3-cell",
     "g3-coherent",
@@ -439,7 +439,7 @@ KEYS: Final[list[str]] = [
     "p1-id-partial",
     "p1-ood-partial",
     "p2",
-]
+)
 """Every run's name in `RUNS`' order: the names before `_slices` replaced `_e6_runs`, with E9's,
 E10's pilots, E10's PRAM-only runs, the control runs E12 and E13, the donor-limit runs E14, the
 tree-share runs E15, the conditional `is_a` runs E16, the coherent free-field runs E17, P3's
