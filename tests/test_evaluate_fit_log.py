@@ -6,6 +6,7 @@ import hashlib
 import io
 import json
 import logging
+import os
 from pathlib import Path
 
 import pytest
@@ -17,6 +18,7 @@ from bko.baselines.request import Method
 from bko.core.child import ChildTimeoutError
 from bko.evaluate import fit_log
 from bko.evaluate.__main__ import main
+from bko.evaluate.errors import EvaluationError
 from bko.evaluate.fit_log import FIELDS, FitsFile, power
 from tests._bench_fixtures import LOG_TEXT, FakeTool, bench_root, opener, weights
 from tests._evaluate_fixtures import FAST_ARMS
@@ -117,13 +119,20 @@ def test_fits_without_a_bench_arm_is_refused(tmp_path, caplog):
 
 def test_an_existing_fits_file_is_refused(tmp_path, bench_cart, caplog):
     tool = FakeTool()
-    (tmp_path / "run").mkdir()
-    (tmp_path / "run" / "fits.jsonl").write_text("theirs", encoding="utf-8")
-    ctx_folder = tmp_path / "run"
-    argv = ["score", "--data-dir", str(tmp_path / "data"), "--fits", str(ctx_folder / "fits.jsonl")]
-    ctx = rescorer(experiment=CART, arms={"none": FAST_ARMS["none"], "cart": FAST_ARMS["cart"]})
+    folder = tmp_path / "run"
+    folder.mkdir()
+    (folder / "fits.jsonl").write_text("theirs", encoding="utf-8")
+    cart = bench_method(
+        SPEC,
+        spawn=tool,
+        root=bench_root(tmp_path, "cart"),
+        data_dir=tmp_path / "weights",
+        open_url=opener(b"weights bytes"),
+    )
+    argv = ["score", "--data-dir", str(tmp_path / "data"), "--fits", str(folder / "fits.jsonl")]
+    ctx = rescorer(experiment=CART, arms={"none": FAST_ARMS["none"], "cart": cart})
     assert main(argv, context=ctx, out=io.StringIO()) == 2
-    assert (ctx_folder / "fits.jsonl").read_text(encoding="utf-8") == "theirs"
+    assert (folder / "fits.jsonl").read_text(encoding="utf-8") == "theirs"
     assert tool.spawned == []
 
 
@@ -259,3 +268,52 @@ def test_fits_naming_another_flags_file_is_refused(tmp_path, bench_cart, caplog,
     argv = ["score", "--data-dir", str(tmp_path / "data"), "--fits", path, flag, path]
     assert main(argv, context=ctx, out=io.StringIO()) == 2
     assert "--fits names a file another flag names" in caplog.text
+
+
+class FakeCaffeinate:
+    """Stands in for `subprocess.Popen` in `held_awake`: records its argv and how it ended."""
+
+    def __init__(self, argv: list[str], **kwargs: object) -> None:
+        self.argv = list(argv)
+        self.events: list[str] = []
+        STARTED.append(self)
+
+    def terminate(self) -> None:
+        self.events.append("terminate")
+
+    def wait(self) -> int:
+        self.events.append("wait")
+        return 0
+
+
+STARTED: list[FakeCaffeinate] = []
+"""Each `FakeCaffeinate` started, in order."""
+
+
+def test_held_awake_on_macos_holds_caffeinate_on_this_pid_and_ends_it(monkeypatch):
+    STARTED.clear()
+    monkeypatch.setattr(fit_log.subprocess, "Popen", FakeCaffeinate)
+    with fit_log.held_awake("darwin") as awake:
+        argv = [*fit_log.AWAKE, "-w", str(os.getpid())]
+        assert awake == " ".join(argv)
+        [process] = STARTED
+        assert process.argv == argv
+        assert process.events == []
+    assert process.events == ["terminate", "wait"]
+
+
+def test_held_awake_that_cannot_start_caffeinate_is_refused(monkeypatch):
+    def refusing(argv: list[str], **kwargs: object) -> None:
+        raise FileNotFoundError(argv[0])
+
+    monkeypatch.setattr(fit_log.subprocess, "Popen", refusing)
+    with (
+        pytest.raises(EvaluationError, match="cannot hold the machine awake with caffeinate"),
+        fit_log.held_awake("darwin"),
+    ):
+        pass
+
+
+def test_held_awake_elsewhere_holds_nothing():
+    with fit_log.held_awake("linux") as awake:
+        assert awake == "none"

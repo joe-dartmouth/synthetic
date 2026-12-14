@@ -26,7 +26,7 @@ from tests.test_evaluate_fill_store import (
     fitting,
     scored,
 )
-from tests.test_evaluate_rows import Kind
+from tests.test_evaluate_rows import Kind, stored
 from tests.test_evaluate_shared import rescorer
 
 
@@ -76,3 +76,14 @@ def test_shared_never_fits_a_bench_arm(tmp_path, caplog, monkeypatch):
         "holdout 1's cart-replica is a comparator outside the lock with no kept fill in"
         f" {folder / KEPT_FILLS}; shared never fits one"
     )
+
+
+def test_a_bench_arms_kept_fill_is_read_and_never_fit(tmp_path, caplog, monkeypatch):
+    folder = scored(tmp_path, caplog, cart_kind(FAST_ARMS["cart"]))
+    monkeypatch.setattr(bench_module, "BENCH", {Method.CART: BENCH_CART})
+    caplog.clear()
+    assert shared(tmp_path, folder, **cart_kind(fitting))[0] == 0
+    assert stored(tmp_path, folder, **cart_kind(fitting))[0] == 0
+    for holdout in (0, 1):
+        for command in ("shared", "rows"):
+            assert f"{command} source holdout={holdout} arm=cart from=kept" in caplog.messages
