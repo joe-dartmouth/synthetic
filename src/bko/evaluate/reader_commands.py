@@ -16,7 +16,7 @@ from bko.evaluate.contradictions import run as census
 from bko.evaluate.data import Dataset, dataset_releases, load
 from bko.evaluate.donor_attacks import DONOR_ARMS
 from bko.evaluate.errors import EvaluationError
-from bko.evaluate.fill_store import FILLS, Sources, kept_runners, read_fills
+from bko.evaluate.fill_store import Sources, kept_runners, read_fills
 from bko.evaluate.membership import privacy
 from bko.evaluate.named_runs import DEFAULT_RUN
 from bko.evaluate.panel import panel
@@ -26,7 +26,7 @@ from bko.evaluate.rows import creatable, store
 from bko.evaluate.rows_read import read_rows
 from bko.evaluate.run_context import named as named_run
 from bko.evaluate.run_context import runs_root
-from bko.evaluate.run_folder import read_folder
+from bko.evaluate.run_folder import KEPT_FILLS, read_folder
 from bko.evaluate.scoring import data_dir
 from bko.evaluate.shared import refuse_partial_replica, rescore
 from bko.evaluate.truth import truth
@@ -74,7 +74,7 @@ def _rows(args: argparse.Namespace, context: Context) -> str:
     named = named_run(args.run, context)
     folder = read_folder(args.folder)
     data = load(named.dataset, data_dir(args), named)
-    path = args.folder / FILLS
+    path = args.folder / KEPT_FILLS
     kept = {}
     if path.exists():
         fills = read_fills(path, run=args.run, data=data.digest, frame=data.frame.name)

@@ -22,7 +22,7 @@ from typing import Final, Self
 
 import pandas as pd
 
-from bko.baselines.fills import CURRENT_FILL, Fill
+from bko.baselines.fills import CURRENT_FILL
 from bko.baselines.methods import Runner
 from bko.baselines.records import Baseline, unit_weights
 from bko.baselines.request import Method, Request
@@ -31,20 +31,14 @@ from bko.evaluate.experiment import PRIOR_SHIFT_ARM, REAL_ARM
 from bko.evaluate.filling import Logged, ReplayError
 from bko.evaluate.rows import RowsFile
 from bko.evaluate.rows_read import SCHEMA, Rows, RowsLine, frame_of, read_rows
-from bko.evaluate.run_folder import BKO, SCORES_LOG, Folder, base
+from bko.evaluate.run_folder import BKO, SCORES_LOG, Folder, base, fill_key
 from bko.evaluate.shared import logged_params
 
 
 logger = logging.getLogger("bko.evaluate")
 
-FILLS: Final = "fills.jsonl"
-"""The run folder role `score --fills` writes."""
-
 ROLE: Final = "fills"
 """The `role` a fills file's header names."""
-
-REPLICA: Final = "-replica"
-"""The suffix of a replica fill's arm."""
 
 REGENERATED: Final = frozenset({Method.NONE.value, Method.CLASS_WEIGHT.value, PRIOR_SHIFT_ARM})
 """The arms `panel` runs again: they add no rows, `class-weight` reaches the model through its
@@ -60,11 +54,6 @@ def kept_arm(name: str) -> bool:
     """
     arm = base(name)
     return arm not in BKO and arm != REAL_ARM and arm not in REGENERATED
-
-
-def fill_key(name: str, fill: Fill) -> tuple[int, str]:
-    """The holdout and `arm` line arm of `name`'s `fill`: `name`, with `REPLICA` on a replica."""
-    return fill.holdout, name if fill.kind == "gap" else f"{name}{REPLICA}"
 
 
 class FillsFile:

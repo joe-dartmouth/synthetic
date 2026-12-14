@@ -25,13 +25,13 @@ from bko.datasets.uci import UCI_FRAME
 from bko.evaluate.__main__ import main
 from bko.evaluate.errors import IdentityError
 from bko.evaluate.experiment import DIRECT_ARM, Experiment
-from bko.evaluate.fill_store import FILLS, FillsFile, kept_arm, read_fills
+from bko.evaluate.fill_store import FillsFile, kept_arm, read_fills
 from bko.evaluate.filling import Filled, Logged
 from bko.evaluate.named_runs import NamedRun
 from bko.evaluate.rows import RowsFile
 from bko.evaluate.rows_read import RowsLine, read_rows
 from bko.evaluate.run import run
-from bko.evaluate.run_folder import BKO, fields, read_folder
+from bko.evaluate.run_folder import BKO, KEPT_FILLS, fields, read_folder
 from tests._evaluate_bko_fixtures import NARROW, context, replica_script, score_argv, scripted
 from tests._evaluate_fixtures import FAST_ARMS, GRADED, SMALL
 from tests.test_evaluate_direct import SMALL_G2, g2_context
@@ -68,7 +68,7 @@ def scored(
         argv += ["--log", str(folder / "calls.jsonl")]
         argv += ["--candidates", str(folder / "holdout-candidates.jsonl")]
     if fills:
-        argv += ["--fills", str(folder / FILLS)]
+        argv += ["--fills", str(folder / KEPT_FILLS)]
     out = io.StringIO()
     caplog.set_level(logging.INFO)
     caplog.clear()
@@ -81,9 +81,9 @@ def scored(
 
 def read_kept(folder: Path) -> dict[tuple[int, str], RowsLine]:
     """The folder's fills file, read back at run `e1`, the UCI frame and its header's data."""
-    header = json.loads((folder / FILLS).read_text(encoding="utf-8").splitlines()[0])
+    header = json.loads((folder / KEPT_FILLS).read_text(encoding="utf-8").splitlines()[0])
     return dict(
-        read_fills(folder / FILLS, run="e1", data=header["data"], frame=UCI_FRAME.name).lines
+        read_fills(folder / KEPT_FILLS, run="e1", data=header["data"], frame=UCI_FRAME.name).lines
     )
 
 
@@ -98,9 +98,9 @@ def test_score_keeps_every_kept_fill_at_its_arm_lines_sha256(tmp_path, caplog):
         assert (line.arm, line.sha256) == (key[1], logged["sha256"])
         assert sha256(line.csv.encode()).hexdigest() == line.sha256
         assert (str(line.attempt), str(line.added)) == (logged["attempt"], logged["added"])
-    whole = sha256((folder / FILLS).read_bytes()).hexdigest()
-    assert f"fills path={folder / FILLS} lines={len(found)} sha256={whole}" in caplog.messages
-    assert (folder / FILLS).stat().st_mode & 0o777 == 0o600
+    whole = sha256((folder / KEPT_FILLS).read_bytes()).hexdigest()
+    assert f"fills path={folder / KEPT_FILLS} lines={len(found)} sha256={whole}" in caplog.messages
+    assert (folder / KEPT_FILLS).stat().st_mode & 0o777 == 0o600
 
 
 def test_score_keeps_a_shortfalls_partial_fill(tmp_path, caplog):
@@ -129,7 +129,7 @@ def test_score_keeps_a_baselines_fills_beside_a_bko_arm(tmp_path, caplog):
         NARROW, arms=("none", "bko", "smote"), replica_arms=(), decontaminate=False
     )
     folder = scored(tmp_path, caplog, {"experiment": paid, "arms": BASELINE_ARMS})
-    assert kept_keys(folder / FILLS, "e1") == {(h, "smote") for h in paid.holdout_seeds}
+    assert kept_keys(folder / KEPT_FILLS, "e1") == {(h, "smote") for h in paid.holdout_seeds}
 
 
 def test_score_keeps_a_baselines_fills_beside_the_direct_arm(tmp_path):
@@ -138,7 +138,7 @@ def test_score_keeps_a_baselines_fills_beside_the_direct_arm(tmp_path):
     )
     ctx, _ = g2_context()
     ctx = dataclasses.replace(ctx, runs={"g2": NamedRun(direct)}, arms=BASELINE_ARMS)
-    path = tmp_path / FILLS
+    path = tmp_path / KEPT_FILLS
     argv = ["score", "g2", "--candidates", str(tmp_path / "holdout-candidates.jsonl")]
     argv += ["--fills", str(path), "--data-dir", str(tmp_path / "data")]
     assert main(argv, context=ctx, out=io.StringIO()) == 0
@@ -152,7 +152,7 @@ def test_score_keeps_a_baselines_fills_beside_a_bko_arm_and_the_direct_arm(tmp_p
         NARROW, arms=("none", "bko", DIRECT_ARM, "smote"), replica_arms=(), decontaminate=False
     )
     ctx = dataclasses.replace(ctx, experiment=mixed, arms=BASELINE_ARMS, send=lambda: send)
-    path = tmp_path / FILLS
+    path = tmp_path / KEPT_FILLS
     argv = score_argv(tmp_path / "calls.jsonl", tmp_path, "--fills", str(path))
     assert main(argv, context=ctx, out=io.StringIO()) == 0
     send.assert_consumed()
@@ -184,7 +184,7 @@ def logged_fills(holdout: int, *names: str, added: pd.DataFrame | None = None) -
 
 
 def test_the_writer_refuses_an_existing_path(tmp_path):
-    path = tmp_path / FILLS
+    path = tmp_path / KEPT_FILLS
     path.write_text("kept\n", encoding="utf-8")
     with pytest.raises(FileExistsError):
         FillsFile(path, run="e1", data="d", frame=UCI_FRAME.name)
@@ -193,7 +193,7 @@ def test_the_writer_refuses_an_existing_path(tmp_path):
 
 @pytest.mark.parametrize("value", [math.inf, -math.inf, math.nan])
 def test_the_writer_refuses_a_non_finite_value_and_keeps_the_holdouts_before(tmp_path, value):
-    path = tmp_path / FILLS
+    path = tmp_path / KEPT_FILLS
     bad = records(UCI_FRAME, 3)
     bad.loc[bad.index[-1], "oldpeak"] = value
     with FillsFile(path, run="e1", data="d", frame=UCI_FRAME.name) as store:
@@ -207,7 +207,7 @@ def test_the_writer_refuses_a_non_finite_value_and_keeps_the_holdouts_before(tmp
 
 
 def test_the_writer_creates_the_file_0600(tmp_path):
-    path = tmp_path / FILLS
+    path = tmp_path / KEPT_FILLS
     with FillsFile(path, run="e1", data="d", frame=UCI_FRAME.name) as store:
         store.write_logged(0, logged_fills(0, "smote"))
     assert path.stat().st_mode & 0o777 == 0o600
@@ -235,7 +235,7 @@ def test_a_failed_fills_write_is_a_warning_and_keeps_the_holdouts_written_before
     tmp_path, caplog, monkeypatch
 ):
     caplog.set_level(logging.INFO, logger="bko.evaluate")
-    path = tmp_path / FILLS
+    path = tmp_path / KEPT_FILLS
     with FillsFile(path, run="e1", data="d", frame=UCI_FRAME.name) as store:
         store.write_logged(0, logged_fills(0, "smote"))
         written = path.read_bytes()
@@ -253,7 +253,7 @@ def test_a_failed_fills_write_is_a_warning_and_keeps_the_holdouts_written_before
 
 def test_a_fills_file_whose_first_write_fails_is_removed(tmp_path, caplog, monkeypatch):
     caplog.set_level(logging.INFO, logger="bko.evaluate")
-    path = tmp_path / FILLS
+    path = tmp_path / KEPT_FILLS
     with FillsFile(path, run="e1", data="d", frame=UCI_FRAME.name) as store:
         failing_fsync(monkeypatch)
         store.write_logged(0, logged_fills(0, "smote"))
@@ -268,7 +268,7 @@ def test_a_fills_file_whose_first_write_fails_is_removed(tmp_path, caplog, monke
 
 def test_a_fills_path_another_process_creates_is_a_warning_and_left_as_it_is(tmp_path, caplog):
     caplog.set_level(logging.INFO, logger="bko.evaluate")
-    path = tmp_path / FILLS
+    path = tmp_path / KEPT_FILLS
     late = FillsFile(path, run="e1", data="d", frame=UCI_FRAME.name)
     path.write_text("kept\n", encoding="utf-8")
     with late:
@@ -293,7 +293,7 @@ def test_a_score_whose_fills_write_fails_still_scores_and_rows_draws_the_rest(
     folder = scored(tmp_path, caplog, cart_kind(FAST_ARMS["cart"]))
     monkeypatch.undo()
     assert (folder / "scores.csv").read_text(encoding="utf-8").startswith("holdout,")
-    path = folder / FILLS
+    path = folder / KEPT_FILLS
     assert fills_warnings(caplog) == [
         f"fills unwritten holdout=1 path={path} error=OSError: [Errno 28] No space left on device"
     ]
@@ -308,8 +308,8 @@ def test_a_score_whose_fills_write_fails_still_scores_and_rows_draws_the_rest(
 @pytest.mark.parametrize("kind", ["real", "replicas"])
 def test_regenerated_bko_and_real_arms_are_not_kept(tmp_path, caplog, kind):
     folder = scored(tmp_path, caplog, KINDS[kind])
-    assert not (folder / FILLS).exists()
-    assert f"fills none path={folder / FILLS}" in caplog.messages
+    assert not (folder / KEPT_FILLS).exists()
+    assert f"fills none path={folder / KEPT_FILLS}" in caplog.messages
     assert "fills off" not in caplog.messages
 
 
@@ -330,7 +330,7 @@ def test_regenerated_bko_and_real_arms_are_not_kept(tmp_path, caplog, kind):
 )
 def test_kept_arm_names_every_arm_a_reader_cannot_rebuild(tmp_path, name, kept):
     assert kept_arm(name) is kept
-    with FillsFile(tmp_path / FILLS, run="e1", data="d", frame=UCI_FRAME.name) as store:
+    with FillsFile(tmp_path / KEPT_FILLS, run="e1", data="d", frame=UCI_FRAME.name) as store:
         store.write_logged(0, logged_fills(0, name))
         assert (store.done() is not None) is kept
 
@@ -339,7 +339,7 @@ def test_kept_arm_names_every_arm_a_reader_cannot_rebuild(tmp_path, name, kept):
     ("field", "value"), [("run", "e2"), ("data", "other"), ("frame", "synthea")]
 )
 def test_read_fills_refuses_a_header_of_another_run_data_or_frame(tmp_path, field, value):
-    path = tmp_path / FILLS
+    path = tmp_path / KEPT_FILLS
     with FillsFile(path, run="e1", data="d", frame=UCI_FRAME.name) as store:
         store.write_logged(0, logged_fills(0, "smote"))
     header = json.loads(path.read_text(encoding="utf-8").splitlines()[0])
@@ -371,7 +371,7 @@ def test_read_fills_refuses_a_rows_store(tmp_path):
 def test_an_existing_fills_path_is_refused_before_any_download(tmp_path):
     ctx, opener = context(scripted(), arms=BASELINE_ARMS)
     ctx = dataclasses.replace(ctx, experiment=BASELINE)
-    path = tmp_path / FILLS
+    path = tmp_path / KEPT_FILLS
     path.write_text("kept\n", encoding="utf-8")
     argv = ["score", "--data-dir", str(tmp_path / "data"), "--fills", str(path)]
     out = io.StringIO()
@@ -383,7 +383,7 @@ def test_an_existing_fills_path_is_refused_before_any_download(tmp_path):
 
 def test_score_without_fills_logs_fills_off(tmp_path, caplog):
     folder = scored(tmp_path, caplog, KINDS["baseline"], fills=False)
-    assert not (folder / FILLS).exists()
+    assert not (folder / KEPT_FILLS).exists()
     assert "fills off" in caplog.messages
     assert not [m for m in caplog.messages if m.startswith("fills none")]
 
@@ -397,7 +397,7 @@ def test_a_fills_file_score_cannot_read_back_is_a_warning_and_the_scores_still_g
     monkeypatch.setattr(FillsFile, "done", unreadable)
     folder = scored(tmp_path, caplog, KINDS["baseline"])
     assert (folder / "scores.csv").read_text(encoding="utf-8").startswith("holdout,")
-    path = folder / FILLS
+    path = folder / KEPT_FILLS
     warning = f"fills path={path} unread error=PermissionError: [Errno 13] Permission denied: "
     assert [
         r.getMessage()
@@ -412,7 +412,7 @@ def test_a_fills_file_score_cannot_read_back_is_a_warning_and_the_scores_still_g
 def test_a_fills_path_whose_directory_is_missing_is_refused_before_any_download(tmp_path):
     ctx, opener = context(scripted(), arms=BASELINE_ARMS)
     ctx = dataclasses.replace(ctx, experiment=BASELINE)
-    path = tmp_path / "missing" / FILLS
+    path = tmp_path / "missing" / KEPT_FILLS
     argv = ["score", "--data-dir", str(tmp_path / "data"), "--fills", str(path)]
     out = io.StringIO()
     assert main(argv, context=ctx, out=out) == 2
@@ -433,7 +433,7 @@ def test_a_score_stopped_after_the_fills_file_exists_logs_fills_partial(tmp_path
         return FAST_ARMS["cart"](train, request)
 
     ctx = rescorer(**cart_kind(stopping))
-    path = tmp_path / FILLS
+    path = tmp_path / KEPT_FILLS
     argv = ["score", "--data-dir", str(tmp_path / "data"), "--fills", str(path)]
     caplog.set_level(logging.INFO)
     with pytest.raises(StoppedError):
@@ -482,7 +482,7 @@ def cart_kind(cart: Runner, experiment: Experiment = CART) -> Kind:
 
 def edit_fills(folder: Path, edit: Callable[[dict[str, object]], None]) -> None:
     """Apply `edit` to every line of the folder's fills file, header first, and write it back."""
-    path = folder / FILLS
+    path = folder / KEPT_FILLS
     lines = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
     for line in lines:
         edit(line)
@@ -491,7 +491,7 @@ def edit_fills(folder: Path, edit: Callable[[dict[str, object]], None]) -> None:
 
 def drop_holdout(folder: Path, holdout: int, arm: str | None = None) -> None:
     """Delete `holdout`'s fill line of `arm`, or every fill line of it, from the fills file."""
-    path = folder / FILLS
+    path = folder / KEPT_FILLS
     lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
 
     def dropped(line: dict[str, object]) -> bool:
@@ -525,8 +525,10 @@ def test_rows_over_kept_fills_stores_every_fill_with_every_fit_raising(tmp_path,
     assert code == 0
     assert text == (folder / "scores.csv").read_text(encoding="utf-8")
     stores_the_arm_lines(tmp_path, folder)
-    whole = sha256((folder / FILLS).read_bytes()).hexdigest()
-    assert f"rows fills path={folder / FILLS} lines={len(kept)} sha256={whole}" in caplog.messages
+    whole = sha256((folder / KEPT_FILLS).read_bytes()).hexdigest()
+    assert (
+        f"rows fills path={folder / KEPT_FILLS} lines={len(kept)} sha256={whole}" in caplog.messages
+    )
     for holdout, arm in kept:
         assert f"rows source holdout={holdout} arm={arm} from=kept" in caplog.messages
     assert not [m for m in caplog.messages if m.endswith(" from=drawn")]
@@ -546,7 +548,7 @@ def used_line(caplog: pytest.LogCaptureFixture) -> tuple[int, str]:
 def test_a_kept_fill_rows_never_reads_is_counted_unused_in_a_warning(tmp_path, caplog):
     folder = scored(tmp_path, caplog, cart_kind(FAST_ARMS["cart"]))
     kept = read_kept(folder)
-    path = folder / FILLS
+    path = folder / KEPT_FILLS
     lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
     stale = json.loads(lines[-1])
     stale["holdout"] = 7
@@ -624,13 +626,13 @@ def test_a_kept_fill_under_another_runs_header_exits_3(tmp_path, caplog):
     caplog.clear()
     assert stored(tmp_path, folder, **cart_kind(fitting)) == (3, "")
     (found,) = [r.getMessage() for r in caplog.records if r.levelno >= logging.ERROR]
-    assert found == f"the fills file {folder / FILLS} names the run 'e2', not 'e1'"
+    assert found == f"the fills file {folder / KEPT_FILLS} names the run 'e2', not 'e1'"
     assert not (tmp_path / "rows.jsonl").exists()
 
 
 def test_a_fills_file_that_is_not_utf8_exits_3(tmp_path, caplog):
     folder = scored(tmp_path, caplog, cart_kind(FAST_ARMS["cart"]))
-    path = folder / FILLS
+    path = folder / KEPT_FILLS
     path.write_bytes(path.read_bytes() + b"\xff\n")
     caplog.clear()
     assert stored(tmp_path, folder, **cart_kind(fitting)) == (3, "")
@@ -646,7 +648,7 @@ def test_a_folder_without_kept_fills_rebuilds_by_drawing(tmp_path, caplog):
     assert stored(tmp_path, folder, **cart_kind(spy))[0] == 0
     assert sorted(set(spy.holdouts)) == [0, 1]
     stores_the_arm_lines(tmp_path, folder)
-    assert f"rows fills none path={folder / FILLS}" in caplog.messages
+    assert f"rows fills none path={folder / KEPT_FILLS}" in caplog.messages
     for holdout in (0, 1):
         for arm in ("cart", "cart-replica"):
             assert f"rows source holdout={holdout} arm={arm} from=drawn" in caplog.messages

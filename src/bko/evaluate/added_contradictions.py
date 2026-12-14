@@ -34,6 +34,7 @@ from bko.evaluate.experiment import (
 from bko.evaluate.named_runs import NamedRun
 from bko.evaluate.perturb import RULE_COLUMNS, RULES, rule_breaks
 from bko.evaluate.privacy_stores import Store, checked, read, read_fills
+from bko.evaluate.run_folder import REPLICA
 from bko.gaps.contradictions import KINDS, survey
 from bko.gaps.observe import in_cell
 from bko.ontology.schema import FieldMapping
@@ -47,9 +48,6 @@ ADDED_COLUMNS: Final = ("holdout", "arm", "rows", "kind", "count")
 
 ADDED_KINDS: Final = (*KINDS, *RULES)
 """What each fill counts, in the order the CSV writes them."""
-
-REPLICA: Final = "-replica"
-"""The suffix of a replica fill's arm."""
 
 
 def added_counts(

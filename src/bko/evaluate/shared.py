@@ -60,12 +60,14 @@ from bko.evaluate.run_folder import (
     ARM,
     ASSUMED,
     BKO,
+    REPLICA,
     SCORES_LOG,
     SPLIT,
     Folder,
     Key,
     check_folders,
     fields,
+    fill_key,
 )
 from bko.evaluate.scores import Measure, Score, Source, render
 from bko.ontology.schema import FieldMapping
@@ -177,7 +179,7 @@ class StoredArm:
             msg = f"{self.name}'s stored attempt {self._tries[key]} did not return; holdout"
             msg += f" {fill.holdout}'s {fill.kind} fill returned attempt {expected}"
             raise BaselineError(msg)
-        arm = self.name if fill.kind == "gap" else f"{self.name}-replica"
+        _, arm = fill_key(self.name, fill)
         logged = self._folder.arms.get((fill.holdout, arm))
         if logged is None:
             msg = f"{self._folder.path / SCORES_LOG} logs no arm line for holdout"
@@ -214,7 +216,7 @@ def refuse_partial_replica(folder: Folder) -> None:
     if folder.experiment.get("partial_replica", ASSUMED["partial_replica"]) != "true":
         return
     for (holdout, arm), line in sorted(folder.arms.items()):
-        if not arm.endswith("-replica"):
+        if not arm.endswith(REPLICA):
             continue
         short = logged_params(line).get("short")
         if short:
