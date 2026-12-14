@@ -295,10 +295,10 @@ root or to see the module's own code, run it directly:
       uv run --no-sync pytest tests/test_datasets_physionet2012_pinned.py --releases -q -p no:cacheprovider --no-cov </dev/null
 
   It reads and never fetches, and an absent snapshot fails it; `gaps physionet2012` fetches them.
-- **Agreements**: each `Source` in `bko.datasets.sources` also names the data use agreement its
-  download is held under (`Agreement(name, sending)`, `sending` the clause or written permission
-  that allows sending its records to a third-party API), None for open data; every pinned source's
-  is None. `score` carries it in `bko.evaluate.data.Data.agreement`, and every paid arm
+- **Agreements**: each `Source` in `bko.datasets.sources` and `bko.datasets.sources_security`
+  also names the data use agreement its download is held under (`Agreement(name, sending)`,
+  `sending` the clause or written permission that allows sending its records to a third-party
+  API), None for open data; every pinned source's is None. `score` carries it in `bko.evaluate.data.Data.agreement`, and every paid arm
   (`bko.evaluate.experiment.PAID_ARMS`) refuses, exit 2, data whose agreement records no
   `sending` permission, before the call log or the candidates file exists (ADR
   [`research/cllm-arm-design`](adr/research/cllm-arm-design.md), Egress).

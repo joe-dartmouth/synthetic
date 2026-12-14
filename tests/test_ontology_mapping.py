@@ -6,7 +6,7 @@ import math
 import re
 from collections.abc import Iterable
 
-from bko.datasets import sources
+from bko.datasets import sources, sources_security
 from bko.datasets.ablation import DEFAULT_ABLATION
 from bko.datasets.cells import LABEL
 from bko.datasets.sources import Source
@@ -157,7 +157,12 @@ def test_no_concept_is_both_mapped_and_out_of_scope() -> None:
 
 
 def _resolves(source: str) -> bool:
-    names = {value.name for value in vars(sources).values() if isinstance(value, Source)}
+    names = {
+        value.name
+        for module in (sources, sources_security)
+        for value in vars(module).values()
+        if isinstance(value, Source)
+    }
     keys = {key for _, key, _ in registry_entries(read(REGISTRY))}
     if source in names or source in keys:
         return True

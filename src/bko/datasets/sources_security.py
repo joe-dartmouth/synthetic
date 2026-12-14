@@ -1,8 +1,7 @@
-"""The pinned downloads of the security frame: NVD's yearly CVE feeds and the CWE release.
+"""The pinned downloads of the security datasets and their ontology: NVD's CVE feeds and CWE.
 
-They sit apart from `bko.datasets.sources` only for its size; the rule there holds here: a download
-is trusted only once its size and sha256 match the values here. ADR `research/nvd-frame` records
-the snapshot.
+The rule of `bko.datasets.sources` holds here: a download is trusted only once its size and sha256
+match the values here. ADR `research/nvd-frame` records the snapshot.
 """
 
 from __future__ import annotations
