@@ -164,8 +164,9 @@ def _score(
     candidate lines and sha256, then the fills file's `fills path=%s lines=%d sha256=%s`,
     `fills none path=%s` when no fill was kept, or `fills off` with no `--fills`; a fills file it
     cannot read back is logged as a WARNING, as a candidates file is, and the scores still go out.
-    With `--fits`, the machine is held awake for the run and each holdout's comparator fits go to
-    the fits file as it ends (`bko.evaluate.fit_log`).
+    With `--fits`, the machine is held awake for the run, each comparator fit's record goes to the
+    fits file as the fit ends, and the file's `fits path=%s lines=%d sha256=%s` is logged after
+    the candidates file's (`bko.evaluate.fit_log`).
     """
     experiment = named.experiment
     guided, direct = _arms(named, context)
@@ -176,11 +177,9 @@ def _score(
         else FillsFile(args.fills, run=args.run, data=data.digest, frame=data.frame.name)
     )
     with ExitStack() as stack:
-        fits = _fits(args, stack)
+        _fits(args, stack)
         stack.enter_context(nullcontext() if fills is None else fills)
-        after = _chained(
-            None if fills is None else fills.write_logged, None if fits is None else fits.write
-        )
+        after = None if fills is None else fills.write_logged
         if guided or direct:
             scores = _guided(
                 args, data, guided, named, context, answers, direct=direct, after=after
@@ -202,6 +201,8 @@ def _score(
     logger.info("scores rows=%d sha256=%s", text.count("\n") - 1, digest)
     if args.candidates is not None:
         log_candidates(args.candidates)
+    if args.fits is not None:
+        fit_log.log_fits(args.fits)
     if fills is None:
         logger.info("fills off")
         return text
@@ -217,31 +218,15 @@ def _score(
     return text
 
 
-def _chained(
-    *hooks: Callable[[int, Logged], None] | None,
-) -> Callable[[int, Logged], None] | None:
-    """One `after` hook that calls each of `hooks` given in turn; None when none is given."""
-    given = [hook for hook in hooks if hook is not None]
-    if not given:
-        return None
-
-    def after(seed: int, logged: Logged) -> None:
-        for hook in given:
-            hook(seed, logged)
-
-    return after
-
-
-def _fits(args: argparse.Namespace, stack: ExitStack) -> FitsFile | None:
-    """With `--fits`, the fits file, the machine held awake and `FIT_SINK` set, on `stack`."""
+def _fits(args: argparse.Namespace, stack: ExitStack) -> None:
+    """With `--fits`, open the fits file, hold the machine awake and set `FIT_SINK`, on `stack`."""
     if args.fits is None:
-        return None
+        return
     power = fit_log.require_mains()
     awake = stack.enter_context(fit_log.held_awake())
     fits = stack.enter_context(FitsFile(args.fits, power=power, awake=awake))
     token = FIT_SINK.set(fits.add)
     stack.callback(FIT_SINK.reset, token)
-    return fits
 
 
 def _refuse_fits(args: argparse.Namespace, named: NamedRun) -> None:

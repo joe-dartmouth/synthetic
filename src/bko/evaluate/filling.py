@@ -15,8 +15,7 @@ from dataclasses import dataclass, field
 
 import pandas as pd
 
-from bko.baselines.bench import ToolError
-from bko.baselines.errors import BaselineError, OutputContractError
+from bko.baselines.errors import BaselineError, OutputContractError, ToolError
 from bko.baselines.fills import CURRENT_FILL, Fill, FillKind
 from bko.baselines.methods import Runner
 from bko.baselines.records import Baseline, derived_seed
@@ -114,10 +113,10 @@ def fill_arm(
                 "contract holdout=%d arm=%s attempt=%d", holdout, name, attempt
             )
             raise
-        except ToolError:
+        except ToolError as exc:
             # A comparator outside the lock broke its contract; a retry would refit for days.
             logger.error(  # ruff: ignore[error-instead-of-exception]
-                "tool holdout=%d arm=%s attempt=%d", holdout, name, attempt
+                "tool holdout=%d arm=%s attempt=%d error=%s", holdout, name, attempt, exc
             )
             raise
         except BaselineError as exc:

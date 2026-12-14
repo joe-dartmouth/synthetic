@@ -79,12 +79,18 @@ in-lock runner, `bko.baselines.bench`, through one contract:
   kills the group.
 - **Provenance.** Each fit writes one line to the run folder's `fits.jsonl` role, from the
   provenance file the script writes and the parent's own readings: `kind, holdout, arm, fill,
-  seed, tool, implementation, requirements_sha256, freeze_sha256, weights[{source, revision,
-  file, sha256}], device, gpu, driver, cuda, torch, threads, power, awake, fit_seconds,
-  draw_seconds, drawn_rows, kept_rows, short, versions`. `score --fits PATH` names the file; it is
-  required when an arm of the run is a bench arm and refused otherwise. `power` is `mains`,
-  `battery` or `none-present`, the last on a host with no `BAT*` under
-  `/sys/class/power_supply`.
+  seed, tool, implementation, script_sha256, requirements_sha256, freeze_sha256,
+  weights[{source, revision, file, sha256}], device, gpu, driver, cuda, torch, platform, machine,
+  cpu_count, threads, power, awake, started, ended, elapsed_seconds, fit_seconds, draw_seconds,
+  drawn_rows, kept_rows, short, error, log_bytes, log_tail, versions`. `script_sha256` is the
+  sha256 of the tool's `fit.py`; `platform`, `machine` and `cpu_count` are the host's, as Python's
+  `platform` and `os.cpu_count` read them; `started` and `ended` are UTC. The line is written and
+  synced as the fit ends, a failed fit's too: a fit that raises writes its `error`, its child
+  fields null, and its log's size and last lines, so a fit that did not finish leaves the progress
+  its log shows; a finished fit's `error` is null. The child's log itself lives in a temporary
+  directory and is not kept. `score --fits PATH` names the file; it is required when an arm of
+  the run is a bench arm and refused otherwise. `power` is `mains`, `battery` or `none-present`,
+  the last on a host with no `BAT*` under `/sys/class/power_supply`.
 - **Sources.** A tool whose code is not a released package is cloned at the commit its
   `bench/<tool>/upstream.lock` names, and `make <tool>-env` checks `git rev-parse HEAD` against
   it. Every weights file is a `bko.datasets.fetch` `Source` with its sha256, fetched by the parent
@@ -142,7 +148,9 @@ bench arm needs `--fits` and a run folder with its kept fills before `rows` can 
   the conditional arm's stratum check and `given_of`), `tests/test_core_child.py` (the group
   killed at the timeout; an event after 1 MB of stderr), `tests/test_bench_session.py` (the
   session's events, exit codes and a fit's prints kept off the event stream),
-  `tests/test_evaluate_fit_log.py` (one line per fit with every provenance field; `--fits`
+  `tests/test_baselines_bench_records.py` (a finished fit's host, script, times and log; a
+  failed fit's record with its error and log), `tests/test_evaluate_fit_log.py` (one line per
+  fit with every provenance field, written as it is added; a failed fit's line; `--fits`
   required and refused; refusal on battery), `tests/test_evaluate_launch.py` (`launch` passes
   `--fits` for a run with a bench arm and only then), `test_rows_never_fits_a_bench_arm`,
   `tests/test_repo_gate_bench.py` (each `bench/<tool>/` holds its files, a Make pair and a

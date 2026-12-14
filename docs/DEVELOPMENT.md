@@ -410,8 +410,16 @@ It is required when an arm of the run is a bench arm (`bko.baselines.bench.BENCH
 otherwise, and refused when the file exists, so the guarded command adds
 `test ! -e runs/<run-id>/fits.jsonl` and `--fits runs/<run-id>/fits.jsonl`. A run with a bench arm
 refuses on battery power and, on macOS, holds `caffeinate -i -s -w <pid>` while it runs; a host
-with no battery records `power=none-present`. A bench arm's `ToolError` logs
-`tool holdout=%d arm=%s attempt=%d` and stops the run, with no retry.
+with no battery writes `"power": "none-present"` in each line. Each fit's line is written and
+synced as the fit ends, a failed fit's too, with its `error` and its child's log's last lines in
+`log_tail`, so a run that stops keeps the progress each fit's log showed. Logger
+`bko.baselines.bench` writes `bench fit holdout=%d fill=%s tool=%s seed=%d device=%s threads=%d`
+as a fit starts, `bench ready ... fit_seconds=%.1f` once it is fitted,
+`bench draw ... asked=%d returned=%d within=%d seconds=%.2f` per draw,
+`bench exit ... status=%d elapsed=%.1f` as its child exits, and a WARNING
+`bench failed ... elapsed=%.1f error=%s` when the fit raises. A bench arm's `ToolError` logs
+`tool holdout=%d arm=%s attempt=%d error=%s` and stops the run, with no retry. Once the scores are
+out, `score` logs `fits path=%s lines=%d sha256=%s`.
 
 The run `g2` spends nothing: in place of the BKO arms it runs the direct arm `bko-direct`
 (`bko.evaluate.direct`), which draws each request's rows from the fused BKB, seeded by the
@@ -2871,7 +2879,7 @@ home; this table mirrors it, and `tests/test_run_folders.py` holds the two equal
 | `server.log` | the local model server's output, written by the operator's serve command |
 | `holdout-candidates.jsonl` | every candidate a run's BKO arms generated, per holdout |
 | `fills.jsonl` | `python -m bko.evaluate score --fills`'s kept fills, per holdout |
-| `fits.jsonl` | `python -m bko.evaluate score --fits`'s provenance line per comparator fit |
+| `fits.jsonl` | `python -m bko.evaluate score --fits`'s provenance line per comparator fit, finished or failed |
 | `rows.jsonl` | `python -m bko.evaluate rows`'s store of every fill, per holdout |
 | `launch.log` | `python -m bko.evaluate launch`'s record of the power reading and command |
 | `rehearsal` | `python -m bko.evaluate launch --rehearse`'s directory of the run's roles |

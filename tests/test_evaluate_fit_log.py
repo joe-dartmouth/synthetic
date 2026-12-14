@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import logging
 from pathlib import Path
 
 import pytest
@@ -13,12 +14,12 @@ from bko.baselines import bench as bench_module
 from bko.baselines.bench import BenchSpec, bench_method
 from bko.baselines.methods import Runner
 from bko.baselines.request import Method
+from bko.core.child import ChildTimeoutError
 from bko.evaluate import fit_log
 from bko.evaluate.__main__ import main
-from bko.evaluate.filling import Logged
 from bko.evaluate.fit_log import FIELDS, FitsFile, power
+from tests._bench_fixtures import LOG_TEXT, FakeTool, bench_root, opener, weights
 from tests._evaluate_fixtures import FAST_ARMS
-from tests.test_baselines_bench import FakeTool, bench_root, opener, weights
 from tests.test_evaluate_fill_store import CART
 from tests.test_evaluate_shared import rescorer
 
@@ -157,21 +158,42 @@ def test_power_elsewhere_reads_the_batteries_under_power_supply(tmp_path):
     assert power(platform="linux", supply=tmp_path) == "battery"
 
 
-def test_the_file_writes_a_holdouts_fits_when_the_holdout_is_reported(tmp_path, caplog):
+def test_the_file_writes_each_record_as_it_is_added(tmp_path):
     path = tmp_path / "fits.jsonl"
     record = {name: None for name in FIELDS if name not in {"kind", "power", "awake"}}
     with FitsFile(path, power="mains", awake="caffeinate") as fits:
         fits.add({**record, "holdout": 3, "fill": "gap", "arm": "cart"})
-        assert path.read_text(encoding="utf-8") == ""
-        fits.write(3, Logged())
         first = path.read_text(encoding="utf-8")
-        fits.write(4, Logged())
     [line] = [json.loads(text) for text in first.splitlines()]
     assert line == {**record, "kind": "fit", "holdout": 3, "fill": "gap", "arm": "cart"} | {
         "power": "mains",
         "awake": "caffeinate",
     }
     assert path.read_text(encoding="utf-8") == first
+
+
+def test_a_failed_fit_leaves_its_line_and_stops_the_run(tmp_path, bench_cart, caplog):
+    tool = FakeTool(fit_error=ChildTimeoutError("no event within 50 s", seconds=50.0))
+    code, folder = score(tmp_path, tool)
+    assert code == 2
+    [line] = [json.loads(text) for text in (folder / "fits.jsonl").read_text().splitlines()]
+    assert list(line) == list(FIELDS)
+    assert line["error"] == "ToolError: cart: no event within 50 s"
+    assert line["fit_seconds"] is None
+    assert line["log_tail"] == LOG_TEXT.rstrip("\n")
+    assert (line["holdout"], line["fill"]) == (CART.holdout_seeds[0], "gap")
+
+
+def test_score_logs_the_fits_files_lines_and_sha256(tmp_path, bench_cart, caplog):
+    caplog.set_level(logging.INFO)
+    code, folder = score(tmp_path, FakeTool())
+    assert code == 0
+    data = (folder / "fits.jsonl").read_bytes()
+    lines = data.count(b"\n")
+    found = (
+        f"fits path={folder / 'fits.jsonl'} lines={lines} sha256={hashlib.sha256(data).hexdigest()}"
+    )
+    assert found in caplog.messages
 
 
 def test_a_record_without_a_field_is_refused(tmp_path):

@@ -1,15 +1,18 @@
 """`score --fits`: one provenance line per comparator fit, and the power a bench run needs.
 
-`bko.baselines.bench` passes each fit's record to `FIT_SINK` as its fill ends; `FitsFile` buffers
-the records and writes them when the harness reports the holdout (`bko.evaluate.run`'s `after`
-hook), one JSON line per fit with `FIELDS` in order, the run's power reading and what holds the
-machine awake beside them. A bench run refuses on battery power, and on macOS holds `caffeinate`
-for its whole length (`held_awake`). ADR `tooling/out-of-lock-comparator-arms` holds the fields.
+`bko.baselines.bench` passes each fit's record to `FIT_SINK` as its fill ends, a failed fit's
+too; `FitsFile` writes and syncs it at once, one JSON line per fit with `FIELDS` in order, the
+run's power reading and what holds the machine awake beside them, so a run that stops keeps every
+fit it began. `log_fits` logs the closed file's lines and sha256. A bench run refuses on battery
+power, and on macOS holds `caffeinate` for its whole length (`held_awake`). ADR
+`tooling/out-of-lock-comparator-arms` holds the fields.
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
+import logging
 import os
 import subprocess  # ruff: ignore[suspicious-subprocess-import]
 import sys
@@ -21,9 +24,10 @@ from typing import IO, Final, Self
 
 from bko.baselines import bench
 from bko.evaluate.errors import EvaluationError
-from bko.evaluate.filling import Logged
 from bko.evaluate.launch import AWAKE, Power, on_battery
 
+
+logger = logging.getLogger(__name__)
 
 FIELDS: Final = (
     "kind",
@@ -33,6 +37,7 @@ FIELDS: Final = (
     "seed",
     "tool",
     "implementation",
+    "script_sha256",
     "requirements_sha256",
     "freeze_sha256",
     "weights",
@@ -41,17 +46,28 @@ FIELDS: Final = (
     "driver",
     "cuda",
     "torch",
+    "platform",
+    "machine",
+    "cpu_count",
     "threads",
     "power",
     "awake",
+    "started",
+    "ended",
+    "elapsed_seconds",
     "fit_seconds",
     "draw_seconds",
     "drawn_rows",
     "kept_rows",
     "short",
+    "error",
+    "log_bytes",
+    "log_tail",
     "versions",
 )
-"""A fit's line, in order: the fill it served, the tool's provenance, the host and the counts."""
+"""A fit's line, in order: the fill it served, the tool's provenance, the host, the times, the
+counts, and how it ended: `error` null for a finished fit, and the child's log's size and last
+lines either way."""
 
 KIND: Final = "fit"
 """Each line's `kind`."""
@@ -136,8 +152,7 @@ def held_awake(platform: str = sys.platform) -> Generator[str]:
 class FitsFile:
     """A fits file being written, created `O_EXCL` and 0600 when it opens.
 
-    `add` is `FIT_SINK`'s target: it buffers a fit's record; `write`, the harness's `after` hook,
-    writes the buffer once the holdout ends, so a holdout's lines land together.
+    `add` is `FIT_SINK`'s target: it writes a fit's record and syncs the file at once.
     """
 
     def __init__(self, path: Path, *, power: str, awake: str) -> None:
@@ -149,7 +164,6 @@ class FitsFile:
         """
         self.path = path
         self._host = {"power": power, "awake": awake}
-        self._buffer: list[Mapping[str, object]] = []
         descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         self._file: IO[str] = os.fdopen(descriptor, "w", encoding="utf-8")
 
@@ -163,11 +177,11 @@ class FitsFile:
         error: BaseException | None,
         trace: TracebackType | None,
     ) -> None:
-        """Close the file; a record a stopped holdout left in the buffer is not written."""
+        """Close the file."""
         self._file.close()
 
     def add(self, record: Mapping[str, object]) -> None:
-        """Buffer one fit's record, as `bko.baselines.bench` passes it to `FIT_SINK`.
+        """Write one fit's record, as `bko.baselines.bench` passes it to `FIT_SINK`, and sync.
 
         Raises:
             ValueError: If it lacks a field of `FIELDS` the runner supplies.
@@ -177,17 +191,21 @@ class FitsFile:
         if missing:
             msg = f"the fit record lacks {missing}"
             raise ValueError(msg)
-        self._buffer.append({name: line[name] for name in FIELDS})
-
-    def write(self, holdout: int, logged: Logged) -> None:
-        """Write the buffered records once `holdout` ends, then sync the file.
-
-        `logged` is the harness's record of the holdout's fills, which the hook's signature
-        carries; the fits are the records `add` buffered while the holdout ran.
-        """
-        del holdout, logged
-        for record in self._buffer:
-            self._file.write(json.dumps(record) + "\n")
-        self._buffer.clear()
+        self._file.write(json.dumps({name: line[name] for name in FIELDS}) + "\n")
         self._file.flush()
         os.fsync(self._file.fileno())
+
+
+def log_fits(path: Path) -> None:
+    """Log the closed fits file's `fits path=%s lines=%d sha256=%s`.
+
+    The scores are rendered before it runs, so a file it cannot read is logged as a WARNING
+    (`fits path=%s unread`) and the scores still go out.
+    """
+    try:
+        data = path.read_bytes()
+    except OSError as exc:
+        logger.warning("fits path=%s unread error=%s: %s", path, type(exc).__name__, exc)
+        return
+    digest = hashlib.sha256(data).hexdigest()
+    logger.info("fits path=%s lines=%d sha256=%s", path, data.count(b"\n"), digest)

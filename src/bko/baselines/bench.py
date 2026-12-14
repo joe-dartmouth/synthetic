@@ -7,16 +7,16 @@ the shortfall rule stay in the lock, and a row whose rounded measured value lies
 training split's range is rejected like a row outside its stratum; a conditional tool is asked
 stratum by stratum through `bko.baselines.bench_given.fill_given`, and each returned row is still
 keyed in the lock. A timeout, crash, malformed event or a drawn file that differs from its event
-is a `ToolError`, which the harness never retries. Each fit's provenance goes to `FIT_SINK` once
-its fill ends. ADR `tooling/out-of-lock-comparator-arms` records the contract.
+is a `ToolError`, which the harness never retries. Each fit's record goes to `FIT_SINK` once its
+fill ends, a failed fit's too, with its error and its log's last lines, and the fit's start, its
+`ready`, each draw and its end are logged (`bench fit`, `bench ready`, `bench draw`, `bench exit`,
+`bench failed`). ADR `tooling/out-of-lock-comparator-arms` records the contract.
 """
 
 from __future__ import annotations
 
-import hashlib
-import io
 import json
-import math
+import logging
 import re
 import tempfile
 import time
@@ -29,8 +29,10 @@ from typing import Final, Literal, NoReturn, Protocol
 
 import pandas as pd
 
+from bko.baselines import bench_files
+from bko.baselines.bench_files import CHILD_FIELDS, file_sha256, log_summary, log_tail
 from bko.baselines.bench_given import Given, fill_given, schema
-from bko.baselines.errors import BaselineError, OutputContractError, ShortfallError
+from bko.baselines.errors import ShortfallError, ToolError
 from bko.baselines.fills import fill_names
 from bko.baselines.records import Baseline, unit_weights, whole, within_split
 from bko.baselines.request import Method, Request
@@ -38,8 +40,10 @@ from bko.baselines.synthesizers import MAX_DRAWN_ROWS, fill, holding
 from bko.core.child import ChildError, Session, child_environment, thread_caps
 from bko.datasets.errors import DatasetError
 from bko.datasets.fetch import UrlOpener, default_data_dir, ensure, open_https
-from bko.datasets.frames import FrameSpec
 from bko.datasets.sources import Source
+
+
+logger = logging.getLogger(__name__)
 
 
 OFFLINE: Final[Mapping[str, str]] = MappingProxyType(
@@ -57,18 +61,6 @@ CPU: Final[Mapping[str, str]] = MappingProxyType({"CUDA_VISIBLE_DEVICES": ""})
 
 PROBE_SECONDS: Final = 600.0
 """The longest `fit.py --probe` may run."""
-
-CHILD_FIELDS: Final = (
-    "implementation",
-    "freeze_sha256",
-    "device",
-    "gpu",
-    "driver",
-    "cuda",
-    "torch",
-    "versions",
-)
-"""The fields a tool's provenance file must hold; the runner adds the rest of a fit's record."""
 
 REVISION: Final = re.compile(r"/resolve/([^/]+)/")
 """A Hugging Face file URL's revision."""
@@ -119,13 +111,6 @@ class BenchSpec:
         if not 1 <= self.limit <= MAX_DRAWN_ROWS:
             msg = f"{self.tool}: limit {self.limit} is outside [1, {MAX_DRAWN_ROWS}]"
             raise ValueError(msg)
-
-
-class ToolError(BaselineError):
-    """A comparator's child broke the contract: it timed out, crashed or wrote a bad event or file.
-
-    The harness never retries it (`bko.evaluate.filling.fill_arm`), so it stops the run.
-    """
 
 
 BENCH: Final[Mapping[Method, BenchSpec]] = MappingProxyType(
@@ -224,7 +209,7 @@ def bench_method(
 
 @dataclass(slots=True)
 class _Fit:
-    """One fill's fit of a tool and its draws, with what its provenance record reads."""
+    """One fill's fit of a tool and its draws, with what its record reads."""
 
     spec: BenchSpec
     spawn: Spawn
@@ -232,11 +217,15 @@ class _Fit:
     drawn_rows: int = 0
     draw_seconds: float = 0.0
     draws: int = 0
+    fit_seconds: float | None = None
+    names: tuple[int, str] = (-1, "none")
 
     def run(
         self, train: pd.DataFrame, request: Request, data_dir: Path | None, open_url: UrlOpener
     ) -> Baseline:
         """Fit and fill `request` in a child, pass the fit's record to `FIT_SINK`, and return.
+
+        A fit that raises passes its record too, with the error, before the error goes on.
 
         Raises:
             ToolError: If the tool's environment, weights or child break the contract.
@@ -244,33 +233,68 @@ class _Fit:
             OutputContractError: If a drawn row breaks the frame's codes or holds no value.
         """
         spec = self.spec
-        requirements = self._requirements()
-        weights = self._weights(data_dir, open_url)
-        with tempfile.TemporaryDirectory(prefix=f"bko-{spec.tool}-") as name:
-            added, short, fitted = self._session(train, request, Path(name), weights)
-        holdout, kind = fill_names()
-        record = {
-            **fitted,
-            "holdout": holdout,
-            "fill": kind,
+        self.names = fill_names()
+        record: dict[str, object] = {
+            "holdout": self.names[0],
+            "fill": self.names[1],
             "tool": spec.tool,
             "arm": spec.tool,
             "seed": request.seed,
-            "requirements_sha256": requirements,
-            "weights": [entry for _, entry in weights],
+            "requirements_sha256": file_sha256(self.tool_dir / "requirements.txt", spec.tool),
+            "script_sha256": file_sha256(self.tool_dir / "fit.py", spec.tool),
             "threads": spec.threads,
-            "draw_seconds": self.draw_seconds,
-            "drawn_rows": self.drawn_rows,
-            "kept_rows": len(added),
-            "short": None if short is None else dict(short.short),
+            **bench_files.host(),
         }
-        sink = FIT_SINK.get()
-        if sink is not None:
-            sink(record)
+        weights = self._weights(data_dir, open_url)
+        record["weights"] = [entry for _, entry in weights]
+        record["started"] = bench_files.utc_now()
+        started = time.perf_counter()
+        holdout, kind = self.names
+        logger.info(
+            "bench fit holdout=%d fill=%s tool=%s seed=%d device=%s threads=%d",
+            *(holdout, kind, spec.tool, request.seed, spec.device, spec.threads),
+        )
+        with tempfile.TemporaryDirectory(prefix=f"bko-{spec.tool}-") as name:
+            work = Path(name)
+            try:
+                added, short, fitted = self._session(train, request, work, weights)
+            except BaseException as exc:
+                error = f"{type(exc).__name__}: {exc}"
+                elapsed = time.perf_counter() - started
+                logger.warning(
+                    "bench failed holdout=%d fill=%s tool=%s elapsed=%.1f error=%s",
+                    *(holdout, kind, spec.tool, elapsed, error),
+                )
+                failed = {**dict.fromkeys(CHILD_FIELDS), "kept_rows": None, "short": None}
+                self._sink({**record, **failed}, error, started, work)
+                raise
+            kept = {"kept_rows": len(added), "short": None if short is None else dict(short.short)}
+            self._sink({**record, **fitted, **kept}, None, started, work)
         params = {**dict(spec.parameters), "device": spec.device, "threads": spec.threads}
         if short is not None:
             raise holding(short, train, params) from None
         return Baseline(added=added, weights=unit_weights(train), params=params)
+
+    def _sink(
+        self, record: dict[str, object], error: str | None, started: float, work: Path
+    ) -> None:
+        """Pass `record` to `FIT_SINK` with the fit's seconds, counts, end, error and log."""
+        size, lines = log_summary(work / "fit.log")
+        sink = FIT_SINK.get()
+        if sink is not None:
+            sink(
+                {
+                    **record,
+                    "fit_seconds": self.fit_seconds,
+                    "draw_seconds": self.draw_seconds,
+                    "drawn_rows": self.drawn_rows,
+                    "ended": bench_files.utc_now(),
+                    "elapsed_seconds": time.perf_counter() - started,
+                    "error": error,
+                    "log_bytes": size,
+                    "log_tail": lines,
+                }
+            )
 
     def _session(
         self,
@@ -283,36 +307,45 @@ class _Fit:
 
         Returns:
             The kept rows, the shortfall that holds them if the fill fell short, and the
-            provenance file's fields with the fit's seconds.
+            provenance file's fields.
         """
         spec = self.spec
         env = child_environment({**thread_caps(spec.threads), **OFFLINE, **self._device()})
         if spec.device == "cuda":
             self._probe(env, work)
         argv = self._argv(train, request, work, [path for path, _ in weights])
-        child = self.spawn(argv, env=env, log=work / "fit.log")
+        log = work / "fit.log"
+        child = self.spawn(argv, env=env, log=log)
+        started = time.perf_counter()
         try:
             ready = self._event(child, "ready", spec.fit_timeout)
+            seconds = ready["fit_seconds"]
+            self.fit_seconds = float(seconds) if isinstance(seconds, int | float) else None
+            logger.info(
+                "bench ready holdout=%d fill=%s tool=%s fit_seconds=%.1f",
+                *self.names,
+                spec.tool,
+                self.fit_seconds,
+            )
             added, short = self._fill(child, train, request, work)
             code = self._call(child.close, spec.draw_timeout)
+            logger.info(
+                "bench exit holdout=%d fill=%s tool=%s status=%d elapsed=%.1f",
+                *self.names,
+                spec.tool,
+                code,
+                time.perf_counter() - started,
+            )
             if code != 0:
-                self._fail(f"its child exited {code}")
-            provenance = self._provenance(work / "provenance.json")
+                self._fail(f"its child exited {code}\n{log_tail(log)}")
+            provenance = bench_files.provenance(work / "provenance.json", spec.device, spec.tool)
         finally:
             child.kill()
-        return added, short, {**provenance, "fit_seconds": ready["fit_seconds"]}
+        return added, short, provenance
 
     def _fail(self, problem: str) -> NoReturn:
         msg = f"{self.spec.tool}: {problem}"
         raise ToolError(msg)
-
-    def _requirements(self) -> str:
-        path = self.tool_dir / "requirements.txt"
-        try:
-            return hashlib.sha256(path.read_bytes()).hexdigest()
-        except OSError as exc:
-            msg = f"{self.spec.tool}: {path} unread: {exc}; run make {self.spec.tool}-env"
-            raise ToolError(msg) from exc
 
     def _weights(
         self, data_dir: Path | None, open_url: UrlOpener
@@ -344,13 +377,16 @@ class _Fit:
 
     def _probe(self, env: Mapping[str, str], work: Path) -> None:
         """Refuse a host whose tool environment's torch sees no CUDA."""
-        probe = self.spawn([*self._python(), "--probe"], env=env, log=work / "probe.log")
+        log = work / "probe.log"
+        probe = self.spawn([*self._python(), "--probe"], env=env, log=log)
         try:
             code = self._call(probe.close, PROBE_SECONDS)
         finally:
             probe.kill()
         if code != 0:
-            self._fail(f"the environment's torch sees no CUDA (probe exited {code})")
+            self._fail(
+                f"the environment's torch sees no CUDA (probe exited {code})\n{log_tail(log)}"
+            )
 
     def _argv(
         self, train: pd.DataFrame, request: Request, work: Path, weights: list[Path]
@@ -397,10 +433,16 @@ class _Fit:
             started = time.perf_counter()
             self._call(child.send, command)
             event = self._event(child, "drawn", spec.draw_timeout)
-            self.draw_seconds += time.perf_counter() - started
+            seconds = time.perf_counter() - started
+            self.draw_seconds += seconds
             self.drawn_rows += rows
-            drawn = whole(self._drawn(out, event, rows, frame), frame)
-            return drawn.loc[within_split(drawn, train, frame).all(axis="columns")]
+            drawn = whole(bench_files.drawn_rows(out, event, rows, frame, spec.tool), frame)
+            inside = drawn.loc[within_split(drawn, train, frame).all(axis="columns")]
+            logger.info(
+                "bench draw holdout=%d fill=%s tool=%s asked=%d returned=%d within=%d seconds=%.2f",
+                *(*self.names, spec.tool, rows, len(drawn), len(inside), seconds),
+            )
+            return inside
 
         try:
             if spec.conditional:
@@ -411,49 +453,8 @@ class _Fit:
             return exc.added, exc
         return added, None
 
-    def _drawn(
-        self, out: Path, event: Mapping[str, object], asked: int, frame: FrameSpec
-    ) -> pd.DataFrame:
-        """The drawn file's rows, once its bytes hash to the event's sha256 and fit the frame.
-
-        Raises:
-            ToolError: If the bytes differ, the file does not read as CSV, its row count is not
-                the event's or exceeds `asked`, or its columns are not the frame's.
-            OutputContractError: If a coded value or the label is outside its codes.
-        """
-        try:
-            data = out.read_bytes()
-        except OSError as exc:
-            self._fail(f"drawn file {out} unread: {exc}")
-        if hashlib.sha256(data).hexdigest() != event.get("sha256"):
-            self._fail(f"{out.name} does not hash to its drawn event's sha256")
-        try:
-            rows = pd.read_csv(io.BytesIO(data)) if data.strip() else pd.DataFrame()
-        except (ValueError, pd.errors.ParserError) as exc:
-            self._fail(f"{out.name} is not a CSV: {exc}")
-        if len(rows) != event.get("rows"):
-            self._fail(f"{out.name} holds {len(rows)} rows; its event says {event.get('rows')}")
-        if len(rows) > asked:
-            self._fail(f"{out.name} holds {len(rows)} rows for a draw of {asked}")
-        if list(rows.columns) != list(frame.columns):
-            self._fail(f"{out.name}'s columns are {list(rows.columns)}, not the frame's")
-        coded = {name: set(frame.codebook[name]) for name in frame.categorical}
-        for name, codes in {**coded, frame.label: set(frame.label_codes)}.items():
-            outside = sorted(set(rows[name].dropna()) - codes)
-            if outside:
-                msg = f"the output breaks its contract: {name} holds {outside}, outside its codes"
-                raise OutputContractError(msg)
-        return rows
-
     def _event(self, child: Child, kind: str, timeout: float) -> Mapping[str, object]:
-        event = self._call(child.event, timeout)
-        if event.get("event") != kind:
-            self._fail(f"expected a {kind} event, got {dict(event)}")
-        if kind == "ready":
-            seconds = event.get("fit_seconds")
-            if not _seconds(seconds):
-                self._fail(f"its ready event's fit_seconds is {seconds!r}")
-        return event
+        return bench_files.checked_event(self._call(child.event, timeout), kind, self.spec.tool)
 
     def _call[T](self, call: Callable[..., T], *args: object) -> T:
         """`call(*args)`, a child's failure raised as a `ToolError`."""
@@ -462,32 +463,3 @@ class _Fit:
         except ChildError as exc:
             msg = f"{self.spec.tool}: {exc}"
             raise ToolError(msg) from exc
-
-    def _provenance(self, path: Path) -> dict[str, object]:
-        """The fields `CHILD_FIELDS` names from the tool's provenance file.
-
-        Raises:
-            ToolError: If it is unreadable, not a JSON object, lacks a field, or names another
-                device than the spec's.
-        """
-        try:
-            found = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, ValueError) as exc:
-            self._fail(f"provenance file {path.name} unread: {exc}")
-        if not isinstance(found, dict):
-            self._fail(f"provenance file {path.name} is not a JSON object")
-        missing = [name for name in CHILD_FIELDS if name not in found]
-        if missing:
-            self._fail(f"provenance file {path.name} lacks {missing}")
-        if found["device"] != self.spec.device:
-            self._fail(f"provenance names device {found['device']!r}, not {self.spec.device!r}")
-        return {name: found[name] for name in CHILD_FIELDS}
-
-
-def _seconds(value: object) -> bool:
-    return (
-        isinstance(value, int | float)
-        and not isinstance(value, bool)
-        and math.isfinite(value)
-        and value >= 0
-    )
