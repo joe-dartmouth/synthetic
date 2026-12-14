@@ -306,7 +306,8 @@ def test_a_score_whose_fills_write_fails_still_scores_and_rows_draws_the_rest(
 def test_regenerated_bko_and_real_arms_are_not_kept(tmp_path, caplog, kind):
     folder = scored(tmp_path, caplog, KINDS[kind])
     assert not (folder / FILLS).exists()
-    assert "fills none" in caplog.messages
+    assert f"fills none path={folder / FILLS}" in caplog.messages
+    assert "fills off" not in caplog.messages
 
 
 @pytest.mark.parametrize(
@@ -373,10 +374,11 @@ def test_an_existing_fills_path_is_refused_before_any_download(tmp_path):
     assert path.read_text(encoding="utf-8") == "kept\n"
 
 
-def test_score_without_fills_logs_fills_none(tmp_path, caplog):
+def test_score_without_fills_logs_fills_off(tmp_path, caplog):
     folder = scored(tmp_path, caplog, KINDS["baseline"], fills=False)
     assert not (folder / FILLS).exists()
-    assert "fills none" in caplog.messages
+    assert "fills off" in caplog.messages
+    assert not [m for m in caplog.messages if m.startswith("fills none")]
 
 
 def test_a_fills_file_score_cannot_read_back_is_a_warning_and_the_scores_still_go_out(

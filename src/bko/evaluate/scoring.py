@@ -156,9 +156,9 @@ def _score(
     write that fails with `OSError` is a WARNING that stops the file and the run goes on, while a
     fill that fails its identity check (`IdentityError`) stops the run, as a contract break. The
     scores' row count and sha256 are logged, then, once a candidates file is closed, its path,
-    candidate lines and sha256, then the fills file's `fills path=%s lines=%d sha256=%s`, or
-    `fills none` when no fill was kept; a fills file it cannot read back is logged as a WARNING,
-    as a candidates file is, and the scores still go out.
+    candidate lines and sha256, then the fills file's `fills path=%s lines=%d sha256=%s`,
+    `fills none path=%s` when no fill was kept, or `fills off` with no `--fills`; a fills file it
+    cannot read back is logged as a WARNING, as a candidates file is, and the scores still go out.
     """
     experiment = named.experiment
     guided, direct = _arms(named, context)
@@ -191,13 +191,16 @@ def _score(
     logger.info("scores rows=%d sha256=%s", text.count("\n") - 1, digest)
     if args.candidates is not None:
         log_candidates(args.candidates)
+    if fills is None:
+        logger.info("fills off")
+        return text
     try:
-        kept = None if fills is None else fills.done()
+        kept = fills.done()
     except OSError as exc:
         logger.warning("fills path=%s unread error=%s: %s", args.fills, type(exc).__name__, exc)
     else:
         if kept is None:
-            logger.info("fills none")
+            logger.info("fills none path=%s", args.fills)
         else:
             logger.info("fills path=%s lines=%d sha256=%s", args.fills, *kept)
     return text

@@ -1127,10 +1127,10 @@ start or the supervisor cannot run.
   `fills holdout=%d arm=%s added=%d sha256=%s matches_arm=true` line per kept fill, once its
   holdout's lines are synced to disk, and, after the candidates line, a
   `fills path=%s lines=%d sha256=%s` line for the fills file (a file it cannot read back gets a
-  `fills path=%s unread error=%s: %s` WARNING, and the scores still go to stdout); a run with no
-  `--fills`, or one that keeps no fill, logs `fills none` there, and a run that stops after the
-  fills file exists logs a `fills partial path=%s holdouts=%d` WARNING, the holdouts kept before
-  the stop. A fills write that fails with `OSError` logs a `fills unwritten holdout=%d path=%s
+  `fills path=%s unread error=%s: %s` WARNING, and the scores still go to stdout); a run that
+  keeps no fill logs `fills none path=%s` there, a run with no `--fills` logs `fills off`, and a
+  run that stops after the fills file exists logs a `fills partial path=%s holdouts=%d` WARNING,
+  the holdouts kept before the stop. A fills write that fails with `OSError` logs a `fills unwritten holdout=%d path=%s
   error=%s: %s` WARNING and writes no later holdout; the file is cut back to the holdouts synced
   before it, or removed if it holds none (a cut that fails gets a `fills uncut path=%s error=%s:
   %s` WARNING), and the run goes on, so `rows` draws the fills it lacks. A path another process
