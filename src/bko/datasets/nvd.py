@@ -1,8 +1,8 @@
 """NVD CVE records, 2016 to 2023: one frame record per vulnerability, labelled by KEV membership.
 
-`load_nvd` reads each verified yearly feed (`bko.datasets.sources_security.NVD`) as gzip text
-capped at `JSON_LIMIT`, checks the text against NVD's published sha256 (`FEED_JSON_SHA256`), and
-parses its CVE JSON 2.0 records. `record_id` is the CVE year x 10^8 + its sequence. A record
+`load_nvd` reads each verified yearly feed (`bko.datasets.sources_security.NVD`) as gzip bytes
+capped at `JSON_LIMIT`, checks them against NVD's published sha256 (`FEED_JSON_SHA256`), and
+parses their CVE JSON 2.0 records. `record_id` is the CVE year x 10^8 + its sequence. A record
 enters unless NVD rejected it, and its CVSS metrics are its `Primary` `cvssMetricV31` entry, else
 its `Primary` `cvssMetricV30` entry; a record with neither, a `Secondary` one only included, is
 left out and counted. The label is 1 where `cisaExploitAdd` holds a value, the record's KEV
@@ -26,7 +26,7 @@ from typing import Any, Final
 
 import pandas as pd
 
-from bko.datasets.archive import gzip_text
+from bko.datasets.archive import gzip_bytes
 from bko.datasets.cells import LABEL
 from bko.datasets.errors import ContractError
 from bko.datasets.fetch import read_verified
@@ -356,9 +356,9 @@ def load_nvd(data_dir: Path, *, sources: Sequence[Source]) -> pd.DataFrame:
         ValueError: If `sources` is empty.
         UnavailableError: If a snapshot is absent.
         ContractError: If a feed contradicts its pin, holds more than `JSON_LIMIT` bytes, has no
-            published sha256 in `FEED_JSON_SHA256` or text whose sha256 differs from it, breaks
-            `parse_feed` or `frame_records`, a CVE is listed in two feeds, or the records hold
-            none or no KEV member.
+            published sha256 in `FEED_JSON_SHA256` or bytes whose sha256 differs from it, is not
+            UTF-8 text, breaks `parse_feed` or `frame_records`, a CVE is listed in two feeds, or
+            the records hold none or no KEV member.
     """
     if not sources:
         msg = "NVD reads one feed or more, not none"
@@ -367,12 +367,21 @@ def load_nvd(data_dir: Path, *, sources: Sequence[Source]) -> pd.DataFrame:
     feeds: list[pd.DataFrame] = []
     for source in sources:
         year = feed_year(source)
-        text = gzip_text(read_verified(source, data_dir), source, limit=JSON_LIMIT)
         published = FEED_JSON_SHA256.get(source.name)
-        found = hashlib.sha256(text.encode("utf-8")).hexdigest()
-        if published is None or found != published:
+        if published is None:
+            msg = f"{source.name}: FEED_JSON_SHA256 holds no published sha256 for its JSON"
+            raise ContractError(msg)
+        body = gzip_bytes(read_verified(source, data_dir), source, limit=JSON_LIMIT)
+        found = hashlib.sha256(body).hexdigest()
+        if found != published:
             msg = f"{source.name}: its JSON's sha256 is {found}, not NVD's published {published}"
             raise ContractError(msg)
+        try:
+            text = body.decode("utf-8")
+        except UnicodeDecodeError as exc:
+            msg = f"{source.name}: its JSON is not UTF-8 text: {exc}"
+            raise ContractError(msg) from exc
+        del body
         feeds.append(parse_feed(text, year=year))
     raw = pd.concat(feeds)
     if raw.index.has_duplicates:

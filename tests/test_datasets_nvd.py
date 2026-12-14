@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import dataclasses
 import gzip
+import hashlib
 import logging
 from pathlib import Path
 
@@ -11,7 +12,7 @@ import pandas as pd
 import pytest
 
 from bko.datasets import nvd
-from bko.datasets.archive import gzip_text
+from bko.datasets.archive import gzip_bytes
 from bko.datasets.cells import LABEL, cell_keys
 from bko.datasets.errors import ContractError
 from bko.datasets.frames import check_records, digest
@@ -33,6 +34,7 @@ from bko.datasets.nvd_frame import nvd_frame
 from bko.datasets.sources_security import NVD, NVD_RELEASE
 from bko.evaluate.experiment import Experiment
 from bko.evaluate.run import run
+from tests._datasets_fixtures import plant
 from tests._nvd_fixtures import (
     KEV,
     cve,
@@ -269,8 +271,17 @@ def test_an_inner_sha256_mismatch_is_refused(tmp_path: Path, monkeypatch) -> Non
     with pytest.raises(ContractError, match=r"its JSON's sha256 is [0-9a-f]{64}, not NVD's"):
         load_nvd(tmp_path, sources=sources)
     monkeypatch.setattr(nvd, "FEED_JSON_SHA256", {})
-    with pytest.raises(ContractError, match="not NVD's published None"):
+    with pytest.raises(ContractError, match=r"^nvd-2016-0: FEED_JSON_SHA256 holds no published"):
         load_nvd(tmp_path, sources=sources)
+
+
+def test_the_inner_sha256_is_of_the_decompressed_bytes(tmp_path: Path, monkeypatch) -> None:
+    body = b"\xff not utf-8"
+    source = feed_source(gzip.compress(body, mtime=0), 2016)
+    plant(tmp_path, source, gzip.compress(body, mtime=0))
+    monkeypatch.setattr(nvd, "FEED_JSON_SHA256", {source.name: hashlib.sha256(body).hexdigest()})
+    with pytest.raises(ContractError, match=r"^nvd-2016: its JSON is not UTF-8 text"):
+        load_nvd(tmp_path, sources=[source])
 
 
 def test_feeds_with_no_record_or_no_kev_member_are_refused(tmp_path: Path, monkeypatch) -> None:
@@ -288,19 +299,19 @@ def test_a_feed_file_name_without_its_year_is_refused(tmp_path: Path) -> None:
         load_nvd(tmp_path, sources=[])
 
 
-def test_gzip_text_refuses_a_stream_past_its_limit_before_reading_it_whole() -> None:
+def test_gzip_bytes_refuses_a_stream_past_its_limit_before_reading_it_whole() -> None:
     source = feed_source(b"", 2016)
     body = b"x" * 4096
-    assert gzip_text(gzip.compress(body), source, limit=len(body)) == body.decode()
+    assert gzip_bytes(gzip.compress(body), source, limit=len(body)) == body
+    with pytest.raises(ContractError, match=f"over the {len(body) - 1}-byte cap"):
+        gzip_bytes(gzip.compress(body), source, limit=len(body) - 1)
     truncated = gzip.compress(body * 64)[:-200]
     with pytest.raises(ContractError, match=r"cannot read the gzip stream: EOFError"):
-        gzip_text(truncated, source, limit=len(body) * 64)
+        gzip_bytes(truncated, source, limit=len(body) * 64)
     with pytest.raises(ContractError, match=f"over the {len(body)}-byte cap"):
-        gzip_text(truncated, source, limit=len(body))
+        gzip_bytes(truncated, source, limit=len(body))
     with pytest.raises(ContractError, match="cannot read the gzip stream"):
-        gzip_text(b"not gzip", source, limit=JSON_LIMIT)
-    with pytest.raises(ContractError, match="UnicodeDecodeError"):
-        gzip_text(gzip.compress(b"\xff\xfe"), source, limit=JSON_LIMIT)
+        gzip_bytes(b"not gzip", source, limit=JSON_LIMIT)
 
 
 def test_score_refuses_the_nvd_frame() -> None:

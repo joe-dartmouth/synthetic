@@ -14,7 +14,7 @@ import logging
 import pandas as pd
 import pytest
 
-from bko.datasets.archive import gzip_text
+from bko.datasets.archive import gzip_bytes
 from bko.datasets.fetch import default_data_dir, read_verified
 from bko.datasets.frames import FrameSpec, digest
 from bko.datasets.nvd import FEED_JSON_SHA256, JSON_LIMIT
@@ -61,8 +61,8 @@ def _no_fetch(url: str, timeout: float) -> io.BytesIO:
 def test_each_feed_is_the_pinned_bytes_and_nvds_json(source) -> None:
     data = read_verified(source, default_data_dir())
     assert hashlib.sha256(data).hexdigest() == source.sha256
-    text = gzip_text(data, source, limit=JSON_LIMIT)
-    assert hashlib.sha256(text.encode("utf-8")).hexdigest() == FEED_JSON_SHA256[source.name]
+    body = gzip_bytes(data, source, limit=JSON_LIMIT)
+    assert hashlib.sha256(body).hexdigest() == FEED_JSON_SHA256[source.name]
 
 
 def test_the_cohort_line_counts_each_standing() -> None:

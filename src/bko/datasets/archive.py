@@ -5,8 +5,8 @@ through it. `members` and `tar_members` read every member of a zip or a gzipped 
 pattern matches, in archive order, from memory, never extracting to disk:
 `bko.datasets.physionet2012` reads the PhysioNet 2012 sets through them. Each refuses a link, a
 device, an absolute or parent path, a name outside its pattern, a repeated name, a member over
-`MEMBER_LIMIT`, more than `TOTAL_LIMIT` bytes in all and a damaged archive. `gzip_text` reads a
-gzip stream's text under its caller's cap: `bko.datasets.nvd` reads NVD's yearly feeds through it.
+`MEMBER_LIMIT`, more than `TOTAL_LIMIT` bytes in all and a damaged archive. `gzip_bytes` reads a
+gzip stream's bytes under its caller's cap: `bko.datasets.nvd` reads NVD's yearly feeds through it.
 """
 
 from __future__ import annotations
@@ -48,9 +48,8 @@ ZIP_ERRORS: Final = (
 _TAR_ERRORS: Final = (tarfile.TarError, zlib.error, UnicodeDecodeError, EOFError, OSError)
 """What reading a damaged gzip stream, tar or non-UTF-8 member raises."""
 
-_GZIP_ERRORS: Final = (zlib.error, UnicodeDecodeError, EOFError, OSError)
-"""What reading a damaged or truncated gzip stream, or non-UTF-8 text, raises; `gzip.BadGzipFile`
-is an `OSError`."""
+_GZIP_ERRORS: Final = (zlib.error, EOFError, OSError)
+"""What reading a damaged or truncated gzip stream raises; `gzip.BadGzipFile` is an `OSError`."""
 
 
 def is_regular(info: zipfile.ZipInfo) -> bool:
@@ -80,26 +79,26 @@ def member_text(data: bytes, member: str, source: Source) -> str:
         raise ContractError(msg) from exc
 
 
-def gzip_text(data: bytes, source: Source, *, limit: int) -> str:
-    """Return the gzip `data` decompressed as UTF-8 text, refusing more than `limit` bytes.
+def gzip_bytes(data: bytes, source: Source, *, limit: int) -> bytes:
+    """Return the gzip `data` decompressed, refusing more than `limit` bytes.
 
     At most `limit` + 1 bytes are decompressed, so a stream past the cap is refused before the
     rest of it is read.
 
     Raises:
-        ContractError: If the stream decompresses to more than `limit` bytes, is damaged or
-            truncated, or its bytes are not UTF-8 text.
+        ContractError: If the stream decompresses to more than `limit` bytes, or is damaged or
+            truncated.
     """
     try:
         with gzip.GzipFile(fileobj=io.BytesIO(data)) as stream:
             body = stream.read(limit + 1)
-        if len(body) > limit:
-            msg = f"{source.name}: the gzip stream holds over the {limit}-byte cap"
-            raise ContractError(msg)
-        return body.decode("utf-8")
     except _GZIP_ERRORS as exc:
         msg = f"{source.name}: cannot read the gzip stream: {type(exc).__name__}: {exc}"
         raise ContractError(msg) from exc
+    if len(body) > limit:
+        msg = f"{source.name}: the gzip stream holds over the {limit}-byte cap"
+        raise ContractError(msg)
+    return body
 
 
 def _capped(data: bytes, member: str, where: str) -> bytes:
