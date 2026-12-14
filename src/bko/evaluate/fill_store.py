@@ -20,7 +20,7 @@ from typing import Final, Self
 
 import pandas as pd
 
-from bko.baselines.fills import CURRENT_FILL
+from bko.baselines.fills import CURRENT_FILL, Fill
 from bko.baselines.methods import Runner
 from bko.baselines.records import Baseline, unit_weights
 from bko.baselines.request import Method, Request
@@ -29,7 +29,7 @@ from bko.evaluate.experiment import PRIOR_SHIFT_ARM, REAL_ARM
 from bko.evaluate.filling import Logged, ReplayError
 from bko.evaluate.rows import RowsFile
 from bko.evaluate.rows_read import SCHEMA, Rows, RowsLine, frame_of, read_rows
-from bko.evaluate.run_folder import BKO, SCORES_LOG, Folder
+from bko.evaluate.run_folder import BKO, SCORES_LOG, Folder, base
 from bko.evaluate.shared import logged_params
 
 
@@ -56,8 +56,13 @@ def kept_arm(name: str) -> bool:
     unless it is a BKO arm, whose rows the candidates file holds, `REAL_ARM`, which adds the
     removed rows, or `REGENERATED`.
     """
-    base = name.removesuffix(REPLICA)
-    return base not in BKO and base != REAL_ARM and base not in REGENERATED
+    arm = base(name)
+    return arm not in BKO and arm != REAL_ARM and arm not in REGENERATED
+
+
+def fill_key(name: str, fill: Fill) -> tuple[int, str]:
+    """The holdout and `arm` line arm of `name`'s `fill`: `name`, with `REPLICA` on a replica."""
+    return fill.holdout, name if fill.kind == "gap" else f"{name}{REPLICA}"
 
 
 class FillsFile:
@@ -161,8 +166,8 @@ class StoredBaseline:
         if fill is None:
             msg = f"the stored baseline {self.name} runs inside a harness fill only"
             raise EvaluationError(msg)
-        arm = self.name if fill.kind == "gap" else f"{self.name}-replica"
-        key = (fill.holdout, arm)
+        key = fill_key(self.name, fill)
+        arm = key[1]
         self._tries[key] += 1
         line, logged = self._lines.get(key), self._folder.arms.get(key)
         if line is None or logged is None:
@@ -210,7 +215,7 @@ class KeptOrDrawn:
         fill = CURRENT_FILL.get()
         if fill is None:
             return self._stored(train, request)
-        key = (fill.holdout, self.name if fill.kind == "gap" else f"{self.name}{REPLICA}")
+        key = fill_key(self.name, fill)
         kept = key in self._kept
         if key not in self._seen:
             self._seen.add(key)
