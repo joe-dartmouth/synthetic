@@ -197,6 +197,28 @@ declaration could expand content the file does not hold.
 
 ## Consequences
 
+**The order, by commit.** The frame's code and rows are at `f2bc03d` (Add the NVD frame over CWE
+with the KEV label). The training split's count is recorded in the commit after it, before any gap
+listing or census ran: `CATALOG["nvd"].read` on the data root, fetching the eight release assets,
+then `split(records, seed=0, axes=frame.cell_axes).train`, as this command does:
+
+    uv run --no-sync python -c 'from bko.datasets.fetch import default_data_dir, open_https; from bko.datasets.frames import digest; from bko.datasets.split import split; from bko.ontology.catalog import CATALOG; records, frame = CATALOG["nvd"].read(default_data_dir(), open_url=open_https); train = split(records, seed=0, axes=frame.cell_axes).train; print(len(records), int(records["target"].sum()), digest(records), len(train), int(train["target"].sum()), round(float(train["target"].mean()), 4), digest(train))' </dev/null
+
+Run at `f2bc03d`, the loader's `cohort` line reads `records=142808 kev=895 v30=38607
+rejected=11469 secondary_only=11914 no_v3=900 overflow=63 dropped=77`: 142,808 records, 895 of
+them in KEV, 38,607 of them on the v3.0 fallback; 11,469 rejected CVEs, 11,914 with a Secondary v3
+metric only and 900 with no v3 metric are left out; 63 records name more than three weaknesses and
+lose 77 values. The records' digest is
+`0c0e060d025ba8dd7da8b9b7b6b598ab3616d57a8b38098d824ee76f59fd3dd8`. The training split holds
+114,247 records, 718 of them in KEV, a rate of 0.0063, digest
+`452a69fe856c7776e7adfd50624e0f6e673df3fbf5eebb0ba870a67631c6bc87`. The split is above Decision 9's
+floor of 5,000 records.
+
+**The release and the rows.** CWE 5.0 reads as 1,477 terms: 956 live and 28 obsolete weaknesses,
+310 live and 121 obsolete groupings, and 46 live and 16 obsolete views. Its 1,106 view-1000
+`ChildOf` relations give parents to 946 weaknesses and to no grouping or view. The code rows hold
+the 956 live weaknesses: 341 below 400, 359 from 400 to 999 and 256 from 1000 up.
+
 **Gained**: a non-health frame read from NVD's own bytes, held at their sha256 in the project's
 release, with a label every record defines, two coded axes that partition the records, and a
 hierarchy converted from CWE's published XML. **Accepted**: the project hosts NVD's feeds; KEV is
@@ -223,7 +245,10 @@ frame codes with no concept.
 
 - Owner: `src/bko/datasets/nvd.py`
 - Pinned by: `tests/test_datasets_nvd.py`, `tests/test_ontology_cwe.py`,
-  `tests/test_gaps_nvd.py` and `tests/test_datasets_sources.py`
+  `tests/test_gaps_nvd.py`, `tests/test_datasets_sources.py`, and, under `--releases`,
+  `tests/test_datasets_nvd_pinned.py` (the feeds' bytes, the `cohort` line, the records' and the
+  training split's counts and digests) and `tests/test_ontology_cwe_pinned.py` (the release's
+  entries, its hierarchy and the committed code rows)
 
 ## Reversal Conditions
 

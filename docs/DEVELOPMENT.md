@@ -263,7 +263,8 @@ root or to see the module's own code, run it directly:
   `severity` by `attack_vector`, and `bko.ontology.nvd_rows` holds its field rows on CWE, so
   `gaps nvd` and `contradictions --dataset nvd` read it through its catalog entry; `score` refuses
   it, since it names its own cell axes. `tests/test_datasets_nvd_pinned.py` checks the feeds'
-  sha256s and the records' and training split's counts ADR `research/nvd-frame` records; the gate
+  sha256s, the `cohort` line and the records' and training split's counts ADR
+  `research/nvd-frame` records; the gate
   skips it, and `--releases` runs it:
 
       uv run --no-sync pytest tests/test_datasets_nvd_pinned.py --releases -q -p no:cacheprovider --no-cov </dev/null
@@ -2121,7 +2122,13 @@ inside `.venv`:
   then `make format`. The command fetches the release into the data root if absent, writes
   nothing to stdout until the module text is complete, logs a closing
   `cwe codes part=... release=... version=... rows=N sha256=...` line, the sha256 of the bytes
-  written, and makes no API call.
+  written, and makes no API call. `tests/test_ontology_cwe_pinned.py` reads the release, checks its
+  entries and hierarchy against ADR `research/nvd-frame`, regenerates the three parts and compares
+  them with the committed ones; the gate skips it, and `--releases` runs it:
+
+      uv run --no-sync pytest tests/test_ontology_cwe_pinned.py --releases -q -p no:cacheprovider --no-cov </dev/null
+
+  It reads and never fetches, and an absent snapshot fails it.
 - **The generated occupation rows**: `bko.ontology.occupation_codes_low` and
   `bko.ontology.occupation_codes_high` map each `OCCP` code of the ACS cohort to the Occupation
   Ontology class its `SOCP` code reaches by SOC level, split at SOC major group 31 so each module
