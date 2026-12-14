@@ -14,7 +14,8 @@ on tree ensembles. Adversarial random forests ([`watson-2023`](../../literature.
 AISTATS 2023, PMLR 206:5357-5375) alternate a forest that tells real rows from synthetic ones with
 drawing from the forest's leaves. ForestDiffusion
 ([`jolicoeur-martineau-2023`](../../literature.md#tabular-generators), AISTATS 2024, PMLR
-238:1288-1296) trains gradient-boosted trees as the model of a diffusion or flow.
+238:1288-1296) trains gradient-boosted trees as the score function of a diffusion or the
+vector field of a flow.
 
 Read 2026-12-14 at their sources:
 
@@ -37,10 +38,13 @@ Read 2026-12-14 at their sources:
 Neither joins the lock (ADR
 [`tooling/out-of-lock-comparator-arms`](../tooling/out-of-lock-comparator-arms.md), Ruled Out).
 
-**Pilot measurements.** The tier rule in the Decision reads each tool's seconds `s`, fit plus the
-draws that fill, on E6 thin holdout 0 (`e12-thin`). Each pilot ran `scratchpad/pilot/pilot.py`
-at the branch's commit `da93840` on 2026-12-14, on a second machine, Linux on aarch64 with an
-NVIDIA GB10, on the CPU, one pilot at a time, each fit capped at 7200 s. The preflight at
+**Pilot measurements.** The tier rule in the Decision reads each tool's seconds `s`, the pilot's
+elapsed seconds (startup, fit and the draws that fill), on E6 thin holdout 0 (`e12-thin`). Each
+pilot started the tool's `bench/<tool>/fit.py` through the runner on holdout 0's retained rows,
+drew that holdout's fill and timed it from start to exit; the script that drove the pilots is not
+in the repository. Each ran at the branch's commit `da93840`, kept at `refs/pull/180/head` after
+its squash merge, on 2026-12-14, on a second machine, Linux on aarch64 with an NVIDIA GB10, on the
+CPU, one pilot at a time, each fit capped at 7200 s. The preflight at
 17:39:40Z read 20 cores; load average 4.45, 3.93, 2.46; 121 GB of memory, 100 GB available; and
 one other project's GPU process holding 15,369 MiB. Peer load is the load average and that
 process when each pilot started:
@@ -136,11 +140,14 @@ poor, and the unit asks for both.
 
 **Gained**: two modern tree-ensemble generators beside `bko-direct` on the frames E12 and E13
 read, with each fit's provenance in `fits.jsonl`.
-**Accepted**: a tool in the 10-holdout tier is read at an interval about 1.3 times as wide as
-one over 100; ForestDiffusion's fit grows with the encoded columns, the label classes and
-`duplicate_K`, and its fit on E6 runs past 2 h, its full time unmeasured; the source repository of ForestDiffusion carries
-no licence file of its own, so the wheel's MIT `LICENSE.txt` is the licence this project relies
-on.
+**Accepted**: a tool in the 10-holdout tier is read at a wider interval than one over 100. At
+equal contrast variance the corrected interval's half-width scales with t at n - 1 degrees of
+freedom times the square root of 1/n plus the held-out ratio, about 0.25 under the one-in-five
+test split, so 2.262 times the square root of 0.35 against 1.984 times the square root of 0.26,
+about 1.3 times as wide. ForestDiffusion's fit grows with the encoded columns, the label classes
+and `duplicate_K`, and its fit on E6 runs past 2 h, its full time unmeasured. The source
+repository of ForestDiffusion carries no licence file of its own, so the wheel's MIT
+`LICENSE.txt` is the licence this project relies on.
 
 ## Ruled Out
 
@@ -159,18 +166,21 @@ on.
   `bench/forest-diffusion/fit.py`, `bench/forest-diffusion/requirements.in`,
   `src/bko/evaluate/runs_comparators.py` (`COMPARATOR_RUNS`)
 - Pinned by: `tests/test_baselines_methods.py` (each tool's runner fills the common split's
-  quota through a fake child), `tests/test_repo_gate_bench.py` (each tool's files, Make pair and
-  `ruff.toml` entry), `tests/test_evaluate_comparator_runs.py` (each run's arms, attempts,
-  holdouts, slices and reference arm, and every earlier run unchanged); outside the gate, `bench/arf/tests/test_fit.py` and
-  `bench/forest-diffusion/tests/test_fit.py` (a real fit returns the asked rows with the frame's
-  columns, and one seed twice gives equal bytes) under `make arf-test` and
+  quota through a fake `fit.py` in its own interpreter), `tests/test_repo_gate_bench.py` (each
+  tool's files, Make pair and `ruff.toml` entry), `tests/test_bench_fit_scripts.py`
+  (ForestDiffusion's dummy grouping and ARF's clean-checkout check),
+  `tests/test_evaluate_comparator_runs.py` (each run's arms, attempts, holdouts, slices and
+  reference arm, and every earlier run unchanged); outside the gate, `bench/arf/tests/test_fit.py`
+  and `bench/forest-diffusion/tests/test_fit.py` (a real fit returns the asked rows with the
+  frame's columns, and one seed twice gives equal bytes) under `make arf-test` and
   `make forest-diffusion-test`
 
 ## Reversal Conditions
 
 A release of `arfpy` on PyPI calls `np.isin` where 0.1.1 calls `np.in1d`: the release can replace
-the commit. Or a pilot fit, rerun at the same commit on the same machine, lands on the other side
-of `100*s <= 48 h`: the tool's tier changes.
+the commit. Or a run's own `fits.jsonl` line for holdout 0 of its thin frame, its fit plus draw
+seconds at the run's commit, lands on the other side of `100*s <= 48 h`: the tool's tier
+changes.
 
 ## Related
 

@@ -860,7 +860,8 @@ to an absolute path; it defaults to `runs/` beside the code, and an empty value 
 launched from a frozen worktree, with `PYTHONPATH=<worktree>/src`, passes the main checkout's
 `runs/` as `--runs-dir`, because the worktree holds no `runs/`. It refuses a run id that is not a
 run of record (`RUN_ID`) of `<run>`'s entry, a run with no BKO arm, a folder that already holds
-`calls.jsonl`, `scores.csv`, `scores.log`, `holdout-candidates.jsonl` or `fills.jsonl`, and a
+`calls.jsonl`, `scores.csv`, `scores.log`, `holdout-candidates.jsonl`, `fills.jsonl` or
+`fits.jsonl`, and a
 machine that reports battery power or, on macOS, whose power `pmset -g batt` cannot read
 (elsewhere it cannot check and records `power=unchecked`). Otherwise it creates `scores.csv` and `scores.log` exclusively, so a
 second launch into the folder refuses, appends the launch line (`run=`, `dry_run=`, `rehearse=`,
@@ -870,8 +871,8 @@ power reading, the keep-awake and the command to `launch.log`, and starts `super
 --retries R --runs-dir <runs>` in its own session, held awake by `caffeinate -i -s` on macOS, with
 stdout and stderr in those two files; `--data-dir` is forwarded as an absolute path, and
 `--in-flight` when given. `supervise` is internal to `launch`: it runs `score <run> --log
-<folder>/calls.jsonl --candidates <folder>/holdout-candidates.jsonl --fills <folder>/fills.jsonl`
-as its child, with the same stdout and stderr (supervision, below). It appends the process id to `launch.log` as `pid=` and
+<folder>/calls.jsonl --candidates <folder>/holdout-candidates.jsonl --fills <folder>/fills.jsonl`,
+with `--fits <folder>/fits.jsonl` for a run with a bench arm, as its child, with the same stdout and stderr (supervision, below). It appends the process id to `launch.log` as `pid=` and
 prints the command that watches the folder (`tail -f <runs>/<run-id>/scores.log`, its path absolute;
 for `--rehearse`, `tail -f <runs>/<run-id>/rehearsal/scores.log`). When the process cannot start it
 appends `error=<type>: <message>` and then removes the two files; it also removes them when

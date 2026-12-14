@@ -46,9 +46,10 @@ in-lock runner, `bko.baselines.bench`, through one contract:
 - **The session.** The script fits once, then serves draws over JSON lines through
   `bench/common/session.py`'s `serve(fit, draw, draw_given=None)`, which uses the standard library
   alone, as does `bench/common/fit_script.py`, which holds the command line every script parses
-  and writes a CPU fit's provenance file. Each command on stdin is `{"draw": n, "out": path}`; a tool that conditions on column
-  values also receives `"given": {column: {"in": [codes]} | {"range": [low, high]}}`, which
-  `serve` passes to the script's `draw_given`. A command the session cannot read, a `given` of
+  and writes a CPU fit's provenance file. Each command on stdin is `{"draw": n, "out": path}`;
+  a tool that conditions on column values also receives
+  `"given": {column: {"in": [codes]} | {"range": [low, high]}}`, which `serve` passes to the
+  script's `draw_given`. A command the session cannot read, a `given` of
   another shape, or a `given` to a script with no `draw_given` ends the session with exit status
   2, its reason on stderr; a blank line is skipped. Events go to a private stream whose
   descriptor the parent passes in `BKO_EVENT_FD`: `ready` (with `fit_seconds`) once the fit
@@ -100,8 +101,9 @@ in-lock runner, `bko.baselines.bench`, through one contract:
   `bench/<tool>/upstream.lock` names, an https:// URL. `make <tool>-env` refuses an existing clone
   of another origin, fetches the commit into one that lacks it, and checks `git rev-parse HEAD`
   against it and that `git status` lists no file but bytecode; the tool's `fit.py` checks the
-  commit and the clean tree again before it imports the tool. Every weights file is a `bko.datasets.fetch` `Source` with its sha256, fetched by the parent
-  and verified before the script receives its path, and loaded from that local path.
+  commit and the clean tree again before it imports the tool. Every weights file is a
+  `bko.datasets.fetch` `Source` with its sha256, fetched by the parent and verified before the
+  script receives its path, and loaded from that local path.
 - **Environments.** Each bench environment is Python 3.12, with its own `ruff.toml`
   `per-file-target-version` entry; `requirements.in` names packages and `requirements.txt`, from
   `uv pip compile --universal --generate-hashes --python-version 3.12`, is the hashed set.
@@ -155,12 +157,16 @@ it.
   `src/bko/evaluate/fit_log.py`, `src/bko/evaluate/fill_store.py`
 - Pinned by: `tests/test_baselines_bench.py` (no credential in the child's environment, the fit
   timeout, no retry of a `ToolError`, the shortfall with partial rows, the output contract, a row
-  past the split's range rejected, equal
-  draw commands for one request, a drawn file's sha256, the CUDA probe, a weights file's sha256,
-  the conditional arm's stratum check and `given_of`), `tests/test_core_child.py` (the group
-  killed at the timeout, on an interrupt and after a clean exit; an event after 1 MB of stderr), `tests/test_bench_session.py` (the
-  session's events, exit codes and a fit's prints kept off the event stream),
-  `tests/test_baselines_bench_records.py` (a finished fit's host, script, times and log; a
+  past the split's range rejected, equal draw commands for one request, a drawn file's sha256,
+  the CUDA probe, a weights file's sha256, the conditional arm's stratum check and `given_of`),
+  `tests/test_baselines_bench_given.py`
+  (each band's edges, a fractional field's included, and the draw limit),
+  `tests/test_baselines_bench_files.py` (the provenance, drawn-file, event and environment
+  checks), `tests/test_core_child.py` (the group killed at the timeout, on an interrupt and
+  after a clean exit; an event after 1 MB of stderr; a signal's name), `tests/test_bench_session.py`
+  (the session's events, exit codes, malformed and blank lines, and a fit's prints kept off the
+  event stream), `tests/test_bench_contract.py` (a fake `fit.py` through the real session and
+  runner), `tests/test_baselines_bench_records.py` (a finished fit's host, script, times and log; a
   failed fit's record with its error and log), `tests/test_evaluate_fit_log.py` (one line per
   fit with every provenance field, written as it is added; a failed fit's line; `--fits`
   required and refused; refusal on battery), `tests/test_evaluate_launch.py` (`launch` passes
@@ -168,7 +174,9 @@ it.
   `tests/test_evaluate_fill_store.py`, `tests/test_evaluate_shared_kept.py` (`shared` reads kept
   fills and never fits a bench arm),
   `tests/test_repo_gate_bench.py` (each `bench/<tool>/` holds its files, a Make pair and a
-  `ruff.toml` entry; `fit.py` imports no `bko`); outside the gate, each
+  `ruff.toml` entry; `fit.py` imports no `bko` and parses the flags the runner passes; the
+  clone checks), `tests/test_bench_fit_scripts.py` (ARF's clean-checkout check); outside the
+  gate, each
   `bench/<tool>/tests/test_fit.py` under `make <tool>-test`
 
 ## Reversal Conditions

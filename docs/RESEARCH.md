@@ -513,8 +513,8 @@ the label bootstrap and `hb-marginals`, a multilevel model of each column
 [`jolicoeur-martineau-2023`][jolicoeur-martineau-2023], which run outside the lock at their
 authors' defaults and are read on removed-cell recall and, separately, on the fidelity of their
 rows in the removed cell (ADR
-[`research/tree-ensemble-comparators`](adr/research/tree-ensemble-comparators.md)). The control `prior-shift`
-adds no rows: it scores `none`'s fit with each requested subgroup's test logits moved to the
+[`research/tree-ensemble-comparators`](adr/research/tree-ensemble-comparators.md)). The control
+`prior-shift` adds no rows: it scores `none`'s fit with each requested subgroup's test logits moved to the
 subgroup's prevalence after the gap request's fill (ADR
 [`research/prior-shift-comparator`](adr/research/prior-shift-comparator.md)). AugMask
 [`kim-2026`][kim-2026], Cai and Ye's temporal method [`cai-2025`][cai-2025] and RoVTL
