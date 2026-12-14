@@ -8,9 +8,10 @@ are the release's names. ADR `research/nvd-frame` records the rows.
 
 from __future__ import annotations
 
+from types import MappingProxyType
 from typing import Final
 
-from bko.datasets.nvd import CWE_COLUMNS
+from bko.datasets.nvd import CWE_COLUMNS, ORDINALS
 from bko.datasets.sources_security import CWE_5_0
 from bko.ontology.cwe_codes_high import CWE_CODES as HIGH
 from bko.ontology.cwe_codes_low import CWE_CODES as LOW
@@ -21,7 +22,7 @@ from bko.ontology.schema import Codes, CweCode, FieldMapping
 CWE_CODES: Final[tuple[CweCode, ...]] = (*LOW, *MID, *HIGH)
 """Every live weakness of the pinned CWE release, in id order."""
 
-_POSITIONS: Final = dict(zip(CWE_COLUMNS, ("first", "second", "third"), strict=True))
+_POSITIONS: Final = MappingProxyType(dict(zip(CWE_COLUMNS, ORDINALS, strict=True)))
 
 
 def _weakness(row: CweCode, column: str) -> FieldMapping:

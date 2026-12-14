@@ -16,7 +16,9 @@ from bko.datasets.cells import LABEL, cell_keys
 from bko.datasets.errors import ContractError
 from bko.datasets.frames import check_records, digest
 from bko.datasets.nvd import (
+    COHORTS,
     CWE_COLUMNS,
+    ENTERING,
     FEATURES,
     JSON_LIMIT,
     NOTICE,
@@ -130,6 +132,22 @@ def test_secondary_only_rejected_and_unscored_records_are_left_out_and_counted(c
         "cohort dataset=nvd records=1 kev=0 v30=0 rejected=1 secondary_only=2 no_v3=1 "
         "overflow=0 dropped=0"
     )
+
+
+def test_each_raw_cohort_is_one_of_cohorts_and_the_entering_ones_follow_versions() -> None:
+    raw = parse_feed(
+        feed_text(
+            cve("2016-0001"),
+            cve("2016-0002", v31=[], v30=[entry(version="3.0")]),
+            cve("2016-0003", v31=[entry("Secondary")]),
+            cve("2016-0004", v31=[]),
+            cve("2016-0005", status="Rejected"),
+        ),
+        year=2016,
+    )
+    assert raw["cohort"].tolist() == ["v31", "v30", "secondary", "none", "rejected"]
+    assert set(raw["cohort"]) == set(COHORTS)
+    assert dict(ENTERING) == {"3.1": "v31", "3.0": "v30"}
 
 
 def test_kev_is_one_only_where_cisa_exploit_add_holds_a_value() -> None:

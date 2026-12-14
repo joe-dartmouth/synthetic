@@ -104,9 +104,25 @@ NVD_SOURCE: Final = "nvd@nist.gov"
 FEATURES: Final = (*METRICS, "cvss_version", *CWE_COLUMNS)
 """The frame's features, in record order."""
 
-COHORTS: Final = ("v31", "v30", "secondary", "none", "rejected")
+ORDINALS: Final = ("first", "second", "third")
+"""Each weakness slot's position, in `CWE_COLUMNS` order."""
+
+ENTERING: Final[Mapping[str, str]] = MappingProxyType(
+    {version: f"v{version.replace('.', '')}" for _, version in VERSIONS}
+)
+"""The cohort of a record whose `Primary` metric is of each `VERSIONS` version; it enters."""
+
+_SECONDARY: Final = "secondary"
+_NO_V3: Final = "none"
+_REJECTED: Final = "rejected"
+
+COHORTS: Final = (*ENTERING.values(), _SECONDARY, _NO_V3, _REJECTED)
 """Each raw record's standing: a `Primary` v3.1 or v3.0 metric enters; a `Secondary` v3 metric
 only, no v3 metric, or NVD's rejection leaves the record out."""
+
+if len(ORDINALS) != len(CWE_COLUMNS):
+    msg = f"the slot ordinals {ORDINALS} do not match CWE_COLUMNS {CWE_COLUMNS}"
+    raise RuntimeError(msg)
 
 _CVE: Final = re.compile(r"CVE-(?P<year>[0-9]{4})-(?P<sequence>[0-9]{4,8})")
 _CWE: Final = re.compile(r"CWE-(?P<number>[1-9][0-9]{0,5})")
@@ -193,7 +209,7 @@ def _raw(cve: dict[str, Any], name: str) -> tuple[object, ...]:
     kev = int(cve.get("cisaExploitAdd") is not None)
     blank = ("",) * len(METRICS)
     if cve.get("vulnStatus") == "Rejected":
-        return (name, "rejected", *blank, "", (), kev)
+        return (name, _REJECTED, *blank, "", (), kev)
     try:
         chosen, version, secondary = _chosen(cve.get("metrics", {}), name)
         weaknesses = tuple(
@@ -208,8 +224,8 @@ def _raw(cve: dict[str, Any], name: str) -> tuple[object, ...]:
         msg = f"{name}: a metric or weakness entry lacks a field: {type(exc).__name__}: {exc}"
         raise ContractError(msg) from exc
     if chosen is None:
-        return (name, "secondary" if secondary else "none", *blank, "", (), kev)
-    return (name, f"v{version.replace('.', '')}", *values, version, weaknesses, kev)
+        return (name, _SECONDARY if secondary else _NO_V3, *blank, "", (), kev)
+    return (name, ENTERING[version], *values, version, weaknesses, kev)
 
 
 def _chosen(metrics: dict[str, Any], name: str) -> tuple[dict[str, Any] | None, str, bool]:
@@ -283,7 +299,7 @@ def frame_records(raw: pd.DataFrame) -> pd.DataFrame:
     """
     rows = raw.sort_index(kind="stable")
     counts = rows["cohort"].value_counts()
-    kept = rows[rows["cohort"].isin(["v31", "v30"])]
+    kept = rows[rows["cohort"].isin(list(ENTERING.values()))]
     columns: dict[str, list[int]] = {name: [] for name in (*FEATURES, LABEL)}
     overflow = dropped = 0
     for values in kept.to_dict("records"):
@@ -307,10 +323,10 @@ def frame_records(raw: pd.DataFrame) -> pd.DataFrame:
         NVD_NAME,
         len(records),
         int(records[LABEL].sum()),
-        int(counts.get("v30", 0)),
-        int(counts.get("rejected", 0)),
-        int(counts.get("secondary", 0)),
-        int(counts.get("none", 0)),
+        int(counts.get(ENTERING["3.0"], 0)),
+        int(counts.get(_REJECTED, 0)),
+        int(counts.get(_SECONDARY, 0)),
+        int(counts.get(_NO_V3, 0)),
         overflow,
         dropped,
     )
