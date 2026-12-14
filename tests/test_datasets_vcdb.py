@@ -45,6 +45,10 @@ from tests._vcdb_fixtures import (
 )
 
 
+DEEP = 200_000
+"""A nesting depth past what the JSON parser recurses through."""
+
+
 def _records(*documents: dict) -> pd.DataFrame:
     return frame_records(validated(*documents))
 
@@ -133,10 +137,11 @@ def test_the_sector_of_an_industry(industry: str | None, expected: str) -> None:
 
 
 def test_the_sectors_are_censuss_twenty_then_multiple_and_unknown() -> None:
-    assert len(SECTORS) == 22
-    assert SECTORS[-2:] == ("multiple", "unknown")
-    assert {"31-33", "44-45", "48-49"} <= set(SECTORS)
-    assert not {"31", "32", "33", "44", "45", "48", "49"} & set(SECTORS)
+    expected = (
+        *("11", "21", "22", "23", "42", "51", "52", "53", "54", "55", "56", "61", "62", "71"),
+        *("72", "81", "92", "31-33", "44-45", "48-49", "multiple", "unknown"),
+    )
+    assert expected == SECTORS
 
 
 def test_the_size_table_splits_at_1000_employees() -> None:
@@ -193,14 +198,19 @@ def test_the_cohort_line_counts_each_share(caplog) -> None:
         incident(sub_source="covid19", disclosure="Potentially", industry=None),
         incident(kind="Near miss", employees=None, industry="5112;622"),
         incident(kind="False positive", assets=("S - Remote access", "S - Database")),
-        incident(notes="Encoded by AI", actions={"hacking": ["Quantum tunnelling"]}),
+        {
+            **incident(
+                notes="Encoded by AI", industry="99", actions={"hacking": ["Quantum tunnelling"]}
+            ),
+            "asset": {"assets": [{"variety": "S - Database"}, {"amount": 2}]},
+        },
     ]
     _records(*documents)
     assert caplog.messages == [
         (
             "cohort dataset=vcdb records=6 breach=5 duplicates=0 non_random=2 covid19=1 ai=2 "
-            "confirmed=3 suspected=1 near_miss=1 false_positive=1 sector_unknown=1 "
-            "sector_multiple=1 size_unknown=1 unlisted=2"
+            "confirmed=3 suspected=1 near_miss=1 false_positive=1 sector_unknown=2 "
+            "sector_unmapped=1 sector_multiple=1 size_unknown=1 unlisted=2 asset_no_variety=1"
         ),
         "unlisted dataset=vcdb field=action.hacking.variety value='Quantum tunnelling' incidents=1",
         "unlisted dataset=vcdb field=asset.assets.variety value='S - Remote access' incidents=1",
@@ -213,7 +223,10 @@ def test_a_later_byte_identical_copy_is_dropped_and_ids_are_positions(caplog) ->
     records = _records(incident(), copy, copy, incident(disclosure="No"))
     assert records.index.tolist() == [0, 1, 3]
     assert records.index.name == "record_id"
-    assert "duplicates=1" in caplog.messages[0]
+    assert caplog.messages[0] == (
+        f"duplicate dataset=vcdb member={VALIDATED_DIR}/I0002.json of={VALIDATED_DIR}/I0001.json"
+    )
+    assert "duplicates=1" in caplog.messages[1]
 
 
 def test_the_records_follow_stem_order_whatever_the_archive_order(tmp_path, monkeypatch) -> None:
@@ -236,6 +249,7 @@ def test_a_stem_repeated_ignoring_case_is_refused(tmp_path, monkeypatch) -> None
 
 
 def test_an_inner_digest_mismatch_is_refused(tmp_path, monkeypatch, caplog) -> None:
+    caplog.set_level(logging.INFO, logger="bko.datasets.vcdb")
     source = planted(tmp_path, monkeypatch, validated(incident()))
     monkeypatch.setattr(vcdb, "VALIDATED_SHA256", "0" * 64)
     with pytest.raises(
@@ -263,6 +277,8 @@ def test_the_selection_line_gives_the_members_and_their_digest(
         (b"\xff not UTF-8", "not UTF-8 JSON: UnicodeDecodeError"),
         (b"{not json", "not UTF-8 JSON: JSONDecodeError"),
         (b"[1, 2]", "holds list, not an incident object"),
+        pytest.param(b"[" * DEEP + b"]" * DEEP, "not UTF-8 JSON: RecursionError", id="deep"),
+        (b'{"a": 1, "a": 2}', "not UTF-8 JSON: ValueError: a JSON object repeats the key 'a'"),
         (incident(kind="Maybe"), "security_incident 'Maybe' is not one of"),
         (incident(employees="Huge"), "employee_count 'Huge' is not one of"),
         (incident(actions={"Hacking": ["SQLi"]}), "action category 'Hacking' is not one of"),
@@ -273,7 +289,14 @@ def test_the_selection_line_gives_the_members_and_their_digest(
         ({**incident(), "victim": {"industry": 622}}, "victim.industry is 622, not text"),
         ({**incident(), "victim": ["x"]}, r"victim.industry passes through \['x'\]"),
         ({**incident(), "action": ["hacking"]}, r"action is \['hacking'\], not an object"),
+        ({**incident(), "action": []}, r"action is \[\], not an object"),
         ({**incident(), "asset": {"assets": {"variety": "x"}}}, "asset.assets is .*, not a list"),
+        ({**incident(), "asset": {"assets": {}}}, r"asset.assets is \{\}, not a list"),
+        (
+            {**incident(), "asset": {"assets": ["x"]}},
+            r"asset.assets is \[.x.\], not a list of objects",
+        ),
+        ({**incident(), "asset": ["x"]}, r"asset.assets passes through \['x'\]"),
         ({**incident(), "asset": {"assets": [{"variety": 3}]}}, "asset.assets.variety is 3"),
         (
             {**incident(), "plus": {"analyst_notes": ["x"]}},
@@ -285,6 +308,38 @@ def test_a_malformed_incident_is_refused_naming_its_member(document, problem: st
     raw = document if isinstance(document, bytes) else body(document)
     with pytest.raises(ContractError, match=f"^{re.escape(VALIDATED_DIR)}/I0000.json: {problem}"):
         frame_records(validated(raw))
+
+
+@pytest.mark.parametrize(
+    "document",
+    [
+        {**incident(), "victim": None},
+        {**incident(), "action": None},
+        {**incident(), "action": {"hacking": None}},
+        {**incident(), "action": {"hacking": {"variety": None}}},
+        {**incident(), "asset": None},
+        {**incident(), "asset": {"assets": None}},
+        {**incident(), "asset": {"assets": [{"amount": 1}]}},
+    ],
+    ids=[
+        "victim-null",
+        "action-null",
+        "category-null",
+        "variety-null",
+        "asset-null",
+        "assets-null",
+        "asset-without-variety",
+    ],
+)
+def test_an_absent_step_reads_as_no_value(document: dict) -> None:
+    [row] = frame_records(validated(document)).to_dict("records")
+    flags = {column for column in (*ACTION_FLAGS, *ASSET_FLAGS) if row[column]}
+    expected = {action_column("hacking", "SQLi"), asset_column("S - Database")}
+    if document["victim"] is None:
+        assert (SECTORS[row["sector"]], SIZES[row["size"]]) == ("unknown", "unknown")
+    else:
+        assert flags < expected
+    assert flags <= expected
 
 
 def test_load_refuses_other_than_one_archive(tmp_path) -> None:
@@ -305,7 +360,7 @@ def test_the_frame_codes_every_field_and_crosses_its_own_axes(tmp_path, monkeypa
     assert frame is VCDB_FRAME
     assert frame.columns == (*FEATURES, LABEL)
     assert frame.features[:2] == ("sector", "size")
-    assert len(FEATURES) == 2 + len(ACTION_FLAGS) + len(ASSET_FLAGS)
+    assert len(FEATURES) == 281
     assert frame.cell_axes.columns == ("sector", "size", LABEL)
     assert frame.codebook["size"] == dict(enumerate(SIZES))
     assert frame.codebook[action_column("hacking", "SQLi")] == FLAG == {0: "no", 1: "yes"}

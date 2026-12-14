@@ -66,8 +66,10 @@ agent-instruction files among them, are never read.
 
 **2. The cohort.** One record per validated incident: every `security_incident` value enters, and
 the `cohort` line counts each. Members are taken in sorted file-stem order, and `record_id` is a
-member's position in it, from 0. A member whose bytes repeat an earlier member's is dropped and
-counted (`duplicates`); two stems equal ignoring case are refused. There is no sampling.
+member's position in it, from 0. A member whose bytes repeat an earlier member's is dropped,
+counted (`duplicates`) and logged on one `duplicate` line naming it and the member it repeats;
+two stems equal ignoring case are refused. An incident file that repeats a key in an object is
+refused. There is no sampling.
 
 **3. The label.** `target` is 1 when `attribute.confidentiality.data_disclosure` is `Yes`, and 0
 for `No`, `Potentially`, `Unknown` or an absent value.
@@ -77,12 +79,13 @@ digits among Census's twenty NAICS sectors, with 31-33, 44-45 and 48-49 each one
 those three ranges written as such; `00`, a code outside the twenty sectors and an unparseable
 code settle none. An incident whose value holds several `;`-separated codes takes their one
 sector when those that settle one agree, `multiple` when they span sectors, and `unknown` when
-none settles one or the value is absent. The values are coded in the order 11, 21, 22, 23, 31-33,
-42, 44-45, 48-49, 51, 52, 53, 54, 55, 56, 61, 62, 71, 72, 81, 92, `multiple`, `unknown`. The
-second axis is `size` from `victim.employee_count`: `small` for `Small`, `1 to 10`, `11 to 100`
-and `101 to 1000`; `large` for `Large` and every band from `1001 to 10000` up; `unknown` for
-`Unknown` or an absent value; any other value is refused. A gap listing's cell columns are
-`sector,size,target`.
+none settles one or the value is absent; the `cohort` line counts the unknown sectors whose value
+is given (`sector_unmapped`). The values are coded in the order 11, 21, 22, 23, 42, 51, 52, 53,
+54, 55, 56, 61, 62, 71, 72, 81, 92, 31-33, 44-45, 48-49, `multiple`, `unknown`: the single-code
+sectors in numeric order, then the three ranges. The second axis is `size` from
+`victim.employee_count`: `small` for `Small`, `1 to 10`, `11 to 100` and `101 to 1000`; `large` for
+`Large` and every band from `1001 to 10000` up; `unknown` for `Unknown` or an absent value; any
+other value is refused. A gap listing's cell columns are `sector,size,target`.
 
 **5. The fields.** The two axes, then one 0/1 flag per action variety and per asset variety the
 labels enumerate, `action_<category>_<variety>` and `asset_<variety>`, each name lowercased with
@@ -90,9 +93,10 @@ every run of other characters than letters and digits made one `_`. `bko.dataset
 holds the enumerations, copied from the labels in their order. A flag is 1 when the incident's
 `action.<category>.variety` list or one of its `asset.assets` entries names the variety. A
 variety the labels do not enumerate sets no flag, and the `cohort` line counts the incidents
-naming one (`unlisted`), with one `unlisted` line per value. An action category the labels do not
-name is refused. No other item enters: no actor, no vector, no timeline, no country, no
-attribute but the label, no impact and no discovery method.
+naming one (`unlisted`), with one `unlisted` line per value; an asset entry with no variety sets
+no flag, and the `cohort` line counts the incidents holding one (`asset_no_variety`). An action
+category the labels do not name is refused. No other item enters: no actor, no vector, no timeline,
+no country, no attribute but the label, no impact and no discovery method.
 
 **6. The hierarchy.** The release is `vcdb-labels.json` at the same commit, served from
 `raw.githubusercontent.com/vz-risk/VCDB/<commit>/vcdb-labels.json`, 110,482 bytes, sha256
@@ -171,13 +175,17 @@ this command does:
 
     uv run --no-sync python -c 'from bko.datasets.fetch import default_data_dir, open_https; from bko.datasets.frames import digest; from bko.datasets.split import split; from bko.ontology.catalog import CATALOG; records, frame = CATALOG["vcdb"].read(default_data_dir(), open_url=open_https); train = split(records, seed=0, axes=frame.cell_axes).train; print(len(records), int(records["target"].sum()), digest(records), len(train), int(train["target"].sum()), round(float(train["target"].mean()), 4), digest(train))' </dev/null
 
-Run at `5e030dc`, the loader's `selection` line reads `members=11730` with the digest of Decision
-1, and its `cohort` line reads `records=11728 breach=8558 duplicates=2 non_random=2704 covid19=25
-ai=693 confirmed=11617 suspected=102 near_miss=9 false_positive=0 sector_unknown=232
-sector_multiple=0 size_unknown=3071 unlisted=14`, followed by one `unlisted` line, the asset
-variety `S - Remote access` in 14 incidents: 11,728 records, 8,558 of them breaches, two later
-copies dropped; 2,704 non-random incidents, 25 of the `covid19` sub-source and 693 AI-encoded
-ones stay in. The records' digest is
+The loader's `selection` line reads `members=11730` with the digest of Decision 1. Two
+`duplicate` lines name the dropped copies, `001A011B-8C28-46B9-BA86-186C18213E1A.json` of
+`00163384-B4D7-46D5-9E6F-543DFB00F598.json` and `f100b661-46be-40f0-a2ea-d56a997cf0e1 2.json` of
+`f100b661-46be-40f0-a2ea-d56a997cf0e1.json`. The `cohort` line reads `records=11728 breach=8558
+duplicates=2 non_random=2704 covid19=25 ai=693 confirmed=11617 suspected=102 near_miss=9
+false_positive=0 sector_unknown=232 sector_unmapped=232 sector_multiple=0 size_unknown=3071
+unlisted=14 asset_no_variety=0`, followed by one `unlisted` line, the asset variety
+`S - Remote access` in 14 incidents: 11,728 records, 8,558 of them breaches, two later copies
+dropped; 2,704 non-random incidents, 25 of the `covid19` sub-source and 693 AI-encoded ones stay
+in. Each of the 232 unknown sectors is an industry given but settling no sector, and no asset
+entry lacks its variety. The records' digest is
 `31b0e6e24f7e5c818b1b6e45ffc10aad21cde24ba4eb74fba94afae7e86d42a8`. The training split holds
 9,380 records, 6,848 of them breaches, a rate of 0.7301, digest
 `bea7cff002f4c2e7b0c8ec4662cf475af26794028d98b0bb0847e81d54adffac`. The split is above Decision
@@ -236,8 +244,8 @@ than CWE's.
 - Owner: `src/bko/datasets/vcdb.py`
 - Pinned by: `tests/test_datasets_vcdb.py`, `tests/test_ontology_veris.py`,
   `tests/test_gaps_vcdb.py`, `tests/test_evaluate_vcdb.py`, `tests/test_datasets_sources.py`, and,
-  under `--releases`, `tests/test_datasets_vcdb_pinned.py` (the `selection` and `cohort` lines,
-  the records' and the training split's counts and digests) and
+  under `--releases`, `tests/test_datasets_vcdb_pinned.py` (the `selection`, `duplicate` and
+  `cohort` lines, the records' and the training split's counts and digests) and
   `tests/test_ontology_veris_pinned.py` (the labels' enumerations, the `veris parse` line and every
   row's term)
 

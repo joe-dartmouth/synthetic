@@ -12,7 +12,6 @@ from pathlib import Path
 import pytest
 
 from bko.datasets import vcdb
-from bko.datasets.vcdb import SECTORS, SIZES
 from bko.gaps.__main__ import Context, main
 from bko.ontology.catalog import CATALOG
 from tests._datasets_fixtures import pin
@@ -33,8 +32,8 @@ pytestmark = pytest.mark.filterwarnings("error::FutureWarning")
 SQLI = {"hacking": ["SQLi"]}
 XSS = {"hacking": ["XSS"], "social": ["Phishing"]}
 
-CELLS = len(SECTORS) * len(SIZES) * 2
-"""The grid: every sector, every size and both labels."""
+CELLS = 132
+"""The grid: 22 sectors, 3 sizes and both labels."""
 
 INCIDENTS = validated(
     *(
@@ -110,7 +109,8 @@ def test_gaps_vcdb_logs_its_records_and_its_split_once(tmp_path: Path, monkeypat
             (
                 "cohort dataset=vcdb records=48 breach=38 duplicates=0 non_random=0 covid19=0 "
                 "ai=0 confirmed=48 suspected=0 near_miss=0 false_positive=0 sector_unknown=12 "
-                "sector_multiple=0 size_unknown=16 unlisted=0"
+                "sector_unmapped=12 sector_multiple=0 size_unknown=16 unlisted=0 "
+                "asset_no_variety=0"
             ),
         ),
         ("bko.gaps", "data dataset=vcdb frame=vcdb records=48"),

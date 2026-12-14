@@ -15,6 +15,7 @@ import pytest
 
 from bko.datasets.fetch import default_data_dir
 from bko.datasets.frames import FrameSpec, digest
+from bko.datasets.sources_security import VCDB_COMMIT
 from bko.datasets.split import split
 from bko.datasets.vcdb import VALIDATED_SHA256
 from bko.ontology.catalog import CATALOG
@@ -49,6 +50,10 @@ def _loaded() -> tuple[pd.DataFrame, FrameSpec, tuple[str, ...]]:
     return records, frame, tuple(lines.messages)
 
 
+_MEMBER = f"VCDB-{VCDB_COMMIT}/data/json/validated"
+"""Where the archive holds the validated incidents."""
+
+
 def _no_fetch(url: str, timeout: float) -> io.BytesIO:
     msg = f"the pinned test fetches nothing: {url} ({timeout} s)"
     raise AssertionError(msg)
@@ -65,9 +70,18 @@ def test_the_cohort_line_counts_each_share() -> None:
     _, _, messages = _loaded()
     assert messages[1:] == (
         (
+            f"duplicate dataset=vcdb member={_MEMBER}/001A011B-8C28-46B9-BA86-186C18213E1A.json "
+            f"of={_MEMBER}/00163384-B4D7-46D5-9E6F-543DFB00F598.json"
+        ),
+        (
+            f"duplicate dataset=vcdb member={_MEMBER}/f100b661-46be-40f0-a2ea-d56a997cf0e1 2.json "
+            f"of={_MEMBER}/f100b661-46be-40f0-a2ea-d56a997cf0e1.json"
+        ),
+        (
             "cohort dataset=vcdb records=11728 breach=8558 duplicates=2 non_random=2704 "
             "covid19=25 ai=693 confirmed=11617 suspected=102 near_miss=9 false_positive=0 "
-            "sector_unknown=232 sector_multiple=0 size_unknown=3071 unlisted=14"
+            "sector_unknown=232 sector_unmapped=232 sector_multiple=0 size_unknown=3071 "
+            "unlisted=14 asset_no_variety=0"
         ),
         "unlisted dataset=vcdb field=asset.assets.variety value='S - Remote access' incidents=14",
     )

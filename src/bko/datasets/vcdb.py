@@ -1,13 +1,13 @@
 """VCDB's validated incidents: one frame record per security incident, labelled by breach.
 
 `load_vcdb` reads the members of the verified VCDB archive (`bko.datasets.sources_security.VCDB`)
-that `VALIDATED` matches, every other member skipped unread, and checks them against
+that `VALIDATED` matches, no other member handed on, and checks them against
 `VALIDATED_SHA256`, so the records do not depend on how GitHub compresses the archive. Each member
 is one incident's VERIS JSON. `record_id` is the member's position in sorted file-stem order, and a
 member whose bytes repeat an earlier one's is dropped and counted. Every incident enters. The label
-is 1 where `attribute.confidentiality.data_disclosure` is `BREACH`. A record holds the victim's
-NAICS sector (`sector`), its size (`size`), and one 0/1 flag per action and asset variety of
-`bko.datasets.vcdb_varieties`. The non-random incidents (`NON_RANDOM`), the `COVID19` sub-source
+is 1 where `attribute.confidentiality.data_disclosure` is `Yes` (`BREACH`). A record holds the
+victim's NAICS sector (`sector`), its size (`size`), and one 0/1 flag per action and asset variety
+of `bko.datasets.vcdb_varieties`. The non-random incidents (`NON_RANDOM`), the `COVID19` sub-source
 and the AI-encoded incidents (`AI_MARK`) stay in the records and are counted. ADR
 `research/vcdb-frame` records the frame.
 """
@@ -114,16 +114,17 @@ INCIDENTS: Final = ("Confirmed", "Suspected", "Near miss", "False positive")
 FEATURES: Final = (SECTOR, SIZE, *ACTION_FLAGS, *ASSET_FLAGS)
 """The frame's features, in record order."""
 
-_FLAG_INDEX: Final[Mapping[str, int]] = MappingProxyType(
+_FEATURE_INDEX: Final[Mapping[str, int]] = MappingProxyType(
     {name: position for position, name in enumerate(FEATURES)}
 )
+_CENSUS_VALUES: Final = frozenset(CENSUS_SECTORS.values())
 _DIGITS: Final = re.compile(r"[0-9]{2,6}")
 _ASSETS: Final = "asset.assets.variety"
 
 
 def _code_sector(code: str) -> str | None:
     """The sector of one NAICS code, a merged range as written, or None if it names none."""
-    if code in SECTORS[:-2]:
+    if code in _CENSUS_VALUES:
         return code
     if _DIGITS.fullmatch(code):
         return CENSUS_SECTORS.get(code[:2])
@@ -173,6 +174,8 @@ def selected(data: bytes, source: Source) -> list[tuple[str, bytes]]:
         ContractError: As `bko.datasets.archive.tar_selected`, or if two stems are one ignoring
             case, or the members' digest is not `VALIDATED_SHA256`.
     """
+    # The digest runs over sorted paths, as `VALIDATED_SHA256` is defined; the records follow
+    # sorted stems, so `record_id` does not depend on an extension's case.
     members = sorted(tar_selected(data, VALIDATED, source))
     digest = hashlib.sha256()
     for name, body in members:
@@ -238,7 +241,9 @@ def _varieties(document: Mapping[str, Any], name: str) -> Iterable[tuple[str, st
         ContractError: If an action category is not one `ACTION_VARIETIES` names, or a variety
             list, an action or an asset is malformed.
     """
-    actions = _field(document, "action", name) or {}
+    actions = _field(document, "action", name)
+    if actions is None:
+        actions = {}
     if not isinstance(actions, dict):
         msg = f"{name}: action is {actions!r}, not an object"
         raise ContractError(msg)
@@ -252,7 +257,9 @@ def _varieties(document: Mapping[str, Any], name: str) -> Iterable[tuple[str, st
         listed = ACTION_VARIETIES[category]
         for value in _texts(_field(document, path, name), path, name):
             yield path, value, action_column(category, value) if value in listed else None
-    assets = _field(document, "asset.assets", name) or []
+    assets = _field(document, "asset.assets", name)
+    if assets is None:
+        assets = []
     if not isinstance(assets, list) or not all(isinstance(asset, dict) for asset in assets):
         msg = f"{name}: asset.assets is {assets!r}, not a list of objects"
         raise ContractError(msg)
@@ -271,10 +278,13 @@ def frame_records(members: Sequence[tuple[str, bytes]]) -> pd.DataFrame:
     """Return the frame records of the incidents `members` hold, `record_id` each one's position.
 
     A member whose bytes repeat an earlier member's is dropped. A variety the pinned enumerations
-    lack sets no flag. Logs one `cohort` line: the records, the breaches, the dropped duplicates,
-    the non-random, `covid19` and AI-encoded incidents, the `security_incident` values, the
-    unknown and multiple sectors, the unknown sizes and the incidents holding an unlisted variety;
-    then one `unlisted` line per unlisted variety with the incidents holding it.
+    lack sets no flag. Logs one `duplicate` line per dropped member, naming the member it repeats;
+    then one `cohort` line: the records, the breaches, the dropped duplicates, the non-random,
+    `covid19` and AI-encoded incidents, the `security_incident` values, the unknown sectors, those
+    of them whose industry is given but settles no sector (`sector_unmapped`), the multiple
+    sectors, the unknown sizes, the incidents holding an unlisted variety and the incidents
+    holding an asset with no variety (`asset_no_variety`); then one `unlisted` line per unlisted
+    variety with the incidents holding it.
 
     Args:
         members: The selected members and their bytes, in sorted stem order.
@@ -287,7 +297,7 @@ def frame_records(members: Sequence[tuple[str, bytes]]) -> pd.DataFrame:
             not one of `INCIDENTS`, a field is of the wrong type, its size is not one of
             `EMPLOYEE_COUNTS`, or its action category is not one VERIS names.
     """
-    seen: set[str] = set()
+    seen: dict[str, str] = {}
     ids: list[int] = []
     rows: list[np.ndarray] = []
     counts: Counter[str] = Counter()
@@ -296,8 +306,9 @@ def frame_records(members: Sequence[tuple[str, bytes]]) -> pd.DataFrame:
         held = hashlib.sha256(body).hexdigest()
         if held in seen:
             counts["duplicates"] += 1
+            logger.info("duplicate dataset=%s member=%s of=%s", VCDB_NAME, name, seen[held])
             continue
-        seen.add(held)
+        seen[held] = name
         rows.append(_row(name, _document(name, body), counts, unlisted))
         ids.append(position)
     records = pd.DataFrame(
@@ -323,7 +334,9 @@ def _row(
         msg = f"{name}: security_incident {incident!r} is not one of {', '.join(INCIDENTS)}"
         raise ContractError(msg)
     counts[incident] += 1
-    found_sector = sector(_text(document, "victim.industry", name))
+    industry = _text(document, "victim.industry", name)
+    found_sector = sector(industry)
+    counts["sector_unmapped"] += found_sector == UNKNOWN and bool((industry or "").strip())
     try:
         found_size = size(_text(document, "victim.employee_count", name))
     except ContractError as exc:
@@ -338,9 +351,12 @@ def _row(
         if column is None:
             missing.add((path, value))
         else:
-            row[_FLAG_INDEX[column]] = 1
+            row[_FEATURE_INDEX[column]] = 1
     unlisted.update(missing)
     counts["unlisted"] += bool(missing)
+    # `_varieties` has checked that `asset.assets` is absent or a list of objects.
+    assets = cast("list[dict[str, Any]]", _field(document, "asset.assets", name) or [])
+    counts["asset_no_variety"] += any(asset.get("variety") is None for asset in assets)
     disclosure = _text(document, "attribute.confidentiality.data_disclosure", name)
     row[-1] = int(disclosure == BREACH)
     sub_source = _text(document, "plus.sub_source", name)
@@ -350,10 +366,25 @@ def _row(
     return row
 
 
+def unique_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    """The object of a JSON object's `pairs`: an `object_pairs_hook` refusing a repeated key.
+
+    Raises:
+        ValueError: If a key repeats, naming the first repeat.
+    """
+    held: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in held:
+            msg = f"a JSON object repeats the key {key!r}"
+            raise ValueError(msg)
+        held[key] = value
+    return held
+
+
 def _document(name: str, body: bytes) -> Mapping[str, Any]:
     try:
-        document = json.loads(body.decode("utf-8"))
-    except (UnicodeDecodeError, ValueError) as exc:
+        document = json.loads(body.decode("utf-8"), object_pairs_hook=unique_keys)
+    except (ValueError, RecursionError) as exc:
         msg = f"{name}: not UTF-8 JSON: {type(exc).__name__}: {exc}"
         raise ContractError(msg) from exc
     if not isinstance(document, dict):
@@ -366,7 +397,7 @@ def _log(records: pd.DataFrame, counts: Counter[str], unlisted: Counter[tuple[st
     logger.info(
         "cohort dataset=%s records=%d breach=%d duplicates=%d non_random=%d covid19=%d ai=%d "
         "confirmed=%d suspected=%d near_miss=%d false_positive=%d sector_unknown=%d "
-        "sector_multiple=%d size_unknown=%d unlisted=%d",
+        "sector_unmapped=%d sector_multiple=%d size_unknown=%d unlisted=%d asset_no_variety=%d",
         VCDB_NAME,
         len(records),
         int(records[LABEL].sum()),
@@ -376,9 +407,11 @@ def _log(records: pd.DataFrame, counts: Counter[str], unlisted: Counter[tuple[st
         counts["ai"],
         *(counts[incident] for incident in INCIDENTS),
         counts[f"sector {UNKNOWN}"],
+        counts["sector_unmapped"],
         counts[f"sector {MULTIPLE}"],
         counts[f"size {UNKNOWN}"],
         counts["unlisted"],
+        counts["asset_no_variety"],
     )
     for (path, value), incidents in sorted(unlisted.items()):
         logger.info(
