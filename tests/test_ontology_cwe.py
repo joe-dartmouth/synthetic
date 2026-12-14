@@ -200,6 +200,14 @@ def test_load_cwe_reads_the_zips_member_and_releases_dispatch_to_it(tmp_path: Pa
     assert load_cwe(source, tmp_path).version == "5.0"
 
 
+def test_a_renamed_xml_release_with_no_reader_is_refused(tmp_path: Path) -> None:
+    data = archive(LADDER, member="cwec_v5.0.xml")
+    source = dataclasses.replace(pin(data, "cwe-renamed"), filename="cwec_v5.0.xml.zip")
+    opener = RoutingOpener({source.url: data})
+    with pytest.raises(ContractError, match=r"^cwe-renamed: cwec_v5\.0\.xml\.zip is not OBO"):
+        load_releases({"CWE": source}, tmp_path, open_url=opener)
+
+
 def test_weakness_codes_are_the_live_weaknesses_by_id() -> None:
     rows = weakness_codes(parse_cwe(LADDER, name="cwe"))
     assert rows == (

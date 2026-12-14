@@ -3,7 +3,8 @@
 The loader in `bko.ontology.obo` never fetches; the commands of `bko.ontology` and `bko.gaps`
 fetch through `load_releases`, which logs each release's identity. An OWL-only release is
 converted to OBO first (`bko.ontology.convert`). A release in another format is read by its
-reader in `READERS`, keyed by its source's name; every other release is OBO.
+reader in `READERS`, keyed by its source's name; every other release is OBO, and one whose file
+name ends `XML_SUFFIX` with no reader is refused before it is fetched.
 """
 
 from __future__ import annotations
@@ -15,6 +16,7 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Final
 
+from bko.datasets.errors import ContractError
 from bko.datasets.fetch import UrlOpener, ensure
 from bko.datasets.sources import Source
 from bko.datasets.sources_security import CWE_5_0
@@ -30,6 +32,9 @@ READERS: Final[Mapping[str, Callable[[Source, Path], Ontology]]] = MappingProxyT
     {CWE_5_0.name: load_cwe}
 )
 """The reader of each release that is not OBO, by its source's name: CWE's XML catalog."""
+
+XML_SUFFIX: Final = ".xml.zip"
+"""The file name ending of a zipped XML release, which no OBO reader reads."""
 
 
 def load_releases(
@@ -54,8 +59,14 @@ def load_releases(
         Each prefix's release, in prefix order.
 
     Raises:
+        ContractError: If a release's file name ends `XML_SUFFIX` and `READERS` names no reader
+            for it.
         DatasetError: As `bko.datasets.fetch.ensure`, `load_ontology` and `convert`.
     """
+    for source in sources.values():
+        if source.filename.endswith(XML_SUFFIX) and source.name not in READERS:
+            msg = f"{source.name}: {source.filename} is not OBO, and READERS names no reader for it"
+            raise ContractError(msg)
     logger.info("parser pronto %s", importlib.metadata.version("pronto"))
     ontologies: dict[str, Ontology] = {}
     for prefix, source in sorted(sources.items()):
