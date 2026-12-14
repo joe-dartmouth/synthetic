@@ -218,6 +218,27 @@ def test_score_without_fills_logs_fills_none(tmp_path, caplog):
     assert "fills none" in caplog.messages
 
 
+def test_a_fills_file_score_cannot_read_back_is_a_warning_and_the_scores_still_go_out(
+    tmp_path, caplog, monkeypatch
+):
+    def unreadable(self: FillsFile) -> tuple[int, str] | None:
+        raise PermissionError(13, "Permission denied", str(self.path))
+
+    monkeypatch.setattr(FillsFile, "done", unreadable)
+    folder = scored(tmp_path, caplog, KINDS["baseline"])
+    assert (folder / "scores.csv").read_text(encoding="utf-8").startswith("holdout,")
+    path = folder / FILLS
+    warning = f"fills path={path} unread error=PermissionError: [Errno 13] Permission denied: "
+    assert [
+        r.getMessage()
+        for r in caplog.records
+        if r.levelno == logging.WARNING and "fills " in r.getMessage()
+    ] == [f"{warning}'{path}'"]
+    assert not [
+        m for m in caplog.messages if m.startswith(("fills none", f"fills path={path} lines="))
+    ]
+
+
 def test_a_fills_path_another_flag_names_is_refused_before_any_download(tmp_path):
     ctx, opener = context(scripted())
     log = tmp_path / "calls.jsonl"

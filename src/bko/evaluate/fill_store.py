@@ -113,7 +113,11 @@ class FillsFile:
         self._rows.write(holdout, kept, arms={(holdout, fill.name): fill.line for fill in kept})
 
     def done(self) -> tuple[int, str] | None:
-        """The fill lines written and the file's sha256; None if the file was never created."""
+        """The fill lines written and the file's sha256; None if the file was never created.
+
+        Raises:
+            OSError: If the file cannot be read back.
+        """
         if self._rows.holdouts == 0:
             return None
         return self._rows.stored, hashlib.sha256(self.path.read_bytes()).hexdigest()

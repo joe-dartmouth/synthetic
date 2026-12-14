@@ -155,7 +155,8 @@ def _score(
     each holdout's kept fills go to the fills file as it ends (`bko.evaluate.fill_store`). The
     scores' row count and sha256 are logged, then, once a candidates file is closed, its path,
     candidate lines and sha256, then the fills file's `fills path=%s lines=%d sha256=%s`, or
-    `fills none` when no fill was kept.
+    `fills none` when no fill was kept; a fills file it cannot read back is logged as a WARNING,
+    as a candidates file is, and the scores still go out.
     """
     experiment = named.experiment
     guided, direct = _arms(named, context)
@@ -188,11 +189,15 @@ def _score(
     logger.info("scores rows=%d sha256=%s", text.count("\n") - 1, digest)
     if args.candidates is not None:
         log_candidates(args.candidates)
-    kept = None if fills is None else fills.done()
-    if kept is None:
-        logger.info("fills none")
+    try:
+        kept = None if fills is None else fills.done()
+    except OSError as exc:
+        logger.warning("fills path=%s unread error=%s: %s", args.fills, type(exc).__name__, exc)
     else:
-        logger.info("fills path=%s lines=%d sha256=%s", args.fills, *kept)
+        if kept is None:
+            logger.info("fills none")
+        else:
+            logger.info("fills path=%s lines=%d sha256=%s", args.fills, *kept)
     return text
 
 
