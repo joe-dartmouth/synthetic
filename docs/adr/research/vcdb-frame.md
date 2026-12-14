@@ -222,31 +222,39 @@ entry lacks its variety. The records' digest is
 `bea7cff002f4c2e7b0c8ec4662cf475af26794028d98b0bb0847e81d54adffac`. The split is above Decision
 10's floor of 5,000 records.
 
-**The release and the check.** The labels read as 296 terms, 179 action and 100 asset varieties.
-`uv run --no-sync python -m bko.ontology check`, run at `5e030dc`, exited 0, its log ending
+**The release and the check.** The labels read as 296 terms, 179 action and 100 asset varieties,
+with 48 links kept and 2 left out. `uv run --no-sync python -m bko.ontology check`, run at
+`75bf439` (Apply the VCDB frame review's documentation fixes), exited 0, its log ending
 `checked 2056 rows: 0 disagree`, the 279 VCDB rows among them. The release tests,
-`tests/test_datasets_vcdb_pinned.py`, `tests/test_ontology_veris_pinned.py` and
-`tests/test_ontology_pinned_releases.py` under `--releases`, pass at `1a5060c`.
+`tests/test_datasets_vcdb_pinned.py`, `tests/test_ontology_veris_pinned.py`,
+`tests/test_datasets_nvd_pinned.py`, `tests/test_ontology_cwe_pinned.py` and
+`tests/test_ontology_pinned_releases.py` under `--releases`, pass at `75bf439`. At `75bf439` the
+count command above prints the same records, training split and digests: the links, the
+`duplicate` lines and the cohort line's added counts change no record.
 
-**The gap listing and the census, after the count, at `1a5060c`.** The gap listing is run `d1-20`,
-`uv run --no-sync python -m bko.gaps vcdb` into `runs/d1-20/gaps-vcdb.csv` and
-`runs/d1-20/gaps-vcdb.log`, exit 0, its `versions` line reading `dirty=false`, closing
-`gaps rows=42940 sha256=ac5931e9d608b7d58890fb38a8715dd034d6544e969fbf8b438b5f51381df359`:
-per-subgroup 33,632 rows, population-level 65 gaps in each of the 132 cells, frequency-aware 659
+**The gap listing and the census, after the count.** The gap listing is run `d1-21`, at `75bf439`,
+`uv run --no-sync python -m bko.gaps vcdb` into `runs/d1-21/gaps-vcdb.csv` and
+`runs/d1-21/gaps-vcdb.log`, exit 0, its `versions` line reading `dirty=false`, closing
+`gaps rows=42914 sha256=06e1c51eb24c7917389cf38059e588a3b151fa116daa349c97c826bd4b71bbde`:
+per-subgroup 33,632 rows, population-level 65 gaps in each of the 132 cells, frequency-aware 633
 rows, and 69 cells below the count threshold of 20, 9 of them empty. Its `scope` line reads
-`classes=295 statements=293`. Its csv sha256 is
-`ac5931e9d608b7d58890fb38a8715dd034d6544e969fbf8b438b5f51381df359` and its log sha256
-`9eb75833c5ee4bc6a446ea8966aacb2321272b0ce30d59b1820eadfe63874692`; its `split` line gives the
+`classes=295 statements=293`: a kept link replaces its child's statement under its category, so
+the count of statements holds. Its csv sha256 is
+`06e1c51eb24c7917389cf38059e588a3b151fa116daa349c97c826bd4b71bbde` and its log sha256
+`ba649e2836dcc34b08954310c7a85d9014117ebee69a9bb4c171a7e72e461849`; its `split` line gives the
 test fingerprint `51fa4651bb8642926fcff3bffeaf391073fd16c48c4ce02a4eae08afb8ab82af`. The census is
-run `d2-19`, `uv run --no-sync python -m bko.evaluate contradictions --dataset vcdb` into
-`runs/d2-19/contradictions.csv` and `runs/d2-19/contradictions.log`, exit 0, its `versions` line
-reading `dirty=false`, over the training split above, 279 field rows, digest
-`9fd39c4a094e3e02f9d4069a582b4fdf2bd8a5fc2a83d601f5312fc2ec9f14fd`, and no `is_a` pair among the
-mapped terms, since each is a variety and none is another's ancestor; 123 of the 132 cells
-examined: `census kind=narrow-without-broad` 0, `child-share-above-parent` 0, `empty-cell` 9,
-`all-show` 22 and `code-overlap` 0. Its csv sha256 is
-`a5cc62c387532f4c66590f53024a004b82c16736cd6488168527703efb924d40` and its log sha256
-`9f14a04acdc92da4ad739451e6b71b7f81e65eeaf2b2d2e6d7adae19010e6898`.
+run `d2-20`, at `75bf439`, `uv run --no-sync python -m bko.evaluate contradictions --dataset vcdb`
+into `runs/d2-20/contradictions.csv` and `runs/d2-20/contradictions.log`, exit 0, its `versions`
+line reading `dirty=false`, over the training split above, 279 field rows, digest
+`9fd39c4a094e3e02f9d4069a582b4fdf2bd8a5fc2a83d601f5312fc2ec9f14fd`, `pairs=48`, one per kept
+link; 123 of the 132 cells examined: `census kind=narrow-without-broad` 2,
+`child-share-above-parent` 0, `empty-cell` 9, `all-show` 22 and `code-overlap` 0. The two
+`narrow-without-broad` findings are `P - End-user`, in 30 training records, 2 of them without
+`P - End-user or employee`, and `P - Other employee`, in 9, 1 of them without it; in every
+other pair, each record flagging the child also flags its parent. Its csv sha256 is
+`6e741bc200835c9a91d0c6fc0e47c8b6bab594fd36eab1f04e2d64f1f2f0eb94` and its log sha256
+`5bd3c0bf0b7d17ddffbacb40102a077ee88c9e4756d4f4be6825de692d1fcc52`. Runs `d1-20` and `d2-19`, at
+`1a5060c`, read the labels as a flat tree and are superseded by these.
 [`EVIDENCE.md`](../../EVIDENCE.md) keeps the runs' rows.
 
 **Gained**: a non-health frame read from the incidents' own bytes at one commit, held at their
