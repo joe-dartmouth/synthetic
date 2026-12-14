@@ -51,7 +51,9 @@ from tests.test_evaluate_shared import FORMAT, rescorer
 pytestmark = pytest.mark.filterwarnings("error::FutureWarning")
 
 
-def scored(tmp_path: Path, caplog, kind: Kind, *, fills: bool = True) -> Path:
+def scored(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture, kind: Kind, *, fills: bool = True
+) -> Path:
     """Run `score` over `kind`'s run into a folder, with `--fills` unless told not; return it.
 
     The folder holds `scores.csv` and `scores.log` as `run_folder` writes them.
@@ -175,7 +177,7 @@ def test_the_harness_keeps_a_holdouts_fills_before_a_stop_between_holdouts_can_f
     assert events == [e for seed in light.holdout_seeds for e in (f"after {seed}", "on_holdout")]
 
 
-def logged_fills(holdout: int, *names: str, added=None) -> Logged:
+def logged_fills(holdout: int, *names: str, added: pd.DataFrame | None = None) -> Logged:
     """A holdout's `Logged` holding one fill per name of `names`."""
     rows = added if added is not None else records(UCI_FRAME, 2)
     return Logged(None, [filled(rows, holdout=holdout, name=name) for name in names])
