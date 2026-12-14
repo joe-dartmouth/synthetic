@@ -1432,7 +1432,15 @@ start or the supervisor cannot run.
   and E13's controls with the arms `none`, `real`, `bko-direct` and `bko-direct-2`, candidate
   `bko-direct-2` against `bko-direct` and `none`, no replica, `quota_rule` `expected-size`,
   `REFERENCE` `bko-direct`) and their slices `<run>a` to `<run>j`, sliced as E6's are;
-  `docs/EVIDENCE.md`, E23, describes them. `RUNS` also holds P1's runs,
+  `docs/EVIDENCE.md`, E23, describes them. `RUNS` holds B6's runs, `b6-<tool>-thin` and
+  `b6-<tool>-empty` on E6's frame and `b6-<tool>-synthea` on E3's for each tool `arf` and
+  `forest-diffusion` (`bko.evaluate.runs_comparators.COMPARATOR_RUNS`: E12's thin and empty runs
+  and E13's controls with the arms `none`, `real`, `bko-direct` and the tool, candidate
+  `bko-direct` against the tool and `none`, no replica, `attempts` 1, `REFERENCE` `bko-direct`),
+  `arf`'s on 100 holdouts in slices `<run>a` to `<run>j` and `forest-diffusion`'s on holdouts 0
+  to 9 in slices `<run>a` to `<run>e`, by ADR
+  [`research/tree-ensemble-comparators`](adr/research/tree-ensemble-comparators.md), Decision 7;
+  `docs/EVIDENCE.md`, B6, describes them. `RUNS` also holds P1's runs,
   `p1-id` on `tableshift-id` and `p1-ood` on `tableshift-ood` (`bko.evaluate.runs_published.P1`: E1
   on ten holdouts with the comparison set, the classical synthesizers, the Bayesian network,
   TabDDPM, the label bootstrap and the candidate `bko-direct`, a replica for every row-adding arm

@@ -38,17 +38,28 @@ Neither joins the lock (ADR
 [`tooling/out-of-lock-comparator-arms`](../tooling/out-of-lock-comparator-arms.md), Ruled Out).
 
 **Pilot measurements.** The tier rule in the Decision reads each tool's seconds `s`, fit plus the
-draws that fill, on E6 thin holdout 0 (`e12-thin`), under a 2-hour cap per pilot fit. None is
-taken:
+draws that fill, on E6 thin holdout 0 (`e12-thin`). Each pilot ran `scratchpad/pilot/pilot.py`
+at the branch's commit `da93840` on 2026-12-14, on a second machine, Linux on aarch64 with an
+NVIDIA GB10, on the CPU, one pilot at a time, each fit capped at 7200 s. The preflight at
+17:39:40Z read 20 cores; load average 4.45, 3.93, 2.46; 121 GB of memory, 100 GB available; and
+one other project's GPU process holding 15,369 MiB. Peer load is the load average and that
+process when each pilot started:
 
-| Tool | Frame | Date | Machine | Threads | Peer load | Fit seconds | Draw seconds | Rows drawn | Rows kept | Short strata | Tier |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| `arf` | `e12-thin` | not taken | | | | | | | | | |
-| `arf` | `e13-controls` | not taken | | | | | | | | | |
-| `forest-diffusion` | `e12-thin` | not taken | | | | | | | | | |
-| `forest-diffusion` | `e13-controls` | not taken | | | | | | | | | |
+| Tool | Frame | Threads | Peer load | Fit seconds | Draw seconds | Rows drawn | Rows kept | Short strata | Elapsed seconds | Tier |
+|---|---|---|---|---|---|---|---|---|---|---|
+| `arf` | `e12-thin` | 1 | 4.25, 3.89, 2.46; 15,369 MiB | 316.45 | 126.16 | 200,000 | 1,250 | none | 444.5 | 100 holdouts, 10 slices |
+| `arf` | `e13-controls` | 1 | 2.04, 2.48, 2.32; 15,369 MiB | 0.75 | 1.82 | 10,000 | 15 | none | 3.4 | ARF's |
+| `forest-diffusion` | `e12-thin` | 8 | 2.03, 2.47, 2.32; 15,369 MiB | over 2 h | | | | | 7200.6 | 10 holdouts, 5 slices |
+| `forest-diffusion` | `e13-controls` | 8 | 38.73, 39.99, 39.98; 29,287 MiB | 306.36 | 1.44 | 10,000 | 15 | none | 309.7 | ForestDiffusion's |
 
-No `b6` run is registered, and no frame is recorded unsupported or short for either tool.
+ARF on `e12-thin` trained on 54,177 rows for a quota of 1,250 in `6-7/male/1`, with peak
+resident memory of 1,231 MB in the pilot and 1,510 MB in its children. Its `s` of 444.5 s gives
+`100*s` of 12.3 h, within 48 h, so ARF takes 100 holdouts in 10 slices. ForestDiffusion's fit on
+`e12-thin` reached the cap and the runner stopped it with a tool error (exit 3); its tool log is
+empty, so no step count is recorded, and it takes 10 holdouts in 5 slices. Each tool's tier holds
+on all three of its frames, `e12-thin`'s, `e12-empty`'s and `e13-controls`', since the rule
+reads the E6 thin pilot alone; the `e13-controls` pilots show each tool fits and fills on
+Synthea. No frame is recorded unsupported or short for either tool.
 
 ## Decision Drivers
 
@@ -99,7 +110,11 @@ We will run **`arf` and `forest-diffusion` as comparator arms outside the lock**
    holdouts in 10 slices; otherwise 10 holdouts, `holdout_seeds=tuple(range(10))`, in 5 slices. A
    pilot fit past its 2-hour cap is in the 10-holdout tier. Each fit's timeout is the shared
    604800 s ceiling; a fit past it is recorded did-not-finish at the authors' settings on that
-   frame, with the progress its log shows.
+   frame, with the progress its log shows. By the pilots, `arf` takes 100 holdouts in 10
+   slices and `forest-diffusion` 10 in 5, on each of its three frames, as
+   `bko.evaluate.runs_comparators.COMPARATOR_RUNS` registers them (`b6-<tool>-thin`,
+   `b6-<tool>-empty` and `b6-<tool>-synthea`, each sliced), with `bko-direct` as their privacy
+   reference arm.
 8. **Readings.** Removed-cell recall, the prediction reading, and `truth`'s fidelity measures over
    the removed cell, the correlation-fidelity reading, each read separately, with `privacy`.
 
@@ -123,7 +138,7 @@ poor, and the unit asks for both.
 read, with each fit's provenance in `fits.jsonl`.
 **Accepted**: a tool in the 10-holdout tier is read at an interval about 1.3 times as wide as
 one over 100; ForestDiffusion's fit grows with the encoded columns, the label classes and
-`duplicate_K`, and its time on E6 is unmeasured; the source repository of ForestDiffusion carries
+`duplicate_K`, and its fit on E6 runs past 2 h, its full time unmeasured; the source repository of ForestDiffusion carries
 no licence file of its own, so the wheel's MIT `LICENSE.txt` is the licence this project relies
 on.
 
@@ -141,10 +156,12 @@ on.
 ## Enforcement
 
 - Owner: `src/bko/baselines/bench.py` (`BENCH`), `bench/arf/fit.py`, `bench/arf/upstream.lock`,
-  `bench/forest-diffusion/fit.py`, `bench/forest-diffusion/requirements.in`
+  `bench/forest-diffusion/fit.py`, `bench/forest-diffusion/requirements.in`,
+  `src/bko/evaluate/runs_comparators.py` (`COMPARATOR_RUNS`)
 - Pinned by: `tests/test_baselines_methods.py` (each tool's runner fills the common split's
   quota through a fake child), `tests/test_repo_gate_bench.py` (each tool's files, Make pair and
-  `ruff.toml` entry); outside the gate, `bench/arf/tests/test_fit.py` and
+  `ruff.toml` entry), `tests/test_evaluate_comparator_runs.py` (each run's arms, attempts,
+  holdouts, slices and reference arm, and every earlier run unchanged); outside the gate, `bench/arf/tests/test_fit.py` and
   `bench/forest-diffusion/tests/test_fit.py` (a real fit returns the asked rows with the frame's
   columns, and one seed twice gives equal bytes) under `make arf-test` and
   `make forest-diffusion-test`

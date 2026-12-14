@@ -31,6 +31,7 @@ from bko.evaluate.named_run import (
     NamedRun,
     holdout_slices,
 )
+from bko.evaluate.runs_comparators import COMPARATOR_RUNS
 from bko.evaluate.runs_diabetes import (
     E6_ARMS,  # ruff: ignore[unused-import]  (re-exported)
     E6_ASKED,  # ruff: ignore[unused-import]  (re-exported)
@@ -352,6 +353,7 @@ RUNS: Final[Mapping[str, NamedRun]] = MappingProxyType(
         **_slices("e23", "empty", E23_EMPTY),
         "e23-synthea": NamedRun(E23_SYNTHEA, SETTINGS, Dataset.SYNTHEA),
         **holdout_slices(E23_SYNTHEA, E6_SLICES, SETTINGS, Dataset.SYNTHEA, "e23-synthea"),
+        **COMPARATOR_RUNS,
         "p1-id": NamedRun(P1, SETTINGS, Dataset.TABLESHIFT_ID),
         "p1-ood": NamedRun(P1, SETTINGS, Dataset.TABLESHIFT_OOD),
         "p1-id-partial": NamedRun(P1_PARTIAL, SETTINGS, Dataset.TABLESHIFT_ID),
@@ -369,9 +371,10 @@ microaggregation runs `e20-*`, the quota sweep `e21-*`, the automatic-mapping ru
 family on its own mapping's dataset, the two-holdout slices `p1-id-partiala` to `p1-id-partiale` and
 `p1-ood-partiala` to `p1-ood-partiale` of TableShift's partial-replica runs, the CRC ACS runs
 `p4-ma`, `p4-tx` and `p4-national` on their excerpts, the composite arm's runs `e23-thin*`,
-`e23-empty*` and, on Synthea, `e23-synthea*`, TableShift's `p1-id` and `p1-ood` and their
-partial-replica runs `p1-id-partial` and `p1-ood-partial`, and SynthEval's `p2`, each family's
-experiment saying what it is. A variant adds its own entry in its own change,
+`e23-empty*` and, on Synthea, `e23-synthea*`, the tree-ensemble comparators' runs `b6-arf-*`
+and `b6-forest-diffusion-*` (`bko.evaluate.runs_comparators`), TableShift's `p1-id` and
+`p1-ood` and their partial-replica runs `p1-id-partial` and `p1-ood-partial`, and SynthEval's
+`p2`, each family's experiment saying what it is. A variant adds its own entry in its own change,
 with its arms, candidate, comparators and ceiling."""
 
 

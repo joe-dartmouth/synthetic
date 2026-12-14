@@ -434,6 +434,12 @@ KEYS: Final[tuple[str, ...]] = (
     "p4-tx",
     "p4-national",
     *(f"e23-{run}{letter}" for run in ("thin", "empty", "synthea") for letter in ("", *LETTERS)),
+    *(f"b6-arf-{run}{letter}" for run in ("thin", "empty", "synthea") for letter in ("", *LETTERS)),
+    *(
+        f"b6-forest-diffusion-{run}{letter}"
+        for run in ("thin", "empty", "synthea")
+        for letter in ("", *LETTERS[:5])
+    ),
     "p1-id",
     "p1-ood",
     "p1-id-partial",
@@ -445,5 +451,5 @@ E10's pilots, E10's PRAM-only runs, the control runs E12 and E13, the donor-limi
 tree-share runs E15, the conditional `is_a` runs E16, the coherent free-field runs E17, P3's
 removal fractions, the synthetic-share runs E18, the matched knowledge controls E19, the
 microaggregation runs E20, the quota sweep E21, the automatic-mapping runs E22, P1's partial
-runs' two-holdout slices, P4's CRC runs, the composite arm's runs E23, P1's runs, P1's
-partial-replica runs and P2's."""
+runs' two-holdout slices, P4's CRC runs, the composite arm's runs E23, the tree-ensemble
+comparators' runs B6, P1's runs, P1's partial-replica runs and P2's."""
