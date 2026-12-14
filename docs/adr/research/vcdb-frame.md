@@ -163,6 +163,32 @@ rather than inventing a term.
 
 ## Consequences
 
+**The order, by commit.** The frame's code and rows are at `5e030dc` (Add the VCDB frame over the
+VERIS enumerations). The training split's count is recorded at the commit titled "Record the VCDB
+frame's training split count", before any gap listing or census ran: `CATALOG["vcdb"].read` on the
+data root, fetching the archive, then `split(records, seed=0, axes=frame.cell_axes).train`, as
+this command does:
+
+    uv run --no-sync python -c 'from bko.datasets.fetch import default_data_dir, open_https; from bko.datasets.frames import digest; from bko.datasets.split import split; from bko.ontology.catalog import CATALOG; records, frame = CATALOG["vcdb"].read(default_data_dir(), open_url=open_https); train = split(records, seed=0, axes=frame.cell_axes).train; print(len(records), int(records["target"].sum()), digest(records), len(train), int(train["target"].sum()), round(float(train["target"].mean()), 4), digest(train))' </dev/null
+
+Run at `5e030dc`, the loader's `selection` line reads `members=11730` with the digest of Decision
+1, and its `cohort` line reads `records=11728 breach=8558 duplicates=2 non_random=2704 covid19=25
+ai=693 confirmed=11617 suspected=102 near_miss=9 false_positive=0 sector_unknown=232
+sector_multiple=0 size_unknown=3071 unlisted=14`, followed by one `unlisted` line, the asset
+variety `S - Remote access` in 14 incidents: 11,728 records, 8,558 of them breaches, two later
+copies dropped; 2,704 non-random incidents, 25 of the `covid19` sub-source and 693 AI-encoded
+ones stay in. The records' digest is
+`31b0e6e24f7e5c818b1b6e45ffc10aad21cde24ba4eb74fba94afae7e86d42a8`. The training split holds
+9,380 records, 6,848 of them breaches, a rate of 0.7301, digest
+`bea7cff002f4c2e7b0c8ec4662cf475af26794028d98b0bb0847e81d54adffac`. The split is above Decision
+10's floor of 5,000 records.
+
+**The release and the check.** The labels read as 296 terms, 179 action and 100 asset varieties.
+`uv run --no-sync python -m bko.ontology check`, run at `5e030dc`, exited 0, its log ending
+`checked 2056 rows: 0 disagree`, the 279 VCDB rows among them. The release tests,
+`tests/test_datasets_vcdb_pinned.py`, `tests/test_ontology_veris_pinned.py` and
+`tests/test_ontology_pinned_releases.py` under `--releases`, pass.
+
 **Gained**: a non-health frame read from the incidents' own bytes at one commit, held at their
 digest whatever the archive's compression, with a label every incident defines, two coded axes
 that partition the records, and a hierarchy converted from VCDB's own VERIS labels.
@@ -189,8 +215,10 @@ than CWE's.
 - Owner: `src/bko/datasets/vcdb.py`
 - Pinned by: `tests/test_datasets_vcdb.py`, `tests/test_ontology_veris.py`,
   `tests/test_gaps_vcdb.py`, `tests/test_evaluate_vcdb.py`, `tests/test_datasets_sources.py`, and,
-  under `--releases`, `tests/test_ontology_veris_pinned.py` (the labels' enumerations, the
-  `veris parse` line and every row's term)
+  under `--releases`, `tests/test_datasets_vcdb_pinned.py` (the `selection` and `cohort` lines,
+  the records' and the training split's counts and digests) and
+  `tests/test_ontology_veris_pinned.py` (the labels' enumerations, the `veris parse` line and every
+  row's term)
 
 ## Reversal Conditions
 
