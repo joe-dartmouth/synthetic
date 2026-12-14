@@ -657,8 +657,11 @@ WARNINGs, and these, at INFO unless named:
 - `rows holdout=%d stored=%d differing=%d subsampled=true|false`, per holdout: the fill lines
   stored, the `rows differing` lines logged, and whether the holdout trains on more than 50,000
   rows.
-- `rows done holdouts=%d stored=%d sha256=%s`, last, once the store is closed: the holdouts and
-  fill lines stored, and the store's sha256.
+- `rows done holdouts=%d stored=%d sha256=%s`, once the store is closed: the holdouts and fill
+  lines stored, and the store's sha256.
+- `rows fills used kept=%d drawn=%d unused=%d`, last: the kept arms' fills read from
+  `fills.jsonl`, those drawn, and the file's lines never read, at WARNING when any is unread, as
+  a fills file of other holdouts or arms leaves.
 - `rows partial path=%s holdouts=%d`, at WARNING, when the run stops after the store exists: the
   holdouts stored before the stop.
 

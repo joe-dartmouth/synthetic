@@ -15,6 +15,7 @@ import logging
 import os
 from collections import Counter
 from collections.abc import Mapping
+from dataclasses import dataclass, field
 from pathlib import Path
 from types import TracebackType
 from typing import Final, Self
@@ -224,13 +225,32 @@ class StoredBaseline:
         return Baseline(added, unit_weights(train), logged_params(logged))
 
 
+@dataclass(slots=True)
+class Sources:
+    """The fills of kept arms a `rows` run read from its kept lines and those it drew."""
+
+    kept: set[tuple[int, str]] = field(default_factory=set)
+    drawn: set[tuple[int, str]] = field(default_factory=set)
+
+    def log(self, lines: int) -> None:
+        """Log `rows fills used kept=%d drawn=%d unused=%d` against the `lines` kept lines.
+
+        It is a WARNING when a kept line went unread, which a fills file of another run's
+        holdouts or arms would leave.
+        """
+        unused = lines - len(self.kept)
+        level = logging.WARNING if unused else logging.INFO
+        message = "rows fills used kept=%d drawn=%d unused=%d"
+        logger.log(level, message, len(self.kept), len(self.drawn), unused)
+
+
 class KeptOrDrawn:
     """A kept arm answered from its kept fills, drawing only a fill they lack.
 
     A fill whose holdout and arm the kept lines hold goes through `StoredBaseline`, which replays
     the refusals before its kept attempt and binds its rows to the folder's `arm` line by
     `frame_of`; any other fill calls `runner`. The first call of each fill logs
-    `rows source holdout=%d arm=%s from=kept|drawn`.
+    `rows source holdout=%d arm=%s from=kept|drawn` and records it in `sources`.
     """
 
     def __init__(
@@ -239,13 +259,14 @@ class KeptOrDrawn:
         kept: Mapping[tuple[int, str], RowsLine],
         folder: Folder,
         runner: Runner,
+        sources: Sources,
     ) -> None:
         """Answer `name` from `kept`, checked against `folder`'s lines, else from `runner`."""
         self.name = name
         self._kept = kept
         self._stored = StoredBaseline(name, kept, folder)
         self._runner = runner
-        self._seen: set[tuple[int, str]] = set()
+        self._sources = sources
 
     def __call__(self, train: pd.DataFrame, request: Request) -> Baseline:
         """The kept fill's rows, as `StoredBaseline`'s; `runner`'s for a fill not kept.
@@ -259,8 +280,9 @@ class KeptOrDrawn:
             return self._stored(train, request)
         key = fill_key(self.name, fill)
         kept = key in self._kept
-        if key not in self._seen:
-            self._seen.add(key)
+        seen = self._sources.kept if kept else self._sources.drawn
+        if key not in seen:
+            seen.add(key)
             source = "kept" if kept else "drawn"
             logger.info("rows source holdout=%d arm=%s from=%s", key[0], key[1], source)
         if kept:
@@ -269,10 +291,13 @@ class KeptOrDrawn:
 
 
 def kept_runners(
-    arms: Mapping[str, Runner], kept: Mapping[tuple[int, str], RowsLine], folder: Folder
+    arms: Mapping[str, Runner],
+    kept: Mapping[tuple[int, str], RowsLine],
+    folder: Folder,
+    sources: Sources,
 ) -> Mapping[str, Runner]:
-    """`arms`, each kept arm's runner a `KeptOrDrawn` over `kept`; other arms' as given."""
+    """`arms`, each kept arm's a `KeptOrDrawn` over `kept` tallied in `sources`, others as given."""
     return {
-        name: KeptOrDrawn(name, kept, folder, runner) if kept_arm(name) else runner
+        name: KeptOrDrawn(name, kept, folder, runner, sources) if kept_arm(name) else runner
         for name, runner in arms.items()
     }

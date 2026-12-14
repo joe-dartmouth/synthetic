@@ -80,7 +80,8 @@ sha256, so one rebuild can be checked against it and kept.
 - `rows` reads a kept fill from the folder's `fills.jsonl` and binds it by its sha256, which must
   equal its `arm` line's. A mismatch, or a header naming another run, data digest or frame, is an
   identity error, exit 3. `rows` draws only a (holdout, arm) the file holds no line for, and a
-  folder with no `fills.jsonl` draws every fill. A kept partial fill is stored at its
+  folder with no `fills.jsonl` draws every fill. It logs how many fills it read and drew, and
+  how many kept lines it never read, at WARNING when any is unread. A kept partial fill is stored at its
   `arm` line's attempt and row count, and a kept fill at a later attempt replays that attempt's
   refusals.
 - The panel's shortfall WARNING lines are not reproduced, because a stored fill does not run the

@@ -490,6 +490,31 @@ def test_rows_over_kept_fills_stores_every_fill_with_every_fit_raising(tmp_path,
     for holdout, arm in kept:
         assert f"rows source holdout={holdout} arm={arm} from=kept" in caplog.messages
     assert not [m for m in caplog.messages if m.endswith(" from=drawn")]
+    assert used_line(caplog) == (logging.INFO, f"rows fills used kept={len(kept)} drawn=0 unused=0")
+
+
+def used_line(caplog: pytest.LogCaptureFixture) -> tuple[int, str]:
+    """The level and message of the one `rows fills used` line."""
+    (found,) = [
+        (r.levelno, r.getMessage())
+        for r in caplog.records
+        if r.getMessage().startswith("rows fills used ")
+    ]
+    return found
+
+
+def test_a_kept_fill_rows_never_reads_is_counted_unused_in_a_warning(tmp_path, caplog):
+    folder = scored(tmp_path, caplog, cart_kind(FAST_ARMS["cart"]))
+    kept = read_kept(folder)
+    path = folder / FILLS
+    lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
+    stale = json.loads(lines[-1])
+    stale["holdout"] = 7
+    path.write_text("".join(lines) + json.dumps(stale) + "\n", encoding="utf-8")
+    caplog.clear()
+    assert stored(tmp_path, folder, **cart_kind(fitting))[0] == 0
+    found = f"rows fills used kept={len(kept)} drawn=0 unused=1"
+    assert used_line(caplog) == (logging.WARNING, found)
 
 
 def flip(line: dict[str, object]) -> None:
@@ -571,6 +596,7 @@ def test_a_folder_without_kept_fills_rebuilds_by_drawing(tmp_path, caplog):
     for holdout in (0, 1):
         for arm in ("cart", "cart-replica"):
             assert f"rows source holdout={holdout} arm={arm} from=drawn" in caplog.messages
+    assert used_line(caplog) == (logging.INFO, "rows fills used kept=0 drawn=4 unused=0")
 
 
 def test_rows_draws_only_the_holdout_that_keeps_none(tmp_path, caplog):
@@ -584,6 +610,7 @@ def test_rows_draws_only_the_holdout_that_keeps_none(tmp_path, caplog):
     stores_the_arm_lines(tmp_path, folder)
     assert "rows source holdout=0 arm=cart from=kept" in caplog.messages
     assert "rows source holdout=1 arm=cart from=drawn" in caplog.messages
+    assert used_line(caplog) == (logging.INFO, "rows fills used kept=2 drawn=2 unused=0")
 
 
 def test_rows_draws_only_the_replica_a_holdout_does_not_keep(tmp_path, caplog):
