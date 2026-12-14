@@ -113,8 +113,10 @@ class FillsFile:
         # Each fill is its own `arm` line, so `RowsFile.write`'s match against the folder holds
         # here by construction; a fills file is bound to the folder's lines when `rows` reads it.
         arms = {(holdout, fill.name): fill.line for fill in kept}
+        size: int | None = None
         try:
-            size = self.path.stat().st_size if self._rows.holdouts else 0
+            if self._rows.holdouts:
+                size = self.path.stat().st_size
             self._rows.write(holdout, kept, arms=arms)
         except OSError as exc:
             self._stopped = True
@@ -128,17 +130,18 @@ class FillsFile:
             if not isinstance(exc, FileExistsError):
                 self._cut(size)
 
-    def _cut(self, size: int) -> None:
+    def _cut(self, size: int | None) -> None:
         """Close the file and cut it to `size` bytes, or remove it if no holdout was written.
 
+        A `size` of None, a file whose size could not be read before the write, is left whole.
         A failure here is logged as the `fills uncut path=%s error=%s: %s` WARNING.
         """
         try:
             self._rows.__exit__(None, None, None)
-            if self._rows.holdouts:
-                os.truncate(self.path, size)
-            else:
+            if not self._rows.holdouts:
                 self.path.unlink(missing_ok=True)
+            elif size is not None:
+                os.truncate(self.path, size)
         except OSError as exc:
             logger.warning("fills uncut path=%s error=%s: %s", self.path, type(exc).__name__, exc)
 
