@@ -255,10 +255,11 @@ root or to see the module's own code, run it directly:
   its `totalResults` against its records; a CVE id in two feeds is refused. A record is a CVE of
   2016 to 2023 that is not `Rejected` and holds a Primary CVSS v3.1 entry, else a Primary v3.0
   one; the others are left out, counted in the `cohort` line. `record_id` is the CVE's year times
-  10^8 plus its sequence number. The label is KEV membership, 1 when `cisaExploitAdd` is present.
-  The weakness slots `cwe_1` to `cwe_3` hold CWE numbers, NVD's own entries first, `-1` and `-2`
-  for NVD's two placeholders. Every load logs NVD's notice (`NOTICE`), and nothing generated is
-  attributed to the NVD. `bko.datasets.nvd_frame` builds its frame from the records, its cells
+  10^8 plus its sequence number. The label is KEV membership, 1 when `cisaExploitAdd` is present
+  and not null. The weakness slots `cwe_1` to `cwe_3` hold CWE numbers, NVD's own entries first,
+  `-1` for `NVD-CWE-noinfo`, `-2` for `NVD-CWE-Other` and `0` for an empty slot. Every load
+  logs NVD's notice (`NOTICE`), and nothing generated is attributed to the NVD.
+  `bko.datasets.nvd_frame` builds its frame from the records, its cells
   `severity` by `attack_vector`, and `bko.ontology.nvd_rows` holds its field rows on CWE, so
   `gaps nvd` and `contradictions --dataset nvd` read it through its catalog entry; `score` refuses
   it, since it names its own cell axes. `tests/test_datasets_nvd_pinned.py` checks the feeds'
@@ -2103,20 +2104,24 @@ inside `.venv`:
   `tests/test_ontology_icd10cm_codes_pinned.py` regenerates the rows under `--releases` and
   compares them with the committed ones.
 - **The CWE release and its rows**: CWE 5.0 is published as XML, not OBO, so
-  `bko.ontology.releases.READERS` names a reader per `Source` for such a release and every other
-  release keeps the OBO reader. `bko.ontology.cwe` reads `cwec_v5.0.xml.zip` into the loader's
+  `bko.ontology.releases.READERS` names a reader for such a release, keyed by its `Source`'s
+  name, and every other release keeps the OBO reader. `bko.ontology.cwe` reads `cwec_v5.0.xml.zip` into the loader's
   ontology, `CWE:<id>` each term, a weakness's parents its `ChildOf` relations in view 1000, every
   one kept; it refuses a document type or entity declaration, a root outside CWE's namespace and a
   repeated ID (ADR [`research/nvd-frame`](adr/research/nvd-frame.md)).
-  `bko.ontology.cwe_codes_low` and `bko.ontology.cwe_codes_high` map the NVD frame's CWE ids below
-  400 and from 400 up to their live CWE weaknesses, split so each module stays under the size cap.
-  They are written, never edited, each through a scratch file as above:
+  `bko.ontology.cwe_codes_low`, `bko.ontology.cwe_codes_mid` and `bko.ontology.cwe_codes_high`
+  map the NVD frame's CWE ids below 400, from 400 to 999 and from 1000 up to their live CWE
+  weaknesses, split so each module stays under the size cap. They are written, never edited, each
+  through a scratch file as above:
 
       mkdir -p scratchpad && uv run --no-sync python -m bko.ontology.cwe codes --part low > scratchpad/cwe_codes_low.py && mv scratchpad/cwe_codes_low.py src/bko/ontology/cwe_codes_low.py
+      mkdir -p scratchpad && uv run --no-sync python -m bko.ontology.cwe codes --part mid > scratchpad/cwe_codes_mid.py && mv scratchpad/cwe_codes_mid.py src/bko/ontology/cwe_codes_mid.py
       mkdir -p scratchpad && uv run --no-sync python -m bko.ontology.cwe codes --part high > scratchpad/cwe_codes_high.py && mv scratchpad/cwe_codes_high.py src/bko/ontology/cwe_codes_high.py
 
-  then `make format`. The command fetches what it reads into the data root if absent, writes
-  nothing to stdout until the module text is complete, and makes no API call.
+  then `make format`. The command fetches the release into the data root if absent, writes
+  nothing to stdout until the module text is complete, logs a closing
+  `cwe codes part=... release=... version=... rows=N sha256=...` line, the sha256 of the bytes
+  written, and makes no API call.
 - **The generated occupation rows**: `bko.ontology.occupation_codes_low` and
   `bko.ontology.occupation_codes_high` map each `OCCP` code of the ACS cohort to the Occupation
   Ontology class its `SOCP` code reaches by SOC level, split at SOC major group 31 so each module
@@ -2899,6 +2904,7 @@ The commands in [Evaluation](#evaluation), [Generation](#generation) and
     mkdir -p runs/<run-id> && test ! -e runs/<run-id>/gaps-nhanes.csv && test ! -e runs/<run-id>/gaps-nhanes.log && uv run --no-sync python -m bko.gaps nhanes > runs/<run-id>/gaps-nhanes.csv 2> runs/<run-id>/gaps-nhanes.log </dev/null
     mkdir -p runs/<run-id> && test ! -e runs/<run-id>/gaps-nhamcs.csv && test ! -e runs/<run-id>/gaps-nhamcs.log && uv run --no-sync python -m bko.gaps nhamcs > runs/<run-id>/gaps-nhamcs.csv 2> runs/<run-id>/gaps-nhamcs.log </dev/null
     mkdir -p runs/<run-id> && test ! -e runs/<run-id>/gaps-physionet2012.csv && test ! -e runs/<run-id>/gaps-physionet2012.log && uv run --no-sync python -m bko.gaps physionet2012 > runs/<run-id>/gaps-physionet2012.csv 2> runs/<run-id>/gaps-physionet2012.log </dev/null
+    mkdir -p runs/<run-id> && test ! -e runs/<run-id>/gaps-nvd.csv && test ! -e runs/<run-id>/gaps-nvd.log && uv run --no-sync python -m bko.gaps nvd > runs/<run-id>/gaps-nvd.csv 2> runs/<run-id>/gaps-nvd.log </dev/null
     mkdir -p runs/<run-id> && test ! -e runs/<run-id>/first-flag.csv && test ! -e runs/<run-id>/first-flag.log && uv run --no-sync python -m bko.gaps first-flag > runs/<run-id>/first-flag.csv 2> runs/<run-id>/first-flag.log </dev/null
     mkdir -p runs/<run-id> && test ! -e runs/<run-id>/contradictions.csv && test ! -e runs/<run-id>/contradictions.log && uv run --no-sync python -m bko.evaluate contradictions [--dataset NAME]... > runs/<run-id>/contradictions.csv 2> runs/<run-id>/contradictions.log </dev/null
     mkdir -p runs/<run-id> && test ! -e runs/<run-id>/contradictions.csv && test ! -e runs/<run-id>/contradictions.log && uv run --no-sync python -m bko.evaluate contradictions <run> [--runs-dir DIR] $(printf -- '--rows %s ' runs/<store-id>-rows/rows.jsonl <more>...) > runs/<run-id>/contradictions.csv 2> runs/<run-id>/contradictions.log </dev/null

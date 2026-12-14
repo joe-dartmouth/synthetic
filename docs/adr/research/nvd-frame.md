@@ -33,7 +33,7 @@ numbering authority's, each with a `type` and values such as `CWE-79` and NVD's 
 `NVD-CWE-Other` and `NVD-CWE-noinfo`. CWE 5.0 is published as `cwec_v5.0.xml.zip`, one member
 `cwec_v5.0.xml`, whose root reads `<Weakness_Catalog Name="CWE" Version="5.0" Date="2026-10-28"
 xmlns="http://cwe.mitre.org/cwe-8" ...>`; it holds 984 `Weakness` elements, 431 `Grouping`
-elements and 62 `View` elements (counted 2026-12-14). A weakness names its parents as
+elements, 62 `View` elements and no `Category` element (counted 2026-12-14). A weakness names its parents as
 `Related_Weakness` elements of `Nature="ChildOf"`, each with the `View_ID` it holds in; 1,106 of
 the 1,324 `ChildOf` elements name view 1000, Research Concepts.
 
@@ -46,11 +46,11 @@ in KEV when its `cisaExploitAdd` was present and not null:
 |---|---|---|
 | 2002 to 2015 | a Primary v3.1 entry | 149 of 3,199, 4.66% |
 | 2002 to 2015 | no Primary v3.1 entry | 55 of 75,624, 0.07% |
-| 2016 to 2023 | a Primary v3.1 entry | 0.86% |
-| 2016 to 2023 | a Primary v3.0 entry and no Primary v3.1 entry | 1 record in KEV, under 0.01% |
-| 2016 to 2023 | neither | 0.94% |
-| 2016 to 2023 | any | 0.65% |
-| 2024 and 2025 | any | 0.43% |
+| 2016 to 2023 | a Primary v3.1 entry | 894 of 104,201, 0.86% |
+| 2016 to 2023 | a Primary v3.0 entry and no Primary v3.1 entry | 1 of 38,607, under 0.01% |
+| 2016 to 2023 | neither | 121 of 12,814, 0.94% |
+| 2016 to 2023 | any | 1,016 of 155,622, 0.65% |
+| 2024 and 2025 | any | 357 of 82,296, 0.43% |
 
 ## Decision Drivers
 
@@ -97,7 +97,8 @@ its `vulnerabilities` count. A CVE id held by two feeds is refused.
 `vulnStatus` is `Rejected` is left out. The record's metric is its `cvssMetricV31` entry whose
 `type` is `Primary`, else its `cvssMetricV30` entry whose `type` is `Primary`; a record with
 neither, a Secondary-only record among them, is left out. Each exclusion and the v3.0 fallback are
-counted in the loader's `cohort` line. Two Primary entries of one version are refused, naming the
+counted in the loader's `cohort` line, which gives `records`, `kev`, `v30`, `rejected`,
+`secondary_only`, `no_v3`, and `overflow` and `dropped` (point 5). Two Primary entries of one version are refused, naming the
 CVE. `record_id` is the CVE's year times 10^8 plus its sequence number, so `CVE-2021-44228` is
 `202100044228` and a record's id does not depend on its feed's order. Every cohort record enters:
 there is no sampling.
@@ -113,10 +114,11 @@ those, is refused. A gap listing's cell columns are `severity,attack_vector,targ
 **5. The fields.** The two axes; the metric's seven other CVSS v3 base metrics (attack
 complexity, privileges required, user interaction, scope, and confidentiality, integrity and
 availability impact), each coded by its values; `cvss_version`, 3.1 or 3.0; and three weakness
-slots, `cwe_1` to `cwe_3`. A slot holds a CWE id's number, `-1` for `NVD-CWE-Other`, `-2` for
-`NVD-CWE-noinfo`, and 0 when empty. The slots take the record's distinct weakness values, NVD's
+slots, `cwe_1` to `cwe_3`. A slot holds a CWE id's number, `-1` for `NVD-CWE-noinfo`, `-2` for
+`NVD-CWE-Other`, and 0 when empty. The slots take the record's distinct weakness values, NVD's
 own entries first, then the other sources'; a record holding more than three is kept with its
-first three, and the overflow is logged. A weakness value that is neither `CWE-<number>` nor a
+first three, and the `cohort` line counts such records (`overflow`) and the values they lose
+(`dropped`). A weakness value that is neither `CWE-<number>` nor a
 placeholder is refused. No other item of the record enters: no description, no reference, no
 configuration, no date, no base score and no exploitability or impact sub-score.
 
@@ -128,14 +130,15 @@ every one kept, sorted; no other nature (`PeerOf`, `CanPrecede` and the rest) an
 `ChildOf` is followed. A `Deprecated` or `Obsolete` entry is obsolete, a grouping has no parent,
 and the version is the root's. A document type declaration or an entity declaration is refused, and
 so is a root outside the `http://cwe.mitre.org/cwe-8` namespace and a repeated ID.
-`bko.ontology.releases.READERS` names this reader for `CWE_5_0`; every other release keeps the OBO
-reader.
+`bko.ontology.releases.READERS`, keyed by a release's `Source` name, names this reader for
+`CWE_5_0`'s `cwe`; every other release keeps the OBO reader.
 
 **7. The rows.** A slot's CWE id maps to the CWE concept of the same number where CWE 5.0 holds
 it as a live weakness; the placeholders, deprecated ids, groupings and views are frame codes with
-no concept. `python -m bko.ontology.cwe codes --part low` and `--part high` write the code rows,
-for CWE ids below 400 and from 400 up, into `bko.ontology.cwe_codes_low` and
-`bko.ontology.cwe_codes_high`, generated and regenerated, never edited. `bko.ontology.nvd_rows`
+no concept. `python -m bko.ontology.cwe codes --part low`, `--part mid` and `--part high` write
+the code rows, for CWE ids below 400, from 400 to 999 and from 1000 up, into
+`bko.ontology.cwe_codes_low`, `bko.ontology.cwe_codes_mid` and `bko.ontology.cwe_codes_high`,
+split so each module stays under the size cap, generated and regenerated, never edited. `bko.ontology.nvd_rows`
 holds one field row per (mapped id, slot), so each slot's rows partition its mapped ids and an id
 maps the same concept in any slot. The CVSS fields map nothing.
 

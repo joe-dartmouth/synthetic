@@ -158,9 +158,9 @@ import it (ADR `tooling/agent-config-single-home`).
   absent and converting OccO with ROBOT (a JDK). It makes no API call
   ([`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md#ontologies)).
 - `mkdir -p scratchpad && uv run --no-sync python -m bko.ontology.cwe codes --part low > scratchpad/cwe_codes_low.py && mv scratchpad/cwe_codes_low.py src/bko/ontology/cwe_codes_low.py`,
-  and the same with `high`, then `make format`: regenerate the NVD frame's CWE rows for CWE ids
-  below 400, or from 400 up, from the pinned CWE 5.0 release, fetching what it reads into `data/`
-  if absent. It makes no API call
+  and the same with `mid` and `high`, then `make format`: regenerate the NVD frame's CWE rows for
+  CWE ids below 400, from 400 to 999, or from 1000 up, from the pinned CWE 5.0 release, fetching
+  it into `data/` if absent. It makes no API call
   ([`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md#ontologies)).
 - `mkdir -p scratchpad && uv run --no-sync python -m bko.ontology.automatic lexical diabetes > scratchpad/auto_lexical_diabetes_rows.py && mv scratchpad/auto_lexical_diabetes_rows.py src/bko/ontology/auto_lexical_diabetes_rows.py`,
   and the same with `diabetes-codes` into `auto_lexical_codes_rows.py`, then `make format`: build
