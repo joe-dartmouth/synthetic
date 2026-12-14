@@ -137,7 +137,8 @@ _PINNED = {*RELEASES, *(prefix for entry in CATALOG.values() for prefix in entry
 
 def _well_formed(curie: str) -> bool:
     return (
-        re.fullmatch(r"(MONDO|HP):[0-9]{7}|OCCO:[0-9]{8}", curie, re.ASCII) is not None
+        re.fullmatch(r"(MONDO|HP):[0-9]{7}|OCCO:[0-9]{8}|CWE:[1-9][0-9]*", curie, re.ASCII)
+        is not None
         and curie.partition(":")[0] in _PINNED
     )
 
@@ -146,6 +147,8 @@ def test_concept_ids_are_well_formed() -> None:
     for row in CONCEPT_ROWS:
         assert _well_formed(row.concept), row.concept
     for bad in ("MONDO:024644", "mondo:0024644", "MONDO:0024644\n", "DOID:0050000", "OCCO:1110000"):
+        assert not _well_formed(bad), bad
+    for bad in ("CWE:079", "CWE:", "cwe:79", "CWE-79"):
         assert not _well_formed(bad), bad
 
 

@@ -1,12 +1,19 @@
-"""The datasets a named run can score: the leaf `bko.evaluate.data` and `data_reach` both import."""
+"""The datasets a named run can score: the leaf `bko.evaluate.data` and `data_reach` both import.
+
+`CataloguedDataset` names the members a catalog entry backs (`bko.ontology.catalog`), and
+`is_catalogued` narrows a member to them, so every reader that dispatches on a dataset names them
+once.
+"""
 
 from __future__ import annotations
 
 from enum import StrEnum
+from typing import Final, Literal, TypeIs, get_args
 
 from bko.datasets.acs import ACS_NAME
 from bko.datasets.nhamcs import NHAMCS_NAME
 from bko.datasets.nhanes import NHANES_NAME
+from bko.datasets.nvd import NVD_NAME
 from bko.datasets.physionet2012 import PHYSIONET2012_NAME
 from bko.datasets.support2 import SUPPORT2_NAME
 from bko.ontology.code_frames import DIABETES_CODES_NAME
@@ -37,3 +44,26 @@ class Dataset(StrEnum):
     CRC_MA = "crc-ma"
     CRC_TX = "crc-tx"
     CRC_NATIONAL = "crc-national"
+    NVD = NVD_NAME
+
+
+type CataloguedDataset = Literal[
+    Dataset.SUPPORT2,
+    Dataset.ACS,
+    Dataset.NHANES,
+    Dataset.NHAMCS,
+    Dataset.PHYSIONET2012,
+    Dataset.CRC_MA,
+    Dataset.CRC_TX,
+    Dataset.CRC_NATIONAL,
+    Dataset.NVD,
+]
+"""The members a catalog entry backs, whose data and rows the context's catalog holds."""
+
+CATALOGUED: Final[frozenset[Dataset]] = frozenset(get_args(CataloguedDataset.__value__))
+"""`CataloguedDataset`'s members, for the guard to test at run time."""
+
+
+def is_catalogued(dataset: Dataset) -> TypeIs[CataloguedDataset]:
+    """Whether `dataset` is one a catalog entry backs, narrowing it for the type checker."""
+    return dataset in CATALOGUED

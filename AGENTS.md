@@ -157,6 +157,11 @@ import it (ADR `tooling/agent-config-single-home`).
   from 31 up, from the pinned OccO release and the ACS archive, fetching both into `data/` if
   absent and converting OccO with ROBOT (a JDK). It makes no API call
   ([`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md#ontologies)).
+- `mkdir -p scratchpad && uv run --no-sync python -m bko.ontology.cwe codes --part low > scratchpad/cwe_codes_low.py && mv scratchpad/cwe_codes_low.py src/bko/ontology/cwe_codes_low.py`,
+  and the same with `high`, then `make format`: regenerate the NVD frame's CWE rows for CWE ids
+  below 400, or from 400 up, from the pinned CWE 5.0 release, fetching what it reads into `data/`
+  if absent. It makes no API call
+  ([`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md#ontologies)).
 - `mkdir -p scratchpad && uv run --no-sync python -m bko.ontology.automatic lexical diabetes > scratchpad/auto_lexical_diabetes_rows.py && mv scratchpad/auto_lexical_diabetes_rows.py src/bko/ontology/auto_lexical_diabetes_rows.py`,
   and the same with `diabetes-codes` into `auto_lexical_codes_rows.py`, then `make format`: build
   a frame's automatic mapping rows from its codebook and the pinned MONDO and HPO releases by
@@ -181,11 +186,11 @@ import it (ADR `tooling/agent-config-single-home`).
   `uv run --no-sync python -m bko.gaps acs`, `uv run --no-sync python -m bko.gaps nhanes`,
   `uv run --no-sync python -m bko.gaps nhamcs`, `uv run --no-sync python -m bko.gaps physionet2012`,
   `uv run --no-sync python -m bko.gaps crc-ma`, `uv run --no-sync python -m bko.gaps crc-tx`,
-  `uv run --no-sync python -m bko.gaps crc-national` or
+  `uv run --no-sync python -m bko.gaps crc-national`, `uv run --no-sync python -m bko.gaps nvd` or
   `uv run --no-sync python -m bko.gaps synthea`: list the gaps under each BKO gap definition and
-  the count-based gaps of the UCI, SUPPORT2, ACS, NHANES, NHAMCS, PhysioNet 2012 or CRC excerpt
-  (`crc-ma`, `crc-tx`, `crc-national`) training split, or of the Synthea population before and
-  after each of E2's ablations
+  the count-based gaps of the UCI, SUPPORT2, ACS, NHANES, NHAMCS, PhysioNet 2012, CRC excerpt
+  (`crc-ma`, `crc-tx`, `crc-national`) or NVD training split, or of the Synthea population before
+  and after each of E2's ablations
   ([`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md#gap-detection)).
 - `uv run --no-sync python -m bko.gaps first-flag`: remove each whole E2 ablation's cases one at a
   time in its seed's draw order and list, per detector and truth item, the removed count at which
@@ -194,7 +199,7 @@ import it (ADR `tooling/agent-config-single-home`).
   list where each mapped frame's training split contradicts its ontology, in the five kinds of ADR
   `research/data-contradiction-handling`: UCI's, Synthea's and Diabetes 130's frames, or those
   `--dataset` names, such as `support2`, `acs`, `nhanes`, `nhamcs`, `physionet2012`, `crc-ma`,
-  `crc-tx` or `crc-national`. It makes no API call ([`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md#gap-detection)).
+  `crc-tx`, `crc-national` or `nvd`. It makes no API call ([`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md#gap-detection)).
 - `mkdir -p runs/<run-id> && test ! -e runs/<run-id>/contradictions.csv && test ! -e runs/<run-id>/contradictions.log && uv run --no-sync python -m bko.evaluate contradictions <run> [--runs-dir DIR] $(printf -- '--rows %s ' runs/<store-id>-rows/rows.jsonl <more>...) > runs/<run-id>/contradictions.csv 2> runs/<run-id>/contradictions.log </dev/null`:
   count those kinds and the three Diabetes coherence rules' breaks in each fill's added rows of a
   run's `rows` stores, `--rows` once per slice's store. It makes no API call

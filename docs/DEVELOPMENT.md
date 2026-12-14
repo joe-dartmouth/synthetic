@@ -40,7 +40,8 @@ as a hidden partial file renamed into place, and ROBOT's stderr, kept only when 
 fails. Each download (UCI Heart Disease, UCI Diabetes 130-US Hospitals, SUPPORT2, the ACS
 Massachusetts file, the NHANES component files, the NHAMCS 2022 ED file, the PhysioNet 2012
 files, the CRC excerpts' bundle (`CRC_EXCERPTS_2_3_0`), the Synthea jar, the MONDO, HPO and DO releases, OccO's OWL file, and the OWL files and
-ROBOT jar the `elk` command reads) is pinned by size and sha256 in `bko.datasets.sources`. A
+ROBOT jar the `elk` command reads) is pinned by size and sha256 in `bko.datasets.sources`, and NVD's
+yearly feeds and the CWE 5.0 release in `bko.datasets.sources_security`. A
 download that differs from its pin is refused; the commands delete and fetch again a snapshot on
 disk that fails its pin, and the UCI and Diabetes loaders refuse one. A generated population is checked against its own `run.json`: the
 commands regenerate one whose CSVs or recorded settings differ.
@@ -246,6 +247,27 @@ root or to see the module's own code, run it directly:
       uv run --no-sync pytest tests/test_datasets_nhamcs_pinned.py --releases -q -p no:cacheprovider --no-cov </dev/null
 
   It reads and never fetches, and an absent snapshot fails it; `gaps nhamcs` fetches it.
+- **The NVD frame**: `bko.datasets.nvd` reads NVD's yearly CVE JSON 2.0 feeds for 2016 to 2023
+  from their verified snapshots, each a gzip from the project's release
+  `data-nvd-2026-12-14`, where the feeds are mirrored unmodified since NVD rewrites them in place
+  (ADR [`research/nvd-frame`](adr/research/nvd-frame.md)). Each gzip is decompressed in memory
+  under `JSON_LIMIT`, its JSON checked against NVD's published sha256 (`FEED_JSON_SHA256`) and
+  its `totalResults` against its records; a CVE id in two feeds is refused. A record is a CVE of
+  2016 to 2023 that is not `Rejected` and holds a Primary CVSS v3.1 entry, else a Primary v3.0
+  one; the others are left out, counted in the `cohort` line. `record_id` is the CVE's year times
+  10^8 plus its sequence number. The label is KEV membership, 1 when `cisaExploitAdd` is present.
+  The weakness slots `cwe_1` to `cwe_3` hold CWE numbers, NVD's own entries first, `-1` and `-2`
+  for NVD's two placeholders. Every load logs NVD's notice (`NOTICE`), and nothing generated is
+  attributed to the NVD. `bko.datasets.nvd_frame` builds its frame from the records, its cells
+  `severity` by `attack_vector`, and `bko.ontology.nvd_rows` holds its field rows on CWE, so
+  `gaps nvd` and `contradictions --dataset nvd` read it through its catalog entry; `score` refuses
+  it, since it names its own cell axes. `tests/test_datasets_nvd_pinned.py` checks the feeds'
+  sha256s and the records' and training split's counts ADR `research/nvd-frame` records; the gate
+  skips it, and `--releases` runs it:
+
+      uv run --no-sync pytest tests/test_datasets_nvd_pinned.py --releases -q -p no:cacheprovider --no-cov </dev/null
+
+  It reads and never fetches, and an absent snapshot fails it; `gaps nvd` fetches them.
 - **The PhysioNet 2012 frame**: `bko.datasets.physionet2012` reads the PhysioNet/CinC Challenge
   2012 set's three archives, sets A and B as zips and set C as a gzipped tar, from their verified
   `physionet2012-*` snapshots without extracting them, through `bko.datasets.archive`'s `members`
@@ -2080,6 +2102,21 @@ inside `.venv`:
   `codes system=icd10cm rows=N tokens=N sha256=...` line.
   `tests/test_ontology_icd10cm_codes_pinned.py` regenerates the rows under `--releases` and
   compares them with the committed ones.
+- **The CWE release and its rows**: CWE 5.0 is published as XML, not OBO, so
+  `bko.ontology.releases.READERS` names a reader per `Source` for such a release and every other
+  release keeps the OBO reader. `bko.ontology.cwe` reads `cwec_v5.0.xml.zip` into the loader's
+  ontology, `CWE:<id>` each term, a weakness's parents its `ChildOf` relations in view 1000, every
+  one kept; it refuses a document type or entity declaration, a root outside CWE's namespace and a
+  repeated ID (ADR [`research/nvd-frame`](adr/research/nvd-frame.md)).
+  `bko.ontology.cwe_codes_low` and `bko.ontology.cwe_codes_high` map the NVD frame's CWE ids below
+  400 and from 400 up to their live CWE weaknesses, split so each module stays under the size cap.
+  They are written, never edited, each through a scratch file as above:
+
+      mkdir -p scratchpad && uv run --no-sync python -m bko.ontology.cwe codes --part low > scratchpad/cwe_codes_low.py && mv scratchpad/cwe_codes_low.py src/bko/ontology/cwe_codes_low.py
+      mkdir -p scratchpad && uv run --no-sync python -m bko.ontology.cwe codes --part high > scratchpad/cwe_codes_high.py && mv scratchpad/cwe_codes_high.py src/bko/ontology/cwe_codes_high.py
+
+  then `make format`. The command fetches what it reads into the data root if absent, writes
+  nothing to stdout until the module text is complete, and makes no API call.
 - **The generated occupation rows**: `bko.ontology.occupation_codes_low` and
   `bko.ontology.occupation_codes_high` map each `OCCP` code of the ACS cohort to the Occupation
   Ontology class its `SOCP` code reaches by SOC level, split at SOC major group 31 so each module
@@ -2235,6 +2272,7 @@ commands, inside `.venv`:
     uv run --no-sync python -m bko.gaps crc-ma [--data-dir <dir>]
     uv run --no-sync python -m bko.gaps crc-tx [--data-dir <dir>]
     uv run --no-sync python -m bko.gaps crc-national [--data-dir <dir>]
+    uv run --no-sync python -m bko.gaps nvd [--data-dir <dir>]
     uv run --no-sync python -m bko.gaps synthea [--data-dir <dir>]
     uv run --no-sync python -m bko.gaps first-flag [--data-dir <dir>]
 
@@ -2245,18 +2283,24 @@ commands, inside `.venv`:
   and `consequent_label` and its cell's columns, headed by the frame's two axis names (`age_band`
   and `sex` on a person frame) and `target`; a population-level gap
   holds in every cell, so it has a row per cell. A `count` row fills the cell and its `count`.
-- **What `support2`, `acs`, `nhanes`, `nhamcs`, `physionet2012`, `crc-ma`, `crc-tx` and
-  `crc-national` do**: each catalogued dataset (`bko.ontology.catalog`) has its own command,
-  `support2`, `acs`, `nhanes`, `nhamcs`, `physionet2012`, `crc-ma`, `crc-tx` and `crc-national`
-  among them: it fetches the dataset's files
+- **What `support2`, `acs`, `nhanes`, `nhamcs`, `physionet2012`, `crc-ma`, `crc-tx`,
+  `crc-national` and `nvd` do**: each catalogued dataset (`bko.ontology.catalog`) has its own
+  command, `support2`, `acs`, `nhanes`, `nhamcs`, `physionet2012`, `crc-ma`, `crc-tx`,
+  `crc-national` and `nvd` among them: it fetches the dataset's files
   and the releases its field rows name into the data root if absent, splits the records at
   `SPLIT_SEED` under the frame's cell axes, and lists the training split's gaps in `uci`'s
   columns, logging as `uci` does (ADR `research/support2-frame`; ACS's releases are HP and OccO,
-  ADR `research/acs-frame`).
+  ADR `research/acs-frame`; NVD's is CWE 5.0, ADR `research/nvd-frame`).
   Before the listing's lines it logs the loader's `cohort` line, one
   `data dataset=<name> frame=<name> records=<n> digest=<sha256> agreement=<a>` line for the
   loaded records, the line `score` logs for them, and one `split seed=<s> train=<n> test=<n>
   fingerprint=<sha256>` line, the line `uci_split` logs.
+- **What `nvd` adds**: its frame names its own cell axes, so its listing's cell columns are
+  `severity,attack_vector,target`, and its loader logs NVD's notice. Its training split's count
+  is recorded in ADR `research/nvd-frame` before any listing of it runs; the listing of record
+  then runs with the guarded command:
+
+      mkdir -p runs/<run-id> && test ! -e runs/<run-id>/gaps-nvd.csv && test ! -e runs/<run-id>/gaps-nvd.log && uv run --no-sync python -m bko.gaps nvd > runs/<run-id>/gaps-nvd.csv 2> runs/<run-id>/gaps-nvd.log </dev/null
 - **What `synthea` does**: it generates the population `bko.gaps.experiment.E2_RUN` names if absent
   ([Data](#data)), fetches the releases the code mappings name, observes every mapped condition
   code, and for each ablation in `E2_ABLATIONS`, each removing all of a spec's cases or a seeded
@@ -2339,7 +2383,7 @@ commands, inside `.venv`:
 - **The gate does not run it.** `make check` runs it over an archive, a population and releases
   built in `tmp_path` (`tests/test_gaps_cli.py`, `tests/test_gaps_support2.py`,
   `tests/test_gaps_acs.py`, `tests/test_gaps_nhanes.py`, `tests/test_gaps_nhamcs.py`,
-  `tests/test_gaps_physionet2012.py`).
+  `tests/test_gaps_physionet2012.py`, `tests/test_gaps_nvd.py`).
 
 **`contradictions`** lists where a mapped frame's data contradicts its ontology, in the kinds ADR
 `research/data-contradiction-handling` defines (Decision 1): `narrow-without-broad`,
@@ -2351,12 +2395,13 @@ commands, inside `.venv`:
 - **Which frames**: UCI Heart Disease's, Synthea's and Diabetes 130's, in that order, with no
   `--dataset`. A repeatable `--dataset NAME` reads the named frames instead, in the order given:
   `uci`, `synthea`, `diabetes` or a catalogued dataset, `support2`, `acs`, `nhanes`, `nhamcs`,
-  `physionet2012`, `crc-ma`, `crc-tx` or `crc-national`; a name given twice is read once, at its first place. `--dataset` and `--rows`
+  `physionet2012`, `crc-ma`, `crc-tx`, `crc-national` or `nvd`; a name given twice is read once, at its first place. `--dataset` and `--rows`
   exclude each other, and `--dataset` takes no run.
 - **What it needs**: for the default frames, the pinned Synthea population in the data root,
   which `make synthea` generates and the command never does. It fetches UCI Heart Disease,
   Diabetes 130, a named catalogued dataset's files and the pinned releases its rows name (MONDO
-  and HPO, and OccO for `acs`, converted with ROBOT) into the data root if absent.
+  and HPO, OccO for `acs`, converted with ROBOT, and CWE 5.0 for `nvd`) into the data root if
+  absent.
 - **What it does**: it reads each frame's training split at holdout seed 0 with no removal and
   examines every cell. Each CSV row is one finding, so a cell appears only where it holds one, in
   the columns `kind,frame,cell,concept,parent,records,shown,with_parent,without_parent,`
@@ -2829,6 +2874,8 @@ home; this table mirrors it, and `tests/test_run_folders.py` holds the two equal
 | `gaps-nhamcs.log` | its stderr |
 | `gaps-physionet2012.csv` | `python -m bko.gaps physionet2012`'s stdout |
 | `gaps-physionet2012.log` | its stderr |
+| `gaps-nvd.csv` | `python -m bko.gaps nvd`'s stdout |
+| `gaps-nvd.log` | its stderr |
 | `first-flag.csv` | `python -m bko.gaps first-flag`'s stdout |
 | `first-flag.log` | its stderr |
 | `contradictions.csv` | `python -m bko.evaluate contradictions`'s stdout |

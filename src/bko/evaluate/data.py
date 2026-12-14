@@ -40,7 +40,7 @@ from bko.evaluate.data_reach import (
     field_rows,
     frame,
 )
-from bko.evaluate.dataset import Dataset
+from bko.evaluate.dataset import Dataset, is_catalogued
 from bko.ontology.code_frames import (
     diabetes_codes_frame,
 )
@@ -180,6 +180,10 @@ def _read(dataset: Dataset, data_dir: Path, context: Reach) -> Data:
         OSError: As `load`.
     """
     rows = field_rows(dataset, context)
+    if is_catalogued(dataset):
+        entry = context.catalog[dataset.value]
+        records, spec = entry.read(data_dir, open_url=context.open_url)
+        return Data(records, spec, rows, entry.name, entry.agreement)
     match dataset:
         case Dataset.UCI:
             ensure(context.uci, data_dir, open_url=context.open_url)
@@ -219,19 +223,6 @@ def _read(dataset: Dataset, data_dir: Path, context: Reach) -> Data:
             records, held, spec = load_tableshift(data_dir, source=source, domain=domain)
             check_records(records, spec)
             data = Data(records, spec, rows, source.name, source.agreement, held=held)
-        case (
-            Dataset.SUPPORT2
-            | Dataset.ACS
-            | Dataset.NHANES
-            | Dataset.NHAMCS
-            | Dataset.PHYSIONET2012
-            | Dataset.CRC_MA
-            | Dataset.CRC_TX
-            | Dataset.CRC_NATIONAL
-        ):
-            entry = context.catalog[dataset.value]
-            records, spec = entry.read(data_dir, open_url=context.open_url)
-            data = Data(records, spec, rows, entry.name, entry.agreement)
         case (
             Dataset.DIABETES_SUPPORTED
             | Dataset.DIABETES_AUTO_LEXICAL
