@@ -14,7 +14,7 @@ from collections.abc import Mapping
 from bko.evaluate.added_contradictions import run_added
 from bko.evaluate.context import Context
 from bko.evaluate.contradictions import run as census
-from bko.evaluate.data import Dataset, dataset_releases, load
+from bko.evaluate.data import Data, Dataset, dataset_releases, load
 from bko.evaluate.donor_attacks import DONOR_ARMS
 from bko.evaluate.errors import EvaluationError
 from bko.evaluate.fill_store import Sources, kept_runners, read_fills
@@ -41,24 +41,46 @@ def _shared(args: argparse.Namespace, context: Context) -> str:
     """Rescore the folder's run less every `--with` folder's copies; read every file first.
 
     The folder, or a `--with` folder, whose replica filled partially is refused before the
-    dataset is loaded (`refuse_partial_replica`).
+    dataset is loaded (`refuse_partial_replica`). A kept arm's fill the folder's `fills.jsonl`
+    holds is read from it and every other fill is drawn, a comparator outside the lock's refused
+    (`kept_runners`), with `rows`' log lines under `shared` (`_kept`, `Sources.log`).
     """
     named = named_run(args.run, context)
     folder, others = read_folder(args.folder), [read_folder(path) for path in args.others]
     for each in (folder, *others):
         refuse_partial_replica(each)
     data = load(named.dataset, data_dir(args), named)
-    uci = named.dataset is Dataset.UCI
-    return rescore(
+    kept = _kept(args, data, "shared")
+    sources = Sources("shared")
+    text = rescore(
         folder,
         others,
         run=args.run,
         experiment=named.experiment,
         data=data,
-        arms=named.arms,
+        arms=kept_runners(named.arms, kept, folder, sources),
         models=named.models,
-        uci=uci,
+        uci=named.dataset is Dataset.UCI,
     )
+    sources.log(len(kept))
+    return text
+
+
+def _kept(args: argparse.Namespace, data: Data, command: str) -> Mapping[tuple[int, str], RowsLine]:
+    """The kept fill lines of the folder's `fills.jsonl`, bound to the run, data and frame.
+
+    It logs `<command> fills path=%s lines=%d sha256=%s`, the fill lines read and the sha256 of
+    the bytes read, or `<command> fills none path=%s` for a folder without the file.
+    """
+    path = args.folder / KEPT_FILLS
+    if not path.exists():
+        logger.info("%s fills none path=%s", command, path)
+        return {}
+    fills = read_fills(path, run=args.run, data=data.digest, frame=data.frame.name)
+    logger.info(
+        "%s fills path=%s lines=%d sha256=%s", command, path, len(fills.lines), fills.sha256
+    )
+    return fills.lines
 
 
 def _rows(args: argparse.Namespace, context: Context) -> str:
@@ -66,23 +88,15 @@ def _rows(args: argparse.Namespace, context: Context) -> str:
 
     A `--rows` path that exists, or whose directory does not, is refused before any file is read.
     A kept arm's fill the folder's `fills.jsonl` holds is read from it, bound to the run, the
-    data's digest and frame, and every other fill is drawn (`kept_runners`). It logs
-    `rows fills path=%s lines=%d sha256=%s`, the fill lines read and the sha256 of the bytes
-    read, or `rows fills none path=%s` for a folder without the file, and, once the store is
-    written, `rows fills used kept=%d drawn=%d unused=%d` (`Sources.log`).
+    data's digest and frame, and every other fill is drawn (`kept_runners`). It logs `_kept`'s
+    `rows fills` line and, once the store is written, `rows fills used kept=%d drawn=%d unused=%d`
+    (`Sources.log`).
     """
     creatable(args.rows)
     named = named_run(args.run, context)
     folder = read_folder(args.folder)
     data = load(named.dataset, data_dir(args), named)
-    path = args.folder / KEPT_FILLS
-    kept: Mapping[tuple[int, str], RowsLine] = {}
-    if path.exists():
-        fills = read_fills(path, run=args.run, data=data.digest, frame=data.frame.name)
-        kept = fills.lines
-        logger.info("rows fills path=%s lines=%d sha256=%s", path, len(kept), fills.sha256)
-    else:
-        logger.info("rows fills none path=%s", path)
+    kept = _kept(args, data, "rows")
     sources = Sources()
     text = store(
         folder,

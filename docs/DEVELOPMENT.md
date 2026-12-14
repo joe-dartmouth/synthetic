@@ -653,6 +653,10 @@ test records (`decontaminate=false`) is refused. With no `--with`, it rewrites t
 and ends with `scores rows=%d sha256=%s matches_folder=true|false`, comparing the output's sha256
 with the one the folder's own `scores` line logs.
 
+When the folder holds `fills.jsonl`, `shared` reads each kept fill from it as `rows` does and fits
+no synthesizer for it, logging `rows`' `fills`, `source` and `fills used` lines with `shared` in
+place of `rows`; a fill that does not bind exits 3, and a bench arm with no kept fill exits 3.
+
 A run is read in a pair with one compared run. `<run-id>` and `<run>` are the read run's folder
 and named run, `<base-id>` and `<base-run>` the compared run's, and the four output folders are
 named after the read run: `<run-id>-selfcheck` (no `--with`), `<run-id>-shared` (the run with the

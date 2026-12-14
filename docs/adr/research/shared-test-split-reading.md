@@ -35,8 +35,10 @@ exist, and a Messages run's rows cannot be drawn again (ADR `research/call-log-r
   (`bko.evaluate.shared`) rescores the folder's run on each holdout's test split less every record
   an arm of the folder or of a `--with` folder copies. It rebuilds each BKO arm's rows from its
   `holdout-candidates.jsonl` (the last returned attempt's `kept` lines, grouped by each row's own
-  cell in grid order), regenerates each baseline with its runner, and passes the `--with` folders'
-  BKO rows, rebuilt the same way, to `bko.evaluate.run.score_holdout` as `exclude`; their baselines'
+  cell in grid order), reads each kept baseline's fill from the folder's `fills.jsonl` when it
+  holds one and regenerates any other baseline with its runner, a comparator outside the lock
+  excepted (ADR [`tooling/out-of-lock-comparator-arms`](../tooling/out-of-lock-comparator-arms.md)),
+  and passes the `--with` folders' BKO rows, rebuilt the same way, to `bko.evaluate.run.score_holdout` as `exclude`; their baselines'
   rows are the folder's own (check 5), so they would exclude nothing more. It writes a
   `scores.csv` to stdout and a `scores.log` to stderr, which names each input folder and the
   sha256s of its `scores.log` and candidates file on a `shared folder=` line.

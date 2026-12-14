@@ -98,8 +98,9 @@ in-lock runner, `bko.baselines.bench`, through one contract:
 - **Environments.** Each bench environment is Python 3.12, with its own `ruff.toml`
   `per-file-target-version` entry; `requirements.in` names packages and `requirements.txt`, from
   `uv pip compile --universal --generate-hashes --python-version 3.12`, is the hashed set.
-- **`rows`.** `rows` reads a bench arm's fill from the run's kept fills and never fits one: a bench
-  arm with no kept fill exits 3.
+- **`rows` and `shared`.** `rows` and `shared` read a bench arm's fill from the run's kept fills
+  and never fit one: a bench arm with no kept fill exits 3. `trace` names a baseline's method and
+  seed and draws none.
 - **Power.** `score` with a bench arm refuses on battery and, on macOS, holds
   `caffeinate -i -s -w <pid>` for the run.
 
@@ -112,8 +113,9 @@ those rules, outside the gate. A separate environment per tool keeps the lock un
 keeps the `.venv` of a run already in progress valid. A failure is not retried because a retry of
 a multi-day fit costs days and a second fit of the same seed is not a different attempt. The
 private event stream exists because upstream training code prints to stdout; a printed line in
-the protocol would be read as an event. `rows` cannot refit a CUDA arm to the same bytes on
-another device, and a refit of a 7-day fit is not a re-read, so it reads the kept fill or refuses.
+the protocol would be read as an event. `rows` and `shared` cannot refit a CUDA arm to the same
+bytes on another device, and a refit of a 7-day fit is not a re-read, so each reads the kept fill
+or refuses.
 
 ## Consequences
 
@@ -123,7 +125,8 @@ provenance is one line in the run folder.
 **Accepted**: the scripts are neither type-checked nor covered, and their real tests run only
 under `make <tool>-test`; a CUDA fill reproduces only on the device, driver and wheel it was drawn
 on; a bench run that stops on a `ToolError` must be relaunched into a new folder; a run with a
-bench arm needs `--fits` and a run folder with its kept fills before `rows` can read it.
+bench arm needs `--fits` and a run folder with its kept fills before `rows` or `shared` can read
+it.
 
 ## Ruled Out
 
@@ -139,8 +142,8 @@ bench arm needs `--fits` and a run folder with its kept fills before `rows` can 
 ## Enforcement
 
 - Owner: `src/bko/baselines/bench.py`, `src/bko/baselines/bench_given.py`,
-  `src/bko/core/child.py`, `bench/common/session.py`, `src/bko/evaluate/fit_log.py`,
-  `src/bko/evaluate/fill_store.py`
+  `src/bko/baselines/bench_files.py`, `src/bko/core/child.py`, `bench/common/session.py`,
+  `src/bko/evaluate/fit_log.py`, `src/bko/evaluate/fill_store.py`
 - Pinned by: `tests/test_baselines_bench.py` (no credential in the child's environment, the fit
   timeout, no retry of a `ToolError`, the shortfall with partial rows, the output contract, a row
   past the split's range rejected, equal
@@ -152,7 +155,9 @@ bench arm needs `--fits` and a run folder with its kept fills before `rows` can 
   failed fit's record with its error and log), `tests/test_evaluate_fit_log.py` (one line per
   fit with every provenance field, written as it is added; a failed fit's line; `--fits`
   required and refused; refusal on battery), `tests/test_evaluate_launch.py` (`launch` passes
-  `--fits` for a run with a bench arm and only then), `test_rows_never_fits_a_bench_arm`,
+  `--fits` for a run with a bench arm and only then), `test_rows_never_fits_a_bench_arm` in
+  `tests/test_evaluate_fill_store.py`, `tests/test_evaluate_shared_kept.py` (`shared` reads kept
+  fills and never fits a bench arm),
   `tests/test_repo_gate_bench.py` (each `bench/<tool>/` holds its files, a Make pair and a
   `ruff.toml` entry; `fit.py` imports no `bko`); outside the gate, each
   `bench/<tool>/tests/test_fit.py` under `make <tool>-test`
