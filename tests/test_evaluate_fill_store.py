@@ -21,13 +21,15 @@ from bko.baselines.request import Request
 from bko.datasets.uci import UCI_FRAME
 from bko.evaluate.__main__ import main
 from bko.evaluate.errors import IdentityError
-from bko.evaluate.experiment import Experiment
+from bko.evaluate.experiment import DIRECT_ARM, Experiment
 from bko.evaluate.fill_store import FILLS, FillsFile, kept_arm, read_fills
 from bko.evaluate.filling import Logged
+from bko.evaluate.named_runs import NamedRun
 from bko.evaluate.rows_read import RowsLine, read_rows
 from bko.evaluate.run_folder import BKO, fields, read_folder
-from tests._evaluate_bko_fixtures import context, replica_script, score_argv, scripted
+from tests._evaluate_bko_fixtures import NARROW, context, replica_script, score_argv, scripted
 from tests._evaluate_fixtures import FAST_ARMS
+from tests.test_evaluate_direct import SMALL_G2, g2_context
 from tests.test_evaluate_panel import ONLY_CART, refusing_once, shorting
 from tests.test_evaluate_rows import (
     BASELINE,
@@ -107,6 +109,47 @@ def test_score_keeps_a_shortfalls_partial_fill(tmp_path, caplog):
         arm = fields(logged[key])
         assert (str(line.attempt), str(line.added)) == (arm["attempt"], arm["added"])
         assert line.attempt == ONLY_CART.attempts
+
+
+def kept_keys(path: Path, run: str) -> set[tuple[int, str]]:
+    """The holdouts and arms the fills file at `path` keeps, read at `run` and its header's data."""
+    header = json.loads(path.read_text(encoding="utf-8").splitlines()[0])
+    return set(read_fills(path, run=run, data=header["data"], frame=UCI_FRAME.name).lines)
+
+
+def test_score_keeps_a_baselines_fills_beside_a_bko_arm(tmp_path, caplog):
+    paid = dataclasses.replace(
+        NARROW, arms=("none", "bko", "smote"), replica_arms=(), decontaminate=False
+    )
+    folder = scored(tmp_path, caplog, {"experiment": paid, "arms": BASELINE_ARMS})
+    assert kept_keys(folder / FILLS, "e1") == {(h, "smote") for h in paid.holdout_seeds}
+
+
+def test_score_keeps_a_baselines_fills_beside_the_direct_arm(tmp_path):
+    direct = dataclasses.replace(
+        SMALL_G2, arms=("none", "smote", DIRECT_ARM), comparators=("none",), decontaminate=False
+    )
+    ctx, _ = g2_context()
+    ctx = dataclasses.replace(ctx, runs={"g2": NamedRun(direct)}, arms=BASELINE_ARMS)
+    path = tmp_path / FILLS
+    argv = ["score", "g2", "--candidates", str(tmp_path / "holdout-candidates.jsonl")]
+    argv += ["--fills", str(path), "--data-dir", str(tmp_path / "data")]
+    assert main(argv, context=ctx, out=io.StringIO()) == 0
+    assert kept_keys(path, "g2") == {(h, "smote") for h in direct.holdout_seeds}
+
+
+def test_score_keeps_a_baselines_fills_beside_a_bko_arm_and_the_direct_arm(tmp_path):
+    ctx, _ = g2_context()
+    send = scripted()
+    mixed = dataclasses.replace(
+        NARROW, arms=("none", "bko", DIRECT_ARM, "smote"), replica_arms=(), decontaminate=False
+    )
+    ctx = dataclasses.replace(ctx, experiment=mixed, arms=BASELINE_ARMS, send=lambda: send)
+    path = tmp_path / FILLS
+    argv = score_argv(tmp_path / "calls.jsonl", tmp_path, "--fills", str(path))
+    assert main(argv, context=ctx, out=io.StringIO()) == 0
+    send.assert_consumed()
+    assert kept_keys(path, "e1") == {(h, "smote") for h in mixed.holdout_seeds}
 
 
 def logged_fills(holdout: int, *names: str, added=None) -> Logged:
