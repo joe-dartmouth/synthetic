@@ -73,7 +73,9 @@ def scored(tmp_path: Path, caplog, kind: Kind, *, fills: bool = True) -> Path:
 def read_kept(folder: Path) -> dict[tuple[int, str], RowsLine]:
     """The folder's fills file, read back at run `e1`, the UCI frame and its header's data."""
     header = json.loads((folder / FILLS).read_text(encoding="utf-8").splitlines()[0])
-    return dict(read_fills(folder / FILLS, run="e1", data=header["data"], frame=UCI_FRAME.name))
+    return dict(
+        read_fills(folder / FILLS, run="e1", data=header["data"], frame=UCI_FRAME.name).lines
+    )
 
 
 def test_score_keeps_every_kept_fill_at_its_arm_lines_sha256(tmp_path, caplog):
@@ -133,7 +135,9 @@ def test_the_writer_refuses_an_existing_path_a_non_finite_value_and_writes_0600(
         with pytest.raises(IdentityError, match="non-finite"):
             store.write_logged(1, logged_fills(1, "smote", added=bad))
         assert store.done() == (1, sha256(path.read_bytes()).hexdigest())
-    assert set(read_fills(path, run="e1", data="d", frame=UCI_FRAME.name)) == {(0, "smote")}
+    found = read_fills(path, run="e1", data="d", frame=UCI_FRAME.name)
+    assert set(found.lines) == {(0, "smote")}
+    assert found.sha256 == sha256(path.read_bytes()).hexdigest()
     assert path.stat().st_mode & 0o777 == 0o600
 
 
@@ -295,7 +299,7 @@ def test_rows_over_kept_fills_stores_every_fill_with_every_fit_raising(tmp_path,
     stores_the_arm_lines(tmp_path, folder)
     assert not [m for m in caplog.messages if m.startswith("fit ")]
     whole = sha256((folder / FILLS).read_bytes()).hexdigest()
-    assert f"rows fills path={folder / FILLS} sha256={whole}" in caplog.messages
+    assert f"rows fills path={folder / FILLS} lines={len(kept)} sha256={whole}" in caplog.messages
     for holdout, arm in kept:
         assert f"rows source holdout={holdout} arm={arm} from=kept" in caplog.messages
     assert not [m for m in caplog.messages if m.endswith(" from=drawn")]

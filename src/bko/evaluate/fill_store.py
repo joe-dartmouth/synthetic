@@ -28,7 +28,7 @@ from bko.evaluate.errors import EvaluationError, IdentityError
 from bko.evaluate.experiment import PRIOR_SHIFT_ARM, REAL_ARM
 from bko.evaluate.filling import Logged, ReplayError
 from bko.evaluate.rows import RowsFile
-from bko.evaluate.rows_read import SCHEMA, RowsLine, frame_of, read_rows
+from bko.evaluate.rows_read import SCHEMA, Rows, RowsLine, frame_of, read_rows
 from bko.evaluate.run_folder import BKO, SCORES_LOG, Folder
 from bko.evaluate.shared import logged_params
 
@@ -114,10 +114,8 @@ class FillsFile:
         return self._rows.stored, hashlib.sha256(self.path.read_bytes()).hexdigest()
 
 
-def read_fills(
-    path: Path, *, run: str, data: str, frame: str
-) -> Mapping[tuple[int, str], RowsLine]:
-    """The fill lines of the fills file at `path`, by holdout and arm.
+def read_fills(path: Path, *, run: str, data: str, frame: str) -> Rows:
+    """The fills file at `path` read back: its fill lines by holdout and arm, and its sha256.
 
     Raises:
         OSError: If it cannot be read.
@@ -129,7 +127,7 @@ def read_fills(
         if rows.header.get(name) != expected:
             msg = f"the fills file names the {name} {rows.header.get(name)!r}, not {expected!r}"
             raise IdentityError(msg)
-    return rows.lines
+    return rows
 
 
 class StoredBaseline:

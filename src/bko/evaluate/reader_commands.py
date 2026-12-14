@@ -8,7 +8,6 @@
 from __future__ import annotations
 
 import argparse
-import hashlib
 import logging
 
 from bko.evaluate.added_contradictions import run_added
@@ -67,7 +66,8 @@ def _rows(args: argparse.Namespace, context: Context) -> str:
     A `--rows` path that exists, or whose directory does not, is refused before any file is read.
     A kept arm's fill the folder's `fills.jsonl` holds is read from it, bound to the run, the
     data's digest and frame, and every other fill is drawn (`kept_runners`). It logs
-    `rows fills path=%s sha256=%s`, or `rows fills none path=%s` for a folder without the file.
+    `rows fills path=%s lines=%d sha256=%s`, the fill lines read and the sha256 of the bytes
+    read, or `rows fills none path=%s` for a folder without the file.
     """
     creatable(args.rows)
     named = named_run(args.run, context)
@@ -76,10 +76,9 @@ def _rows(args: argparse.Namespace, context: Context) -> str:
     path = args.folder / FILLS
     kept = {}
     if path.exists():
-        logger.info(
-            "rows fills path=%s sha256=%s", path, hashlib.sha256(path.read_bytes()).hexdigest()
-        )
-        kept = read_fills(path, run=args.run, data=data.digest, frame=data.frame.name)
+        fills = read_fills(path, run=args.run, data=data.digest, frame=data.frame.name)
+        kept = fills.lines
+        logger.info("rows fills path=%s lines=%d sha256=%s", path, len(kept), fills.sha256)
     else:
         logger.info("rows fills none path=%s", path)
     return store(
