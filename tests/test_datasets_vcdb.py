@@ -26,7 +26,13 @@ from bko.datasets.vcdb import (
     size,
 )
 from bko.datasets.vcdb_frame import FLAG, VCDB_FRAME, vcdb_frame
-from bko.datasets.vcdb_varieties import ACTION_FLAGS, ASSET_FLAGS, action_column, asset_column
+from bko.datasets.vcdb_varieties import (
+    ACTION_FLAGS,
+    ASSET_FLAGS,
+    action_column,
+    asset_column,
+    flag_fields,
+)
 from bko.evaluate.experiment import Experiment
 from bko.evaluate.run import run
 from tests._datasets_fixtures import plant
@@ -170,6 +176,29 @@ def test_the_size_table_splits_at_1000_employees() -> None:
 )
 def test_the_label_is_a_confirmed_disclosure(disclosure: str | None, label: int) -> None:
     assert _records(incident(disclosure=disclosure))[LABEL].tolist() == [label]
+
+
+@pytest.mark.parametrize(
+    ("column", "expected"),
+    [
+        (action_column("hacking", "SQLi"), "action_hacking_sqli"),
+        (action_column("hacking", "Use of stolen creds"), "action_hacking_use_of_stolen_creds"),
+        (action_column("malware", "Spyware/Keylogger"), "action_malware_spyware_keylogger"),
+        (asset_column("S - Web application"), "asset_s_web_application"),
+        (asset_column("U - Desktop or laptop"), "asset_u_desktop_or_laptop"),
+        (asset_column("Unknown"), "asset_unknown"),
+    ],
+)
+def test_a_flag_field_is_its_variety_lowercased_with_one_underscore_per_run(
+    column: str, expected: str
+) -> None:
+    assert column == expected
+
+
+def test_two_varieties_sharing_a_flag_field_are_refused() -> None:
+    assert dict(flag_fields([("a_b", 1), ("a_c", 2)])) == {"a_b": 1, "a_c": 2}
+    with pytest.raises(RuntimeError, match="two VERIS varieties share the flag field 'a_b'"):
+        flag_fields([("a_b", "A b"), ("a_b", "A-b")])
 
 
 def test_each_variety_sets_its_flag_and_nothing_else() -> None:

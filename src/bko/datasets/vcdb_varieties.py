@@ -11,7 +11,7 @@ that they are its enumerations. Each variety is one 0/1 flag field of the VCDB f
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from types import MappingProxyType
 from typing import Final
 
@@ -335,22 +335,29 @@ def asset_column(variety: str) -> str:
     return f"asset_{_slug(variety)}"
 
 
-ACTION_FLAGS: Final[Mapping[str, tuple[str, str]]] = MappingProxyType(
-    {
-        action_column(category, variety): (category, variety)
-        for category, varieties in ACTION_VARIETIES.items()
-        for variety in varieties
-    }
+def flag_fields[V](pairs: Iterable[tuple[str, V]]) -> Mapping[str, V]:
+    """Each `(flag field, variety)` of `pairs` as a read-only table, in their order.
+
+    Raises:
+        RuntimeError: If two varieties share a flag field's name.
+    """
+    held: dict[str, V] = {}
+    for field, variety in pairs:
+        if field in held:
+            msg = f"two VERIS varieties share the flag field {field!r}"
+            raise RuntimeError(msg)
+        held[field] = variety
+    return MappingProxyType(held)
+
+
+ACTION_FLAGS: Final[Mapping[str, tuple[str, str]]] = flag_fields(
+    (action_column(category, variety), (category, variety))
+    for category, varieties in ACTION_VARIETIES.items()
+    for variety in varieties
 )
 """Each action variety's flag field and its category and variety, in enumeration order."""
 
-ASSET_FLAGS: Final[Mapping[str, str]] = MappingProxyType(
-    {asset_column(variety): variety for variety in ASSET_VARIETIES}
+ASSET_FLAGS: Final[Mapping[str, str]] = flag_fields(
+    (asset_column(variety), variety) for variety in ASSET_VARIETIES
 )
 """Each asset variety's flag field and its variety, in enumeration order."""
-
-_VARIETIES: Final = sum(len(varieties) for varieties in ACTION_VARIETIES.values())
-
-if len(ACTION_FLAGS) != _VARIETIES or len(ASSET_FLAGS) != len(ASSET_VARIETIES):
-    msg = "two VERIS varieties share a flag field's name"
-    raise RuntimeError(msg)
