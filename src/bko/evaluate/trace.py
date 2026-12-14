@@ -18,13 +18,14 @@ no API call.
   level. A record the log cannot trace is `untraced`, with the reason, and the `trace partial`
   WARNING counts them.
 - A baseline (`trace_baseline`): one line naming its method and its seed.
-- `bko-direct-pram`, `bko-direct-perturbed` and `bko-coherent` (`trace_perturbation`): the
-  fill's rows are rebuilt from its candidate lines and refused unless they hash to the `arm`
-  line's sha256; the draw underneath is re-drawn, and each record adds its line's `perturb`
-  result, the fields that differ from the draw and the draw's values for them; `bko-coherent`
-  re-runs its change to name each free field's leaf donor. These are the arms of
-  `bko.evaluate.holdout_candidates.PERTURBS`, tested first since `PRAM_ARM` is also among
-  `DIRECT_ARMS`.
+- `bko-direct-pram`, `bko-direct-perturbed`, `bko-coherent` and `bko-direct-2`
+  (`trace_perturbation`): the fill's rows are rebuilt from its candidate lines and refused unless
+  they hash to the `arm` line's sha256; the draw underneath is re-drawn at the arm's spec
+  (`bko.evaluate.trace_direct.redraw_spec`), and each record adds its line's `perturb` result,
+  the fields that differ from the draw and the draw's values for them; an arm of
+  `COHERENT_ARMS` re-runs its change to name each free field's leaf donor. These are the arms of
+  `bko.evaluate.holdout_candidates.PERTURBS`, tested first since `PRAM_ARM`, `bko-coherent` and
+  `bko-direct-2` are also among `DIRECT_ARMS`.
 
 `bko.evaluate.trace_lines` holds the lines, the fill and the arm kinds that need no re-draw, and
 `bko.evaluate.trace_direct` the re-draw, `bko.evaluate.trace_perturb` the perturbation arms;

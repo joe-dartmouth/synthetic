@@ -80,7 +80,7 @@ DIABETES_UNMAPPED: Final = (
 PINNED: Final[Mapping[str, tuple[str, ...]]] = MappingProxyType({DIABETES_NAME: DIABETES_UNMAPPED})
 """Each frame's pinned perturbed fields, by frame name.
 
-A frame absent from it perturbs its `unmapped` fields.
+A frame absent from it perturbs its free fields (`bko.generate.fields.free_fields`), unchecked.
 """
 
 type Record = dict[str, int | float]

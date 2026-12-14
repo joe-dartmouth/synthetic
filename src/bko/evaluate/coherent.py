@@ -1,12 +1,13 @@
-"""`bko-coherent`: `bko-direct`'s draw with its free fields redrawn by sequential CART.
+"""`bko-coherent` and `bko-direct-2`: a direct draw, its free fields redrawn by sequential CART.
 
-`CoherentArm` draws exactly as `bko-direct` does, then redraws the free fields
+`CoherentArm` draws exactly as its inner arm's spec does (`DIRECT_ARMS`: `bko-direct`'s for
+`bko-coherent`, `bko-hier-w`'s for `bko-direct-2`), then redraws the free fields
 (`bko.evaluate.perturb.unmapped`) by `bko.baselines.conditional.conditional_cart`: one tree per
 free field, fit once per fill on the holdout's whole training split, given `age`, `sex`, the label
 and the mapped fields in frame order and the free fields visited before it, in frame order. Each
 value is copied from a training row drawn uniformly from the new row's leaf, its leaf donor. The
 leaf draws come from `numpy.random.default_rng([seed, COHERENT_STREAM])` at the request's seed, a
-stream apart from `bko-direct`'s draw and from PRAM's. Each row's candidates line's `perturb` says
+stream apart from the inner arm's draw and from PRAM's. Each row's candidates line's `perturb` says
 whether its record differs from its draw (`changed`) or not (`unchanged`). It makes no call.
 `coherent_records` is the one redraw both the arm and `coherent_draws`, which `trace` and donor
 reuse read, run. ADR `research/free-field-synthesis` records the arm.
@@ -38,7 +39,7 @@ logger = logging.getLogger(__name__)
 
 COHERENT_STREAM: Final = 2
 """The second word of the leaf draws' seed, `[request.seed, COHERENT_STREAM]`, which sets their
-stream apart from `bko-direct`'s draw at `request.seed` and from PRAM's
+stream apart from the inner arm's draw at `request.seed` and from PRAM's
 (`bko.evaluate.pram.PRAM_STREAM`)."""
 
 
@@ -101,14 +102,14 @@ def coherent_draws(
 
 
 class CoherentArm(Perturbing):
-    """`bko-coherent`: `bko-direct`'s draw with its free fields redrawn by sequential CART."""
+    """An arm of `COHERENT_ARMS`: its inner arm's draw with its free fields redrawn by CART."""
 
     def __init__(self, inner: DirectArm, *, fields: Sequence[str]) -> None:
         """Hold the arm and log its configuration; nothing is drawn until it runs."""
         super().__init__(inner, fields=fields, configuration=f"stream={COHERENT_STREAM}")
 
     def __call__(self, train: pd.DataFrame, request: Request) -> Baseline:
-        """Draw as `bko-direct` and redraw the free fields, seeded by the request's seed.
+        """Draw at the inner arm's spec and redraw the free fields, seeded by the request's seed.
 
         Raises:
             EvaluationError: As `bko.evaluate.perturb.Perturbing.refuse`.

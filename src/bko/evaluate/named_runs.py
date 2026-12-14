@@ -2,7 +2,6 @@
 
 `RUNS` holds every named run, by name, and its docstring says what each one is.
 No command-line flag changes a value here.
-The composite arm's runs, `e23-thin`, `e23-empty` and `e23-synthea`, each have ten slices.
 """
 
 from __future__ import annotations

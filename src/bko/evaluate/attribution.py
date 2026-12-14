@@ -132,7 +132,7 @@ def classify(line: Mapping[str, object], *, mapped: frozenset[str]) -> dict[str,
     method and seed's, `bko-kb`'s `age` among them. A
     perturbation arm's changed field is the prompt's under the rewrite arm, the method and seed's
     under PRAM and a donor's under `COHERENT_ARMS` (`CHANGED_CLASS`), its other fields read as a
-    direct arm's over `bko-direct`'s spec. A
+    direct arm's over the arm's `DIRECT_ARMS` spec, `DEFAULT_SPEC` for an arm outside it. A
     Messages record's fields are the prompt's, or the method and seed's when it is `untraced`.
     A changed field's class comes first, since its value is no longer the drawn fact.
 

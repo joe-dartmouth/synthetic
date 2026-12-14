@@ -155,8 +155,10 @@ def arm_spec(fill: Fill, data: Data, ontologies: Mapping[str, Ontology]) -> Draw
 def redraw_spec(fill: Fill, data: Data, ontologies: Mapping[str, Ontology]) -> DrawSpec:
     """The spec `fill` is re-drawn at: its arm's (`arm_spec`) for an arm of `DIRECT_ARMS`.
 
-    A perturbation arm outside `DIRECT_ARMS` changes a `bko-direct` draw, so it is re-drawn at
-    `DEFAULT_SPEC`.
+    An arm of `DIRECT_ARMS`, the PRAM arm and the arms of `COHERENT_ARMS` among them, has its
+    `arm` line's params checked against that spec by `arm_spec`. `bko-direct-perturbed`
+    (`PERTURBED_ARM`) is the only perturbation arm outside `DIRECT_ARMS`; it changes a
+    `bko-direct` draw, so it is re-drawn at `DEFAULT_SPEC`, unchecked.
 
     Raises:
         IdentityError: As `arm_spec`.

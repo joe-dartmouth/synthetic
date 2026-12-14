@@ -1,8 +1,10 @@
 """The direct arms by name, each with the draw spec it reads: a light module the run table imports.
 
 `bko.evaluate.experiment` re-exports `DIRECT_ARM`, `DIRECT_ARMS`, `LOGIC_ARM`, `NOMAP_ARM`,
-`PRAM_ARM`, `COHERENT_ARM`, `DIRECT_2_ARM` and `COHERENT_ARMS`, the last for
-`bko.evaluate.holdout_candidates`; every other name here is imported from here.
+`PRAM_ARM`, `COHERENT_ARM`, `DIRECT_2_ARM` and `COHERENT_ARMS`, the last read through it by
+`bko.evaluate.holdout_candidates`, `bko.evaluate.direct`, `bko.evaluate.attribution`,
+`bko.evaluate.donor_attacks` and `bko.evaluate.trace_perturb`; every other name here is imported
+from here.
 """
 
 from __future__ import annotations

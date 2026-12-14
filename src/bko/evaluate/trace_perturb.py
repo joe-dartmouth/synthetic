@@ -7,8 +7,9 @@ draw, so a re-draw alone gives their unperturbed rows.
 refuses (`IdentityError`, exit 3) unless they hash to the `arm` line's sha256. It refuses
 (`EvaluationError`) an arm whose spec does not draw at shares, since it reads each draw's facts at
 shares. It then re-draws the fill at that line's seed and its arm's spec
-(`bko.evaluate.redraw.redraw`, `bko.evaluate.trace_direct.redraw_spec`), aligns the returned attempt's lines with the draws in
-generation order, and refuses unless every other column of every line is its draw's.
+(`bko.evaluate.redraw.redraw`, `bko.evaluate.trace_direct.redraw_spec`), aligns the returned
+attempt's lines with the draws in generation order, and refuses unless every other column of
+every line is its draw's.
 Each record carries its draw's facts, as `bko.evaluate.trace_direct` writes them for a draw at
 shares, each broad concept's pair parts included for a conditional `is_a` draw, and a `perturb`
 object: the line's result, the fields that differ from the draw and the draw's values for them
@@ -88,7 +89,8 @@ def trace_perturbation(
     seeded = dataclasses.replace(request, seed=fill.seed)
     logged, found = fields(fill.line)["sha256"], digest(rebuilt(lines, seeded, where=where))
     attempt, returned = returned_lines(lines)
-    # The re-draw comes before the sha256 refusal, so the `trace arm` line names both checks.
+    # The re-draw comes before the sha256 refusal, so the `trace arm` line names both checks; a
+    # spec `redraw_spec` refuses, or one not at shares, stops the trace before that line.
     spec = redraw_spec(fill, data, ontologies)
     if not spec.reads_concepts or spec.tree or spec.presence is not Presence.SHARES:
         msg = f"{where} draws at {spec.params()}; a perturbation arm's facts are read at shares"
