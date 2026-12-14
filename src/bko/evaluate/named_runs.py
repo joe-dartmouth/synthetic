@@ -40,7 +40,7 @@ from bko.evaluate.runs_diabetes import (
     E6_CURATED,
     E6_EMPTY,
     E6_SETTINGS,
-    E6_SLICES,  # ruff: ignore[unused-import]  (re-exported)
+    E6_SLICES,
     E6_THIN,
     E9_EMPTY,
     E9_THIN,
@@ -351,7 +351,8 @@ RUNS: Final[Mapping[str, NamedRun]] = MappingProxyType(
         ),
         **_slices("e23", "thin", E23_THIN),
         **_slices("e23", "empty", E23_EMPTY),
-        **_slices("e23", "synthea", E23_SYNTHEA, Dataset.SYNTHEA),
+        "e23-synthea": NamedRun(E23_SYNTHEA, SETTINGS, Dataset.SYNTHEA),
+        **holdout_slices(E23_SYNTHEA, E6_SLICES, SETTINGS, Dataset.SYNTHEA, "e23-synthea"),
         "p1-id": NamedRun(P1, SETTINGS, Dataset.TABLESHIFT_ID),
         "p1-ood": NamedRun(P1, SETTINGS, Dataset.TABLESHIFT_OOD),
         "p1-id-partial": NamedRun(P1_PARTIAL, SETTINGS, Dataset.TABLESHIFT_ID),

@@ -356,7 +356,14 @@ def test_the_synthea_dev_run_is_e13s_controls_at_expected_size_beside_bko_direct
         == E23_SYNTHEA
     )
     assert RUNS["e23-synthea"].experiment == E23_SYNTHEA
-    assert RUNS["e23-synthea"].dataset == RUNS["e13-controls"].dataset
+    base = RUNS["e13-controls"]
+    for letter in "abcdefghij":
+        part = RUNS[f"e23-synthea{letter}"]
+        assert (part.settings, part.dataset) == (base.settings, base.dataset)
+    assert (RUNS["e23-synthea"].settings, RUNS["e23-synthea"].dataset) == (
+        base.settings,
+        base.dataset,
+    )
     assert REFERENCE["e23-synthea"] == DIRECT_ARM
 
 
