@@ -1,0 +1,182 @@
+"""`score --fits`: one provenance line per comparator fit, and the refusals around a bench run."""
+
+from __future__ import annotations
+
+import hashlib
+import io
+import json
+from pathlib import Path
+
+import pytest
+
+from bko.baselines import bench as bench_module
+from bko.baselines.bench import BenchSpec, bench_method
+from bko.baselines.methods import Runner
+from bko.baselines.request import Method
+from bko.evaluate import fit_log
+from bko.evaluate.__main__ import main
+from bko.evaluate.filling import Logged
+from bko.evaluate.fit_log import FIELDS, FitsFile, power
+from tests._evaluate_fixtures import FAST_ARMS
+from tests.test_baselines_bench import FakeTool, bench_root, opener, weights
+from tests.test_evaluate_fill_store import CART
+from tests.test_evaluate_shared import rescorer
+
+
+SPEC = BenchSpec(
+    "cart", "cpu", fit_timeout=50.0, draw_timeout=7.0, batch=40, limit=4000, weights=(weights(),)
+)
+"""CART's arm as a comparator outside the lock, with one pinned weights file."""
+
+
+@pytest.fixture
+def bench_cart(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Make CART a bench method, on mains power with nothing holding the machine awake."""
+    monkeypatch.setattr(bench_module, "BENCH", {Method.CART: SPEC})
+    monkeypatch.setattr(fit_log, "power", lambda: "mains")
+    monkeypatch.setattr(fit_log, "held_awake", NotHeld)
+
+
+class NotHeld:
+    def __init__(self, platform: str | None = None) -> None:
+        pass
+
+    def __enter__(self) -> str:
+        return "none"
+
+    def __exit__(self, *exc: object) -> None:
+        return None
+
+
+def score(
+    tmp_path: Path, tool: FakeTool, *, fits: bool = True, arm: Runner | None = None
+) -> tuple[int, Path]:
+    """Run `score` over CART's run with `tool` as CART's child; return its exit code and folder."""
+    cart = arm or bench_method(
+        SPEC,
+        spawn=tool,
+        root=bench_root(tmp_path, "cart"),
+        data_dir=tmp_path / "weights",
+        open_url=opener(b"weights bytes"),
+    )
+    ctx = rescorer(experiment=CART, arms={"none": FAST_ARMS["none"], "cart": cart})
+    folder = tmp_path / "run"
+    folder.mkdir()
+    argv = ["score", "--data-dir", str(tmp_path / "data")]
+    if fits:
+        argv += ["--fits", str(folder / "fits.jsonl")]
+    return main(argv, context=ctx, out=io.StringIO()), folder
+
+
+def test_each_fit_writes_one_line_with_every_provenance_field(tmp_path, bench_cart):
+    tool = FakeTool()
+    code, folder = score(tmp_path, tool)
+    assert code == 0
+    lines = [json.loads(line) for line in (folder / "fits.jsonl").read_text().splitlines()]
+    assert len(lines) == len(tool.spawned) == 2 * len(CART.holdout_seeds)
+    assert [(line["holdout"], line["fill"]) for line in lines] == [
+        (holdout, fill) for holdout in CART.holdout_seeds for fill in ("gap", "replica")
+    ]
+    sha256 = hashlib.sha256(b"weights bytes").hexdigest()
+    for line in lines:
+        assert list(line) == list(FIELDS)
+        assert (line["kind"], line["arm"], line["tool"]) == ("fit", "cart", "cart")
+        assert (line["power"], line["awake"], line["device"]) == ("mains", "none", "cpu")
+        assert line["weights"] == [
+            {
+                "source": "fake-weights",
+                "revision": "0123abcd",
+                "file": "model.bin",
+                "sha256": sha256,
+            }
+        ]
+        assert line["fit_seconds"] == pytest.approx(2.5)
+        assert line["kept_rows"] > 0
+        assert line["short"] is None
+        assert isinstance(line["seed"], int)
+    assert (folder / "fits.jsonl").stat().st_mode & 0o777 == 0o600
+
+
+def test_a_bench_arm_without_fits_is_refused(tmp_path, bench_cart, caplog):
+    tool = FakeTool()
+    code, _ = score(tmp_path, tool, fits=False)
+    assert code == 2
+    assert "--fits is required: the arms ['cart'] are comparators outside the lock" in caplog.text
+    assert tool.spawned == []
+
+
+def test_fits_without_a_bench_arm_is_refused(tmp_path, caplog):
+    code, folder = score(tmp_path, FakeTool(), arm=FAST_ARMS["cart"])
+    assert code == 2
+    assert "--fits needs a comparator arm outside the lock" in caplog.text
+    assert not (folder / "fits.jsonl").exists()
+
+
+def test_an_existing_fits_file_is_refused(tmp_path, bench_cart, caplog):
+    tool = FakeTool()
+    (tmp_path / "run").mkdir()
+    (tmp_path / "run" / "fits.jsonl").write_text("theirs", encoding="utf-8")
+    ctx_folder = tmp_path / "run"
+    argv = ["score", "--data-dir", str(tmp_path / "data"), "--fits", str(ctx_folder / "fits.jsonl")]
+    ctx = rescorer(experiment=CART, arms={"none": FAST_ARMS["none"], "cart": FAST_ARMS["cart"]})
+    assert main(argv, context=ctx, out=io.StringIO()) == 2
+    assert (ctx_folder / "fits.jsonl").read_text(encoding="utf-8") == "theirs"
+    assert tool.spawned == []
+
+
+def test_a_bench_arm_is_refused_on_battery(tmp_path, bench_cart, monkeypatch, caplog):
+    monkeypatch.setattr(fit_log, "power", lambda: "battery")
+    tool = FakeTool()
+    code, folder = score(tmp_path, tool)
+    assert code == 2
+    assert "refuses to fit a comparator on battery power" in caplog.text
+    assert tool.spawned == []
+    assert not (folder / "fits.jsonl").exists()
+
+
+def test_an_unreadable_power_source_is_refused(tmp_path, bench_cart, monkeypatch, caplog):
+    monkeypatch.setattr(fit_log, "power", lambda: None)
+    code, _ = score(tmp_path, FakeTool())
+    assert code == 2
+    assert "cannot read whether the machine runs on battery" in caplog.text
+
+
+@pytest.mark.parametrize(("found", "expected"), [(True, "battery"), (False, "mains"), (None, None)])
+def test_power_on_macos_reads_pmset(found, expected):
+    assert power(platform="darwin", battery=lambda: found) == expected
+
+
+def test_power_elsewhere_reads_the_batteries_under_power_supply(tmp_path):
+    assert power(platform="linux", supply=tmp_path / "absent") == "none-present"
+    (tmp_path / "AC").mkdir()
+    assert power(platform="linux", supply=tmp_path) == "none-present"
+    (tmp_path / "BAT0").mkdir()
+    (tmp_path / "BAT0" / "status").write_text("Charging\n", encoding="utf-8")
+    assert power(platform="linux", supply=tmp_path) == "mains"
+    (tmp_path / "BAT0" / "status").write_text("Discharging\n", encoding="utf-8")
+    assert power(platform="linux", supply=tmp_path) == "battery"
+
+
+def test_the_file_writes_a_holdouts_fits_when_the_holdout_is_reported(tmp_path, caplog):
+    path = tmp_path / "fits.jsonl"
+    record = {name: None for name in FIELDS if name not in {"kind", "power", "awake"}}
+    with FitsFile(path, power="mains", awake="caffeinate") as fits:
+        fits.add({**record, "holdout": 3, "fill": "gap", "arm": "cart"})
+        assert path.read_text(encoding="utf-8") == ""
+        fits.write(3, Logged())
+        first = path.read_text(encoding="utf-8")
+        fits.write(4, Logged())
+    [line] = [json.loads(text) for text in first.splitlines()]
+    assert line == {**record, "kind": "fit", "holdout": 3, "fill": "gap", "arm": "cart"} | {
+        "power": "mains",
+        "awake": "caffeinate",
+    }
+    assert path.read_text(encoding="utf-8") == first
+
+
+def test_a_record_without_a_field_is_refused(tmp_path):
+    with (
+        FitsFile(tmp_path / "fits.jsonl", power="mains", awake="none") as fits,
+        pytest.raises(ValueError, match="lacks"),
+    ):
+        fits.add({"holdout": 1})

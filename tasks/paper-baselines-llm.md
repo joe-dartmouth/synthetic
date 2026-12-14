@@ -3,7 +3,7 @@ id: paper-baselines-llm
 title: Run fine-tuned language-model generators as baselines
 status: ready
 depends_on: --
-blocks: evaluate-confirmatory-registration, paper-scarcity
+blocks: evaluate-confirmatory-registration, paper-baselines-results, paper-scarcity
 parallel_safe: false
 milestone: direct-method-research
 paid: false

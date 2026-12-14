@@ -41,6 +41,10 @@ import it (ADR `tooling/agent-config-single-home`).
   outside the lock, then run its scoring script's real test on the CRC bundle's Massachusetts
   excerpt, already in `data/`
   ([`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md#benchmark-environments)).
+- `make arf-env`, then `make arf-test`; `make forest-diffusion-env`, then
+  `make forest-diffusion-test`: build each comparator arm's own Python 3.12 environment outside
+  the lock, ARF's with `arfpy` cloned at its pinned commit, then run a real fit of its `fit.py` on
+  a small common split ([`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md#benchmark-environments)).
 - `uv run --no-sync python -m bko.baselines <method> [--rows N]`: build one comparison method's
   training set from the UCI training split and print it as CSV
   ([`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md#baselines)).
@@ -265,6 +269,10 @@ synthetic/
   requirements need Python below 3.12. `bko` runs its script as a subprocess, the gate never
   imports it, and `make sdnist-test` runs the script's real test (ADR
   `research/crc-acs-comparison`).
+- **ARF and ForestDiffusion are not dependencies.** Each lives in `bench/<tool>/.venv`, built by
+  `make <tool>-env` from a hashed requirements file; `bko.baselines.bench` runs its `fit.py` as a
+  child process that fits once and draws on demand, and the gate tests the runner with a fake
+  child and never imports either tool (ADR `tooling/out-of-lock-comparator-arms`).
 - **`make setup` installs every declared extra: `dev`, `data`, `synth`, `eval`, `ontology`, `llm`,
   `app` and `slm`.** ADR `tooling/uv-ruff-ty` says when a new extra joins `make setup`, and
   [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md#environment) says how to try one before it does. Never

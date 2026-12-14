@@ -22,6 +22,7 @@ from typing import Final, Self
 
 import pandas as pd
 
+from bko.baselines import bench
 from bko.baselines.fills import CURRENT_FILL
 from bko.baselines.methods import Runner
 from bko.baselines.records import Baseline, unit_weights
@@ -31,7 +32,7 @@ from bko.evaluate.experiment import PRIOR_SHIFT_ARM, REAL_ARM
 from bko.evaluate.filling import Logged, ReplayError
 from bko.evaluate.rows import RowsFile
 from bko.evaluate.rows_read import SCHEMA, Rows, RowsLine, frame_of, read_rows
-from bko.evaluate.run_folder import BKO, SCORES_LOG, Folder, base, fill_key
+from bko.evaluate.run_folder import BKO, KEPT_FILLS, SCORES_LOG, Folder, base, fill_key
 from bko.evaluate.shared import logged_params
 
 
@@ -244,7 +245,8 @@ class KeptOrDrawn:
 
     A fill whose holdout and arm the kept lines hold goes through `StoredBaseline`, which replays
     the refusals before its kept attempt and binds its rows to the folder's `arm` line by
-    `frame_of`; any other fill calls `runner`. The first call of each fill logs
+    `frame_of`; any other fill calls `runner`, except a comparator outside the lock's, which it
+    refuses. The first call of each fill logs
     `rows source holdout=%d arm=%s from=kept|drawn` and records it in `sources`.
     """
 
@@ -259,6 +261,7 @@ class KeptOrDrawn:
         """Answer `name` from `kept`, checked against `folder`'s lines, else from `runner`."""
         self.name = name
         self._kept = kept
+        self._folder = folder
         self._stored = StoredBaseline(name, kept, folder)
         self._runner = runner
         self._sources = sources
@@ -268,6 +271,8 @@ class KeptOrDrawn:
 
         Raises:
             ReplayError, IdentityError, EvaluationError: As `StoredBaseline`.
+            IdentityError: For a fill not kept of a comparator outside the lock
+                (`bko.baselines.bench.BENCH`), which `rows` never fits.
             BaselineError: As `runner`.
         """
         fill = CURRENT_FILL.get()
@@ -275,6 +280,10 @@ class KeptOrDrawn:
             return self._stored(train, request)
         key = fill_key(self.name, fill)
         kept = key in self._kept
+        if not kept and base(self.name) in {method.value for method in bench.BENCH}:
+            msg = f"holdout {key[0]}'s {key[1]} is a comparator outside the lock with no kept fill"
+            msg += f" in {self._folder.path / KEPT_FILLS}; rows never fits one"
+            raise IdentityError(msg)
         seen = self._sources.kept if kept else self._sources.drawn
         if key not in seen:
             seen.add(key)

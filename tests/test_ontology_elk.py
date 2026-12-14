@@ -18,8 +18,9 @@ from typing import Final
 import pytest
 
 import bko.ontology.elk as elk_module
+from bko.core.child import child_environment
 from bko.datasets.errors import UnavailableError
-from bko.datasets.synthea_run import child_environment
+from bko.datasets.synthea_run import CHILD_ENVIRONMENT
 from bko.ontology.__main__ import Context, main
 from bko.ontology.elk import (
     ELK_MEMORY_GB,
@@ -356,6 +357,6 @@ def test_the_real_runner_writes_stderr_to_the_file_in_the_given_directory(monkey
     assert run_robot(["java", "-version"], 5.0, tmp_path, kept) == 3
     assert kept.read_bytes() == b"warn"
     assert seen["cwd"] == tmp_path
-    assert seen["env"] == child_environment()
+    assert seen["env"] == child_environment(CHILD_ENVIRONMENT)
     assert seen["stdin"] is subprocess.DEVNULL
     assert seen["timeout"] == pytest.approx(5.0)

@@ -1,0 +1,156 @@
+---
+status: accepted
+topic: tooling
+created: 2026-12-14
+updated: 2026-12-14
+---
+# Comparator arms outside the lock: one fit per child process, draws on demand, quota in the lock
+
+## Context
+
+The paper's comparators (ARF, ForestDiffusion, TabSyn, CuTS, GReaT, REaLTabFormer, and TabPFN as a
+classifier) are published code that the lock cannot hold. The PyPI release `arfpy` 0.1.1 calls
+`np.in1d` (`arfpy/arf.py`, line 177), which the locked NumPy 2.5.4 lacks; its repository's commit
+`8b63c1b3999981125b4af2828ff52cba8e29169d` calls `np.isin` there. `ForestDiffusion` 1.0.6 calls
+`np.random.seed` on the global generator in its constructor and requires XGBoost, LightGBM and
+CatBoost. The GPU tools pin older torch, Python 3.8-era code or Hugging Face downloads. A
+benchmark tool outside the lock already runs as a script in its own hashed environment for a
+reading (ADR [`tooling/benchmark-tools-outside-the-lock`](benchmark-tools-outside-the-lock.md)).
+An arm differs from a reading: it is fitted once per holdout and asked for rows many times, a
+thin cell is reached by rejection over draws (ADR
+[`research/diffusion-baseline`](../research/diffusion-baseline.md), Context), and its rows must
+meet the quota, the stratum check and the shortfall rule every in-lock generator meets through
+`bko.baselines.synthesizers.fill`. Fits run for hours to days, some on a GPU, and the GPU fits
+run on a second machine, Linux on aarch64 with an NVIDIA GB10.
+
+## Decision Drivers
+
+* **Must keep quota, rejection and shortfall on the gate-tested path**, the one in-lock generators
+  use.
+* **Must keep `uv.lock` unchanged** when a comparator arrives, so the lock and the gate's machine
+  requirements stay as they are.
+* **Must record each fit's provenance**: seed, implementation, weights, hardware, threads, power
+  and wall time (`tasks/direct-index.md`, "Every comparator fit records its provenance").
+* **Must fail loudly**: a tool that hangs, crashes or prints into its protocol stops the run.
+* **Should cost one layout and one runner per tool**, with no new decision for the next tool.
+
+## Decision
+
+Every comparator arm that is not in the lock runs as a script in `bench/<tool>/` under ADR
+[`tooling/benchmark-tools-outside-the-lock`](benchmark-tools-outside-the-lock.md), driven by one
+in-lock runner, `bko.baselines.bench`, through one contract:
+
+- **The script.** `bench/<tool>/fit.py` imports no `bko`. Its command line is
+  `--train --schema --seed --device --parameters [--weights] --work --provenance`, plus `--probe`,
+  which exits 0 only when the environment's torch sees CUDA.
+- **The session.** The script fits once, then serves draws over JSON lines through
+  `bench/common/session.py`, which uses the standard library alone. Each command on stdin is
+  `{"draw": n, "out": path}`; a tool that conditions on column values also receives
+  `"given": {column: {"in": [codes]} | {"range": [low, high]}}`. Events go to a private stream
+  whose descriptor the parent passes in `BKO_EVENT_FD`: `ready` (with `fit_seconds`) once the fit
+  ends, and `drawn` (with `rows` and the CSV's `sha256`) per command. The session points the
+  script's stdout at its stderr, and the parent writes the child's stderr to a log file, so
+  nothing the tool prints reaches the event stream.
+- **Quota stays in the lock.** The runner asks for rows and keeps them by
+  `synthesizers.fill`: quota, the codebook check, rejection by each row's own values, `limit`
+  drawn rows and `ShortfallError` with the partial rows. A conditional tool is asked for each
+  stratum in quota order with that stratum's `given`, and every returned row is still keyed in the
+  lock and kept only if it is in the stratum. Which tools condition, and through which of their
+  own calls, each tool's research ADR names.
+- **Failure.** A timeout, a crash, a malformed or missing event, or a drawn file whose sha256
+  differs from its event's is a `ToolError`. It is never retried, and it stops the run. Each tool
+  has its own fit and draw timeouts in its `BenchSpec`; every tool's fit timeout is 604800 s, one
+  7-day ceiling per fit.
+- **Device.** The device is fixed per arm in its `BenchSpec`, `cpu` or `cuda`; no flag sets it. A
+  `cuda` arm first runs `fit.py --probe` and raises `ToolError` when CUDA is absent. A CUDA fit
+  sets deterministic algorithms and runs under `CUBLAS_WORKSPACE_CONFIG=:4096:8` and
+  `CUDA_VISIBLE_DEVICES=0`; its fill's sha256 holds only for the device, driver and torch wheel
+  its provenance line records. A `cpu` arm runs under `CUDA_VISIBLE_DEVICES=` and its spec's
+  thread caps.
+- **The child's environment.** `bko.core.child.child_environment` passes `PATH`, `HOME`, the
+  thread caps and `HF_HUB_OFFLINE=1` and `TRANSFORMERS_OFFLINE=1`, so no credential reaches the
+  tool and no weights are downloaded by it. The child runs in its own process group, and a timeout
+  kills the group.
+- **Provenance.** Each fit writes one line to the run folder's `fits.jsonl` role, from the
+  provenance file the script writes and the parent's own readings: `kind, holdout, arm, fill,
+  seed, tool, implementation, requirements_sha256, freeze_sha256, weights[{source, revision,
+  file, sha256}], device, gpu, driver, cuda, torch, threads, power, awake, fit_seconds,
+  draw_seconds, drawn_rows, kept_rows, short, versions`. `score --fits PATH` names the file; it is
+  required when an arm of the run is a bench arm and refused otherwise. `power` is `mains`,
+  `battery` or `none-present`, the last on a host with no `BAT*` under
+  `/sys/class/power_supply`.
+- **Sources.** A tool whose code is not a released package is cloned at the commit its
+  `bench/<tool>/upstream.lock` names, and `make <tool>-env` checks `git rev-parse HEAD` against
+  it. Every weights file is a `bko.datasets.fetch` `Source` with its sha256, fetched by the parent
+  and verified before the script receives its path, and loaded from that local path.
+- **Environments.** Each bench environment is Python 3.12, with its own `ruff.toml`
+  `per-file-target-version` entry; `requirements.in` names packages and `requirements.txt`, from
+  `uv pip compile --universal --generate-hashes --python-version 3.12`, is the hashed set.
+- **`rows`.** `rows` reads a bench arm's fill from the run's kept fills and never fits one: a bench
+  arm with no kept fill exits 3.
+- **Power.** `score` and `panel` with a bench arm refuse on battery and, on macOS, hold
+  `caffeinate -i -s -w <pid>` for the run.
+
+## Rationale
+
+Fitting once and drawing on demand keeps one fit per holdout while the lock decides how many rows
+it needs, so a tool's rows meet the same quota, codebook and shortfall rules as CTGAN's, and those
+rules stay in gate-tested code. A script that fills the quota itself would hold a second copy of
+those rules, outside the gate. A separate environment per tool keeps the lock unchanged, which
+keeps the `.venv` of a run already in progress valid. A failure is not retried because a retry of
+a multi-day fit costs days and a second fit of the same seed is not a different attempt. The
+private event stream exists because upstream training code prints to stdout; a printed line in
+the protocol would be read as an event. `rows` cannot refit a CUDA arm to the same bytes on
+another device, and a refit of a 7-day fit is not a re-read, so it reads the kept fill or refuses.
+
+## Consequences
+
+**Gained**: a comparator joins with a `bench/<tool>/` directory, a `BenchSpec`, a `Method` key and
+a Make pair; its rows are kept by the same code as every in-lock generator's; each fit's
+provenance is one line in the run folder.
+**Accepted**: the scripts are neither type-checked nor covered, and their real tests run only
+under `make <tool>-test`; a CUDA fill reproduces only on the device, driver and wheel it was drawn
+on; a bench run that stops on a `ToolError` must be relaunched into a new folder; a run with a
+bench arm needs `--fits` and a run folder with its kept fills before `rows` can read it.
+
+## Ruled Out
+
+| Idea | Why ruled out | When |
+|------|---------------|------|
+| Quota and rejection in each script | A second copy of the fill rules per tool, outside the gate; one shortfall path is tested once | 2026-12-14 |
+| One environment shared by every comparator | The tools pin conflicting torch, NumPy and boosting versions; one tool's pin would hold the others back | 2026-12-14 |
+| A device flag on `score` | A flag that changes a value makes two runs of one name differ; the device is part of the arm (`BenchSpec`) | 2026-12-14 |
+| Joining the lock, ARF and ForestDiffusion included | `arfpy` 0.1.1 calls `np.in1d`, absent from the locked NumPy; ForestDiffusion seeds the global generator and adds three boosting libraries; a lock change during a running sweep invalidates its `.venv` | 2026-12-14 |
+| A fixed oversample per fill | Rows drawn blind of the shortfall either waste a draw or fall short; drawing on demand asks for what is missing | 2026-12-14 |
+| Retrying a failed fit | A multi-day fit retried costs days, and the same seed gives no new attempt | 2026-12-14 |
+
+## Enforcement
+
+- Owner: `src/bko/baselines/bench.py`, `src/bko/core/child.py`, `bench/common/session.py`,
+  `src/bko/evaluate/fit_log.py`, `src/bko/evaluate/fill_store.py`
+- Pinned by: `tests/test_baselines_bench.py` (no credential in the child's environment, the fit
+  timeout, no retry of a `ToolError`, the shortfall with partial rows, the output contract, equal
+  draw commands for one request, a drawn file's sha256, the CUDA probe, a weights file's sha256,
+  the conditional arm's stratum check and `given_of`), `tests/test_core_child.py` (the group
+  killed at the timeout; an event after 1 MB of stderr), `tests/test_bench_session.py` (the
+  session's events, exit codes and a fit's prints kept off the event stream),
+  `tests/test_evaluate_fit_log.py` (one line per fit with every provenance field; `--fits`
+  required and refused; refusal on battery), `test_rows_never_fits_a_bench_arm`,
+  `tests/test_repo_gate_bench.py` (each `bench/<tool>/` holds its files, a Make pair and a
+  `ruff.toml` entry; `fit.py` imports no `bko`); outside the gate, each
+  `bench/<tool>/tests/test_fit.py` under `make <tool>-test`
+
+## Reversal Conditions
+
+A comparator's pinned requirements resolve with `uv lock` together with the project's on Python
+3.14, and the gate passes with it installed: that tool could then join the lock as an extra under
+ADR [`tooling/uv-ruff-ty`](uv-ruff-ty.md). Or a tool's fit, run twice at one seed on one CUDA
+device, gives fills with different sha256: the CUDA determinism this record relies on fails, and
+the fill's digest no longer identifies it.
+
+## Related
+
+- [Benchmark tools in `bench/<tool>/`, each in a hashed environment outside the lock](benchmark-tools-outside-the-lock.md)
+- [Run folders](run-folders.md)
+- [Tree-ensemble comparators](../research/tree-ensemble-comparators.md)
+- [The rebuilt rows store](../research/rebuilt-rows-store.md)

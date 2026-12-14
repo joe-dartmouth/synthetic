@@ -450,6 +450,7 @@ def test_the_roles_a_launch_guards_are_run_folder_roles():
         "scores.log",
         "holdout-candidates.jsonl",
         "fills.jsonl",
+        "fits.jsonl",
     }
     assert set(TAKEN) <= set(ROLES)
     assert "launch.log" in ROLES

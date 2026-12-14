@@ -3,7 +3,7 @@ id: paper-baselines
 title: Prepare modern synthesis and prediction comparators
 status: ready
 depends_on: --
-blocks: evaluate-confirmatory-registration, paper-scarcity
+blocks: evaluate-confirmatory-registration, paper-baselines-results, paper-scarcity
 parallel_safe: false
 milestone: direct-method-research
 paid: false
@@ -22,8 +22,9 @@ predictors on scarce real data can also close or bound the observed gap.
 The paper compares BKO against old and new methods, so every modern technique is a run baseline.
 The comparator set is split across this unit and three siblings: this unit holds TabSyn, ReTabSyn,
 CuTS and TabPFN beside the built TabDDPM and CLLM arms,
-[`paper-baselines-llm`](paper-baselines-llm.md) holds GReaT and REaLTabFormer,
-[`paper-baselines-trees`](paper-baselines-trees.md) holds ARF and ForestDiffusion, and
+[`paper-baselines-llm`](paper-baselines-llm.md) holds GReaT and REaLTabFormer, the arms `arf`
+and `forest-diffusion` hold ARF and ForestDiffusion (ADR
+[`research/tree-ensemble-comparators`](../docs/adr/research/tree-ensemble-comparators.md)), and
 [`paper-baselines-recent`](paper-baselines-recent.md) holds AugMask, Cai et al. and Hasny et al.
 
 ## Scope

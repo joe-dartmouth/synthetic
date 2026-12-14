@@ -2,14 +2,15 @@
 status: accepted
 topic: tooling
 created: 2026-11-24
-updated: 2026-12-05
+updated: 2026-12-14
 ---
 # Benchmark tools in `bench/<tool>/`, each in a hashed environment outside the lock
 
 ## Context
 
 The study scores fills under published benchmark tools beside its own measures
-([`docs/RESEARCH.md`](../../RESEARCH.md#published-comparisons)). Such a tool brings what the
+([`docs/RESEARCH.md`](../../RESEARCH.md#published-comparisons)), and runs published generators as
+comparator arms beside its own. Such a tool brings what the
 pipeline has no other use for: SynthEval imports LightGBM, whose macOS wheel loads Homebrew's
 `libomp` at import. PyPI holds SDNist 2.3.0 and 2.4
 ([PyPI metadata](https://pypi.org/pypi/sdnist/json), read 2026-12-05); the NIST CRC archive's
@@ -18,13 +19,17 @@ reports name 2.3.0, whose exact scipy 1.10.1 requirement needs Python below 3.12
 environment is one lock, installed exactly by `make setup`, type-checked and covered by the gate,
 which needs no system library and runs on Python 3.14. ManimGL already runs outside that lock in
 a hashed environment under `video/` (ADR [`tooling/video-scenes-outside-the-lock`](video-scenes-outside-the-lock.md)).
+ARF's released package calls a NumPy function the locked NumPy lacks, and ForestDiffusion seeds
+NumPy's global generator and requires three boosting libraries (ADR
+[`research/tree-ensemble-comparators`](../research/tree-ensemble-comparators.md)).
 
 ## Decision Drivers
 
 * **Must keep `make check` runnable on a machine with nothing but the interpreter and the lock.**
 * **Must install the same tool on every machine**, from hashes.
-* **Must keep `bko`'s side of a benchmark reading in the gate**: the export of its inputs, the
-  call and the parsing of what the tool returns.
+* **Must keep `bko`'s side of a benchmark reading or arm in the gate**: the export of its inputs,
+  the call, the parsing of what the tool returns, and for an arm the quota and the stratum
+  check.
 * **Should give every benchmark tool one layout**, so a second tool costs no new decision.
 
 ## Decision
@@ -44,9 +49,14 @@ gate has no other use for runs in a hashed environment outside the lock, as Mani
 - **The call.** `bko` runs the script as a subprocess through an injectable runner, in its own
   process group with a timeout that kills the whole group, and an environment of `PATH`, `HOME`,
   the locale and thread caps only, so no credential reaches the tool. `bko.evaluate.bench_runner`
-  holds the runner and the metric map's shape check every reading shares. It exports the script's inputs to a temporary directory, logs each input's
+  holds the runner and the metric map's shape check every reading shares; `bko.core.child` holds
+  the process primitives (`child_environment`, `run`, the long-lived `Session`) that the readings'
+  runner and the comparator arms' runner `bko.baselines.bench` share. It exports the script's inputs to a temporary directory, logs each input's
   sha256, and refuses with exit 2, naming `make <tool>-env`, when the environment is absent.
-- **The tests.** `bko`'s side of a reading is tested in the gate without the tool; the script's
+- **Arms.** A comparator arm follows this layout with one script, `fit.py`, which fits once and
+  draws on demand under the contract of ADR
+  [`tooling/out-of-lock-comparator-arms`](out-of-lock-comparator-arms.md).
+- **The tests.** `bko`'s side of a reading or arm is tested in the gate without the tool; the script's
   real test runs under `make <tool>-test`, and a PR that changes the script says it ran.
 - **The gate's reach.** The gate lints `bench/` and holds it to the size cap; it neither
   type-checks nor covers it.
@@ -79,12 +89,15 @@ when someone runs `make <tool>-test`. Each tool's environment must be rebuilt wh
 
 ## Enforcement
 
-- Owner: `Makefile` (`syntheval-env`, `syntheval-test`, `sdnist-env`, `sdnist-test`),
+- Owner: `Makefile` (`syntheval-env`, `syntheval-test`, `sdnist-env`, `sdnist-test`, `arf-env`,
+  `arf-test`, `forest-diffusion-env`, `forest-diffusion-test`),
   `tools/check_file_size.py`,
   `bench/syntheval/requirements.txt`, `bench/sdnist/requirements.txt`,
-  `src/bko/evaluate/bench_runner.py`, `src/bko/evaluate/syntheval_reading.py`
+  `src/bko/evaluate/bench_runner.py`, `src/bko/evaluate/syntheval_reading.py`,
+  `src/bko/core/child.py`, `src/bko/baselines/bench.py`
 - Pinned by: `tests/test_repo_gate.py` (the `syntheval-env` and `syntheval-test` recipes; the
   `sdnist-env` and `sdnist-test` recipes, `sdnist==2.3.0` among the hashed pins),
+  `tests/test_repo_gate_bench.py` (each comparator's `bench/<tool>/` files and Make pair),
   `tests/test_file_size.py` (the `bench/` cap, `CAPS` in `tools/check_file_size.py`; ruff's
   configuration reaches `bench/`), `tests/test_evaluate_syntheval.py` (a fake runner for the
   export, the call and the parsing; the runner's environment and timeout; the missing
@@ -104,4 +117,5 @@ a machine with no `libomp`. SynthEval could then join the lock as an extra under
 
 - [Demo video scenes in `video/`, with ManimGL outside the lock](video-scenes-outside-the-lock.md)
 - [uv, ruff and ty](uv-ruff-ty.md)
+- [Comparator arms outside the lock](out-of-lock-comparator-arms.md)
 - [The NIST CRC ACS comparison: SDNist 2.3.0 on Python 3.11, the excerpts as one verified bundle, a replica written back in the excerpt's coding](../research/crc-acs-comparison.md)

@@ -1,0 +1,50 @@
+---
+id: paper-baselines-results
+title: Run the registered comparator runs and record B4, B5 and B6
+status: blocked
+depends_on: paper-baselines, paper-baselines-llm
+blocks: evaluate-confirmatory-registration
+parallel_safe: true
+milestone: direct-method-research
+paid: false
+adrs: --
+---
+
+# Run the registered comparator runs and record B4, B5 and B6
+
+The set's graph is [`direct-index.md`](direct-index.md).
+
+## Why this unit exists
+
+The comparator code units land each tool's arm, its pilot and its registered development runs;
+a results unit runs them ([`direct-index.md`](direct-index.md#what-every-unit-relies-on)). The
+full runs take days to weeks of compute per tool, and the confirmatory registration fixes its
+comparators only after their development results are read.
+
+## Scope
+
+**In.**
+
+- Every registered `b4-*`, `b5-*` and `b6-*` run, at one tag, each whole run on the machine its
+  arm's device names: a `cpu` arm on this project's Mac or the second machine, a `cuda` arm on the
+  second machine, Linux on aarch64 with an NVIDIA GB10. Each run is `score` with `--fills` and
+  `--fits`, then `rows`, `panel`, `privacy` and `truth` over its `rows` store.
+- The Runs, Result and Read against fields of B4, B5 and
+  [B6](../docs/EVIDENCE.md#b6-tree-ensemble-generators-on-the-diabetes-130-and-synthea-removals)
+  in [`docs/EVIDENCE.md`](../docs/EVIDENCE.md), with each fit's training time from its
+  `fits.jsonl` line beside the training-time figure its paper reports.
+- A fit past the 7-day ceiling, recorded did-not-finish at the authors' settings on that frame,
+  with the progress its log shows (ADR
+  [`research/tree-ensemble-comparators`](../docs/adr/research/tree-ensemble-comparators.md),
+  Decision 7, and its siblings).
+
+**Out.**
+
+- Changing a tool's settings, frames or holdouts after a run starts. A change is a new named run.
+- `paper-baselines-recent`'s works, which register no run.
+
+## Acceptance
+
+- B4, B5 and B6 are `complete`, each contrast with its own n and interval.
+- Every fit has its `fits.jsonl` line, and every run folder its `rows` store.
+- `make check` passes.

@@ -306,7 +306,7 @@ set from the training split `bko.datasets` computes (ADR
 command per method, inside `.venv`:
 
     uv run --no-sync python -m bko.baselines <none|class-weight> [--data-dir <dir>]
-    uv run --no-sync python -m bko.baselines <smote|adasyn|ctgan|tvae|tabddpm|gaussian-copula|cart|bayes-net|label-bootstrap|row-resample|marginals|eb-marginals|hb-marginals> --rows <n> [--strata cell|label] [--seed <s>] [--data-dir <dir>]
+    uv run --no-sync python -m bko.baselines <smote|adasyn|ctgan|tvae|tabddpm|gaussian-copula|cart|bayes-net|label-bootstrap|row-resample|marginals|eb-marginals|hb-marginals|arf|forest-diffusion> --rows <n> [--strata cell|label] [--seed <s>] [--data-dir <dir>]
 
 - **What it does**: it fetches UCI Heart Disease if the data root lacks it, splits it with
   `SPLIT_SEED`, water-fills `--rows` over the strata (cells unless `--strata label`), runs the
@@ -337,6 +337,12 @@ command per method, inside `.venv`:
   `eb-marginals` and `hb-marginals` each read one generator of their own stream at the seed, so
   their rows follow it alone; `eb-marginals`' `kappa` and `hb-marginals`' fits read the training
   split alone, and the fits give the same scales on one machine with the same lock.
+- **Comparators outside the lock**: `arf` and `forest-diffusion` run `bench/<tool>/fit.py` in their
+  own environments ([Benchmark environments](#benchmark-environments)), so each needs
+  `make <tool>-env` first; the runner `bko.baselines.bench` fits once in a child process and draws
+  on demand, and the rows are kept as every other method's are (ADR
+  [`research/tree-ensemble-comparators`](adr/research/tree-ensemble-comparators.md)). A tool's
+  timeout, crash or malformed output is a `ToolError`, which is never retried.
 
 ## Evaluation
 
@@ -371,6 +377,16 @@ takes it after the run id, and there it defaults to the run id's entry. A named 
 `--fills` names the file that keeps each fill a kept arm draws, one line per fill; ADR
 [`research/rebuilt-rows-store`](adr/research/rebuilt-rows-store.md) says which arms are kept. The
 file appears only when a kept arm draws, so a run with no such arm leaves none.
+
+`--fits` names the file that keeps one provenance line per comparator fit, `fits.jsonl` in the
+run's folder (ADR
+[`tooling/out-of-lock-comparator-arms`](adr/tooling/out-of-lock-comparator-arms.md), Provenance).
+It is required when an arm of the run is a bench arm (`bko.baselines.bench.BENCH`), refused
+otherwise, and refused when the file exists, so the guarded command adds
+`test ! -e runs/<run-id>/fits.jsonl` and `--fits runs/<run-id>/fits.jsonl`. A run with a bench arm
+refuses on battery power and, on macOS, holds `caffeinate -i -s -w <pid>` while it runs; a host
+with no battery records `power=none-present`. A bench arm's `ToolError` logs
+`tool holdout=%d arm=%s attempt=%d` and stops the run, with no retry.
 
 The run `g2` spends nothing: in place of the BKO arms it runs the direct arm `bko-direct`
 (`bko.evaluate.direct`), which draws each request's rows from the fused BKB, seeded by the
@@ -630,7 +646,8 @@ When the folder holds `fills.jsonl`, `rows` reads each kept fill from it and fit
 for it. A fill binds when its sha256 equals its `arm` line's; a fill that differs, or a header
 naming another run, data digest or frame, exits 3. `rows` draws only a holdout and arm the file
 holds no line for, so a folder with no `fills.jsonl` draws every fill. A kept partial fill is
-stored at its `arm` line's attempt and row count.
+stored at its `arm` line's attempt and row count. A bench arm is never drawn: one with no kept
+fill exits 3, naming the missing fill.
 
 It runs `shared`'s identity checks (`rescore`) and, on each holdout, the strict check 7 (ADR
 [`research/shared-test-split-reading`](adr/research/shared-test-split-reading.md)); a holdout that
@@ -2783,6 +2800,7 @@ home; this table mirrors it, and `tests/test_run_folders.py` holds the two equal
 | `server.log` | the local model server's output, written by the operator's serve command |
 | `holdout-candidates.jsonl` | every candidate a run's BKO arms generated, per holdout |
 | `fills.jsonl` | `python -m bko.evaluate score --fills`'s kept fills, per holdout |
+| `fits.jsonl` | `python -m bko.evaluate score --fits`'s provenance line per comparator fit |
 | `rows.jsonl` | `python -m bko.evaluate rows`'s store of every fill, per holdout |
 | `launch.log` | `python -m bko.evaluate launch`'s record of the power reading and command |
 | `rehearsal` | `python -m bko.evaluate launch --rehearse`'s directory of the run's roles |
@@ -3011,10 +3029,32 @@ subprocess and never imports the tool.
   the CRC bundle's own Massachusetts excerpt through `bench/sdnist/score.py` under the
   environment's interpreter, with the bundle already in `data/`, and exits 2 without the
   environment. `python -m bko.evaluate sdnist` reads with it ([Evaluation](#evaluation)).
+- **Comparator arms**: a comparator outside the lock is a `bench/<tool>/` directory whose script
+  is `fit.py`, plus `upstream.lock` naming the repository and commit `make <tool>-env` clones into
+  the gitignored `bench/<tool>/upstream/` and checks with `git rev-parse HEAD`. The runner
+  `bko.baselines.bench` starts `fit.py` once per fill in that environment, waits for its `ready`
+  event, then sends one JSON-lines draw command per batch and reads the CSV each `drawn` event
+  names after checking its sha256; quota, the codebook check and the shortfall stay in
+  `bko.baselines.synthesizers.fill`. The child's stdout goes to its log, its events to a private
+  descriptor, and its environment holds `PATH`, `HOME`, thread caps and the offline switches, no
+  credential (ADR
+  [`tooling/out-of-lock-comparator-arms`](adr/tooling/out-of-lock-comparator-arms.md)). Each
+  comparator environment is Python 3.12.
+- **ARF** ([README](../bench/arf/README.md)): `make arf-env` builds `bench/arf/.venv` from
+  `bench/arf/requirements.txt`, with hashes and wheels only, then clones `bips-hb/arfpy` at the
+  commit `bench/arf/upstream.lock` names; `make arf-test` runs `bench/arf/tests/` with the
+  project's pytest, a real fit on a small common split, and exits 2 without the environment.
+- **ForestDiffusion** ([README](../bench/forest-diffusion/README.md)): `make forest-diffusion-env`
+  builds `bench/forest-diffusion/.venv` from `bench/forest-diffusion/requirements.txt`, with hashes
+  and wheels only; `make forest-diffusion-test` runs `bench/forest-diffusion/tests/` the same way
+  and exits 2 without the environment.
 - **Changing the requirements**: edit `bench/<tool>/requirements.in`, then from the repository root:
 
       uv pip compile bench/syntheval/requirements.in --universal --python-version 3.14 --generate-hashes -o bench/syntheval/requirements.txt
       uv pip compile bench/sdnist/requirements.in --universal --python-version 3.11 --generate-hashes -o bench/sdnist/requirements.txt
+      uv pip compile bench/<tool>/requirements.in --universal --python-version 3.12 --generate-hashes -o bench/<tool>/requirements.txt
+
+  The last line is for each comparator, `arf` and `forest-diffusion`.
 
 - **What the gate checks**: `make lint` and `make sizes` reach `bench/`; `make typecheck` and
   coverage do not. The gate never imports SynthEval: `tests/test_evaluate_syntheval.py` tests the
@@ -3023,7 +3063,12 @@ subprocess and never imports the tool.
   import SDNist: `tests/test_evaluate_sdnist.py` parses `bench/sdnist/score.py` with `ast` under
   Python 3.11's grammar and checks it imports no `bko`, `tests/test_bench_sdnist_score.py` loads
   the script, which imports the standard library alone, and tests its leaf walk and exit codes
-  with SDNist's report stubbed, and a PR that changes the script runs `make sdnist-test`.
+  with SDNist's report stubbed, and a PR that changes the script runs `make sdnist-test`. Nor does
+  it import a comparator: `tests/test_baselines_bench.py` drives the runner through a fake child,
+  `tests/test_bench_session.py` loads `bench/common/session.py`, which imports the standard
+  library alone, `tests/test_repo_gate_bench.py` checks each `bench/<tool>/` holds its files, a
+  Make pair and a `ruff.toml` entry and that `fit.py` imports no `bko`, and a PR that changes a
+  `fit.py` runs its `make <tool>-test`.
 
 ## Platforms
 
@@ -3059,10 +3104,14 @@ probe, so it passes only in its degraded form and never confirms the trunk is cu
 | `syntheval-test` | `pytest bench/syntheval/tests` | Not part of the gate; needs `make syntheval-env`; runs the SynthEval script's real test ([Benchmark environments](#benchmark-environments)) |
 | `sdnist-env` | `uv venv --allow-existing --python 3.11 bench/sdnist/.venv` then `uv pip sync --python bench/sdnist/.venv/bin/python --require-hashes --only-binary :all: bench/sdnist/requirements.txt` | Not part of the gate; installs outside the lock ([Benchmark environments](#benchmark-environments)) |
 | `sdnist-test` | `pytest bench/sdnist/tests` | Not part of the gate; needs `make sdnist-env`; runs the SDNist script's real test ([Benchmark environments](#benchmark-environments)) |
+| `arf-env` | `uv venv --allow-existing --python 3.12 bench/arf/.venv`, `uv pip sync --require-hashes --only-binary :all: bench/arf/requirements.txt`, then a clone of `bench/arf/upstream.lock`'s commit into `bench/arf/upstream/` | Not part of the gate; installs outside the lock ([Benchmark environments](#benchmark-environments)) |
+| `arf-test` | `pytest bench/arf/tests` | Not part of the gate; needs `make arf-env`; runs a real ARF fit ([Benchmark environments](#benchmark-environments)) |
+| `forest-diffusion-env` | `uv venv --allow-existing --python 3.12 bench/forest-diffusion/.venv` then `uv pip sync --require-hashes --only-binary :all: bench/forest-diffusion/requirements.txt` | Not part of the gate; installs outside the lock ([Benchmark environments](#benchmark-environments)) |
+| `forest-diffusion-test` | `pytest bench/forest-diffusion/tests` | Not part of the gate; needs `make forest-diffusion-env`; runs a real ForestDiffusion fit ([Benchmark environments](#benchmark-environments)) |
 
 Every step from `lint` down runs as `uv run --no-sync`, except `video-env` and `video`, which run
-in `video/.venv`, and `syntheval-env` and `sdnist-env`, which build `bench/syntheval/.venv` and
-`bench/sdnist/.venv`: the gate measures the
+in `video/.venv`, and `syntheval-env`, `sdnist-env`, `arf-env` and `forest-diffusion-env`, which
+build their `bench/<tool>/.venv`: the gate measures the
 environment `make setup` built and never re-locks or installs during a run.
 
 The `check` order puts what invalidates other steps first: a rebase can move `uv.lock`, which

@@ -26,6 +26,7 @@ ROLES: Final[Mapping[str, str]] = MappingProxyType(
         "server.log": "the local model server's output, written by the operator's serve command",
         "holdout-candidates.jsonl": "every candidate a run's BKO arms generated, per holdout",
         "fills.jsonl": "`python -m bko.evaluate score --fills`'s kept fills, per holdout",
+        "fits.jsonl": "`python -m bko.evaluate score --fits`'s provenance line per comparator fit",
         "rows.jsonl": "`python -m bko.evaluate rows`'s store of every fill, per holdout",
         "launch.log": "`python -m bko.evaluate launch`'s record of the power reading and command",
         "rehearsal": "`python -m bko.evaluate launch --rehearse`'s directory of the run's roles",

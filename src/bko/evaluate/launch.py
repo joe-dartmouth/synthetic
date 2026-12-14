@@ -52,6 +52,7 @@ TAKEN: Final = (
     "scores.log",
     "holdout-candidates.jsonl",
     "fills.jsonl",
+    "fits.jsonl",
 )
 """The roles a run of record writes; a folder that holds any of them holds a run."""
 
