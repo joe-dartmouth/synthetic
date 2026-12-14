@@ -164,8 +164,8 @@ rather than inventing a term.
 ## Consequences
 
 **The order, by commit.** The frame's code and rows are at `5e030dc` (Add the VCDB frame over the
-VERIS enumerations). The training split's count is recorded at the commit titled "Record the VCDB
-frame's training split count", before any gap listing or census ran: `CATALOG["vcdb"].read` on the
+VERIS enumerations). The training split's count is recorded at `1a5060c` (Record the VCDB frame's
+training split count), before any gap listing or census ran: `CATALOG["vcdb"].read` on the
 data root, fetching the archive, then `split(records, seed=0, axes=frame.cell_axes).train`, as
 this command does:
 
@@ -187,7 +187,28 @@ ones stay in. The records' digest is
 `uv run --no-sync python -m bko.ontology check`, run at `5e030dc`, exited 0, its log ending
 `checked 2056 rows: 0 disagree`, the 279 VCDB rows among them. The release tests,
 `tests/test_datasets_vcdb_pinned.py`, `tests/test_ontology_veris_pinned.py` and
-`tests/test_ontology_pinned_releases.py` under `--releases`, pass.
+`tests/test_ontology_pinned_releases.py` under `--releases`, pass at `1a5060c`.
+
+**The gap listing and the census, after the count, at `1a5060c`.** The gap listing is run `d1-20`,
+`uv run --no-sync python -m bko.gaps vcdb` into `runs/d1-20/gaps-vcdb.csv` and
+`runs/d1-20/gaps-vcdb.log`, exit 0, its `versions` line reading `dirty=false`, closing
+`gaps rows=42940 sha256=ac5931e9d608b7d58890fb38a8715dd034d6544e969fbf8b438b5f51381df359`:
+per-subgroup 33,632 rows, population-level 65 gaps in each of the 132 cells, frequency-aware 659
+rows, and 69 cells below the count threshold of 20, 9 of them empty. Its `scope` line reads
+`classes=295 statements=293`. Its csv sha256 is
+`ac5931e9d608b7d58890fb38a8715dd034d6544e969fbf8b438b5f51381df359` and its log sha256
+`9eb75833c5ee4bc6a446ea8966aacb2321272b0ce30d59b1820eadfe63874692`; its `split` line gives the
+test fingerprint `51fa4651bb8642926fcff3bffeaf391073fd16c48c4ce02a4eae08afb8ab82af`. The census is
+run `d2-19`, `uv run --no-sync python -m bko.evaluate contradictions --dataset vcdb` into
+`runs/d2-19/contradictions.csv` and `runs/d2-19/contradictions.log`, exit 0, its `versions` line
+reading `dirty=false`, over the training split above, 279 field rows, digest
+`9fd39c4a094e3e02f9d4069a582b4fdf2bd8a5fc2a83d601f5312fc2ec9f14fd`, and no `is_a` pair among the
+mapped terms, since each is a variety and none is another's ancestor; 123 of the 132 cells
+examined: `census kind=narrow-without-broad` 0, `child-share-above-parent` 0, `empty-cell` 9,
+`all-show` 22 and `code-overlap` 0. Its csv sha256 is
+`a5cc62c387532f4c66590f53024a004b82c16736cd6488168527703efb924d40` and its log sha256
+`9f14a04acdc92da4ad739451e6b71b7f81e65eeaf2b2d2e6d7adae19010e6898`.
+[`EVIDENCE.md`](../../EVIDENCE.md) keeps the runs' rows.
 
 **Gained**: a non-health frame read from the incidents' own bytes at one commit, held at their
 digest whatever the archive's compression, with a label every incident defines, two coded axes
