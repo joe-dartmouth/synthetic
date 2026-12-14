@@ -223,6 +223,20 @@ floor of 5,000 records.
 944 weaknesses and to no grouping or view. The code rows hold
 the 956 live weaknesses: 341 below 400, 359 from 400 to 999 and 256 from 1000 up.
 
+**The gap listing, after the count.** Run `d1-18`, at `3fef140`, stopped with exit 2 on
+`CWE:377 is obsolete in cwe 5.0`, the link Decision 6 drops; the gap listing of record is run
+`d1-19`, at `9d1129f`, `uv run --no-sync python -m bko.gaps nvd` into `runs/d1-19/gaps-nvd.csv`
+and `runs/d1-19/gaps-nvd.log`, exit 0, its `versions` line reading `dirty=false`, closing
+`gaps rows=44919 sha256=1f98a57c1f5a6c17c1f13cee02f5a6175cb2245419d9aded9e1e3b0248f352bb`:
+per-subgroup 31,636 rows, population-level 398 gaps in each of the 32 cells, frequency-aware 533
+rows, and 14 cells below the count threshold of 20, 8 of them empty. Its `scope` line reads
+`classes=956 statements=1104`. Its csv sha256 is
+`1f98a57c1f5a6c17c1f13cee02f5a6175cb2245419d9aded9e1e3b0248f352bb` and its log sha256
+`c2753742af70a4c55a7f1f4e4de2c323669de48b5178f922dcec506e624894a7`; its `data` line gives the
+records' digest above and its `split` line the test fingerprint
+`d31525d4144f0f6e2eda8526ee07cdb0e32ed7e355e2d8c38f08baf9a5d81940`.
+[`EVIDENCE.md`](../../EVIDENCE.md) keeps the runs' rows.
+
 **Gained**: a non-health frame read from NVD's own bytes, held at their sha256 in the project's
 release, with a label every record defines, two coded axes that partition the records, and a
 hierarchy converted from CWE's published XML. **Accepted**: the project hosts NVD's feeds; KEV is
