@@ -17,7 +17,8 @@ sha256, so one rebuild can be checked against it and kept.
 
 ## Decision Drivers
 
-* **Must rebuild each arm's rows once**, so later readings read a file and regenerate nothing.
+* **Must fit each synthesizer once**, so `rows` and every later reading read files and regenerate
+  no fill a synthesizer drew.
 * **Must make no API call**, reading only what the folder holds.
 * **Must bind the rows to the run's log**, so a store written from other code or data is refused.
 * **Must let a reader verify a fill by hand**, with no code of the repository.
@@ -65,25 +66,21 @@ sha256, so one rebuild can be checked against it and kept.
   no `shortfall` line.
 - `python -m bko.evaluate score --fills <path>` keeps each fill a kept arm draws, in `fills.jsonl`:
   one line per fill, in `rows.jsonl`'s fill-line format under a header whose `role` is `fills`,
-  carrying the `run`, `data` and `frame` the `rows` header binds on. A fill is kept when its arm, less
-  any `-replica` suffix, is outside three sets: `bko.evaluate.run_folder.BKO`
-  (`PAID_ARMS | DIRECT_ARMS`, the arms whose rows the candidates file holds), `REAL_ARM` (`real`,
-  which adds the removed rows) and `bko.evaluate.fill_store.REGENERATED` (`none`, `class-weight`
-  and `prior-shift`, which `panel` runs again). `bko.evaluate.fill_store.kept_arm` holds the rule.
-  The file is created at the first kept fill, so a run with none leaves no file. The writer follows
+  carrying the `run`, `data` and `frame` the `rows` header binds on. A fill is kept when its arm,
+  less any replica suffix, is in none of `bko.evaluate.run_folder.BKO`, `REAL_ARM` and
+  `bko.evaluate.fill_store.REGENERATED`; `bko.evaluate.fill_store.kept_arm` holds the rule. The
+  file is created at the first kept fill, so a run with none leaves no file. The writer follows
   the `rows` store's rules: a new file only, mode 0600, no non-finite value. A fill that fails its
   identity check stops `score`, a contract break. A write that fails with `OSError`, a full disk
   say, logs a WARNING and stops the file, cut back to the holdouts synced before it, and the run
-  finishes, so a paid run is not lost to a file that only saves compute; `rows` draws the fills
-  the file lacks. Keeping the fills costs one write of bytes the run already holds, and a reader
-  then fits no synthesizer for them.
+  finishes; `rows` draws the fills the file lacks.
 - `rows` reads a kept fill from the folder's `fills.jsonl` and binds it by its sha256, which must
   equal its `arm` line's. A mismatch, or a header naming another run, data digest or frame, is an
   identity error, exit 3. `rows` draws only a (holdout, arm) the file holds no line for, and a
   folder with no `fills.jsonl` draws every fill. It logs how many fills it read and drew, and
-  how many kept lines it never read, at WARNING when any is unread. A kept partial fill is stored at its
-  `arm` line's attempt and row count, and a kept fill at a later attempt replays that attempt's
-  refusals.
+  how many kept lines it never read, at WARNING when any is unread. A kept partial fill is stored
+  at its `arm` line's attempt and row count, and a kept fill at a later attempt replays that
+  attempt's refusals.
 - The panel's shortfall WARNING lines are not reproduced, because a stored fill does not run the
   generator again.
 
@@ -96,13 +93,24 @@ out of the store. Holding the CSV text, whose hash the log already records, lets
 fill without the repository, and the round-trip read check shows the text parses back to the same
 frame. Binding on the log's sha256 ties the store to one run of record.
 
+A synthesizer's fill is already in hand when `score` draws it, so keeping it costs one write of
+bytes the run holds, and `rows` then fits no synthesizer again. Binding a kept fill by its `arm`
+line's sha256 gives it the same check a drawn fill gets. The BKO arms' rows are in the candidates
+file, `real` adds the removed rows, and the regenerated arms add none, so keeping their fills
+would store nothing a reader lacks. A fills write that fails leaves the run going because the
+file only saves compute: losing a paid run to it would cost far more than drawing its fills
+again.
+
 ## Consequences
 
 **Gained**: every later reading of the run's added rows reads one file, with no regeneration and no
-API call, and a fill is checkable by hand.
+API call, and a fill is checkable by hand; `rows` over a folder with `fills.jsonl` fits no
+synthesizer for a kept fill.
 **Accepted**: the store holds every holdout's rows as text, so it is large; it is rebuilt only at a
 commit whose rescore reproduces each `arm` line; a run whose log lacks an `arm` line for a fill
-cannot be stored.
+cannot be stored. A kept arm's rows sit on disk twice, in `fills.jsonl` and again in `rows.jsonl`,
+and a folder without `fills.jsonl`, or with one cut short by a failed write, still draws the
+fills it lacks.
 
 ## Ruled Out
 

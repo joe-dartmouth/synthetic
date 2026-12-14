@@ -41,8 +41,8 @@ ROLE: Final = "fills"
 """The `role` a fills file's header names."""
 
 REGENERATED: Final = frozenset({Method.NONE.value, Method.CLASS_WEIGHT.value, PRIOR_SHIFT_ARM})
-"""The arms `panel` runs again: they add no rows, `class-weight` reaches the model through its
-weights, which the store does not hold, and `prior-shift` through its params' counts."""
+"""The arms `panel` runs again: each adds no rows and reaches the model, if at all, through its
+weights or its params, which a store does not hold."""
 
 
 def kept_arm(name: str) -> bool:
