@@ -16,8 +16,9 @@ null call, to the run's candidates file when the harness drains it
 them, one per name of `DIRECT_ARMS`, each drawing at its own spec. ADR
 `research/bkb-direct-generation` records the sampler, ADR `research/logic-only-ablation` the
 logic-only draw of `bko-logic`, whose components `run_direct` checks before any arm fits, and ADR
-`research/no-mapping-ablation` the draw of `bko-nomap` without the mapping table. `bko-direct-pram`,
-`bko-coherent` and `bko-direct-2` wrap a `DirectArm` and change its draw (`WRAPPERS`).
+`research/no-mapping-ablation` the draw of `bko-nomap` without the mapping table. `bko-direct-pram`
+and the arms of `COHERENT_ARMS`, `bko-coherent` and `bko-direct-2`, wrap a `DirectArm` and change
+its draw (`WRAPPERS`).
 """
 
 from __future__ import annotations
@@ -41,7 +42,7 @@ from bko.evaluate.attempts import Attempt, Tally
 from bko.evaluate.classifier import Factory, Model
 from bko.evaluate.coherent import CoherentArm
 from bko.evaluate.errors import EvaluationError
-from bko.evaluate.experiment import COHERENT_ARM, DIRECT_2_ARM, DIRECT_ARMS, PRAM_ARM, Experiment
+from bko.evaluate.experiment import COHERENT_ARMS, DIRECT_ARMS, PRAM_ARM, Experiment
 from bko.evaluate.filling import Logged
 from bko.evaluate.guided import Knowledge
 from bko.evaluate.holdout_candidates import FILLS, Candidate, CandidateFile, Seen
@@ -269,16 +270,21 @@ class DirectArm:
 type Wrapper = Callable[[DirectArm, Sequence[str]], Perturbing]
 """Builds a perturbing arm over the direct arm that draws for it and the fields it perturbs."""
 
+
+def _coherent(arm: DirectArm, fields: Sequence[str]) -> Perturbing:
+    """`arm`'s draw under `bko.evaluate.coherent.CoherentArm`'s change to `fields`."""
+    return CoherentArm(arm, fields=fields)
+
+
 WRAPPERS: Final[Mapping[str, Wrapper]] = MappingProxyType(
     {
         PRAM_ARM: lambda arm, fields: PramArm(arm, THETA, fields=fields),
-        COHERENT_ARM: lambda arm, fields: CoherentArm(arm, fields=fields),
-        DIRECT_2_ARM: lambda arm, fields: CoherentArm(arm, fields=fields),
+        **dict.fromkeys(COHERENT_ARMS, _coherent),
     }
 )
 """The direct arms that perturb their draw, by name, each with what wraps its `DirectArm`:
-`bko.evaluate.pram.PramArm`, and `bko.evaluate.coherent.CoherentArm` for `bko-coherent` and
-`bko-direct-2`."""
+`bko.evaluate.pram.PramArm`, and `bko.evaluate.coherent.CoherentArm` for each of
+`COHERENT_ARMS`."""
 
 
 def run_direct(  # ruff: ignore[too-many-arguments]  (`run`'s keywords beside the direct ones)
