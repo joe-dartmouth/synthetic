@@ -309,6 +309,19 @@ def test_the_composites_donor_counts_read_its_own_re_draw(scored, monkeypatch):
     )
     assert specs == [DIRECT_ARMS[DIRECT_2_ARM]]
     assert sum(found.values()) > 0
+    monkeypatch.setattr(donor_attacks, "COHERENT_ARMS", ())
+    unchanged = donor_counts(
+        fill,
+        stored,
+        train,
+        request,
+        lines=lines,
+        data=data,
+        ontologies=ontologies,
+        budget=named.experiment.budget,
+        groups=match_groups(data.field_rows, frame=data.frame),
+    )
+    assert found != unchanged, "the free fields donate from their leaf donors, not the draw's"
 
 
 @pytest.mark.parametrize(("name", "whole"), [("e23-thin", E12_THIN), ("e23-empty", E12_EMPTY)])
