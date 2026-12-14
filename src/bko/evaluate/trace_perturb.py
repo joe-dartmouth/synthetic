@@ -4,9 +4,10 @@
 `bko-direct` draw (`bko.evaluate.perturb.unmapped`), and `bko-direct-2` those of a `bko-hier-w`
 draw, so a re-draw alone gives their unperturbed rows.
 `trace_perturbation` rebuilds the fill's rows from its lines (`bko.evaluate.shared.rebuilt`) and
-refuses (`IdentityError`, exit 3) unless they hash to the `arm` line's sha256. It then re-draws the
-fill at that line's seed and its arm's spec (`bko.evaluate.redraw.redraw`,
-`bko.evaluate.trace_direct.redraw_spec`), aligns the returned attempt's lines with the draws in
+refuses (`IdentityError`, exit 3) unless they hash to the `arm` line's sha256. It refuses
+(`EvaluationError`) an arm whose spec does not draw at shares, since it reads each draw's facts at
+shares. It then re-draws the fill at that line's seed and its arm's spec
+(`bko.evaluate.redraw.redraw`, `bko.evaluate.trace_direct.redraw_spec`), aligns the returned attempt's lines with the draws in
 generation order, and refuses unless every other column of every line is its draw's.
 Each record carries its draw's facts, as `bko.evaluate.trace_direct` writes them for a draw at
 shares, each broad concept's pair parts included for a conditional `is_a` draw, and a `perturb`
@@ -36,7 +37,7 @@ import pandas as pd
 from bko.baselines.request import Request
 from bko.evaluate.coherent import coherent_draws
 from bko.evaluate.data import Data, digest
-from bko.evaluate.errors import IdentityError
+from bko.evaluate.errors import EvaluationError, IdentityError
 from bko.evaluate.experiment import COHERENT_ARMS, PRAM_ARM
 from bko.evaluate.holdout_candidates import CHANGED, KEPT, PERTURBED, UNCHANGED, Candidate
 from bko.evaluate.perturb import unmapped
@@ -54,6 +55,7 @@ from bko.evaluate.trace_lines import (
     returned_lines,
 )
 from bko.generate.direct import Draw, plan_hierarchy
+from bko.generate.presence import Presence
 from bko.ontology.terms import Ontology
 
 
@@ -78,7 +80,8 @@ def trace_perturbation(
             perturbation changes differs from its draw's, or a `COHERENT_ARMS` line's record is
             not its change re-run's; or as `bko.evaluate.shared.rebuilt` and
             `bko.evaluate.trace_direct.redraw_spec`.
-        EvaluationError: As `bko.evaluate.perturb.unmapped` and
+        EvaluationError: If the arm's spec does not draw at shares, the only spec whose facts
+            it reads (`bko.evaluate.redraw.Shares`); or as `bko.evaluate.perturb.unmapped` and
             `bko.evaluate.trace_direct.redraw_spec`.
     """
     where = f"holdout {fill.holdout}'s {fill.arm} fill"
@@ -87,6 +90,9 @@ def trace_perturbation(
     attempt, returned = returned_lines(lines)
     # The re-draw comes before the sha256 refusal, so the `trace arm` line names both checks.
     spec = redraw_spec(fill, data, ontologies)
+    if not spec.reads_concepts or spec.tree or spec.presence is not Presence.SHARES:
+        msg = f"{where} draws at {spec.params()}; a perturbation arm's facts are read at shares"
+        raise EvaluationError(msg)
     redrawn = redraw(
         train,
         seeded,

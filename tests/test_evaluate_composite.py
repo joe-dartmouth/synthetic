@@ -33,6 +33,7 @@ from bko.evaluate.data import digest, load
 from bko.evaluate.direct import WRAPPERS, DirectArm
 from bko.evaluate.direct_arms import COHERENT_ARM, DIRECT_2_ARM, HIER_W_ARM
 from bko.evaluate.donor_attacks import donor_counts, match_groups
+from bko.evaluate.errors import EvaluationError
 from bko.evaluate.experiment import (
     COHERENT_ARMS,
     DIRECT_ARM,
@@ -64,6 +65,7 @@ from bko.gaps.quota import QuotaRule
 from bko.gaps.scope import load_scope
 from bko.generate.direct import Draw, plan_hierarchy, sample
 from bko.generate.draw_spec import DEFAULT_SPEC, DrawSpec
+from bko.generate.presence import Presence
 from bko.ontology.frames import SYNTHEA_FIELD_ROWS, SYNTHEA_FRAME
 from bko.ontology.mapping import RELEASES
 from tests._contradiction_fixtures import BROAD, NAME, NARROW, OM1, OUTER, YM1, YW0, YW1, plant, row
@@ -300,6 +302,29 @@ def test_the_composite_is_a_perturbation_arm_and_traces(scored, caplog, monkeypa
     _, hier = _trace(scored, HIER_W_ARM)
     for ours, theirs in zip(found, hier, strict=True):
         assert ours["concepts"] == theirs["concepts"]
+
+
+@pytest.mark.parametrize(
+    "spec",
+    [DrawSpec(presence=Presence.POOLED), DrawSpec(tree=True), DrawSpec(presence=Presence.LOGIC)],
+)
+def test_a_perturbation_trace_refuses_a_spec_not_at_shares(scored, monkeypatch, spec):
+    """Its facts are read at shares, so a spec drawn otherwise is refused before any re-draw."""
+    fill, data, ontologies, train, request = _fill(scored, DIRECT_2_ARM)
+    lines = list(read_folder(scored).lines[0, DIRECT_2_ARM, "gap"])
+    monkeypatch.setattr(trace_perturb, "redraw_spec", lambda *_: spec)
+    specs = _spied(trace_perturb, monkeypatch)
+    with pytest.raises(EvaluationError, match="at shares"):
+        trace_perturb.trace_perturbation(
+            fill,
+            lines,
+            train,
+            request,
+            data=data,
+            ontologies=ontologies,
+            budget=named_run("toy", _context(COMPOSITE_RUN)).experiment.budget,
+        )
+    assert specs == []
 
 
 def test_the_composites_donor_counts_read_its_own_re_draw(scored, monkeypatch):
