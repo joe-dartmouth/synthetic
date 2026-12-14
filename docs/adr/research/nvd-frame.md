@@ -240,6 +240,27 @@ records' digest above and its `split` line the test fingerprint
 `d31525d4144f0f6e2eda8526ee07cdb0e32ed7e355e2d8c38f08baf9a5d81940`.
 [`EVIDENCE.md`](../../EVIDENCE.md) keeps the runs' rows.
 
+**The check, the release tests and the census, at `9bf2593`.** `uv run --no-sync python -m
+bko.ontology check` exited 0, its log ending `checked 1777 rows: 0 disagree`. The release tests,
+`tests/test_datasets_nvd_pinned.py`, `tests/test_ontology_cwe_pinned.py` and
+`tests/test_ontology_pinned_releases.py` under `--releases`, pass at `9394d79`, whose one test
+change from `9bf2593` is the last file's list of the releases the table reads. The census is run
+`d2-18`, `uv run --no-sync python -m bko.evaluate contradictions --dataset nvd` into
+`runs/d2-18/contradictions.csv` and `runs/d2-18/contradictions.log`, exit 0, its `versions` line
+reading `dirty=false`, over the training split above, 2,868 field rows, digest
+`751e1be3b50c099c14e9fcb914442c7b99b677499df6a9c4cf583bb0c746b988`, and 2,928 `is_a` pairs among the
+mapped weaknesses, 24 of the 32 cells examined: `census kind=narrow-without-broad` 7,203,
+`child-share-above-parent` 3,587, `empty-cell` 8, `all-show` 1 and `code-overlap` 0. The `all-show`
+row is CWE-20 in the cell `CRITICAL/ADJACENT_NETWORK/1`, which holds one record. Its csv sha256 is
+`baa06bc50d8139d4c267049806380ab6dd9ca56f0f0b65a60fbf04b0332dfb49` and its log sha256
+`94e5a5a9eaf42db0f91e9d9a1f8b4c8cd5a29da38a9b12827fe9cf92da6af080`. Its log holds three kinds of
+line `d1-19`'s, from `9d1129f`, lacks: one `feed` line per feed, its raw records and NVD's JSON
+sha256; the `cohort` line's `kev_excluded=121`, the KEV members among the 12,814 records with a
+Secondary v3 metric only or none, as the Context's table counts them, and none rejected; and the
+line `cwe parse release=cwe version=5.0 entries=1477 hierarchy_links=1106 retired_links=2`, the two
+links to CWE-377 Decision 6 drops. Its `cohort` line otherwise reads as `f2bc03d`'s above, and its
+`data` line gives the records' digest above.
+
 **Gained**: a non-health frame read from NVD's own bytes, held at their sha256 in the project's
 release, with a label every record defines, two coded axes that partition the records, and a
 hierarchy converted from CWE's published XML. **Accepted**: the project hosts NVD's feeds; KEV is
@@ -267,10 +288,11 @@ frame codes with no concept.
 
 - Owner: `src/bko/datasets/nvd.py`
 - Pinned by: `tests/test_datasets_nvd.py`, `tests/test_ontology_cwe.py`,
-  `tests/test_gaps_nvd.py`, `tests/test_datasets_sources.py`, and, under `--releases`,
-  `tests/test_datasets_nvd_pinned.py` (the feeds' bytes, the `cohort` line, the records' and the
-  training split's counts and digests) and `tests/test_ontology_cwe_pinned.py` (the release's
-  entries, its hierarchy and the committed code rows)
+  `tests/test_gaps_nvd.py`, `tests/test_evaluate_nvd.py`, `tests/test_datasets_sources.py`, and,
+  under `--releases`, `tests/test_datasets_nvd_pinned.py` (the feeds' bytes, the `feed` and
+  `cohort` lines, the records' and the training split's counts and digests) and
+  `tests/test_ontology_cwe_pinned.py` (the release's entries, its hierarchy, the `cwe parse` line
+  and the committed code rows)
 
 ## Reversal Conditions
 
