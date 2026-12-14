@@ -8,8 +8,10 @@ from __future__ import annotations
 
 import os
 import re
+import subprocess
 import sys
 import time
+from pathlib import Path
 
 import pytest
 
@@ -19,6 +21,7 @@ from bko.core.child import (
     ChildTimeoutError,
     Session,
     child_environment,
+    exit_status,
     run,
     thread_caps,
 )
@@ -78,22 +81,73 @@ def test_thread_caps_set_every_library_to_the_count():
     )
 
 
+def _grandchild(text: str) -> int:
+    """The grandchild pid `SPAWNER` names in `text`, failing clearly when it names none."""
+    found = re.findall(r"grandchild (\d+)", text)
+    assert found, f"the child named no grandchild in {text!r}"
+    return int(found[0])
+
+
+def _named(log: Path, seconds: float = 30.0) -> int:
+    """The grandchild pid once `SPAWNER` has written it to `log`, waiting at most `seconds`."""
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        text = log.read_text(encoding="utf-8") if log.exists() else ""
+        if re.search(r"grandchild \d+\n", text):
+            return _grandchild(text)
+        time.sleep(0.05)
+    return _grandchild(log.read_text(encoding="utf-8") if log.exists() else "")
+
+
 def test_a_timed_out_run_loses_its_whole_group(tmp_path):
     with pytest.raises(ChildTimeoutError) as raised:
-        run([sys.executable, "-c", SPAWNER], env=child_environment({}), timeout=2.0)
-    [pid] = re.findall(r"grandchild (\d+)", raised.value.stdout)
-    assert _gone(int(pid)), f"grandchild {pid} outlived the timeout"
+        run([sys.executable, "-c", SPAWNER], env=child_environment({}), timeout=5.0)
+    pid = _grandchild(raised.value.stdout)
+    assert _gone(pid), f"grandchild {pid} outlived the timeout"
     assert raised.value.stderr == "err tail\n"
-    assert raised.value.seconds == pytest.approx(2.0)
+    assert raised.value.seconds == pytest.approx(5.0)
+
+
+def test_a_finished_run_returns_its_status_and_output():
+    script = "import sys\nprint('out')\nsys.stderr.write('err')\nsys.exit(3)\n"
+    done = run([sys.executable, "-c", script], env=child_environment({}), timeout=30.0)
+    assert (done.returncode, done.stdout, done.stderr) == (3, "out\n", "err")
+
+
+def test_a_run_stopped_by_an_interrupt_loses_its_whole_group(tmp_path, monkeypatch):
+    pid_file = tmp_path / "pid"
+    script = (
+        "import subprocess, sys, time\n"
+        "child = subprocess.Popen(['sleep', '60'])\n"
+        f"open({str(pid_file)!r}, 'w').write(str(child.pid))\n"
+        "time.sleep(60)\n"
+    )
+    original = subprocess.Popen.communicate
+    calls = []
+
+    def interrupted(self, *args, **kwargs):
+        calls.append(1)
+        if len(calls) == 1:
+            end = time.monotonic() + 30
+            while not pid_file.exists() and time.monotonic() < end:
+                time.sleep(0.05)
+            raise KeyboardInterrupt
+        return original(self, *args, **kwargs)
+
+    monkeypatch.setattr(subprocess.Popen, "communicate", interrupted)
+    with pytest.raises(KeyboardInterrupt):
+        run([sys.executable, "-c", script], env=child_environment({}), timeout=60.0)
+    pid = int(pid_file.read_text(encoding="utf-8"))
+    assert _gone(pid), f"grandchild {pid} outlived the interrupt"
 
 
 def test_a_session_past_its_timeout_loses_its_whole_group(tmp_path):
     log = tmp_path / "child.log"
     session = Session([sys.executable, "-c", SPAWNER], env=child_environment({}), log=log)
-    with pytest.raises(ChildTimeoutError, match="no event within 2 s"):
-        session.event(2.0)
-    [pid] = re.findall(r"grandchild (\d+)", log.read_text(encoding="utf-8"))
-    assert _gone(int(pid)), f"grandchild {pid} outlived the timeout"
+    pid = _named(log)
+    with pytest.raises(ChildTimeoutError, match="no event within 1 s"):
+        session.event(1.0)
+    assert _gone(pid), f"grandchild {pid} outlived the timeout"
 
 
 def test_an_event_after_a_megabyte_of_stderr_arrives_intact(tmp_path):
@@ -139,7 +193,87 @@ def test_a_malformed_event_or_an_ended_stream_is_a_child_error(tmp_path):
 def test_close_past_its_timeout_kills_the_group(tmp_path):
     log = tmp_path / "child.log"
     session = Session([sys.executable, "-c", SPAWNER], env={}, log=log)
+    pid = _named(log)
     with pytest.raises(ChildTimeoutError, match="did not exit within 1 s"):
         session.close(1.0)
-    [pid] = re.findall(r"grandchild (\d+)", log.read_text(encoding="utf-8"))
-    assert _gone(int(pid))
+    assert _gone(pid)
+
+
+ORPHANING = """
+import json, os, subprocess
+child = subprocess.Popen(["sleep", "60"])
+events = os.fdopen(int(os.environ["BKO_EVENT_FD"]), "w")
+events.write(json.dumps({"event": "ready", "grandchild": child.pid}) + "\\n")
+"""
+"""A child that starts a sleeping grandchild, names it in an event, and exits at once."""
+
+
+def test_kill_after_a_clean_close_still_kills_the_group(tmp_path):
+    session = Session([sys.executable, "-c", ORPHANING], env={}, log=tmp_path / "l")
+    pid = int(str(session.event(30.0)["grandchild"]))
+    assert session.close(30.0) == 0
+    assert _alive(pid)
+    session.kill()
+    assert _gone(pid), f"grandchild {pid} outlived the session"
+
+
+def test_two_events_in_one_read_come_back_in_order(tmp_path):
+    script = "import os\nos.write(int(os.environ['BKO_EVENT_FD']), b'{\"a\": 1}\\n{\"a\": 2}\\n')\n"
+    with Session([sys.executable, "-c", script], env={}, log=tmp_path / "l") as session:
+        assert [session.event(30.0), session.event(30.0)] == [{"a": 1}, {"a": 2}]
+        assert session.close(30.0) == 0
+
+
+def test_a_partial_event_line_is_a_timeout(tmp_path):
+    script = (
+        "import os, time\nos.write(int(os.environ['BKO_EVENT_FD']), b'{\"a\"')\ntime.sleep(60)\n"
+    )
+    with (
+        Session([sys.executable, "-c", script], env={}, log=tmp_path / "l") as session,
+        pytest.raises(ChildTimeoutError, match="no event within 1 s"),
+    ):
+        session.event(1.0)
+
+
+def test_close_returns_a_non_zero_exit_status(tmp_path):
+    with Session([sys.executable, "-c", "raise SystemExit(5)"], env={}, log=tmp_path / "l") as s:
+        assert s.close(30.0) == 5
+
+
+def test_a_send_to_a_child_that_has_exited_is_a_child_error(tmp_path):
+    with Session([sys.executable, "-c", "pass"], env={}, log=tmp_path / "l") as session:
+        session.close(30.0)
+        with pytest.raises(ChildError, match="stopped reading commands"):
+            session.send({"draw": 1})
+
+
+def test_an_event_after_close_is_a_child_error_not_a_timeout(tmp_path):
+    with Session([sys.executable, "-c", "pass"], env={}, log=tmp_path / "l") as session:
+        session.close(30.0)
+        with pytest.raises(ChildError, match="event stream is closed") as raised:
+            session.event(30.0)
+    assert not isinstance(raised.value, ChildTimeoutError)
+
+
+def test_a_child_killed_by_a_signal_is_named_by_it(tmp_path):
+    script = "import os, signal\nos.kill(os.getpid(), signal.SIGTERM)\n"
+    with (
+        Session([sys.executable, "-c", script], env={}, log=tmp_path / "l") as session,
+        pytest.raises(ChildError, match=r"ended, signal SIGTERM \(exit status -15\)"),
+    ):
+        session.event(30.0)
+    assert exit_status(-9) == "signal SIGKILL (exit status -9)"
+    assert exit_status(0) == "exit status 0"
+    assert exit_status(None) == "no exit status yet"
+
+
+def test_a_deeply_nested_event_is_malformed_not_a_crash(tmp_path):
+    script = (
+        "import os\n"
+        "os.write(int(os.environ['BKO_EVENT_FD']), b'[' * 100000 + b']' * 100000 + b'\\n')\n"
+    )
+    with (
+        Session([sys.executable, "-c", script], env={}, log=tmp_path / "l") as session,
+        pytest.raises(ChildError, match="malformed event"),
+    ):
+        session.event(30.0)

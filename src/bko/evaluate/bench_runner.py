@@ -9,8 +9,7 @@ group at `TIMEOUT_SECONDS`, and checks the map's shape; each reading keeps its o
 from __future__ import annotations
 
 import json
-import os  # ruff: ignore[unused-import]  (a caller patches `os.killpg` through this module)
-import signal  # ruff: ignore[unused-import]  (and reads the signal it sends through it)
+import os  # ruff: ignore[unused-import]  (tests/test_evaluate_syntheval.py patches `os.killpg` here)
 import subprocess  # ruff: ignore[suspicious-subprocess-import]
 from collections.abc import Callable, Sequence
 from pathlib import Path

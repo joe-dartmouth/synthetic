@@ -84,7 +84,7 @@ def test_a_contract_break_records_the_error(tmp_path):
 
 
 def test_a_child_that_exits_non_zero_names_its_log(tmp_path):
-    with pytest.raises(ToolError, match="its child exited 3") as raised:
+    with pytest.raises(ToolError, match="its child exited, exit status 3") as raised:
         runner(tmp_path, FakeTool(exit_code=3))(TRAIN, REQUEST)
     assert "step 2 of 2" in str(raised.value)
 

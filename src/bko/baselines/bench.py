@@ -37,10 +37,11 @@ from bko.baselines.fills import fill_names
 from bko.baselines.records import Baseline, unit_weights, whole, within_split
 from bko.baselines.request import Method, Request
 from bko.baselines.synthesizers import MAX_DRAWN_ROWS, fill, holding
-from bko.core.child import ChildError, Session, child_environment, thread_caps
+from bko.core.child import ChildError, Session, child_environment, exit_status, thread_caps
 from bko.datasets.errors import DatasetError
 from bko.datasets.fetch import UrlOpener, default_data_dir, ensure, open_https
 from bko.datasets.sources import Source
+from bko.datasets.synthea_run import CHILD_ENVIRONMENT
 
 
 logger = logging.getLogger(__name__)
@@ -310,7 +311,8 @@ class _Fit:
             provenance file's fields.
         """
         spec = self.spec
-        env = child_environment({**thread_caps(spec.threads), **OFFLINE, **self._device()})
+        caps = {**CHILD_ENVIRONMENT, **thread_caps(spec.threads), **OFFLINE, **self._device()}
+        env = child_environment(caps)
         if spec.device == "cuda":
             self._probe(env, work)
         argv = self._argv(train, request, work, [path for path, _ in weights])
@@ -337,7 +339,7 @@ class _Fit:
                 time.perf_counter() - started,
             )
             if code != 0:
-                self._fail(f"its child exited {code}\n{log_tail(log)}")
+                self._fail(f"its child exited, {exit_status(code)}\n{log_tail(log)}")
             provenance = bench_files.provenance(work / "provenance.json", spec.device, spec.tool)
         finally:
             child.kill()
@@ -384,9 +386,8 @@ class _Fit:
         finally:
             probe.kill()
         if code != 0:
-            self._fail(
-                f"the environment's torch sees no CUDA (probe exited {code})\n{log_tail(log)}"
-            )
+            problem = f"the environment's torch sees no CUDA (probe {exit_status(code)})"
+            self._fail(f"{problem}\n{log_tail(log)}")
 
     def _argv(
         self, train: pd.DataFrame, request: Request, work: Path, weights: list[Path]

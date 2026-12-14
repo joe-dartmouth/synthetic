@@ -2,8 +2,10 @@
 
 `run` runs a script to its end and `Session` holds a long-lived child that answers commands on
 stdin with JSON events on a private pipe. Either kills the child's whole process group when it
-runs past its timeout, so no grandchild outlives it. `child_environment` builds an environment of
-`PATH`, `HOME` and the variables a caller names, so no credential reaches a child.
+runs past its timeout or the caller stops on any exception, and `Session.kill` kills the group
+even after a clean exit, so no grandchild outlives it. `child_environment` builds an environment
+of `PATH`, `HOME` and the variables a caller names, so no credential reaches a child, and
+`exit_status` names a status, a signal for a negative one.
 ADR `tooling/benchmark-tools-outside-the-lock` records why the tools run this way.
 """
 
@@ -11,8 +13,9 @@ from __future__ import annotations
 
 import contextlib
 import json
+import logging
 import os
-import select
+import selectors
 import signal
 import subprocess  # ruff: ignore[suspicious-subprocess-import]
 import time
@@ -21,6 +24,8 @@ from pathlib import Path
 from types import TracebackType
 from typing import IO, Final, Self
 
+
+logger = logging.getLogger(__name__)
 
 TAIL: Final = 20
 """The most lines of a child's output an error names."""
@@ -77,6 +82,8 @@ def run(
 ) -> subprocess.CompletedProcess[str]:
     """Run `argv` in a new session with no stdin, its stdout and stderr captured as text.
 
+    Any other exception, a `KeyboardInterrupt` among them, kills the group before it goes on.
+
     Raises:
         ChildTimeoutError: If it runs longer than `timeout`, with its output so far; its whole
             process group is killed first.
@@ -96,7 +103,20 @@ def run(
             stdout, stderr = _stopped(process)
             msg = f"{argv[0]} ran longer than {timeout:g} s"
             raise ChildTimeoutError(msg, seconds=timeout, stdout=stdout, stderr=stderr) from None
+        except BaseException:
+            _stopped(process)
+            raise
     return subprocess.CompletedProcess(list(argv), process.returncode, stdout, stderr)
+
+
+def exit_status(code: int | None) -> str:
+    """`code` as words: `exit status N`, the signal's name for a negative one."""
+    if code is None:
+        return "no exit status yet"
+    if code < 0:
+        with contextlib.suppress(ValueError):
+            return f"signal {signal.Signals(-code).name} (exit status {code})"
+    return f"exit status {code}"
 
 
 def _stopped(process: subprocess.Popen[str]) -> tuple[str, str]:
@@ -176,28 +196,34 @@ class Session:
 
         Raises:
             ChildTimeoutError: If no whole line arrives in time.
-            ChildError: If the stream ends first, or the line is not a JSON object.
+            ChildError: If the stream ends first or is already closed, or the line is not a JSON
+                object.
         """
         deadline = time.monotonic() + timeout
         while b"\n" not in self._buffer:
+            if self._events is None:
+                self.kill()
+                msg = f"the event stream is closed\n{self.log_tail()}"
+                raise ChildError(msg)
             left = deadline - time.monotonic()
-            if self._events is None or left <= 0:
+            if left <= 0:
                 self.kill()
                 msg = f"no event within {timeout:g} s\n{self.log_tail()}"
                 raise ChildTimeoutError(msg, seconds=timeout)
-            ready, _, _ = select.select([self._events], [], [], left)
-            if not ready:
-                continue
+            with selectors.DefaultSelector() as selector:
+                selector.register(self._events, selectors.EVENT_READ)
+                if not selector.select(left):
+                    continue
             chunk = os.read(self._events, CHUNK)
             if not chunk:
                 code = self._ended()
-                msg = f"the event stream ended, exit status {code}\n{self.log_tail()}"
+                msg = f"the event stream ended, {exit_status(code)}\n{self.log_tail()}"
                 raise ChildError(msg)
             self._buffer += chunk
         line, _, self._buffer = self._buffer.partition(b"\n")
         try:
             found = json.loads(line)
-        except ValueError:
+        except ValueError, RecursionError:
             found = None
         if not isinstance(found, dict):
             self.kill()
@@ -217,7 +243,7 @@ class Session:
             stdin.flush()
         except (OSError, ValueError) as exc:
             code = self._ended()
-            msg = f"the child stopped reading commands, exit status {code}: {exc}"
+            msg = f"the child stopped reading commands, {exit_status(code)}: {exc}"
             raise ChildError(f"{msg}\n{self.log_tail()}") from exc
 
     def close(self, timeout: float) -> int:
@@ -238,12 +264,21 @@ class Session:
         return code
 
     def kill(self) -> None:
-        """Kill the child's process group if the child still runs, and close the pipes."""
+        """Kill the child's process group, and close the pipes.
+
+        The group is killed even when the child has exited, so a grandchild it left running dies
+        too; a group already gone is no error. A child that outlives `GRACE_SECONDS` after the
+        kill is logged as a WARNING.
+        """
+        with contextlib.suppress(ProcessLookupError, PermissionError):
+            os.killpg(self._process.pid, signal.SIGKILL)
         if self._process.poll() is None:
-            with contextlib.suppress(ProcessLookupError, PermissionError):
-                os.killpg(self._process.pid, signal.SIGKILL)
-            with contextlib.suppress(subprocess.TimeoutExpired):
+            try:
                 self._process.wait(timeout=GRACE_SECONDS)
+            except subprocess.TimeoutExpired:
+                logger.warning(
+                    "child pid=%d still runs %g s after SIGKILL", self._process.pid, GRACE_SECONDS
+                )
         with contextlib.suppress(OSError, ValueError):
             self._stdin().close()
         self._close_events()

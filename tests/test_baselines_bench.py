@@ -77,6 +77,9 @@ def test_the_arm_runs_its_script_with_no_credential(tmp_path, monkeypatch):
     assert env == {
         "PATH": "/bin",
         "HOME": "/home/x",
+        "TZ": "UTC",
+        "LANG": "C.UTF-8",
+        "LC_ALL": "C.UTF-8",
         "OMP_NUM_THREADS": "1",
         "VECLIB_MAXIMUM_THREADS": "1",
         "OPENBLAS_NUM_THREADS": "1",

@@ -48,11 +48,17 @@ gate has no other use for runs in a hashed environment outside the lock, as Mani
   part of the gate.
 - **The call.** `bko` runs the script as a subprocess through an injectable runner, in its own
   process group with a timeout that kills the whole group, and an environment of `PATH`, `HOME`,
-  the locale and thread caps only, so no credential reaches the tool. `bko.evaluate.bench_runner`
-  holds the runner and the metric map's shape check every reading shares; `bko.core.child` holds
-  the process primitives (`child_environment`, `run`, the long-lived `Session`) that the readings'
-  runner and the comparator arms' runner `bko.baselines.bench` share. It exports the script's inputs to a temporary directory, logs each input's
-  sha256, and refuses with exit 2, naming `make <tool>-env`, when the environment is absent.
+  `TZ=UTC`, `LANG=C.UTF-8` and `LC_ALL=C.UTF-8` (`bko.datasets.synthea_run.CHILD_ENVIRONMENT`) and
+  thread caps only, so no credential reaches the tool; a reading's caps are `OMP_NUM_THREADS=1`
+  and `VECLIB_MAXIMUM_THREADS=1`, and a comparator arm adds its own caps and variables (ADR
+  [`tooling/out-of-lock-comparator-arms`](out-of-lock-comparator-arms.md)).
+  `bko.evaluate.bench_runner` holds the runner and the metric map's shape check every reading
+  shares. `bko.core.child` is one process-control module: its `child_environment` is imported by
+  `bko.datasets`, `bko.ontology`, `bko.evaluate` and `bko.baselines`, its `run` by the readings,
+  and its long-lived `Session` by the comparator arms' runner `bko.baselines.bench` alone, kept
+  beside them so the environment and group-kill rule has one home. It exports the script's inputs
+  to a temporary directory, logs each input's sha256, and refuses with exit 2, naming
+  `make <tool>-env`, when the environment is absent.
 - **Arms.** A comparator arm follows this layout with one script, `fit.py`, which fits once and
   draws on demand under the contract of ADR
   [`tooling/out-of-lock-comparator-arms`](out-of-lock-comparator-arms.md).

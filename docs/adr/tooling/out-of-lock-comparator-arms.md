@@ -73,10 +73,13 @@ in-lock runner, `bko.baselines.bench`, through one contract:
   `CUDA_VISIBLE_DEVICES=0`; its fill's sha256 holds only for the device, driver and torch wheel
   its provenance line records. A `cpu` arm runs under `CUDA_VISIBLE_DEVICES=` and its spec's
   thread caps.
-- **The child's environment.** `bko.core.child.child_environment` passes `PATH`, `HOME`, the
-  thread caps and `HF_HUB_OFFLINE=1` and `TRANSFORMERS_OFFLINE=1`, so no credential reaches the
-  tool and no weights are downloaded by it. The child runs in its own process group, and a timeout
-  kills the group.
+- **The child's environment.** The runner passes `bko.core.child.child_environment` the
+  readings' set of ADR [`tooling/benchmark-tools-outside-the-lock`](benchmark-tools-outside-the-lock.md)
+  (`PATH`, `HOME`, `TZ=UTC`, `LANG=C.UTF-8`, `LC_ALL=C.UTF-8`), its spec's thread caps for
+  OpenMP, vecLib, OpenBLAS and MKL, `HF_HUB_OFFLINE=1`, `TRANSFORMERS_OFFLINE=1` and the device's
+  variables, and no other, so no credential reaches the tool and no weights are downloaded by it.
+  The child runs in its own process group; a timeout or any error kills the group, and the group
+  is killed again once the child exits, so no grandchild outlives the fit.
 - **Provenance.** Each fit writes one line to the run folder's `fits.jsonl` role, from the
   provenance file the script writes and the parent's own readings: `kind, holdout, arm, fill,
   seed, tool, implementation, script_sha256, requirements_sha256, freeze_sha256,
@@ -149,7 +152,7 @@ it.
   past the split's range rejected, equal
   draw commands for one request, a drawn file's sha256, the CUDA probe, a weights file's sha256,
   the conditional arm's stratum check and `given_of`), `tests/test_core_child.py` (the group
-  killed at the timeout; an event after 1 MB of stderr), `tests/test_bench_session.py` (the
+  killed at the timeout, on an interrupt and after a clean exit; an event after 1 MB of stderr), `tests/test_bench_session.py` (the
   session's events, exit codes and a fit's prints kept off the event stream),
   `tests/test_baselines_bench_records.py` (a finished fit's host, script, times and log; a
   failed fit's record with its error and log), `tests/test_evaluate_fit_log.py` (one line per
