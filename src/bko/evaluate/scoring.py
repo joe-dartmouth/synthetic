@@ -152,7 +152,9 @@ def _score(
     Every stage reads `data`: the harness splits its records under its frame's edges, the BKO arms
     observe cells by its field rows and name it in their knowledge, the rehearsal answers in its
     frame, and the experiment line, call log and candidates file name its frame. With `--fills`,
-    each holdout's kept fills go to the fills file as it ends (`bko.evaluate.fill_store`). The
+    each holdout's kept fills go to the fills file as it ends (`bko.evaluate.fill_store`); a
+    write that fails with `OSError` is a WARNING that stops the file and the run goes on, while a
+    fill that fails its identity check (`IdentityError`) stops the run, as a contract break. The
     scores' row count and sha256 are logged, then, once a candidates file is closed, its path,
     candidate lines and sha256, then the fills file's `fills path=%s lines=%d sha256=%s`, or
     `fills none` when no fill was kept; a fills file it cannot read back is logged as a WARNING,

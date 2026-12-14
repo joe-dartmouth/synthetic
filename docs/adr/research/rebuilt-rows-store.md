@@ -71,8 +71,12 @@ sha256, so one rebuild can be checked against it and kept.
   which adds the removed rows) and `bko.evaluate.fill_store.REGENERATED` (`none`, `class-weight`
   and `prior-shift`, which `panel` runs again). `bko.evaluate.fill_store.kept_arm` holds the rule.
   The file is created at the first kept fill, so a run with none leaves no file. The writer follows
-  the `rows` store's rules: a new file only, mode 0600, no non-finite value. Keeping the fills
-  costs one write of bytes the run already holds, and a reader then fits no synthesizer for them.
+  the `rows` store's rules: a new file only, mode 0600, no non-finite value. A fill that fails its
+  identity check stops `score`, a contract break. A write that fails with `OSError`, a full disk
+  say, logs a WARNING and stops the file, cut back to the holdouts synced before it, and the run
+  finishes, so a paid run is not lost to a file that only saves compute; `rows` draws the fills
+  the file lacks. Keeping the fills costs one write of bytes the run already holds, and a reader
+  then fits no synthesizer for them.
 - `rows` reads a kept fill from the folder's `fills.jsonl` and binds it by its sha256, which must
   equal its `arm` line's. A mismatch, or a header naming another run, data digest or frame, is an
   identity error, exit 3. `rows` draws only a (holdout, arm) the file holds no line for, and a

@@ -7,9 +7,11 @@ import io
 import json
 import logging
 import math
+import os
 from collections.abc import Callable
 from hashlib import sha256
 from pathlib import Path
+from typing import Any
 
 import pandas as pd
 import pytest
@@ -23,8 +25,9 @@ from bko.evaluate.__main__ import main
 from bko.evaluate.errors import IdentityError
 from bko.evaluate.experiment import DIRECT_ARM, Experiment
 from bko.evaluate.fill_store import FILLS, FillsFile, kept_arm, read_fills
-from bko.evaluate.filling import Logged
+from bko.evaluate.filling import Filled, Logged
 from bko.evaluate.named_runs import NamedRun
+from bko.evaluate.rows import RowsFile
 from bko.evaluate.rows_read import RowsLine, read_rows
 from bko.evaluate.run import run
 from bko.evaluate.run_folder import BKO, fields, read_folder
@@ -177,19 +180,17 @@ def logged_fills(holdout: int, *names: str, added=None) -> Logged:
     return Logged(None, [filled(rows, holdout=holdout, name=name) for name in names])
 
 
-@pytest.mark.parametrize("value", [math.inf, -math.inf, math.nan])
-def test_the_writer_refuses_an_existing_path_a_non_finite_value_and_writes_0600(tmp_path, value):
+def test_the_writer_refuses_an_existing_path(tmp_path):
     path = tmp_path / FILLS
     path.write_text("kept\n", encoding="utf-8")
     with pytest.raises(FileExistsError):
         FillsFile(path, run="e1", data="d", frame=UCI_FRAME.name)
-    path.unlink()
-    late = FillsFile(path, run="e1", data="d", frame=UCI_FRAME.name)
-    path.write_text("kept\n", encoding="utf-8")
-    with late, pytest.raises(FileExistsError):
-        late.write_logged(0, logged_fills(0, "smote"))
     assert path.read_text(encoding="utf-8") == "kept\n"
-    path.unlink()
+
+
+@pytest.mark.parametrize("value", [math.inf, -math.inf, math.nan])
+def test_the_writer_refuses_a_non_finite_value_and_keeps_the_holdouts_before(tmp_path, value):
+    path = tmp_path / FILLS
     bad = records(UCI_FRAME, 3)
     bad.loc[bad.index[-1], "oldpeak"] = value
     with FillsFile(path, run="e1", data="d", frame=UCI_FRAME.name) as store:
@@ -200,7 +201,105 @@ def test_the_writer_refuses_an_existing_path_a_non_finite_value_and_writes_0600(
     found = read_fills(path, run="e1", data="d", frame=UCI_FRAME.name)
     assert set(found.lines) == {(0, "smote")}
     assert found.sha256 == sha256(path.read_bytes()).hexdigest()
+
+
+def test_the_writer_creates_the_file_0600(tmp_path):
+    path = tmp_path / FILLS
+    with FillsFile(path, run="e1", data="d", frame=UCI_FRAME.name) as store:
+        store.write_logged(0, logged_fills(0, "smote"))
     assert path.stat().st_mode & 0o777 == 0o600
+
+
+def failing_fsync(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Make every later `os.fsync` raise `OSError`, as a full disk does."""
+
+    def fsync(descriptor: int) -> None:
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(os, "fsync", fsync)
+
+
+def fills_warnings(caplog: pytest.LogCaptureFixture) -> list[str]:
+    """The WARNING messages that start with `fills `."""
+    return [
+        r.getMessage()
+        for r in caplog.records
+        if r.levelno == logging.WARNING and r.getMessage().startswith("fills ")
+    ]
+
+
+def test_a_failed_fills_write_is_a_warning_and_keeps_the_holdouts_written_before(
+    tmp_path, caplog, monkeypatch
+):
+    caplog.set_level(logging.INFO, logger="bko.evaluate")
+    path = tmp_path / FILLS
+    with FillsFile(path, run="e1", data="d", frame=UCI_FRAME.name) as store:
+        store.write_logged(0, logged_fills(0, "smote"))
+        written = path.read_bytes()
+        failing_fsync(monkeypatch)
+        store.write_logged(1, logged_fills(1, "smote"))
+        monkeypatch.undo()
+        store.write_logged(2, logged_fills(2, "smote"))
+        assert store.done() == (1, sha256(written).hexdigest())
+    assert path.read_bytes() == written
+    assert set(read_fills(path, run="e1", data="d", frame=UCI_FRAME.name).lines) == {(0, "smote")}
+    assert fills_warnings(caplog) == [
+        f"fills unwritten holdout=1 path={path} error=OSError: [Errno 28] No space left on device"
+    ]
+
+
+def test_a_fills_file_whose_first_write_fails_is_removed(tmp_path, caplog, monkeypatch):
+    caplog.set_level(logging.INFO, logger="bko.evaluate")
+    path = tmp_path / FILLS
+    with FillsFile(path, run="e1", data="d", frame=UCI_FRAME.name) as store:
+        failing_fsync(monkeypatch)
+        store.write_logged(0, logged_fills(0, "smote"))
+        monkeypatch.undo()
+        store.write_logged(1, logged_fills(1, "smote"))
+        assert store.done() is None
+    assert not path.exists()
+    assert fills_warnings(caplog) == [
+        f"fills unwritten holdout=0 path={path} error=OSError: [Errno 28] No space left on device"
+    ]
+
+
+def test_a_fills_path_another_process_creates_is_a_warning_and_left_as_it_is(tmp_path, caplog):
+    caplog.set_level(logging.INFO, logger="bko.evaluate")
+    path = tmp_path / FILLS
+    late = FillsFile(path, run="e1", data="d", frame=UCI_FRAME.name)
+    path.write_text("kept\n", encoding="utf-8")
+    with late:
+        late.write_logged(0, logged_fills(0, "smote"))
+        assert late.done() is None
+    assert path.read_text(encoding="utf-8") == "kept\n"
+    (warning,) = fills_warnings(caplog)
+    assert warning.startswith(f"fills unwritten holdout=0 path={path} error=FileExistsError: ")
+
+
+def test_a_score_whose_fills_write_fails_still_scores_and_rows_draws_the_rest(
+    tmp_path, caplog, monkeypatch
+):
+    write = RowsFile.write
+
+    def full(self: RowsFile, holdout: int, fills: list[Filled], **kwargs: Any) -> int:
+        if self.label == "fills" and holdout == 1:
+            raise OSError(28, "No space left on device")
+        return write(self, holdout, fills, **kwargs)
+
+    monkeypatch.setattr(RowsFile, "write", full)
+    folder = scored(tmp_path, caplog, cart_kind(FAST_ARMS["cart"]))
+    monkeypatch.undo()
+    assert (folder / "scores.csv").read_text(encoding="utf-8").startswith("holdout,")
+    path = folder / FILLS
+    assert fills_warnings(caplog) == [
+        f"fills unwritten holdout=1 path={path} error=OSError: [Errno 28] No space left on device"
+    ]
+    assert {holdout for holdout, _ in read_kept(folder)} == {0}
+    spy = HoldoutSpy(FAST_ARMS["cart"])
+    caplog.clear()
+    assert stored(tmp_path, folder, **cart_kind(spy))[0] == 0
+    assert set(spy.holdouts) == {1}
+    stores_the_arm_lines(tmp_path, folder)
 
 
 @pytest.mark.parametrize("kind", ["real", "replicas"])

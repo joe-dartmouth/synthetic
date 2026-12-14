@@ -1130,7 +1130,11 @@ start or the supervisor cannot run.
   `fills path=%s unread error=%s: %s` WARNING, and the scores still go to stdout); a run with no
   `--fills`, or one that keeps no fill, logs `fills none` there, and a run that stops after the
   fills file exists logs a `fills partial path=%s holdouts=%d` WARNING, the holdouts kept before
-  the stop. It also logs
+  the stop. A fills write that fails with `OSError` logs a `fills unwritten holdout=%d path=%s
+  error=%s: %s` WARNING and writes no later holdout; the file is cut back to the holdouts synced
+  before it, or removed if it holds none (a cut that fails gets a `fills uncut path=%s error=%s:
+  %s` WARNING), and the run goes on, so `rows` draws the fills it lacks. A path another process
+  created first is left as it is. It also logs
   per BKO attempt a `guided` line, `guided holdout=%d fill=%s arm=%s seed=%d outcome=%s calls=%s asked=%d
   generated=%d passed=%d dropped_range=%d dropped_cell=%d dropped_quota=%d kept=%d usd=%.4f`
   (`calls=` is the attempt's call range `<first>-<last>`, or `none` for an attempt refused before

@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import os
 from collections import Counter
 from collections.abc import Mapping
 from pathlib import Path
@@ -87,6 +88,7 @@ class FillsFile:
         }
         self.path = path
         self._rows = RowsFile(path, header, label=ROLE)
+        self._stopped = False
 
     def __enter__(self) -> Self:
         """The file."""
@@ -104,13 +106,49 @@ class FillsFile:
     def write_logged(self, holdout: int, logged: Logged) -> None:
         """Append `holdout`'s kept fills of `logged`, each checked against its own `arm` line.
 
+        A write that fails with `OSError`, a full disk say, logs the `fills unwritten holdout=%d
+        path=%s error=%s: %s` WARNING and stops the file: it is cut back to the holdouts synced
+        before, or removed if it holds none, and later holdouts are not written, so the run goes
+        on and `rows` draws the fills the file lacks. A path another process created first is
+        left as it is.
+
         Raises:
-            IdentityError, OSError: As `RowsFile.write`.
+            IdentityError: As `RowsFile.write`.
         """
+        if self._stopped:
+            return
         kept = [fill for fill in logged.fills if kept_arm(fill.name)]
         if not kept:
             return
-        self._rows.write(holdout, kept, arms={(holdout, fill.name): fill.line for fill in kept})
+        arms = {(holdout, fill.name): fill.line for fill in kept}
+        try:
+            size = self.path.stat().st_size if self._rows.holdouts else 0
+            self._rows.write(holdout, kept, arms=arms)
+        except OSError as exc:
+            self._stopped = True
+            logger.warning(
+                "fills unwritten holdout=%d path=%s error=%s: %s",
+                holdout,
+                self.path,
+                type(exc).__name__,
+                exc,
+            )
+            if not isinstance(exc, FileExistsError):
+                self._cut(size)
+
+    def _cut(self, size: int) -> None:
+        """Close the file and cut it to `size` bytes, or remove it if no holdout was written.
+
+        A failure here is logged as the `fills uncut path=%s error=%s: %s` WARNING.
+        """
+        try:
+            self._rows.__exit__(None, None, None)
+            if self._rows.holdouts:
+                os.truncate(self.path, size)
+            else:
+                self.path.unlink(missing_ok=True)
+        except OSError as exc:
+            logger.warning("fills uncut path=%s error=%s: %s", self.path, type(exc).__name__, exc)
 
     def done(self) -> tuple[int, str] | None:
         """The fill lines written and the file's sha256; None if the file was never created.
