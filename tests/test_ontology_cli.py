@@ -23,6 +23,7 @@ from bko.ontology.icd10cm_codes import ICD10CM_CODES
 from bko.ontology.mapping import CODE_MAPPINGS, UNMAPPED_CODES
 from bko.ontology.nvd_rows import CWE_CODES
 from bko.ontology.schema import CheckedRow, CodeMapping, Codes, FieldMapping, OutOfScope
+from bko.ontology.vcdb_rows import VCDB_FIELD_ROWS
 from tests._corpus import REPO_ROOT
 from tests._datasets_fixtures import pin
 from tests._ontology_fixtures import (
@@ -105,7 +106,7 @@ def _excluded_rows(out: str) -> list[list[str]]:
 def test_the_default_rows_include_the_excluded_codes(tmp_path: Path) -> None:
     releases, bodies = _releases(MONDO_TEXT.encode(), HPO_TEXT.encode())
     out = io.StringIO()
-    generated = {*ICD9_CODES, *ICD10CM_CODES, *OCCUPATION_CODES, *CWE_CODES}
+    generated = {*ICD9_CODES, *ICD10CM_CODES, *OCCUPATION_CODES, *CWE_CODES, *VCDB_FIELD_ROWS}
     rows = tuple(row for row in Context().rows if row not in generated)
     context = Context(open_url=RoutingOpener(bodies), releases=releases, rows=rows)
     code = main(["check", "--data-dir", str(tmp_path / "data")], context=context, out=out)

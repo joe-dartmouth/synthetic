@@ -1,12 +1,12 @@
 """The ontology stage's command line: `check`, `reproduce`, `elk`, `codes` and `occupations`.
 
 `check` fetches the pinned release of each prefix its rows name into the data root if it is absent,
-from `RELEASES` or, for a prefix those lack, a catalog entry's release map (OccO for ACS), converts
-an OWL-only one to OBO with ROBOT, which needs a JDK the first time, verifies and parses them, and
-writes one CSV row per checked row of `bko.ontology.mapping` to stdout: `ok`, or how the release
-disagrees. With no JDK an unconverted OWL-only release is left out with a warning, so its rows
-report no release and the others still check. `reproduce` does the same for
-the pinned MONDO and DO releases, rebuilds Santos et al.'s fusion example with
+from `RELEASES` or, for a prefix those lack, a catalog entry's release map (OccO for ACS, CWE for
+NVD, VERIS for VCDB), converts an OWL-only one to OBO with ROBOT, which needs a JDK the first time,
+verifies and parses them, and writes one CSV row per checked row of `bko.ontology.mapping` to
+stdout: `ok`, or how the release disagrees. With no JDK an unconverted OWL-only release is left out
+with a warning, so its rows report no release and the others still check. `reproduce` does the same
+for the pinned MONDO and DO releases, rebuilds Santos et al.'s fusion example with
 `bko.ontology.santos`, and writes one CSV row per quantity of the example. `elk` fetches the pinned
 OWL releases and ROBOT, classifies each release with ELK (`bko.ontology.elk`), which needs a JDK,
 and writes one CSV row per ancestor pair, within the mapped concepts and their ancestors, that the

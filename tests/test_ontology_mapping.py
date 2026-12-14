@@ -137,7 +137,12 @@ _PINNED = {*RELEASES, *(prefix for entry in CATALOG.values() for prefix in entry
 
 def _well_formed(curie: str) -> bool:
     return (
-        re.fullmatch(r"(MONDO|HP):[0-9]{7}|OCCO:[0-9]{8}|CWE:[1-9][0-9]*", curie, re.ASCII)
+        re.fullmatch(
+            r"(MONDO|HP):[0-9]{7}|OCCO:[0-9]{8}|CWE:[1-9][0-9]*"
+            r"|VERIS:(action\.[a-z]+|asset)\.variety\.[A-Za-z0-9%._~-]+",
+            curie,
+            re.ASCII,
+        )
         is not None
         and curie.partition(":")[0] in _PINNED
     )
@@ -149,6 +154,9 @@ def test_concept_ids_are_well_formed() -> None:
     for bad in ("MONDO:024644", "mondo:0024644", "MONDO:0024644\n", "DOID:0050000", "OCCO:1110000"):
         assert not _well_formed(bad), bad
     for bad in ("CWE:079", "CWE:", "cwe:79", "CWE-79"):
+        assert not _well_formed(bad), bad
+    assert _well_formed("VERIS:asset.variety.S%20-%20Web%20application")
+    for bad in ("VERIS:action.hacking.variety.SQL injection", "VERIS:action", "VERIS:asset.S"):
         assert not _well_formed(bad), bad
 
 

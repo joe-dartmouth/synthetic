@@ -2,7 +2,7 @@
 status: accepted
 topic: research
 created: 2026-12-05
-updated: 2026-12-05
+updated: 2026-12-14
 ---
 # A frame names two ordered cell axes: a banded or coded first axis, a coded second axis, then the label
 
@@ -95,9 +95,9 @@ The Messages prompt states age and sex by name, its reply schema and the rehears
 them by name, and the bootstrap baseline and the utility helper read `age` and `sex` columns by
 name (`src/bko/baselines/bootstrap.py`, `src/bko/evaluate/utility.py`). Each is reached only
 through `score_holdout`. One refusal at its entry keeps all of them from silently misreading a
-frame with its own axes, whichever command scores the holdout, and the NVD and VCDB units score
-no arm. `bko-kb` reads the age range's two ends and draws `age` and `sex` by name, so it refuses
-such a frame at its own entry.
+frame with its own axes, whichever command scores the holdout, and NVD's and VCDB's frames list
+gaps and score no arm. `bko-kb` reads the age range's two ends and draws `age` and `sex` by name, so
+it refuses such a frame at its own entry.
 
 The acceptance reruns read existing run folders under the axes and compare the output with the
 stored file:
@@ -130,7 +130,7 @@ before the axes: every `cmp` exits 0. The stored files are reproduced at both co
 * A person frame's gap listing keeps its `age_band,sex,target` header, and every stored run and
   digest re-reads unchanged.
 * A frame that names its own axes cannot be scored: `score_holdout`, so `score`, `rows`, `panel`
-  and `shared`, and `bko-kb` refuse it with a `ContractError`. The NVD and VCDB units list gaps
+  and `shared`, and `bko-kb` refuse it with a `ContractError`. NVD's and VCDB's frames list gaps
   and score no arm.
 * A coded axis's codebook meanings are one token each; a longer wording goes in the frame's column
   descriptions.

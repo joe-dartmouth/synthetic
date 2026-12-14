@@ -55,6 +55,7 @@ from bko.ontology.schema import (
     UnmappedCode,
 )
 from bko.ontology.support2_rows import SUPPORT2_FIELD_ROWS
+from bko.ontology.vcdb_rows import VCDB_FIELD_ROWS
 
 
 RELEASES: Final[Mapping[str, Source]] = MappingProxyType({"HP": HPO, "MONDO": MONDO})
@@ -367,6 +368,7 @@ CONCEPT_ROWS: Final[tuple[ConceptRow, ...]] = (
     *ICD10CM_CODES,
     *PHYSIONET2012_FIELD_ROWS,
     *CWE_CODES,
+    *VCDB_FIELD_ROWS,
 )
 """Every row that names a concept, in table order: the Diabetes 130 rows of `bko.ontology.icd9`,
 the generated code rows of `bko.ontology.icd9_codes`, SUPPORT2's rows
@@ -374,12 +376,13 @@ the generated code rows of `bko.ontology.icd9_codes`, SUPPORT2's rows
 (`bko.ontology.acs_rows`), NHANES's rows (`bko.ontology.nhanes_rows`), then NHAMCS's chronic-flag
 rows (`bko.ontology.nhamcs_rows`) and generated ICD-10-CM rows (`bko.ontology.icd10cm_codes`),
 then PhysioNet 2012's rows (`bko.ontology.physionet2012_rows`), then the NVD frame's generated
-CWE rows (`bko.ontology.nvd_rows`); ACS's, NHAMCS's and the NVD's per-code field rows are built
-from the generated rows."""
+CWE rows (`bko.ontology.nvd_rows`), then the VCDB frame's variety rows
+(`bko.ontology.vcdb_rows`); ACS's, NHAMCS's and the NVD's per-code field rows are built from the
+generated rows."""
 
 CHECKED_ROWS: Final[tuple[CheckedRow, ...]] = (*CONCEPT_ROWS, *UNMAPPED_CODES, *UNMAPPED_ICD9)
-"""Every concept row, the generated CWE rows among them, then every excluded code and ICD-9
-category: what `bko.ontology.check` checks."""
+"""Every concept row, the generated CWE rows and the VCDB variety rows among them, then every
+excluded code and ICD-9 category: what `bko.ontology.check` checks."""
 
 MAPPED: Final = frozenset(
     row.concept for row in (*FIELD_MAPPINGS, *CODE_MAPPINGS, *ICD9_MAPPINGS, *LAB_MAPPINGS)

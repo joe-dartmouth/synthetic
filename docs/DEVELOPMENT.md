@@ -39,12 +39,13 @@ converting an OWL-only release writes beside its OWL ([Ontologies](#ontologies))
 as a hidden partial file renamed into place, and ROBOT's stderr, kept only when the conversion
 fails. Each download (UCI Heart Disease, UCI Diabetes 130-US Hospitals, SUPPORT2, the ACS
 Massachusetts file, the NHANES component files, the NHAMCS 2022 ED file, the PhysioNet 2012
-files, the CRC excerpts' bundle (`CRC_EXCERPTS_2_3_0`), the Synthea jar, the MONDO, HPO and DO releases, OccO's OWL file, and the OWL files and
-ROBOT jar the `elk` command reads) is pinned by size and sha256 in `bko.datasets.sources`, and NVD's
-yearly feeds and the CWE 5.0 release in `bko.datasets.sources_security`. A
-download that differs from its pin is refused; the commands delete and fetch again a snapshot on
-disk that fails its pin, and the UCI and Diabetes loaders refuse one. A generated population is checked against its own `run.json`: the
-commands regenerate one whose CSVs or recorded settings differ.
+files, the CRC excerpts' bundle (`CRC_EXCERPTS_2_3_0`), the Synthea jar, the MONDO, HPO and DO
+releases, OccO's OWL file, and the OWL files and ROBOT jar the `elk` command reads) is pinned by
+size and sha256 in `bko.datasets.sources`, and NVD's yearly feeds, the CWE 5.0 release, VCDB's
+archive and its VERIS labels in `bko.datasets.sources_security`. A download that differs from its
+pin is refused; the commands delete and fetch again a snapshot on disk that fails its pin, and the
+UCI and Diabetes loaders refuse one. A generated population is checked against its own `run.json`:
+the commands regenerate one whose CSVs or recorded settings differ.
 
 Both commands run inside the project's virtual environment (`.venv`, built by `make setup`), write
 their report to stdout as CSV and their logs to stderr. The module exits 0 when done, 1 on an
@@ -270,19 +271,30 @@ root or to see the module's own code, run it directly:
       uv run --no-sync pytest tests/test_datasets_nvd_pinned.py --releases -q -p no:cacheprovider --no-cov </dev/null
 
   It reads and never fetches, and an absent snapshot fails it; `gaps nvd` fetches them.
+- **The VCDB frame**: `bko.datasets.vcdb` reads the validated incidents of VCDB's archive, pinned
+  at one commit, and `bko.datasets.vcdb_frame` holds its frame, whose cells are `sector` by
+  `size`; ADR [`research/vcdb-frame`](adr/research/vcdb-frame.md) holds the rules. The archive's
+  other members are never extracted or handed on. `gaps vcdb` and `contradictions --dataset vcdb`
+  read it through its catalog entry; `score` refuses it, since it names its own cell axes.
+  `tests/test_datasets_vcdb_pinned.py` checks the archive's selection and the counts that ADR
+  records; the gate skips it, and `--releases` runs it:
+
+      uv run --no-sync pytest tests/test_datasets_vcdb_pinned.py --releases -q -p no:cacheprovider --no-cov </dev/null
+
+  It reads and never fetches, and an absent snapshot fails it; `gaps vcdb` fetches it.
 - **The PhysioNet 2012 frame**: `bko.datasets.physionet2012` reads the PhysioNet/CinC Challenge
   2012 set's three archives, sets A and B as zips and set C as a gzipped tar, from their verified
   `physionet2012-*` snapshots without extracting them, through `bko.datasets.archive`'s `members`
   and `tar_members`, which refuse a link, a device, an absolute or parent path, a name outside the
-  set, a repeated name, an oversize member or total and a damaged archive (ADR
-  [`research/physionet2012-frame`](adr/research/physionet2012-frame.md)). Each stay is one record,
-  its `RecordID` the id; each set's outcomes file must hold one line per stay of the set, and the
-  label is in-hospital death. A stay whose age or sex is -1 is left out, and a line with an empty
-  parameter name is skipped; the `cohort` line counts both. Each variable is reduced over the 48
-  hours, over values at or above 0, to its minimum and maximum, coded at its SIRS or SOFA cutoff; a
-  0 of a variable of `IMPLAUSIBLE_ZERO` is no reading, and `map_min` is the minimum over `MAP` and
-  `NIMAP` readings together. Before the `cohort` line the loader logs one `zeros
-  dataset=physionet2012 field=<variable> readings=<n> records=<n>` line per listed variable,
+  set, a repeated name, an oversize member or total, a tar of too many entries and a damaged
+  archive (ADR [`research/physionet2012-frame`](adr/research/physionet2012-frame.md)). Each stay
+  is one record, its `RecordID` the id; each set's outcomes file must hold one line per stay of
+  the set, and the label is in-hospital death. A stay whose age or sex is -1 is left out, and a
+  line with an empty parameter name is skipped; the `cohort` line counts both. Each variable is
+  reduced over the 48 hours, over values at or above 0, to its minimum and maximum, coded at its
+  SIRS or SOFA cutoff; a 0 of a variable of `IMPLAUSIBLE_ZERO` is no reading, and `map_min` is the
+  minimum over `MAP` and `NIMAP` readings together. Before the `cohort` line the loader logs one
+  `zeros dataset=physionet2012 field=<variable> readings=<n> records=<n>` line per listed variable,
   `field` naming the raw variable, such as `NIMAP`, `readings` its 0 lines and `records` the stays
   holding one, both over every stay read, as the `cohort` line's `missing` and `below_zero` are.
   `bko.datasets.physionet2012_frame` builds its frame, band edges 50, 65 and 80, and
@@ -2036,8 +2048,8 @@ inside `.venv`:
   concept is not an `is_a` ancestor of a mapped one. stdout gets a CSV with the columns `table`
   (`field`, `code`, `out-of-scope`, `excluded-code`, `icd9`, `icd9-code`, `icd10cm-code`,
   `excluded-icd9`, `occupation-code` or `cwe-code`), `subject` (the dataset side, such as
-  `cp in 1|2|3`, `A1Cresult in >7|>8`, `SCTID:<code>`, `ICD9:<code>`, `ICD10CM:<code>`,
-  `OCCP:<code>` or `CWE-<id>`),
+  `cp in 1|2|3`, `A1Cresult in >7|>8`, `action_hacking_sqli in 1` (a VCDB variety flag),
+  `SCTID:<code>`, `ICD9:<code>`, `ICD10CM:<code>`, `OCCP:<code>` or `CWE-<id>`),
   `concept` (empty for an excluded code or category), `label` and `status` (`ok`, or how the
   release disagrees; for an `excluded-code` or `excluded-icd9` row, `ok` means the code still has
   no live holder), one row per checked row, the same bytes on every run over the same releases.
@@ -2046,24 +2058,24 @@ inside `.venv`:
   disagreeing row, and a warning for each OWL-only release left unconverted for want of a JDK.
 - **Exit codes**: 0 every row agrees; 1 an unexpected error, with its traceback; 2 the command
   could not run; 3 a release contradicts its pin or is not OBO the loader reads, nor a CWE XML
-  catalog its reader reads (stdout is empty); 4 a row disagrees with its release (the report is
-  written first).
+  catalog or VERIS labels file its reader reads (stdout is empty); 4 a row disagrees with its
+  release (the report is written first).
 - **Re-pinning**: edit the release's `Source` (URL, size, sha256), run this command, review each
   row it reports, then run the release tests below.
 - **The gate does not run it.** `make check` tests the loader on OBO text built in `tmp_path` and
   the table's invariants; a row naming a concept the release lacks passes `make check` and fails
   this command, so run it after editing the table or re-pinning a release.
 - **The release tests**: `tests/test_ontology_pinned_releases.py` loads MONDO, HPO, DO, the
-  converted OccO and CWE from the data root and asserts that every row agrees and that the
-  [fusion reproduction](#fusion-reproduction) differs nowhere. The gate skips them, and no `-m`
-  expression runs them; `--releases` does:
+  converted OccO, CWE and the VERIS labels from the data root and asserts that every row agrees and
+  that the [fusion reproduction](#fusion-reproduction) differs nowhere. The gate skips them, and no
+  `-m` expression runs them; `--releases` does:
 
       uv run --no-sync pytest tests/test_ontology_pinned_releases.py --releases -q -p no:cacheprovider --no-cov </dev/null
 
   They read and never fetch or convert, so run `check` and `reproduce` first: `check` fetches
-  MONDO, HPO and OccO and converts OccO, `reproduce` fetches MONDO and DO. An absent release fails
-  them. Run them after a re-pin, a change to `bko.ontology.obo`, or a change to pronto or fastobo
-  in `uv.lock`, from the checkout whose `data/` holds the releases.
+  MONDO, HPO, OccO, CWE and the VERIS labels and converts OccO, `reproduce` fetches MONDO and DO. An
+  absent release fails them. Run them after a re-pin, a change to `bko.ontology.obo`, or a change to
+  pronto or fastobo in `uv.lock`, from the checkout whose `data/` holds the releases.
 - **OWL-only releases**: a release pinned as OWL, a `Source` whose `filename` ends `.owl`, is
   converted to OBO when a command first loads it: the pinned ROBOT jar's `convert`, run with no
   reasoning, writes a hidden partial file beside the OWL in its snapshot directory, renamed to
@@ -2133,6 +2145,21 @@ inside `.venv`:
   them with the committed ones; the gate skips it, and `--releases` runs it:
 
       uv run --no-sync pytest tests/test_ontology_cwe_pinned.py --releases -q -p no:cacheprovider --no-cov </dev/null
+
+  It reads and never fetches, and an absent snapshot fails it.
+- **The VERIS labels**: VCDB's `vcdb-labels.json` is JSON, not OBO, so `READERS` names
+  `bko.ontology.veris` for it. The reader builds the action and asset variety trees under
+  `VERIS:action` and `VERIS:asset`, placing a variety under another of its category where a text
+  states the link and leaving out a link stated only in combination. It refuses a repeated key, a
+  link outside its category and an asset variety outside VERIS's lettered categories, and logs one
+  `veris left_out` line per link left out and one `veris parse` line (ADR
+  [`research/vcdb-frame`](adr/research/vcdb-frame.md)). `bko.ontology.vcdb_rows` maps each variety
+  flag of the VCDB frame to its term, and the flags come from `bko.datasets.vcdb_varieties`, the
+  labels' enumerations copied into the package. `tests/test_ontology_veris_pinned.py` reads the
+  pinned labels and checks that the copied enumerations are theirs and which links they state;
+  the gate skips it, and `--releases` runs it:
+
+      uv run --no-sync pytest tests/test_ontology_veris_pinned.py --releases -q -p no:cacheprovider --no-cov </dev/null
 
   It reads and never fetches, and an absent snapshot fails it.
 - **The generated occupation rows**: `bko.ontology.occupation_codes_low` and
@@ -2293,6 +2320,7 @@ commands, inside `.venv`:
     uv run --no-sync python -m bko.gaps crc-tx [--data-dir <dir>]
     uv run --no-sync python -m bko.gaps crc-national [--data-dir <dir>]
     uv run --no-sync python -m bko.gaps nvd [--data-dir <dir>]
+    uv run --no-sync python -m bko.gaps vcdb [--data-dir <dir>]
     uv run --no-sync python -m bko.gaps synthea [--data-dir <dir>]
     uv run --no-sync python -m bko.gaps first-flag [--data-dir <dir>]
 
@@ -2304,13 +2332,14 @@ commands, inside `.venv`:
   and `sex` on a person frame) and `target`; a population-level gap
   holds in every cell, so it has a row per cell. A `count` row fills the cell and its `count`.
 - **What `support2`, `acs`, `nhanes`, `nhamcs`, `physionet2012`, `crc-ma`, `crc-tx`,
-  `crc-national` and `nvd` do**: each catalogued dataset (`bko.ontology.catalog`) has its own
-  command, `support2`, `acs`, `nhanes`, `nhamcs`, `physionet2012`, `crc-ma`, `crc-tx`,
-  `crc-national` and `nvd` among them: it fetches the dataset's files
+  `crc-national`, `nvd` and `vcdb` do**: each catalogued dataset (`bko.ontology.catalog`) has its
+  own command, `support2`, `acs`, `nhanes`, `nhamcs`, `physionet2012`, `crc-ma`, `crc-tx`,
+  `crc-national`, `nvd` and `vcdb` among them: it fetches the dataset's files
   and the releases its field rows name into the data root if absent, splits the records at
   `SPLIT_SEED` under the frame's cell axes, and lists the training split's gaps in `uci`'s
   columns, logging as `uci` does (ADR `research/support2-frame`; ACS's releases are HP and OccO,
-  ADR `research/acs-frame`; NVD's is CWE 5.0, ADR `research/nvd-frame`).
+  ADR `research/acs-frame`; NVD's is CWE 5.0, ADR `research/nvd-frame`; VCDB's is its VERIS
+  labels, ADR `research/vcdb-frame`).
   Before the listing's lines it logs the loader's `cohort` line, one
   `data dataset=<name> frame=<name> records=<n> digest=<sha256> agreement=<a>` line for the
   loaded records, the line `score` logs for them, and one `split seed=<s> train=<n> test=<n>
@@ -2318,6 +2347,10 @@ commands, inside `.venv`:
 - **What `nvd` adds**: its frame names its own cell axes, so its listing's cell columns are
   `severity,attack_vector,target`, and its loader logs NVD's notice and one `feed` line per feed
   before its `cohort` line.
+- **What `vcdb` adds**: its frame names its own cell axes, so its listing's cell columns are
+  `sector,size,target`, and its loader logs one `selection` line, the archive's validated members
+  and their digest, before its `cohort` line, and one `unlisted` line after it per variety its
+  incidents name outside the pinned labels.
 - **What `synthea` does**: it generates the population `bko.gaps.experiment.E2_RUN` names if absent
   ([Data](#data)), fetches the releases the code mappings name, observes every mapped condition
   code, and for each ablation in `E2_ABLATIONS`, each removing all of a spec's cases or a seeded
@@ -2400,7 +2433,7 @@ commands, inside `.venv`:
 - **The gate does not run it.** `make check` runs it over an archive, a population and releases
   built in `tmp_path` (`tests/test_gaps_cli.py`, `tests/test_gaps_support2.py`,
   `tests/test_gaps_acs.py`, `tests/test_gaps_nhanes.py`, `tests/test_gaps_nhamcs.py`,
-  `tests/test_gaps_physionet2012.py`, `tests/test_gaps_nvd.py`).
+  `tests/test_gaps_physionet2012.py`, `tests/test_gaps_nvd.py`, `tests/test_gaps_vcdb.py`).
 
 **`contradictions`** lists where a mapped frame's data contradicts its ontology, in the kinds ADR
 `research/data-contradiction-handling` defines (Decision 1): `narrow-without-broad`,
@@ -2412,12 +2445,14 @@ commands, inside `.venv`:
 - **Which frames**: UCI Heart Disease's, Synthea's and Diabetes 130's, in that order, with no
   `--dataset`. A repeatable `--dataset NAME` reads the named frames instead, in the order given:
   `uci`, `synthea`, `diabetes` or a catalogued dataset, `support2`, `acs`, `nhanes`, `nhamcs`,
-  `physionet2012`, `crc-ma`, `crc-tx`, `crc-national` or `nvd`; a name given twice is read once, at its first place. `--dataset` and `--rows`
-  exclude each other, and `--dataset` takes no run.
+  `physionet2012`, `crc-ma`, `crc-tx`, `crc-national`, `nvd` or `vcdb`; a name given twice is read
+  once, at its first place. `--dataset` and `--rows` exclude each other, and `--dataset` takes no
+  run.
 - **What it needs**: for the default frames, the pinned Synthea population in the data root,
   which `make synthea` generates and the command never does. It fetches UCI Heart Disease,
   Diabetes 130, a named catalogued dataset's files and the pinned releases its rows name (MONDO
-  and HPO, OccO for `acs`, converted with ROBOT, and CWE 5.0 for `nvd`) into the data root if
+  and HPO, OccO for `acs`, converted with ROBOT, CWE 5.0 for `nvd` and the VERIS labels for
+  `vcdb`) into the data root if
   absent.
 - **What it does**: it reads each frame's training split at holdout seed 0 with no removal and
   examines every cell. Each CSV row is one finding, so a cell appears only where it holds one, in
@@ -2893,6 +2928,8 @@ home; this table mirrors it, and `tests/test_run_folders.py` holds the two equal
 | `gaps-physionet2012.log` | its stderr |
 | `gaps-nvd.csv` | `python -m bko.gaps nvd`'s stdout |
 | `gaps-nvd.log` | its stderr |
+| `gaps-vcdb.csv` | `python -m bko.gaps vcdb`'s stdout |
+| `gaps-vcdb.log` | its stderr |
 | `first-flag.csv` | `python -m bko.gaps first-flag`'s stdout |
 | `first-flag.log` | its stderr |
 | `contradictions.csv` | `python -m bko.evaluate contradictions`'s stdout |
@@ -2917,6 +2954,7 @@ The commands in [Evaluation](#evaluation), [Generation](#generation) and
     mkdir -p runs/<run-id> && test ! -e runs/<run-id>/gaps-nhamcs.csv && test ! -e runs/<run-id>/gaps-nhamcs.log && uv run --no-sync python -m bko.gaps nhamcs > runs/<run-id>/gaps-nhamcs.csv 2> runs/<run-id>/gaps-nhamcs.log </dev/null
     mkdir -p runs/<run-id> && test ! -e runs/<run-id>/gaps-physionet2012.csv && test ! -e runs/<run-id>/gaps-physionet2012.log && uv run --no-sync python -m bko.gaps physionet2012 > runs/<run-id>/gaps-physionet2012.csv 2> runs/<run-id>/gaps-physionet2012.log </dev/null
     mkdir -p runs/<run-id> && test ! -e runs/<run-id>/gaps-nvd.csv && test ! -e runs/<run-id>/gaps-nvd.log && uv run --no-sync python -m bko.gaps nvd > runs/<run-id>/gaps-nvd.csv 2> runs/<run-id>/gaps-nvd.log </dev/null
+    mkdir -p runs/<run-id> && test ! -e runs/<run-id>/gaps-vcdb.csv && test ! -e runs/<run-id>/gaps-vcdb.log && uv run --no-sync python -m bko.gaps vcdb > runs/<run-id>/gaps-vcdb.csv 2> runs/<run-id>/gaps-vcdb.log </dev/null
     mkdir -p runs/<run-id> && test ! -e runs/<run-id>/first-flag.csv && test ! -e runs/<run-id>/first-flag.log && uv run --no-sync python -m bko.gaps first-flag > runs/<run-id>/first-flag.csv 2> runs/<run-id>/first-flag.log </dev/null
     mkdir -p runs/<run-id> && test ! -e runs/<run-id>/contradictions.csv && test ! -e runs/<run-id>/contradictions.log && uv run --no-sync python -m bko.evaluate contradictions [--dataset NAME]... > runs/<run-id>/contradictions.csv 2> runs/<run-id>/contradictions.log </dev/null
     mkdir -p runs/<run-id> && test ! -e runs/<run-id>/contradictions.csv && test ! -e runs/<run-id>/contradictions.log && uv run --no-sync python -m bko.evaluate contradictions <run> [--runs-dir DIR] $(printf -- '--rows %s ' runs/<store-id>-rows/rows.jsonl <more>...) > runs/<run-id>/contradictions.csv 2> runs/<run-id>/contradictions.log </dev/null
