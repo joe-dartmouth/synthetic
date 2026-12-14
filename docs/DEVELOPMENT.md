@@ -2050,8 +2050,8 @@ inside `.venv`:
 - **The gate does not run it.** `make check` tests the loader on OBO text built in `tmp_path` and
   the table's invariants; a row naming a concept the release lacks passes `make check` and fails
   this command, so run it after editing the table or re-pinning a release.
-- **The release tests**: `tests/test_ontology_pinned_releases.py` loads MONDO, HPO, DO and the
-  converted OccO from the data root and asserts that every row agrees and that the
+- **The release tests**: `tests/test_ontology_pinned_releases.py` loads MONDO, HPO, DO, the
+  converted OccO and CWE from the data root and asserts that every row agrees and that the
   [fusion reproduction](#fusion-reproduction) differs nowhere. The gate skips them, and no `-m`
   expression runs them; `--releases` does:
 
