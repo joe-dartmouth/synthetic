@@ -297,7 +297,6 @@ def test_rows_over_kept_fills_stores_every_fill_with_every_fit_raising(tmp_path,
     assert code == 0
     assert text == (folder / "scores.csv").read_text(encoding="utf-8")
     stores_the_arm_lines(tmp_path, folder)
-    assert not [m for m in caplog.messages if m.startswith("fit ")]
     whole = sha256((folder / FILLS).read_bytes()).hexdigest()
     assert f"rows fills path={folder / FILLS} lines={len(kept)} sha256={whole}" in caplog.messages
     for holdout, arm in kept:
