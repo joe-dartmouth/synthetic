@@ -14,8 +14,8 @@ unit's `milestone` is `direct-method-research`, the
    [E21](../docs/EVIDENCE.md#e21-share-based-quota-sweep-on-the-diabetes-130-removal)'s
    supported rule recorded.
 3. The comparators: [`paper-baselines`](paper-baselines.md),
-   [`paper-baselines-llm`](paper-baselines-llm.md),
-   and [`paper-baselines-trees`](paper-baselines-trees.md) are ready, with
+   [`paper-baselines-llm`](paper-baselines-llm.md) and
+   [`paper-baselines-trees`](paper-baselines-trees.md) are ready, with
    [E19](../docs/EVIDENCE.md#e19-matched-knowledge-controls-on-the-diabetes-130-removal)'s
    decision recorded;
    `evaluate-confirmatory-registration` waits for all three and the composite chain, and
@@ -68,7 +68,7 @@ Benchmarks" among them; limits the main paper to 8 pages; gives a "Suggested Ope
 creation deadline: December 31, 2026 AOE"; states "All submissions must include an AI Disclosure
 Statement."; and has each submission designate one author as a reciprocal reviewer.
 
-The graph below holds the chain to `paper-manuscript`, from `paper-baselines` and its three sibling
+The graph below holds the chain to `paper-manuscript`, from `paper-baselines` and its two sibling
 comparator units and from the composite chain.
 
 | Unit | Status | Depends on | Milestone |

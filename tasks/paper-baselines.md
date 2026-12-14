@@ -23,8 +23,8 @@ The paper compares BKO against old and new methods, so every modern technique is
 The comparator set is split across this unit and two siblings: this unit holds TabSyn, ReTabSyn,
 CuTS and TabPFN beside the built TabDDPM and CLLM arms,
 [`paper-baselines-llm`](paper-baselines-llm.md) holds GReaT and REaLTabFormer, and
-[`paper-baselines-trees`](paper-baselines-trees.md) holds ARF and ForestDiffusion. AugMask, Cai et
-al. and Hasny et al. run as no arm (ADR
+[`paper-baselines-trees`](paper-baselines-trees.md) holds ARF and ForestDiffusion. AugMask, Cai and
+Ye and Hasny et al. run as no arm (ADR
 [`research/recent-method-applicability`](../docs/adr/research/recent-method-applicability.md)).
 
 ## Scope

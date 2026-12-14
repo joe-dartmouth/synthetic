@@ -89,7 +89,7 @@ readings are fixed before any score exists on the new datasets.
 
 **Findings from planning.**
 
-- Its comparator set is fixed after the four comparator units land, and holds the four matched
+- Its comparator set is fixed after the three comparator units land, and holds the four matched
   controls `label-bootstrap`, `prior-shift`, `hb-marginals` and `eb-marginals` and every arm those
   units build.
   [E19](../docs/EVIDENCE.md#e19-matched-knowledge-controls-on-the-diabetes-130-removal)'s decision carries
@@ -101,7 +101,7 @@ readings are fixed before any score exists on the new datasets.
 
 ## Acceptance
 
-- The registered comparators include every arm the four comparator units build.
+- The registered comparators include every arm the three comparator units build.
 - A test constructs every confirmatory `NamedRun` (`bko.evaluate.named_run`) in
   `bko.evaluate.named_runs.RUNS`.
 - `git tag -v <tag>` verifies the signed tag, and each Configuration names the tagged commit.

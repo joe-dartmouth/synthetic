@@ -42,7 +42,7 @@ functional. Derive an uncertainty interval or sensitivity bound and give a failu
   [`paper-baselines`](paper-baselines.md) has not already registered CuTS or ReTabSyn: CuTS (Vero
   et al. 2024, [PMLR v235 vero24a](https://proceedings.mlr.press/v235/vero24a.html)) and ReTabSyn
   (Lin 2026), each checked from its primary source. It uses the registered entries for AugMask
-  (`kim-2026`), Cai et al. on temporal shift (`cai-2025`) and Hasny et al. on missing values
+  (`kim-2026`), Cai and Ye on temporal shift (`cai-2025`) and Hasny et al. on missing values
   (`hasny-2026`), and ADR
   [`research/recent-method-applicability`](../docs/adr/research/recent-method-applicability.md)
   for why none runs as an arm. CLLM is
@@ -51,7 +51,7 @@ functional. Derive an uncertainty interval or sensitivity bound and give a failu
 ## Acceptance
 
 Compare CLLM (Seedat 2024), CuTS (Vero et al. 2024), ReTabSyn (Lin 2026), AugMask (Kim 2026), Cai
-et al. on temporal shift (2025) and Hasny et al. on missing values (2026) against the protocol.
+and Ye on temporal shift (2025) and Hasny et al. on missing values (2026) against the protocol.
 Verify each primary source in the literature registry. Distinguish missing cells, scarce rows,
 missing values, temporal shift and declarative constraint fine-tuning on observed support. Compare
 knowledge source, learned correlations, prediction target, provenance, compute and API use.
