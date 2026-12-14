@@ -27,13 +27,13 @@ from threadpoolctl import threadpool_limits
 from bko.baselines.methods import Runner
 from bko.evaluate.classifier import MODELS, PANEL, Factory, Model
 from bko.evaluate.data import Data
-from bko.evaluate.experiment import REAL_ARM, Experiment
-from bko.evaluate.fill_store import REGENERATED, StoredBaseline
+from bko.evaluate.experiment import Experiment
+from bko.evaluate.fill_store import REGENERATED, StoredBaseline, kept_arm
 from bko.evaluate.filling import Logged
 from bko.evaluate.named_runs import DEFAULT_RUN
 from bko.evaluate.rows import ScoreKey, compare_holdout, folder_scores, held_out, subsampled
 from bko.evaluate.rows_read import Rows, bind
-from bko.evaluate.run_folder import BKO, Folder
+from bko.evaluate.run_folder import Folder
 from bko.evaluate.scores import CALIBRATION_MEASURES, Measure, Score, Source, suffixed
 from bko.evaluate.shared import rescore
 
@@ -67,18 +67,16 @@ def admitted(key: ScoreKey) -> bool:
 def runners(
     experiment: Experiment, arms: Mapping[str, Runner], rows: Rows, folder: Folder
 ) -> dict[str, Runner]:
-    """Each non-BKO arm's runner: `arms`' for `REGENERATED`, a `StoredBaseline` for the rest.
+    """Each non-BKO arm's runner: a `StoredBaseline` for a `kept_arm`, `arms`' for `REGENERATED`.
 
     BKO arms are `rescore`'s `StoredArm`s, and `REAL_ARM` has no runner; a `REGENERATED` arm
     `arms` lacks gets none, which `rescore` refuses.
     """
     found: dict[str, Runner] = {}
     for name in experiment.arms:
-        if name in BKO or name == REAL_ARM:
-            continue
-        if name not in REGENERATED:
+        if kept_arm(name):
             found[name] = StoredBaseline(name, rows.lines, folder)
-        elif name in arms:
+        elif name in REGENERATED and name in arms:
             found[name] = arms[name]
     return found
 
