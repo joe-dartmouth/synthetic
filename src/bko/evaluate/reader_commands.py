@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import logging
+from collections.abc import Mapping
 
 from bko.evaluate.added_contradictions import run_added
 from bko.evaluate.context import Context
@@ -23,7 +24,7 @@ from bko.evaluate.panel import panel
 from bko.evaluate.provenance import log_versions
 from bko.evaluate.representativeness import representativeness
 from bko.evaluate.rows import creatable, store
-from bko.evaluate.rows_read import read_rows
+from bko.evaluate.rows_read import RowsLine, read_rows
 from bko.evaluate.run_context import named as named_run
 from bko.evaluate.run_context import runs_root
 from bko.evaluate.run_folder import KEPT_FILLS, read_folder
@@ -75,7 +76,7 @@ def _rows(args: argparse.Namespace, context: Context) -> str:
     folder = read_folder(args.folder)
     data = load(named.dataset, data_dir(args), named)
     path = args.folder / KEPT_FILLS
-    kept = {}
+    kept: Mapping[tuple[int, str], RowsLine] = {}
     if path.exists():
         fills = read_fills(path, run=args.run, data=data.digest, frame=data.frame.name)
         kept = fills.lines
