@@ -234,8 +234,9 @@ def _refuse_fits(args: argparse.Namespace, named: NamedRun) -> None:
 
     Raises:
         EvaluationError: If a bench arm (`bko.baselines.bench.BENCH`) runs without `--fits`,
-            `--fits` is given with none, `--fits` names a file another flag names, or the
-            machine is on battery or its power cannot be read (`fit_log.require_mains`).
+            `--fits` is given with none, `--fits` names a file another flag names, the
+            machine is on battery or its power cannot be read (`fit_log.require_mains`), or a
+            bench arm's environment is absent or off its lock (`fit_log.require_environments`).
         FileExistsError, FileNotFoundError: As `bko.evaluate.rows.creatable`.
     """
     benches = fit_log.bench_arms(named.experiment.arms)
@@ -253,6 +254,7 @@ def _refuse_fits(args: argparse.Namespace, named: NamedRun) -> None:
         raise EvaluationError(msg)
     creatable(args.fits)
     fit_log.require_mains()
+    fit_log.require_environments(benches)
 
 
 def log_candidates(path: Path) -> None:

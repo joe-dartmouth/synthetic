@@ -78,8 +78,22 @@ SUPPLY: Final = Path("/sys/class/power_supply")
 
 def bench_arms(arms: Collection[str]) -> list[str]:
     """The arms of `arms` that are comparators outside the lock (`bko.baselines.bench.BENCH`)."""
-    tools = {method.value for method in bench.BENCH}
-    return [arm for arm in arms if arm in tools]
+    return [arm for arm in arms if bench.is_bench_arm(arm)]
+
+
+def require_environments(arms: Collection[str]) -> None:
+    """Refuse a bench arm of `arms` whose environment cannot run, before any download or fit.
+
+    Raises:
+        EvaluationError: Naming each problem `bko.baselines.bench.environment_problem` finds.
+    """
+    problems = [
+        problem
+        for method, spec in bench.BENCH.items()
+        if method.value in arms and (problem := bench.environment_problem(spec)) is not None
+    ]
+    if problems:
+        raise EvaluationError("; ".join(problems))
 
 
 def power(

@@ -65,26 +65,27 @@ def comparator_runs(
     return runs
 
 
+TIERS: Final[Mapping[str, tuple[int, int]]] = MappingProxyType(
+    {str(Method.ARF): (100, 10), str(Method.FOREST_DIFFUSION): (10, 5)}
+)
+"""Each tool's holdouts and slices: ARF on 100 holdouts in ten slices, as its pilot on E6 thin
+holdout 0 met `100*s <= 48 h`, and ForestDiffusion on holdouts 0 to 9 in five slices, as its
+pilot fit passed its 2-hour cap (ADR `research/tree-ensemble-comparators`, Pilot measurements). A
+tool's tier holds on all three of its frames."""
+
+FAMILIES: Final = tuple(f"b6-{tool}-{frame}" for tool in TIERS for frame in FRAMES)
+"""B6's whole runs, each tool on each frame; `bko.evaluate.reference` reads them against
+`bko-direct`."""
+
 COMPARATOR_RUNS: Final[Mapping[str, NamedRun]] = MappingProxyType(
     {
-        **comparator_runs(
-            "b6",
-            str(Method.ARF),
-            holdouts=100,
-            slices=10,
-            frames=("thin", "empty", "synthea"),
-        ),
-        **comparator_runs(
-            "b6",
-            str(Method.FOREST_DIFFUSION),
-            holdouts=10,
-            slices=5,
-            frames=("thin", "empty", "synthea"),
-        ),
+        name: run
+        for tool, (holdouts, slices) in TIERS.items()
+        for name, run in comparator_runs(
+            "b6", tool, holdouts=holdouts, slices=slices, frames=tuple(FRAMES)
+        ).items()
     }
 )
-"""B6's runs: `b6-arf-thin`, `b6-arf-empty` and `b6-arf-synthea` on 100 holdouts in ten slices
-each, as ARF's pilot on E6 thin holdout 0 met `100*s <= 48 h`, and `b6-forest-diffusion-thin`,
-`-empty` and `-synthea` on holdouts 0 to 9 in five slices each, as ForestDiffusion's pilot fit
-passed its 2-hour cap (ADR `research/tree-ensemble-comparators`, Pilot measurements). A tool's
-tier holds on all three of its frames. No arm calls the API, so the ceiling is inert."""
+"""B6's runs, `FAMILIES` and their slices: `b6-arf-thin`, `b6-arf-empty` and `b6-arf-synthea`,
+then `b6-forest-diffusion-thin`, `-empty` and `-synthea`, each at its tool's `TIERS` entry. No
+arm calls the API, so the ceiling is inert."""

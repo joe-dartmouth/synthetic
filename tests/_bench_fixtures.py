@@ -156,9 +156,11 @@ class FakeChild:
 
 
 def bench_root(tmp_path: Path, tool: str = "fake") -> Path:
-    """A `bench/` root holding `<tool>/requirements.txt` and a `fit.py` of `SCRIPT`."""
+    """A `bench/` root holding `<tool>/requirements.txt`, a `fit.py` of `SCRIPT` and an empty
+    `.venv/bin/python`, which a fake child never runs."""
     root = tmp_path / "bench"
-    (root / tool).mkdir(parents=True)
+    (root / tool / ".venv" / "bin").mkdir(parents=True)
+    (root / tool / ".venv" / "bin" / "python").write_text("", encoding="utf-8")
     (root / tool / "fit.py").write_bytes(SCRIPT)
     (root / tool / "requirements.txt").write_text("numpy==2.0.0\n", encoding="utf-8")
     return root

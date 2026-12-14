@@ -408,9 +408,12 @@ run's folder (ADR
 [`tooling/out-of-lock-comparator-arms`](adr/tooling/out-of-lock-comparator-arms.md), Provenance).
 It is required when an arm of the run is a bench arm (`bko.baselines.bench.BENCH`), refused
 otherwise, and refused when the file exists, so the guarded command adds
-`test ! -e runs/<run-id>/fits.jsonl` and `--fits runs/<run-id>/fits.jsonl`. A run with a bench arm
-refuses on battery power and, on macOS, holds `caffeinate -i -s -w <pid>` while it runs; a host
-with no battery writes `"power": "none-present"` in each line. Each fit's line is written and
+`test ! -e runs/<run-id>/fits.jsonl` and `--fits runs/<run-id>/fits.jsonl`. Before any download,
+a run with a bench arm refuses one whose `bench/<tool>/.venv/bin/python` is absent or whose
+`upstream/` clone's `HEAD` is not its `upstream.lock` commit, naming `make <tool>-env`. It refuses
+on battery power and, on macOS, holds `caffeinate -i -s -w <pid>` while it runs; under `launch`,
+which holds its own, the run holds two, either of which keeps the machine awake. A host with no
+battery writes `"power": "none-present"` in each line. Each fit's line is written and
 synced as the fit ends, a failed fit's too, with its `error` and its child's log's last lines in
 `log_tail`, so a run that stops keeps the progress each fit's log showed. Logger
 `bko.baselines.bench` writes `bench fit holdout=%d fill=%s tool=%s seed=%d device=%s threads=%d`

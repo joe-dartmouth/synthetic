@@ -391,3 +391,13 @@ def test_each_bench_method_is_its_tools_arm():
     assert all(method.value == spec.tool for method, spec in BENCH.items())
     assert all(method.adds_rows for method in BENCH)
     assert bench_module.FIT_SINK.get() is None
+
+
+def test_is_bench_arm_reads_bench_when_it_is_called(monkeypatch):
+    assert bench_module.is_bench_arm("arf")
+    assert bench_module.is_bench_arm("forest-diffusion")
+    assert not bench_module.is_bench_arm("cart")
+    assert not bench_module.is_bench_arm("arf-replica")
+    monkeypatch.setattr(bench_module, "BENCH", {Method.CART: SPEC})
+    assert bench_module.is_bench_arm("cart")
+    assert not bench_module.is_bench_arm("arf")

@@ -31,9 +31,11 @@ SPEC = BenchSpec(
 
 
 @pytest.fixture
-def bench_cart(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Make CART a bench method, on mains power with nothing holding the machine awake."""
+def bench_cart(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """Make CART a bench method, its environment under `tmp_path`'s `bench/`, on mains power
+    with nothing holding the machine awake."""
     monkeypatch.setattr(bench_module, "BENCH", {Method.CART: SPEC})
+    monkeypatch.setattr(bench_module, "bench_root", lambda: tmp_path / "bench")
     monkeypatch.setattr(fit_log, "power", lambda: "mains")
     monkeypatch.setattr(fit_log, "held_awake", NotHeld)
 
@@ -202,3 +204,58 @@ def test_a_record_without_a_field_is_refused(tmp_path):
         pytest.raises(ValueError, match="lacks"),
     ):
         fits.add({"holdout": 1})
+
+
+def test_a_bench_arm_without_its_environment_is_refused_before_any_fit(
+    tmp_path, bench_cart, caplog
+):
+    tool = FakeTool()
+    cart = bench_method(
+        SPEC,
+        spawn=tool,
+        root=bench_root(tmp_path / "elsewhere", "cart"),
+        data_dir=tmp_path / "weights",
+        open_url=opener(b"weights bytes"),
+    )
+    ctx = rescorer(experiment=CART, arms={"none": FAST_ARMS["none"], "cart": cart})
+    folder = tmp_path / "run"
+    folder.mkdir()
+    argv = ["score", "--data-dir", str(tmp_path / "data"), "--fits", str(folder / "fits.jsonl")]
+    assert main(argv, context=ctx, out=io.StringIO()) == 2
+    python = tmp_path / "bench" / "cart" / ".venv" / "bin" / "python"
+    assert f"cart: no {python}; run make cart-env" in caplog.text
+    assert tool.spawned == []
+    assert not (folder / "fits.jsonl").exists()
+
+
+def test_a_bench_arm_whose_upstream_is_at_another_commit_is_refused(tmp_path, bench_cart, caplog):
+    root = bench_root(tmp_path, "cart")
+    (root / "cart" / "upstream.lock").write_text(f"https://example.org/a/b {'1' * 40}\n")
+    (root / "cart" / "upstream" / ".git").mkdir(parents=True)
+    (root / "cart" / "upstream" / ".git" / "HEAD").write_text(f"{'2' * 40}\n")
+    tool = FakeTool()
+    cart = bench_method(
+        SPEC,
+        spawn=tool,
+        root=root,
+        data_dir=tmp_path / "weights",
+        open_url=opener(b"weights bytes"),
+    )
+    ctx = rescorer(experiment=CART, arms={"none": FAST_ARMS["none"], "cart": cart})
+    folder = tmp_path / "run"
+    folder.mkdir()
+    argv = ["score", "--data-dir", str(tmp_path / "data"), "--fits", str(folder / "fits.jsonl")]
+    assert main(argv, context=ctx, out=io.StringIO()) == 2
+    assert f"is at {'2' * 40}, not {'1' * 40}; run make cart-env" in caplog.text
+    assert tool.spawned == []
+
+
+@pytest.mark.parametrize("flag", ["--fills"])
+def test_fits_naming_another_flags_file_is_refused(tmp_path, bench_cart, caplog, flag):
+    folder = tmp_path / "run"
+    folder.mkdir()
+    path = str(folder / "same.jsonl")
+    ctx = rescorer(experiment=CART, arms={"none": FAST_ARMS["none"], "cart": FAST_ARMS["cart"]})
+    argv = ["score", "--data-dir", str(tmp_path / "data"), "--fits", path, flag, path]
+    assert main(argv, context=ctx, out=io.StringIO()) == 2
+    assert "--fits names a file another flag names" in caplog.text

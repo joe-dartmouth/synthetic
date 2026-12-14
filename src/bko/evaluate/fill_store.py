@@ -286,7 +286,7 @@ class KeptOrDrawn:
         key = fill_key(self.name, fill)
         kept = key in self._kept
         command = self._sources.command
-        if not kept and base(self.name) in {method.value for method in bench.BENCH}:
+        if not kept and bench.is_bench_arm(base(self.name)):
             msg = f"holdout {key[0]}'s {key[1]} is a comparator outside the lock with no kept fill"
             msg += f" in {self._folder.path / KEPT_FILLS}; {command} never fits one"
             raise IdentityError(msg)

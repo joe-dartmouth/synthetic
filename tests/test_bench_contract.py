@@ -71,19 +71,23 @@ SPEC = BenchSpec(
 )
 
 
-def tool_root(tmp_path: Path, script: str) -> Path:
-    """A `bench/` root whose `fake/` holds `script` as `fit.py` and this interpreter as `.venv`."""
+def tool_root(tmp_path: Path, script: str, tool: str = "fake") -> Path:
+    """A `bench/` root whose `<tool>/` holds `script` as `fit.py` and this Python as `.venv`."""
     root = tmp_path / "bench"
-    (root / "fake" / ".venv" / "bin").mkdir(parents=True)
-    (root / "fake" / ".venv" / "bin" / "python").symlink_to(sys.executable)
-    (root / "fake" / "requirements.txt").write_text("", encoding="utf-8")
-    (root / "fake" / "fit.py").write_text(script, encoding="utf-8")
+    (root / tool / ".venv" / "bin").mkdir(parents=True)
+    (root / tool / ".venv" / "bin" / "python").symlink_to(sys.executable)
+    (root / tool / "requirements.txt").write_text("", encoding="utf-8")
+    (root / tool / "fit.py").write_text(script, encoding="utf-8")
     return root
 
 
+def shared_script() -> str:
+    """`SCRIPT` on the checkout's `bench/common/`."""
+    return SCRIPT.format(common=str(REPO_ROOT / "bench" / "common"))
+
+
 def test_a_fake_script_on_the_shared_modules_fills_through_the_real_session(tmp_path):
-    common = str(REPO_ROOT / "bench" / "common")
-    root = tool_root(tmp_path, SCRIPT.format(common=common))
+    root = tool_root(tmp_path, shared_script())
     with fits() as found:
         baseline = bench_method(SPEC, root=root)(TRAIN, REQUEST)
     assert len(baseline.added) == REQUEST.rows

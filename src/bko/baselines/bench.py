@@ -187,6 +187,20 @@ def bench_root() -> Path:
     return default_data_dir().parent / "bench"
 
 
+def is_bench_arm(name: str) -> bool:
+    """Whether `name` is the arm of a comparator outside the lock, as `BENCH` holds when called."""
+    return name in {method.value for method in BENCH}
+
+
+def environment_problem(spec: BenchSpec) -> str | None:
+    """Why `spec`'s tool cannot run from the checkout's `bench/`, or None when it can.
+
+    Its environment's interpreter must exist, and a tool with an `upstream.lock` must have its
+    clone's `HEAD` at the locked commit; each problem names `make <tool>-env`.
+    """
+    return bench_files.environment_problem(bench_root() / spec.tool, spec.tool)
+
+
 def bench_method(
     spec: BenchSpec,
     *,

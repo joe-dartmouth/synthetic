@@ -625,6 +625,10 @@ def test_a_run_with_a_bench_arm_and_only_it_passes_its_fits_file(tmp_path, monke
     assert "--fits" not in score_command("e1", folder)
 
 
+def test_an_unknown_run_has_no_bench_arm():
+    assert launching._has_bench_arm("no-such-run") is False
+
+
 @pytest.mark.parametrize("name", TAKEN)
 def test_it_refuses_a_folder_that_already_holds_a_run(tmp_path, name):
     (tmp_path / "e1-4").mkdir()

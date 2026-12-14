@@ -108,8 +108,10 @@ in-lock runner, `bko.baselines.bench`, through one contract:
 - **`rows` and `shared`.** `rows` and `shared` read a bench arm's fill from the run's kept fills
   and never fit one: a bench arm with no kept fill exits 3. `trace` names a baseline's method and
   seed and draws none.
-- **Power.** `score` with a bench arm refuses on battery and, on macOS, holds
-  `caffeinate -i -s -w <pid>` for the run.
+- **Power and environment.** `score` with a bench arm refuses on battery, and refuses a bench arm
+  whose environment's interpreter is absent or whose upstream clone is off its lock, naming
+  `make <tool>-env`, before any download; on macOS it holds `caffeinate -i -s -w <pid>` for the
+  run.
 
 ## Rationale
 

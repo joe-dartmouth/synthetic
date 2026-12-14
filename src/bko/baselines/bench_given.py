@@ -18,7 +18,7 @@ from bko.baselines.errors import BaselineError, ShortfallError
 from bko.baselines.fills import fill_names
 from bko.baselines.records import no_rows, number, whole
 from bko.baselines.request import Request, Stratum, stratum_keys
-from bko.datasets.cells import LABEL, BandedAxis, CodedAxis
+from bko.datasets.cells import BandedAxis, CodedAxis
 from bko.datasets.frames import FrameSpec
 
 
@@ -31,10 +31,10 @@ type Given = Mapping[str, Mapping[str, Sequence[float]]]
 def given_of(stratum: Stratum, request: Request) -> Given:
     """`stratum` as the conditions on record fields a conditional tool is asked for.
 
-    A coded axis gives its label's code, the label column its code, and a banded axis the
+    A coded axis gives its label's code, the frame's label column its code, and a banded axis the
     inclusive range of its band: from the band's edge to one step below the next edge, the open
     ends at the field's plausible range, a step being 1 for a whole field and one decimal place
-    of the frame's precision for a fractional one.
+    of the frame's precision for a fractional one, whose end is rounded to that precision.
     """
     frame = request.frame
     axes = frame.cell_axes
@@ -47,19 +47,20 @@ def given_of(stratum: Stratum, request: Request) -> Given:
         elif isinstance(axis, BandedAxis):
             given[axis.field] = {"range": _band(axis, str(value), frame)}
         else:
-            given[LABEL] = {"in": [int(value)]}
+            given[frame.label] = {"in": [int(value)]}
     return given
 
 
 def _band(axis: BandedAxis, label: str, frame: FrameSpec) -> list[float]:
-    """The inclusive range of `axis`'s band `label`."""
-    step = 10.0**-frame.fraction_digits if axis.field in frame.fractional else 1
+    """The inclusive range of `axis`'s band `label`, a fractional end rounded to the precision."""
+    fractional = axis.field in frame.fractional
+    step = 10.0**-frame.fraction_digits if fractional else 1
     plausible = next(r for r in frame.ranges if r.field == axis.field)
     at = axis.labels.index(label)
     edges = axis.edges
     low = plausible.low if at == 0 else edges[at - 1]
     high = plausible.high if at == len(edges) else edges[at] - step
-    return [low, high]
+    return [low, round(high, frame.fraction_digits) if fractional else high]
 
 
 def fill_given(

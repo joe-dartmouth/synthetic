@@ -66,6 +66,28 @@ def file_sha256(path: Path, tool: str) -> str:
         raise ToolError(msg) from exc
 
 
+def environment_problem(tool_dir: Path, tool: str) -> str | None:
+    """Why the tool in `tool_dir` cannot run, or None: no interpreter, or a clone off its lock.
+
+    The interpreter is `.venv/bin/python`; with an `upstream.lock`, `upstream/.git/HEAD` must hold
+    the lock's commit, as a detached checkout's does. Each problem names `make <tool>-env`.
+    """
+    python = tool_dir / ".venv" / "bin" / "python"
+    if not python.is_file():
+        return f"{tool}: no {python}; run make {tool}-env"
+    lock = tool_dir / "upstream.lock"
+    if not lock.exists():
+        return None
+    try:
+        _, commit = lock.read_text(encoding="utf-8").split()
+        head = (tool_dir / "upstream" / ".git" / "HEAD").read_text(encoding="utf-8").strip()
+    except (OSError, ValueError) as exc:
+        return f"{tool}: its upstream checkout is unreadable: {exc}; run make {tool}-env"
+    if head != commit:
+        return f"{tool}: {tool_dir / 'upstream'} is at {head}, not {commit}; run make {tool}-env"
+    return None
+
+
 def log_summary(path: Path) -> tuple[int, str]:
     """The size in bytes of the child's log at `path` and its last lines; `0` and `""` if absent.
 

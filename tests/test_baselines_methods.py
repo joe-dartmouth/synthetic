@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
-import inspect
+import json
 from collections import Counter
 from functools import partial
 
 import pandas as pd
 import pytest
 
+from bko.baselines import bench as bench_module
 from bko.baselines.bench import BENCH, BenchSpec
 from bko.baselines.bootstrap import label_bootstrap
 from bko.baselines.controls import no_augmentation
@@ -33,6 +34,8 @@ from tests._baselines_fixtures import (
     fake_bench,
     full_records,
 )
+from tests._bench_fixtures import fits
+from tests.test_bench_contract import shared_script, tool_root
 
 
 pytestmark = pytest.mark.filterwarnings("error::FutureWarning")
@@ -139,7 +142,25 @@ TREE_SPECS = {
 def test_each_tree_comparator_runs_its_own_bench_spec(method):
     assert BENCH[method] == TREE_SPECS[method]
     assert BENCH[method].tool == method.value
-    assert inspect.getclosurevars(METHODS[method]).nonlocals["spec"] is BENCH[method]
+
+
+@pytest.mark.parametrize("method", list(TREE_SPECS), ids=str)
+def test_each_tree_comparators_method_fits_with_its_spec(method, tmp_path, monkeypatch):
+    """The method's runner starts its own tool's script with its spec's threads and parameters."""
+    root = tool_root(tmp_path, shared_script(), method.value)
+    monkeypatch.setattr(bench_module, "bench_root", lambda: root)
+    train, request = common_split()
+    with fits() as found:
+        METHODS[method](train, request)
+    [record] = found
+    spec = BENCH[method]
+    parameters = json.dumps(dict(spec.parameters), sort_keys=True)
+    assert record["implementation"] == f"fake threads={spec.threads} parameters={parameters}"
+    assert (record["tool"], record["threads"], record["device"]) == (
+        spec.tool,
+        spec.threads,
+        spec.device,
+    )
 
 
 @pytest.mark.parametrize("method", list(BENCH), ids=str)

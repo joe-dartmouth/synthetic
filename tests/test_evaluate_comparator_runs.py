@@ -2,16 +2,16 @@
 
 from __future__ import annotations
 
-import dataclasses
 import hashlib
 
 import pytest
 
 from bko.baselines.request import Method
-from bko.evaluate.experiment import DIRECT_ARM, REAL_ARM
+from bko.evaluate.data import Dataset
+from bko.evaluate.experiment import DIRECT_ARM
 from bko.evaluate.named_runs import RUNS, wholes_of
 from bko.evaluate.reference import REFERENCE
-from bko.evaluate.runs_comparators import COMPARATOR_RUNS, comparator_runs
+from bko.evaluate.runs_comparators import COMPARATOR_RUNS, FAMILIES, comparator_runs
 
 
 TIERS = [(str(Method.ARF), 100, "abcdefghij"), (str(Method.FOREST_DIFFUSION), 10, "abcde")]
@@ -19,6 +19,9 @@ TIERS = [(str(Method.ARF), 100, "abcdefghij"), (str(Method.FOREST_DIFFUSION), 10
 `research/tree-ensemble-comparators`, Pilot measurements)."""
 
 BASES = [("thin", "e12-thin"), ("empty", "e12-empty"), ("synthea", "e13-controls")]
+
+DATASETS = {"thin": Dataset.DIABETES, "empty": Dataset.DIABETES, "synthea": Dataset.SYNTHEA}
+"""Each comparator family's dataset."""
 """Each comparator family with the run whose frame, removal, settings and dataset it keeps."""
 
 MAIN_DIGEST = "8c184ff67c540022c4db022a1f3c864b9c6b62bdf1fb89ecfbf32e937115c369"
@@ -33,16 +36,17 @@ def test_every_comparator_run_scores_none_real_bko_direct_and_one_tool_at_one_at
 ):
     name = f"b6-{tool}-{family}"
     run, whole = RUNS[name], RUNS[base]
-    assert run.experiment == dataclasses.replace(
-        whole.experiment,
-        arms=("none", REAL_ARM, DIRECT_ARM, tool),
-        candidate=DIRECT_ARM,
-        comparators=(tool, "none"),
-        replica_arms=(),
-        attempts=1,
-        holdout_seeds=tuple(range(holdouts)),
-    )
-    assert (run.settings, run.dataset) == (whole.settings, whole.dataset)
+    experiment = run.experiment
+    assert experiment.arms == ("none", "real", "bko-direct", tool)
+    assert experiment.candidate == "bko-direct"
+    assert experiment.comparators == (tool, "none")
+    assert experiment.replica_arms == ()
+    assert experiment.attempts == 1
+    assert experiment.holdout_seeds == tuple(range(holdouts))
+    for kept in ("removal", "fill_to", "quota_rule", "cutoff", "decontaminate", "threshold"):
+        assert getattr(experiment, kept) == getattr(whole.experiment, kept), kept
+    assert run.settings == whole.settings
+    assert run.dataset is DATASETS[family]
     assert REFERENCE[name] == DIRECT_ARM
     slices = [key for key in COMPARATOR_RUNS if key.startswith(name) and key != name]
     assert slices == [f"{name}{letter}" for letter in letters]
@@ -75,3 +79,10 @@ def test_run_names_precede_p1_id():
 def test_no_existing_run_changed():
     lines = "".join(f"{key}\t{run!r}\n" for key, run in RUNS.items() if key not in COMPARATOR_RUNS)
     assert hashlib.sha256(lines.encode()).hexdigest() == MAIN_DIGEST
+
+
+def test_every_comparator_family_and_only_they_read_against_bko_direct():
+    expected = tuple(f"b6-{tool}-{family}" for tool, _, _ in TIERS for family, _ in BASES)
+    assert expected == FAMILIES
+    assert {name for name in REFERENCE if name.startswith("b6-")} == set(FAMILIES)
+    assert {REFERENCE[name] for name in FAMILIES} == {DIRECT_ARM}

@@ -38,7 +38,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Final
 
-from bko.baselines.bench import BENCH
+from bko.baselines.bench import is_bench_arm
 from bko.datasets.run_folders import RUN_ID
 from bko.evaluate.errors import EvaluationError
 from bko.evaluate.named_runs import RUNS
@@ -312,8 +312,7 @@ def score_command(
 def _has_bench_arm(run: str) -> bool:
     """Whether the named run `run` has a comparator arm outside the lock; False for no such run."""
     named = RUNS.get(run)
-    tools = {str(method) for method in BENCH}
-    return named is not None and any(arm in tools for arm in named.experiment.arms)
+    return named is not None and any(is_bench_arm(arm) for arm in named.experiment.arms)
 
 
 def check_folder(

@@ -16,6 +16,7 @@ from bko.evaluate.direct_arms import CAPPED_ARM
 from bko.evaluate.errors import EvaluationError
 from bko.evaluate.experiment import DIRECT_ARM, REAL_ARM, Experiment
 from bko.evaluate.named_runs import NamedRun, wholes_of
+from bko.evaluate.runs_comparators import FAMILIES
 from bko.evaluate.runs_direct import E18_SHARES, E21, E22
 
 
@@ -29,11 +30,7 @@ REFERENCE: Final[Mapping[str, str]] = MappingProxyType(
     | {"e16-thin": DIRECT_ARM, "e16-empty": DIRECT_ARM}
     | {"e17-thin": DIRECT_ARM, "e17-empty": DIRECT_ARM}
     | {"e23-thin": DIRECT_ARM, "e23-empty": DIRECT_ARM, "e23-synthea": DIRECT_ARM}
-    | {
-        f"b6-{tool}-{frame}": DIRECT_ARM
-        for tool in ("arf", "forest-diffusion")
-        for frame in ("thin", "empty", "synthea")
-    }
+    | dict.fromkeys(FAMILIES, DIRECT_ARM)
     | {f"e18-{share}": DIRECT_ARM for share in E18_SHARES}
     | {f"e22-{name}": DIRECT_ARM for name in E22}
     | {
