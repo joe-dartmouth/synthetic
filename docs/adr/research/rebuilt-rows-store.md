@@ -57,21 +57,26 @@ sha256, so one rebuild can be checked against it and kept.
 - A hand check needs only `jq` and `shasum`:
   `jq -j 'select(.kind=="rows" and .holdout==0 and .arm=="ctgan") | .csv' rows.jsonl | shasum -a 256`
   prints the sha256 of the folder's `arm holdout=0 arm=ctgan` line.
-- A baseline's partial fill, a replica's under `Experiment.partial_replica` included (ADR
+- A baseline's partial fill that the folder's `fills.jsonl` does not hold, a replica's under
+  `Experiment.partial_replica` included (ADR
   [`research/e1-evaluation-protocol`](e1-evaluation-protocol.md)), is re-drawn through the
   harness's own fill, so its rows hash to its `arm` line's sha256 and its `shortfall` lines are
-  logged again.
+  logged again. A kept partial fill returns its stored rows at its `arm` line's attempt and logs
+  no `shortfall` line.
 - `python -m bko.evaluate score --fills <path>` keeps each fill a kept arm draws, in `fills.jsonl`:
   one line per fill, in `rows.jsonl`'s fill-line format under a header whose `role` is `fills`,
-  carrying the `run`, `data` and `frame` the `rows` header binds on. A kept arm is any arm that is
-  not a BKO arm, `real`, `none`, `class-weight` or `prior-shift`, a kept arm's replica included.
+  carrying the `run`, `data` and `frame` the `rows` header binds on. A fill is kept when its arm, less
+  any `-replica` suffix, is outside three sets: `bko.evaluate.run_folder.BKO`
+  (`PAID_ARMS | DIRECT_ARMS`, the arms whose rows the candidates file holds), `REAL_ARM` (`real`,
+  which adds the removed rows) and `bko.evaluate.fill_store.REGENERATED` (`none`, `class-weight`
+  and `prior-shift`, which `panel` runs again). `bko.evaluate.fill_store.kept_arm` holds the rule.
   The file is created at the first kept fill, so a run with none leaves no file. The writer follows
   the `rows` store's rules: a new file only, mode 0600, no non-finite value. Keeping the fills
   costs one write of bytes the run already holds, and a reader then fits no synthesizer for them.
 - `rows` reads a kept fill from the folder's `fills.jsonl` and binds it by its sha256, which must
   equal its `arm` line's. A mismatch, or a header naming another run, data digest or frame, is an
   identity error, exit 3. `rows` draws only a (holdout, arm) the file holds no line for, and a
-  folder with no `fills.jsonl` draws every fill, as before. A kept partial fill is stored at its
+  folder with no `fills.jsonl` draws every fill. A kept partial fill is stored at its
   `arm` line's attempt and row count, and a kept fill at a later attempt replays that attempt's
   refusals.
 - The panel's shortfall WARNING lines are not reproduced, because a stored fill does not run the

@@ -368,10 +368,9 @@ takes it after the run id, and there it defaults to the run id's entry. A named 
 `bko.datasets.run_folders.RUN_ID`: `<entry>-<n>` with an optional suffix (ADR
 [`tooling/run-folders`](adr/tooling/run-folders.md)).
 
-`--fills` names the file that keeps each fill a baseline or other kept arm draws, one line per fill
-(ADR [`research/rebuilt-rows-store`](adr/research/rebuilt-rows-store.md)); the file appears only
-when a kept arm draws, so a run with no such arm leaves none. A kept arm is any arm that is not a
-BKO arm, `real`, `none`, `class-weight` or `prior-shift`, and a replica of a kept arm is kept.
+`--fills` names the file that keeps each fill a kept arm draws, one line per fill; ADR
+[`research/rebuilt-rows-store`](adr/research/rebuilt-rows-store.md) says which arms are kept. The
+file appears only when a kept arm draws, so a run with no such arm leaves none.
 
 The run `g2` spends nothing: in place of the BKO arms it runs the direct arm `bko-direct`
 (`bko.evaluate.direct`), which draws each request's rows from the fused BKB, seeded by the
