@@ -124,15 +124,15 @@ def test_secondary_only_rejected_and_unscored_records_are_left_out_and_counted(c
     caplog.set_level(logging.INFO)
     records = _records(
         cve("2016-0001"),
-        cve("2016-0002", v31=[entry("Secondary")]),
+        cve("2016-0002", v31=[entry("Secondary")], **KEV),
         cve("2016-0003", v31=[entry("Secondary")], v30=[entry("Secondary", version="3.0")]),
-        cve("2016-0004", status="Rejected", v31=[entry(), entry()], weaknesses=[]),
-        cve("2016-0005", v31=[]),
+        cve("2016-0004", status="Rejected", v31=[entry(), entry()], weaknesses=[], **KEV),
+        cve("2016-0005", v31=[], **KEV),
     )
     assert records.index.tolist() == [201600000001]
     assert _cohort(caplog) == (
         "cohort dataset=nvd records=1 kev=0 v30=0 rejected=1 secondary_only=2 no_v3=1 "
-        "overflow=0 dropped=0"
+        "kev_excluded=3 overflow=0 dropped=0"
     )
 
 

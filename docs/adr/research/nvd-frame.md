@@ -98,7 +98,8 @@ its `vulnerabilities` count. A CVE id held by two feeds is refused.
 `type` is `Primary`, else its `cvssMetricV30` entry whose `type` is `Primary`; a record with
 neither, a Secondary-only record among them, is left out. Each exclusion and the v3.0 fallback are
 counted in the loader's `cohort` line, which gives `records`, `kev`, `v30`, `rejected`,
-`secondary_only`, `no_v3`, and `overflow` and `dropped` (point 5). Two Primary entries of one version are refused, naming the
+`secondary_only`, `no_v3`, `kev_excluded` (the KEV members among the records left out), and
+`overflow` and `dropped` (point 5). Two Primary entries of one version are refused, naming the
 CVE. `record_id` is the CVE's year times 10^8 plus its sequence number, so `CVE-2021-44228` is
 `202100044228` and a record's id does not depend on its feed's order. Every cohort record enters:
 there is no sampling.

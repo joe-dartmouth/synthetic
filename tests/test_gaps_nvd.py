@@ -122,7 +122,7 @@ def test_gaps_nvd_logs_its_records_and_its_split_once(tmp_path: Path, monkeypatc
             "bko.datasets.nvd",
             (
                 "cohort dataset=nvd records=48 kev=10 v30=0 rejected=0 secondary_only=0 "
-                "no_v3=0 overflow=0 dropped=0"
+                "no_v3=0 kev_excluded=0 overflow=0 dropped=0"
             ),
         ),
         ("bko.gaps", "data dataset=nvd frame=nvd records=48"),

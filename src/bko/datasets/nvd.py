@@ -284,7 +284,8 @@ def frame_records(raw: pd.DataFrame) -> pd.DataFrame:
 
     Logs one `cohort` line: the records that enter, those in KEV, those that fall back to v3.0,
     the records left out as rejected, with a `Secondary` v3 metric only and with no v3 metric,
-    the records naming more weaknesses than `SLOTS` and the weaknesses those drop.
+    the KEV members among those left out (`kev_excluded`), the records naming more weaknesses
+    than `SLOTS` and the weaknesses those drop.
 
     Args:
         raw: `parse_feed`'s rows, one or more feeds' together.
@@ -319,7 +320,7 @@ def frame_records(raw: pd.DataFrame) -> pd.DataFrame:
     records = pd.DataFrame(columns, index=kept.index, dtype="int64")
     logger.info(
         "cohort dataset=%s records=%d kev=%d v30=%d rejected=%d secondary_only=%d no_v3=%d "
-        "overflow=%d dropped=%d",
+        "kev_excluded=%d overflow=%d dropped=%d",
         NVD_NAME,
         len(records),
         int(records[LABEL].sum()),
@@ -327,6 +328,7 @@ def frame_records(raw: pd.DataFrame) -> pd.DataFrame:
         int(counts.get(_REJECTED, 0)),
         int(counts.get(_SECONDARY, 0)),
         int(counts.get(_NO_V3, 0)),
+        int(rows.loc[~rows.index.isin(kept.index), "kev"].sum()),
         overflow,
         dropped,
     )

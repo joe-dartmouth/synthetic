@@ -70,8 +70,18 @@ def test_the_cohort_line_counts_each_standing() -> None:
     assert [message for message in messages if message.startswith("cohort ")] == [
         (
             "cohort dataset=nvd records=142808 kev=895 v30=38607 rejected=11469 "
-            "secondary_only=11914 no_v3=900 overflow=63 dropped=77"
+            "secondary_only=11914 no_v3=900 kev_excluded=121 overflow=63 dropped=77"
         )
+    ]
+
+
+def test_each_feed_line_gives_its_records_and_nvds_json_sha256() -> None:
+    _, _, messages = _loaded()
+    counts = (10658, 17115, 17822, 17689, 21142, 23501, 27644, 31520)
+    assert [message for message in messages if message.startswith("feed ")] == [
+        f"feed dataset=nvd source={source.name} year={2016 + n} records={count} "
+        f"json_sha256={FEED_JSON_SHA256[source.name]}"
+        for n, (source, count) in enumerate(zip(NVD, counts, strict=True))
     ]
 
 
