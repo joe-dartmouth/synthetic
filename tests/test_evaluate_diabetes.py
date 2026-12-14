@@ -18,6 +18,7 @@ from typing import Final
 
 import pytest
 
+from bko.baselines.bench import BENCH
 from bko.baselines.request import Method
 from bko.datasets.cells import LABEL
 from bko.datasets.diabetes import STATE_CODES, load_diabetes
@@ -238,7 +239,7 @@ def test_diabetes_rehearses_end_to_end_on_a_tmp_archive(rehearsed):
 
 
 EVERY_ARM: Final = (
-    *(str(method) for method in Method),
+    *(str(method) for method in Method if method not in BENCH),
     *BKO_ARMS,
     DIRECT_ARM,
     SKELETON_ARM,
@@ -247,7 +248,8 @@ EVERY_ARM: Final = (
     REAL_ARM,
     PRIOR_SHIFT_ARM,
 )
-"""E6's arms: every method, every Messages arm, the direct arm, `real` and `prior-shift`."""
+"""E6's arms: every method in the lock, every Messages arm, the direct arm, `real` and
+`prior-shift`; a comparator outside the lock needs its own environment."""
 
 EMPTIED: Final = dataclasses.replace(
     TOY_RUN,

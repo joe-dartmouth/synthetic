@@ -350,6 +350,26 @@ def test_the_quota_not_the_tools_row_count_decides_what_is_kept(tmp_path):
     assert record["drawn_rows"] == SPEC.batch * len(tool.commands)
 
 
+def every_other_past_the_range() -> Answer:
+    """The training rows in order, every other one with `trestbps` past the split's maximum."""
+    inner = cycling()
+
+    def answer(train: pd.DataFrame, n: int, given: Given | None) -> pd.DataFrame:
+        rows = inner(train, n, given).astype({"trestbps": "float64"})
+        past = [i % 2 == 0 for i in range(len(rows))]
+        rows.loc[past, "trestbps"] = train["trestbps"].max() + 0.6
+        return rows
+
+    return answer
+
+
+def test_a_row_past_the_splits_range_is_rejected_not_kept(tmp_path):
+    tool = FakeTool(every_other_past_the_range())
+    baseline = augment(TRAIN, Method.CTGAN, REQUEST, methods={Method.CTGAN: runner(tmp_path, tool)})
+    assert len(baseline.added) == REQUEST.rows
+    assert baseline.added["trestbps"].max() <= TRAIN["trestbps"].max()
+
+
 def commands(tmp_path: Path, name: str) -> list[dict[str, Any]]:
     tool = FakeTool()
     runner(tmp_path / name, tool)(TRAIN, REQUEST)

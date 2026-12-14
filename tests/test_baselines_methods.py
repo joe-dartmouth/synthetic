@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import inspect
+from collections import Counter
 from functools import partial
 
 import pandas as pd
 import pytest
 
+from bko.baselines.bench import BENCH, BenchSpec
 from bko.baselines.bootstrap import label_bootstrap
 from bko.baselines.controls import no_augmentation
 from bko.baselines.diffusion import tabddpm
@@ -17,7 +20,7 @@ from bko.baselines.oversample import adasyn, smote
 from bko.baselines.pooling import eb_marginals, marginals, row_resample
 from bko.baselines.records import unit_weights
 from bko.baselines.request import Method, Request, Strata
-from bko.baselines.synthesizers import ctgan, tvae
+from bko.baselines.synthesizers import MAX_DRAWN_ROWS, ctgan, tvae
 from bko.datasets.uci import UCI_FRAME
 from tests._baselines_fixtures import (
     EVALUATION_COLUMNS,
@@ -26,6 +29,8 @@ from tests._baselines_fixtures import (
     TINY_CTGAN,
     TINY_TVAE,
     cells_of,
+    common_split,
+    fake_bench,
     full_records,
 )
 
@@ -104,3 +109,43 @@ def test_each_name_runs_its_own_method():
     assert METHODS[Method.MARGINALS] is marginals
     assert METHODS[Method.EB_MARGINALS] is eb_marginals
     assert METHODS[Method.HB_MARGINALS] is hb_marginals
+
+
+TREE_SPECS = {
+    Method.ARF: BenchSpec(
+        "arf", "cpu", fit_timeout=604800, draw_timeout=600, batch=10_000, limit=MAX_DRAWN_ROWS
+    ),
+    Method.FOREST_DIFFUSION: BenchSpec(
+        "forest-diffusion",
+        "cpu",
+        fit_timeout=604800,
+        draw_timeout=3600,
+        batch=10_000,
+        limit=MAX_DRAWN_ROWS,
+        threads=8,
+        parameters=(
+            ("n_t", 50),
+            ("duplicate_K", 100),
+            ("max_depth", 7),
+            ("n_estimators", 100),
+            ("eta", 0.3),
+        ),
+    ),
+}
+"""The tree-ensemble comparators' specs (ADR `research/tree-ensemble-comparators`, Decision)."""
+
+
+@pytest.mark.parametrize("method", list(TREE_SPECS), ids=str)
+def test_each_tree_comparator_runs_its_own_bench_spec(method):
+    assert BENCH[method] == TREE_SPECS[method]
+    assert BENCH[method].tool == method.value
+    assert inspect.getclosurevars(METHODS[method]).nonlocals["spec"] is BENCH[method]
+
+
+@pytest.mark.parametrize("method", list(BENCH), ids=str)
+def test_each_bench_runner_fills_the_common_splits_quota(method):
+    train, request = common_split()
+    result = augment(train, method, request, methods={method: fake_bench(method)})
+    assert cells_of(result.added) == Counter(QUOTA)
+    assert list(result.added.columns) == EVALUATION_COLUMNS
+    assert result.params["device"] == BENCH[method].device

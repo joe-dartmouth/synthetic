@@ -1,5 +1,5 @@
 .NOTPARALLEL:
-.PHONY: setup sync lint format typecheck test sizes rebased rebased-final synced check cells synthea reproduce app video-env video syntheval-env syntheval-test sdnist-env sdnist-test
+.PHONY: setup sync lint format typecheck test sizes rebased rebased-final synced check cells synthea reproduce app video-env video syntheval-env syntheval-test sdnist-env sdnist-test arf-env arf-test forest-diffusion-env forest-diffusion-test
 
 # Install the extras the gate needs from the lock (ADR tooling/uv-ruff-ty says when an extra joins
 # this line). `--locked` refuses a lock that disagrees with pyproject.toml rather than rewriting it;
@@ -116,6 +116,49 @@ sdnist-env:
 sdnist-test:
 	@test -x bench/sdnist/.venv/bin/python || { echo "sdnist-test: no bench/sdnist/.venv; run make sdnist-env" >&2; exit 2; }
 	uv run --no-sync pytest bench/sdnist/tests -q -p no:cacheprovider --no-cov
+
+# Clone the repository bench/<tool>/upstream.lock names into the gitignored bench/<tool>/upstream/
+# at its commit, then check `git rev-parse HEAD` against the commit (ADR
+# tooling/out-of-lock-comparator-arms). $(1) is the tool.
+define clone-upstream
+	@read -r url commit < bench/$(1)/upstream.lock && \
+	{ test -d bench/$(1)/upstream/.git || git clone --quiet --no-checkout "$$url" bench/$(1)/upstream; } && \
+	git -C bench/$(1)/upstream checkout --quiet --detach "$$commit" && \
+	test "$$(git -C bench/$(1)/upstream rev-parse HEAD)" = "$$commit" || \
+	{ echo "$(1)-env: bench/$(1)/upstream is not at the commit bench/$(1)/upstream.lock names" >&2; exit 1; }
+endef
+
+# Build ARF's own environment in bench/arf/.venv from the hashed bench/arf/requirements.txt, then
+# clone arfpy at the commit bench/arf/upstream.lock names (ADR research/tree-ensemble-comparators).
+# Not part of the gate; it installs outside the lock and leaves uv.lock and .venv untouched. The
+# interpreter flag is the environment's, not one of the project pin's homes.
+arf-env:
+	uv venv --allow-existing --python 3.12 bench/arf/.venv
+	uv pip sync --python bench/arf/.venv/bin/python --require-hashes --only-binary :all: bench/arf/requirements.txt
+	$(call clone-upstream,arf)
+
+# Fit ARF for real on a small split through bench/arf/fit.py (docs/DEVELOPMENT.md, Benchmark
+# environments). Not part of the gate; needs make arf-env. `python -m` puts the repository root on
+# sys.path, so the test reads the split from tests/_baselines_fixtures.py.
+arf-test:
+	@test -x bench/arf/.venv/bin/python || { echo "arf-test: no bench/arf/.venv; run make arf-env" >&2; exit 2; }
+	uv run --no-sync python -m pytest bench/arf/tests -q -p no:cacheprovider --no-cov
+
+# Build ForestDiffusion's own environment in bench/forest-diffusion/.venv from the hashed
+# bench/forest-diffusion/requirements.txt (ADR research/tree-ensemble-comparators). Not part of the
+# gate; it installs outside the lock and leaves uv.lock and .venv untouched. On macOS LightGBM,
+# which ForestDiffusion imports, needs Homebrew's libomp. The interpreter flag is the
+# environment's, not one of the project pin's homes.
+forest-diffusion-env:
+	uv venv --allow-existing --python 3.12 bench/forest-diffusion/.venv
+	uv pip sync --python bench/forest-diffusion/.venv/bin/python --require-hashes --only-binary :all: bench/forest-diffusion/requirements.txt
+
+# Fit ForestDiffusion for real on a small split through bench/forest-diffusion/fit.py
+# (docs/DEVELOPMENT.md, Benchmark environments). Not part of the gate; needs make
+# forest-diffusion-env. `python -m` puts the repository root on sys.path, as for arf-test.
+forest-diffusion-test:
+	@test -x bench/forest-diffusion/.venv/bin/python || { echo "forest-diffusion-test: no bench/forest-diffusion/.venv; run make forest-diffusion-env" >&2; exit 2; }
+	uv run --no-sync python -m pytest bench/forest-diffusion/tests -q -p no:cacheprovider --no-cov
 
 # The whole gate, ordered by what invalidates what and then by cost (docs/DEVELOPMENT.md).
 check: rebased synced lint sizes typecheck test rebased-final

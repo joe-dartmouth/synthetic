@@ -69,13 +69,21 @@ We will run **`arf` and `forest-diffusion` as comparator arms outside the lock**
 1. **ARF** from `bips-hb/arfpy` at `8b63c1b3999981125b4af2828ff52cba8e29169d`, cloned by
    `make arf-env` at the commit `bench/arf/upstream.lock` names, at its constructor's and
    `forde`'s defaults, drawn by `forge`. Device `cpu`, one thread, draw timeout 600 s, batches of
-   10,000 rows, at most `MAX_DRAWN_ROWS` drawn per fill.
+   10,000 rows, at most `MAX_DRAWN_ROWS` drawn per fill. An outer leaf's bound is infinite, so
+   `forge` can draw a continuous value past the data's extremes; the runner rejects such a row
+   in the lock (ADR
+   [`tooling/out-of-lock-comparator-arms`](../tooling/out-of-lock-comparator-arms.md), Decision).
 2. **ForestDiffusion** as `ForestDiffusion==1.0.6`, at the constructor's defaults but for `seed`,
    which takes the arm's seed, `n_jobs`, which takes the spec's 8 threads, and `label_y`, which
    takes the frame's label; the parameters `n_t` 50, `duplicate_K` 100, `max_depth` 7,
    `n_estimators` 100 and `eta` 0.3 are written into its `BenchSpec`. The data iterator keeps its
    default `n_batch=1`. Device `cpu`, draw timeout 3600 s, batches of 10,000 rows, at most
-   `MAX_DRAWN_ROWS` drawn per fill.
+   `MAX_DRAWN_ROWS` drawn per fill. Categorical columns are factorized to codes 0 to k-1, as the
+   package asks. The package's `clean_onehot_data` groups a column's dummies by the substring
+   `"<i>_"`, so column 2's group takes column 12's dummies; `fit.py` replaces that one method with
+   one that groups by the whole prefix, the grouping the package's own comment describes, and
+   returns a writable array, since under pandas 3 the package's `to_numpy()` view is read-only
+   and its next step rounds in place.
 3. **No tuning.** Each tool runs at the configuration above; no search over its parameters runs,
    and no test split is read to choose one.
 4. **Unconditional draws.** Neither tool is asked for a stratum: arfpy offers only `forge(n)`, and

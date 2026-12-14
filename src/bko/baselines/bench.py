@@ -3,11 +3,12 @@
 Each tool lives in `bench/<tool>/` with its own environment; its `fit.py` fits once on the
 training rows the runner writes, then serves draws through `bench/common/session.py`. The runner
 keeps the rows by `bko.baselines.synthesizers.fill`, so quota, rejection, the codebook check and
-the shortfall rule stay in the lock; a conditional tool is asked stratum by stratum through
-`bko.baselines.bench_given.fill_given`, and each returned row is still keyed in the lock. A
-timeout, crash, malformed event or a drawn file that differs from its event is a `ToolError`,
-which the harness never retries. Each fit's provenance goes to `FIT_SINK` once its fill ends.
-ADR `tooling/out-of-lock-comparator-arms` records the contract.
+the shortfall rule stay in the lock, and a row whose rounded measured value lies outside the
+training split's range is rejected like a row outside its stratum; a conditional tool is asked
+stratum by stratum through `bko.baselines.bench_given.fill_given`, and each returned row is still
+keyed in the lock. A timeout, crash, malformed event or a drawn file that differs from its event
+is a `ToolError`, which the harness never retries. Each fit's provenance goes to `FIT_SINK` once
+its fill ends. ADR `tooling/out-of-lock-comparator-arms` records the contract.
 """
 
 from __future__ import annotations
@@ -31,7 +32,7 @@ import pandas as pd
 from bko.baselines.bench_given import Given, fill_given, schema
 from bko.baselines.errors import BaselineError, OutputContractError, ShortfallError
 from bko.baselines.fills import fill_names
-from bko.baselines.records import Baseline, unit_weights
+from bko.baselines.records import Baseline, unit_weights, whole, within_split
 from bko.baselines.request import Method, Request
 from bko.baselines.synthesizers import MAX_DRAWN_ROWS, fill, holding
 from bko.core.child import ChildError, Session, child_environment, thread_caps
@@ -127,8 +128,31 @@ class ToolError(BaselineError):
     """
 
 
-BENCH: Final[Mapping[Method, BenchSpec]] = MappingProxyType({})
-"""Each comparator outside the lock, by method; its `tool` is the method's value."""
+BENCH: Final[Mapping[Method, BenchSpec]] = MappingProxyType(
+    {
+        Method.ARF: BenchSpec(
+            "arf", "cpu", fit_timeout=604800, draw_timeout=600, batch=10_000, limit=MAX_DRAWN_ROWS
+        ),
+        Method.FOREST_DIFFUSION: BenchSpec(
+            "forest-diffusion",
+            "cpu",
+            fit_timeout=604800,
+            draw_timeout=3600,
+            batch=10_000,
+            limit=MAX_DRAWN_ROWS,
+            threads=8,
+            parameters=(
+                ("n_t", 50),
+                ("duplicate_K", 100),
+                ("max_depth", 7),
+                ("n_estimators", 100),
+                ("eta", 0.3),
+            ),
+        ),
+    }
+)
+"""Each comparator outside the lock, by method; its `tool` is the method's value. The tree
+ensembles run at their authors' defaults (ADR `research/tree-ensemble-comparators`)."""
 
 FIT_SINK: Final[ContextVar[Callable[[Mapping[str, object]], None] | None]] = ContextVar(
     "fit_sink", default=None
@@ -269,7 +293,7 @@ class _Fit:
         child = self.spawn(argv, env=env, log=work / "fit.log")
         try:
             ready = self._event(child, "ready", spec.fit_timeout)
-            added, short = self._fill(child, request, work)
+            added, short = self._fill(child, train, request, work)
             code = self._call(child.close, spec.draw_timeout)
             if code != 0:
                 self._fail(f"its child exited {code}")
@@ -355,9 +379,13 @@ class _Fit:
         return [*argv, "--work", str(work), "--provenance", str(work / "provenance.json")]
 
     def _fill(
-        self, child: Child, request: Request, work: Path
+        self, child: Child, train: pd.DataFrame, request: Request, work: Path
     ) -> tuple[pd.DataFrame, ShortfallError | None]:
-        """The kept rows, or a shortfall holding them."""
+        """The kept rows, or a shortfall holding them.
+
+        A drawn row whose rounded measured value lies outside `train`'s range is rejected, as a
+        row outside its stratum is: it counts against `limit` and is never kept.
+        """
         spec, frame = self.spec, request.frame
 
         def draw(rows: int, given: Given | None = None) -> pd.DataFrame:
@@ -371,7 +399,8 @@ class _Fit:
             event = self._event(child, "drawn", spec.draw_timeout)
             self.draw_seconds += time.perf_counter() - started
             self.drawn_rows += rows
-            return self._drawn(out, event, rows, frame)
+            drawn = whole(self._drawn(out, event, rows, frame), frame)
+            return drawn.loc[within_split(drawn, train, frame).all(axis="columns")]
 
         try:
             if spec.conditional:

@@ -37,7 +37,8 @@ class Method(enum.StrEnum):
     The first six are docs/RESEARCH.md section 4's comparison set; the classical synthesizers
     follow (ADR `research/baseline-augmentation-design`), then the Bayesian network (ADR
     `research/bayesian-network-baseline`), then TabDDPM, the label bootstrap and the pooled
-    retained-data methods and the multilevel baseline (ADR `research/matched-knowledge-controls`).
+    retained-data methods and the multilevel baseline (ADR `research/matched-knowledge-controls`),
+    then the comparators outside the lock (ADR `research/tree-ensemble-comparators`).
     """
 
     NONE = "none"
@@ -55,6 +56,8 @@ class Method(enum.StrEnum):
     MARGINALS = "marginals"
     EB_MARGINALS = "eb-marginals"
     HB_MARGINALS = "hb-marginals"
+    ARF = "arf"
+    FOREST_DIFFUSION = "forest-diffusion"
 
     @property
     def adds_rows(self) -> bool:

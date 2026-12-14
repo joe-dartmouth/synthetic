@@ -340,7 +340,8 @@ command per method, inside `.venv`:
 - **Comparators outside the lock**: `arf` and `forest-diffusion` run `bench/<tool>/fit.py` in their
   own environments ([Benchmark environments](#benchmark-environments)), so each needs
   `make <tool>-env` first; the runner `bko.baselines.bench` fits once in a child process and draws
-  on demand, and the rows are kept as every other method's are (ADR
+  on demand, and the rows are kept as every other method's are, a drawn row outside the training
+  split's range rejected (ADR
   [`research/tree-ensemble-comparators`](adr/research/tree-ensemble-comparators.md)). A tool's
   timeout, crash or malformed output is a `ToolError`, which is never retried.
 
@@ -3043,11 +3044,14 @@ subprocess and never imports the tool.
 - **ARF** ([README](../bench/arf/README.md)): `make arf-env` builds `bench/arf/.venv` from
   `bench/arf/requirements.txt`, with hashes and wheels only, then clones `bips-hb/arfpy` at the
   commit `bench/arf/upstream.lock` names; `make arf-test` runs `bench/arf/tests/` with the
-  project's pytest, a real fit on a small common split, and exits 2 without the environment.
+  project's pytest under `python -m`, which puts the repository root on `sys.path` so the test
+  reads the common split from `tests/_baselines_fixtures.py`, a real fit, and exits 2 without the
+  environment.
 - **ForestDiffusion** ([README](../bench/forest-diffusion/README.md)): `make forest-diffusion-env`
   builds `bench/forest-diffusion/.venv` from `bench/forest-diffusion/requirements.txt`, with hashes
-  and wheels only; `make forest-diffusion-test` runs `bench/forest-diffusion/tests/` the same way
-  and exits 2 without the environment.
+  and wheels only; on macOS LightGBM, which ForestDiffusion imports, needs Homebrew's libomp, as
+  SynthEval's does. `make forest-diffusion-test` runs `bench/forest-diffusion/tests/` the same way,
+  a real fit on 2 threads, and exits 2 without the environment.
 - **Changing the requirements**: edit `bench/<tool>/requirements.in`, then from the repository root:
 
       uv pip compile bench/syntheval/requirements.in --universal --python-version 3.14 --generate-hashes -o bench/syntheval/requirements.txt
@@ -3105,9 +3109,9 @@ probe, so it passes only in its degraded form and never confirms the trunk is cu
 | `sdnist-env` | `uv venv --allow-existing --python 3.11 bench/sdnist/.venv` then `uv pip sync --python bench/sdnist/.venv/bin/python --require-hashes --only-binary :all: bench/sdnist/requirements.txt` | Not part of the gate; installs outside the lock ([Benchmark environments](#benchmark-environments)) |
 | `sdnist-test` | `pytest bench/sdnist/tests` | Not part of the gate; needs `make sdnist-env`; runs the SDNist script's real test ([Benchmark environments](#benchmark-environments)) |
 | `arf-env` | `uv venv --allow-existing --python 3.12 bench/arf/.venv`, `uv pip sync --require-hashes --only-binary :all: bench/arf/requirements.txt`, then a clone of `bench/arf/upstream.lock`'s commit into `bench/arf/upstream/` | Not part of the gate; installs outside the lock ([Benchmark environments](#benchmark-environments)) |
-| `arf-test` | `pytest bench/arf/tests` | Not part of the gate; needs `make arf-env`; runs a real ARF fit ([Benchmark environments](#benchmark-environments)) |
+| `arf-test` | `python -m pytest bench/arf/tests` | Not part of the gate; needs `make arf-env`; runs a real ARF fit ([Benchmark environments](#benchmark-environments)) |
 | `forest-diffusion-env` | `uv venv --allow-existing --python 3.12 bench/forest-diffusion/.venv` then `uv pip sync --require-hashes --only-binary :all: bench/forest-diffusion/requirements.txt` | Not part of the gate; installs outside the lock ([Benchmark environments](#benchmark-environments)) |
-| `forest-diffusion-test` | `pytest bench/forest-diffusion/tests` | Not part of the gate; needs `make forest-diffusion-env`; runs a real ForestDiffusion fit ([Benchmark environments](#benchmark-environments)) |
+| `forest-diffusion-test` | `python -m pytest bench/forest-diffusion/tests` | Not part of the gate; needs `make forest-diffusion-env`; runs a real ForestDiffusion fit ([Benchmark environments](#benchmark-environments)) |
 
 Every step from `lint` down runs as `uv run --no-sync`, except `video-env` and `video`, which run
 in `video/.venv`, and `syntheval-env`, `sdnist-env`, `arf-env` and `forest-diffusion-env`, which

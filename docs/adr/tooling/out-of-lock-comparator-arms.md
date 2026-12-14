@@ -44,20 +44,26 @@ in-lock runner, `bko.baselines.bench`, through one contract:
   `--train --schema --seed --device --parameters [--weights] --work --provenance`, plus `--probe`,
   which exits 0 only when the environment's torch sees CUDA.
 - **The session.** The script fits once, then serves draws over JSON lines through
-  `bench/common/session.py`, which uses the standard library alone. Each command on stdin is
-  `{"draw": n, "out": path}`; a tool that conditions on column values also receives
-  `"given": {column: {"in": [codes]} | {"range": [low, high]}}`. Events go to a private stream
+  `bench/common/session.py`'s `serve(fit, draw, draw_given=None)`, which uses the standard library
+  alone. Each command on stdin is `{"draw": n, "out": path}`; a tool that conditions on column
+  values also receives `"given": {column: {"in": [codes]} | {"range": [low, high]}}`, which
+  `serve` passes to the script's `draw_given`. A command that names `given` to a script with no
+  `draw_given` ends the session with exit status 2. Events go to a private stream
   whose descriptor the parent passes in `BKO_EVENT_FD`: `ready` (with `fit_seconds`) once the fit
   ends, and `drawn` (with `rows` and the CSV's `sha256`) per command. The session points the
   script's stdout at its stderr, and the parent writes the child's stderr to a log file, so
   nothing the tool prints reaches the event stream.
 - **Quota stays in the lock.** The runner asks for rows and keeps them by
   `synthesizers.fill`: quota, the codebook check, rejection by each row's own values, `limit`
-  drawn rows and `ShortfallError` with the partial rows. A conditional tool is asked for each
+  drawn rows and `ShortfallError` with the partial rows. A drawn row whose rounded measured value
+  lies outside the training split's range is rejected the same way, counted against `limit` and
+  never kept, since a tool such as ARF draws continuous values past the data's extremes and the
+  contract check refuses an added row outside them. A conditional tool is asked for each
   stratum in quota order with that stratum's `given`, and every returned row is still keyed in the
   lock and kept only if it is in the stratum. Which tools condition, and through which of their
   own calls, each tool's research ADR names.
-- **Failure.** A timeout, a crash, a malformed or missing event, or a drawn file whose sha256
+- **Failure.** A timeout (`bko.core.child.ChildTimeoutError`, raised once the child's whole
+  process group is killed), a crash, a malformed or missing event, or a drawn file whose sha256
   differs from its event's is a `ToolError`. It is never retried, and it stops the run. Each tool
   has its own fit and draw timeouts in its `BenchSpec`; every tool's fit timeout is 604800 s, one
   7-day ceiling per fit.
@@ -88,7 +94,7 @@ in-lock runner, `bko.baselines.bench`, through one contract:
   `uv pip compile --universal --generate-hashes --python-version 3.12`, is the hashed set.
 - **`rows`.** `rows` reads a bench arm's fill from the run's kept fills and never fits one: a bench
   arm with no kept fill exits 3.
-- **Power.** `score` and `panel` with a bench arm refuse on battery and, on macOS, hold
+- **Power.** `score` with a bench arm refuses on battery and, on macOS, holds
   `caffeinate -i -s -w <pid>` for the run.
 
 ## Rationale
@@ -126,16 +132,19 @@ bench arm needs `--fits` and a run folder with its kept fills before `rows` can 
 
 ## Enforcement
 
-- Owner: `src/bko/baselines/bench.py`, `src/bko/core/child.py`, `bench/common/session.py`,
-  `src/bko/evaluate/fit_log.py`, `src/bko/evaluate/fill_store.py`
+- Owner: `src/bko/baselines/bench.py`, `src/bko/baselines/bench_given.py`,
+  `src/bko/core/child.py`, `bench/common/session.py`, `src/bko/evaluate/fit_log.py`,
+  `src/bko/evaluate/fill_store.py`
 - Pinned by: `tests/test_baselines_bench.py` (no credential in the child's environment, the fit
-  timeout, no retry of a `ToolError`, the shortfall with partial rows, the output contract, equal
+  timeout, no retry of a `ToolError`, the shortfall with partial rows, the output contract, a row
+  past the split's range rejected, equal
   draw commands for one request, a drawn file's sha256, the CUDA probe, a weights file's sha256,
   the conditional arm's stratum check and `given_of`), `tests/test_core_child.py` (the group
   killed at the timeout; an event after 1 MB of stderr), `tests/test_bench_session.py` (the
   session's events, exit codes and a fit's prints kept off the event stream),
   `tests/test_evaluate_fit_log.py` (one line per fit with every provenance field; `--fits`
-  required and refused; refusal on battery), `test_rows_never_fits_a_bench_arm`,
+  required and refused; refusal on battery), `tests/test_evaluate_launch.py` (`launch` passes
+  `--fits` for a run with a bench arm and only then), `test_rows_never_fits_a_bench_arm`,
   `tests/test_repo_gate_bench.py` (each `bench/<tool>/` holds its files, a Make pair and a
   `ruff.toml` entry; `fit.py` imports no `bko`); outside the gate, each
   `bench/<tool>/tests/test_fit.py` under `make <tool>-test`
