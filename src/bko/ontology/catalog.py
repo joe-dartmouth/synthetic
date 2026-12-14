@@ -28,6 +28,8 @@ from bko.datasets.nhamcs import NHAMCS_NAME, load_nhamcs
 from bko.datasets.nhamcs_frame import nhamcs_frame
 from bko.datasets.nhanes import NHANES_NAME, load_nhanes
 from bko.datasets.nhanes_frame import nhanes_frame
+from bko.datasets.nvd import NVD_NAME, load_nvd
+from bko.datasets.nvd_frame import nvd_frame
 from bko.datasets.physionet2012 import PHYSIONET2012_NAME, load_physionet2012
 from bko.datasets.physionet2012_frame import physionet2012_frame
 from bko.datasets.sources import (
@@ -42,11 +44,13 @@ from bko.datasets.sources import (
     Agreement,
     Source,
 )
+from bko.datasets.sources_security import CWE_5_0, NVD
 from bko.datasets.support2 import SUPPORT2_NAME, load_support2
 from bko.datasets.support2_frame import support2_frame
 from bko.ontology.acs_rows import ACS_FIELD_ROWS, DISABILITY_ROWS
 from bko.ontology.nhamcs_rows import NHAMCS_FIELD_ROWS
 from bko.ontology.nhanes_rows import NHANES_FIELD_ROWS
+from bko.ontology.nvd_rows import NVD_FIELD_ROWS
 from bko.ontology.physionet2012_rows import PHYSIONET2012_FIELD_ROWS
 from bko.ontology.schema import FieldMapping
 from bko.ontology.support2_rows import SUPPORT2_FIELD_ROWS
@@ -182,6 +186,14 @@ CATALOG: Final[Mapping[str, Catalogued]] = MappingProxyType(
                 ("crc-national", load_crc_national),
             )
         },
+        NVD_NAME: Catalogued(
+            name=NVD_NAME,
+            sources=NVD,
+            load=load_nvd,
+            frame=nvd_frame,
+            rows=NVD_FIELD_ROWS,
+            releases=MappingProxyType({"CWE": CWE_5_0}),
+        ),
     }
 )
 """Each catalogued dataset by name, in the order the frames were added."""

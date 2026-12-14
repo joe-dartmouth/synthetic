@@ -1,4 +1,4 @@
-"""The mapping table and Santos et al.'s example against the pinned MONDO, HPO, DO and OccO files.
+"""The mapping table and Santos et al.'s example against the pinned MONDO, HPO, DO, OccO and CWE.
 
 Every other ontology test reads OBO text built in `tmp_path`, so a change that alters how a real
 release parses passes `make check`. These cases load the releases from the data root and are
@@ -54,7 +54,7 @@ def _no_java() -> tuple[Path, str]:
 
 def test_the_table_checks_clean_against_the_pinned_releases() -> None:
     releases = check_releases(Context())
-    assert sorted(releases) == ["HP", "MONDO", "OCCO"]
+    assert sorted(releases) == ["CWE", "HP", "MONDO", "OCCO"]
     convert = partial(converted, resolve_java=_no_java)
     loaded = load_releases(releases, default_data_dir(), open_url=_no_fetch, convert=convert)
     verdicts = check(CHECKED_ROWS, loaded)

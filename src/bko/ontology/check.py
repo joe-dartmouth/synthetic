@@ -1,7 +1,7 @@
 """Check the table's rows against parsed releases: `python -m bko.ontology check`'s core.
 
-The rows are the concept rows, the generated ICD-9 and ICD-10-CM code rows and ACS occupation
-rows among them, the excluded Synthea codes and the excluded ICD-9 categories
+The rows are the concept rows, the generated ICD-9 and ICD-10-CM code rows, ACS occupation rows
+and NVD CWE rows among them, the excluded Synthea codes and the excluded ICD-9 categories
 (`bko.ontology.mapping.CHECKED_ROWS`).
 """
 
@@ -21,12 +21,13 @@ from bko.ontology.schema import (
     CodeMapping,
     Codes,
     ConceptRow,
+    CweCode,
     FieldMapping,
     OccupationCode,
     OutOfScope,
     UnmappedCode,
 )
-from bko.ontology.terms import SOC_ID, Ontology, ancestors
+from bko.ontology.terms import ENTRY_KIND, SOC_ID, Ontology, ancestors
 
 
 type Table = Literal[
@@ -39,6 +40,7 @@ type Table = Literal[
     "icd10cm-code",
     "excluded-icd9",
     "occupation-code",
+    "cwe-code",
 ]
 
 EXCLUDED_PREFIX: Final = "MONDO"
@@ -66,7 +68,7 @@ class Verdict:
         subject: The dataset side: `cp in 1|2|3`, `chol >= 240`, `A1Cresult in >7|>8`,
             `SCTID:414545008` (a code row or an excluded code), `ICD9:428` (an ICD-9 row, a
             generated code row or an excluded category), `ICD10CM:I50.9` (a generated ICD-10-CM
-            row), `OCCP:0010` (an occupation row), or empty.
+            row), `OCCP:0010` (an occupation row), `CWE-79` (a CWE row), or empty.
         concept: The row's concept; empty for an excluded code or category.
         label: The row's label; for an excluded code or category, its description.
         problem: None when the release agrees; otherwise how it disagrees.
@@ -94,8 +96,9 @@ def check(rows: Iterable[CheckedRow], ontologies: Mapping[str, Ontology]) -> tup
     code row's concept joins no out-of-scope check, since it is outside the table's scope. An
     occupation row disagrees when its concept's distinct `OCCO:00000008` literals are not exactly
     its SOC id, as `bko.ontology.occupations.generate` maps only such a class, and joins no
-    out-of-scope check either. Each release's holders are collected in one pass per call, however
-    many code rows, ICD-9 rows and excluded codes or categories name its prefix.
+    out-of-scope check either; a CWE row likewise when its concept is not a weakness
+    (`bko.ontology.cwe.weakness_codes`). Each release's holders are collected in one pass per
+    call, however many code rows, ICD-9 rows and excluded codes or categories name its prefix.
     """
     rows = tuple(rows)
     mapped = frozenset(
@@ -139,6 +142,7 @@ def _verdict(
             | Icd9Code()
             | Icd10Code()
             | OccupationCode()
+            | CweCode()
         ):
             table, subject = _describe(row)
             return Verdict(
@@ -155,23 +159,26 @@ def _verdict(
 def _describe(row: ConceptRow) -> tuple[Table, str]:
     match row:
         case FieldMapping(when=when):
-            return "field", " and ".join(_clause(clause) for clause in when)
+            described: tuple[Table, str] = ("field", " and ".join(_clause(c) for c in when))
         case CodeMapping():
-            return "code", _target(row)
+            described = ("code", _target(row))
         case OutOfScope():
-            return "out-of-scope", ""
+            described = ("out-of-scope", "")
         case Icd9Mapping(xref=xref):
-            return "icd9", xref
+            described = ("icd9", xref)
         case Icd9Code():
-            return "icd9-code", row.xref
+            described = ("icd9-code", row.xref)
         case Icd10Code():
-            return "icd10cm-code", row.xref
+            described = ("icd10cm-code", row.xref)
         case LabMapping(field=field, states=states):
-            return "field", f"{field} in {'|'.join(sorted(states))}"
+            described = ("field", f"{field} in {'|'.join(sorted(states))}")
         case OccupationCode(code=code):
-            return "occupation-code", f"OCCP:{code}"
+            described = ("occupation-code", f"OCCP:{code}")
+        case CweCode(code=code):
+            described = ("cwe-code", f"CWE-{code}")
         case _:
             assert_never(row)
+    return described
 
 
 def _clause(clause: Clause) -> str:
@@ -222,6 +229,12 @@ def _kind_problem(
             return _scope_problem(row, ontology, where, mapped)
         case OccupationCode():
             return _soc_problem(row, ontology, where)
+        case CweCode():
+            term = ontology.terms.get(row.concept)
+            kinds = () if term is None else term.annotation(ENTRY_KIND)
+            if kinds != ("Weakness",):
+                return f"{where} gives {row.concept} entry kind {_listed(kinds)}, not a weakness"
+            return None
         case FieldMapping() | LabMapping():
             return None
         case _:

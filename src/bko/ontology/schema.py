@@ -171,6 +171,24 @@ class OccupationCode:
     label: str
 
 
+@dataclass(frozen=True, slots=True)
+class CweCode:
+    """A CWE id a weakness slot of the NVD frame holds, and the live CWE weakness it names.
+
+    Attributes:
+        code: The CWE id's number, the slot's code.
+        label: The weakness's name in its pinned release, verbatim.
+    """
+
+    code: int
+    label: str
+
+    @property
+    def concept(self) -> str:
+        """The weakness's curie, `CWE:<code>`."""
+        return f"CWE:{self.code}"
+
+
 type ConceptRow = (
     FieldMapping
     | CodeMapping
@@ -180,6 +198,7 @@ type ConceptRow = (
     | Icd9Code
     | Icd10Code
     | OccupationCode
+    | CweCode
 )
 
 type CheckedRow = ConceptRow | UnmappedCode | UnmappedIcd9

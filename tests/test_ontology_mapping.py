@@ -6,7 +6,7 @@ import math
 import re
 from collections.abc import Iterable
 
-from bko.datasets import sources
+from bko.datasets import sources, sources_security
 from bko.datasets.ablation import DEFAULT_ABLATION
 from bko.datasets.cells import LABEL
 from bko.datasets.sources import Source
@@ -137,7 +137,8 @@ _PINNED = {*RELEASES, *(prefix for entry in CATALOG.values() for prefix in entry
 
 def _well_formed(curie: str) -> bool:
     return (
-        re.fullmatch(r"(MONDO|HP):[0-9]{7}|OCCO:[0-9]{8}", curie, re.ASCII) is not None
+        re.fullmatch(r"(MONDO|HP):[0-9]{7}|OCCO:[0-9]{8}|CWE:[1-9][0-9]*", curie, re.ASCII)
+        is not None
         and curie.partition(":")[0] in _PINNED
     )
 
@@ -147,6 +148,8 @@ def test_concept_ids_are_well_formed() -> None:
         assert _well_formed(row.concept), row.concept
     for bad in ("MONDO:024644", "mondo:0024644", "MONDO:0024644\n", "DOID:0050000", "OCCO:1110000"):
         assert not _well_formed(bad), bad
+    for bad in ("CWE:079", "CWE:", "cwe:79", "CWE-79"):
+        assert not _well_formed(bad), bad
 
 
 def test_no_concept_is_both_mapped_and_out_of_scope() -> None:
@@ -154,7 +157,12 @@ def test_no_concept_is_both_mapped_and_out_of_scope() -> None:
 
 
 def _resolves(source: str) -> bool:
-    names = {value.name for value in vars(sources).values() if isinstance(value, Source)}
+    names = {
+        value.name
+        for module in (sources, sources_security)
+        for value in vars(module).values()
+        if isinstance(value, Source)
+    }
     keys = {key for _, key, _ in registry_entries(read(REGISTRY))}
     if source in names or source in keys:
         return True

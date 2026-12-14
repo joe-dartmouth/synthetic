@@ -40,6 +40,7 @@ def test_the_catalog_holds_support2() -> None:
         "crc-ma",
         "crc-tx",
         "crc-national",
+        "nvd",
     ]
     entry = CATALOG["support2"]
     assert entry.name == "support2"

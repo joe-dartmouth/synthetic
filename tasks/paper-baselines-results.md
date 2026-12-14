@@ -41,7 +41,8 @@ comparators only after their development results are read.
 **Out.**
 
 - Changing a tool's settings, frames or holdouts after a run starts. A change is a new named run.
-- `paper-baselines-recent`'s works, which register no run.
+- AugMask, Cai and Ye and Hasny et al., which register no run (ADR
+  [`research/recent-method-applicability`](../docs/adr/research/recent-method-applicability.md)).
 
 ## Acceptance
 

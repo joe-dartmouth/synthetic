@@ -2,7 +2,7 @@
 status: accepted
 topic: research
 created: 2026-11-25
-updated: 2026-12-05
+updated: 2026-12-14
 ---
 # Non-health frames are chosen by a four-condition rule, with terms quoted from the primary page: NVD with KEV over CWE, and VCDB
 
@@ -129,7 +129,9 @@ Each re-read candidate against the four conditions, from its pages:
   KEV: a two-valued outcome the record defines. The same endpoint reported 432,554 CVEs
   (`resultsPerPage=1`) and 1,805 with `hasKev`. The record can carry several CVSS metric sets
   (CVE-2021-44228 holds a `Primary` and a `Secondary` `cvssMetricV31` and a `cvssMetricV2`); the
-  cells are `baseSeverity` by `attackVector` of the `cvssMetricV31` entry with `"type":"Primary"`.
+  cells are `baseSeverity` by `attackVector` of the `cvssMetricV31` entry with `"type":"Primary"`,
+  else of the `cvssMetricV30` entry with `"type":"Primary"` (ADR
+  [`research/nvd-frame`](nvd-frame.md), Decision 2).
   CWE publishes its list as "XML.zip: A compressed XML file containing the desired CWE ID,
   dependent Weaknesses, Views, Categories, and all required External References."
   (cwe.mitre.org/data/downloads.html, 2026-11-25), and its schema defines the parent relation: "A
@@ -230,10 +232,10 @@ Each would be chosen by a re-read that quotes what it lacks.
 
 **Gained**: two non-health frames chosen from quoted terms, each with its outcome, axes and
 hierarchy named before any record is loaded, and each candidate's exclusion stated.
-**Accepted**: neither chosen hierarchy is OBO, so each frame unit converts CWE's XML or the VERIS
-schema before the loader reads it. The KEV label is rare: 1,805 of 432,554 CVEs, about 0.42%, on
-the API counts above, so the NVD frame unit fixes its snapshot and any sampling before reading a
-gap. VCDB's non-random sample and its AI-encoded records stay in the data; the frame unit records
+**Accepted**: neither chosen hierarchy is OBO, so each frame needs a reader for CWE's XML or the
+VERIS schema before the loader holds it; CWE's is `bko.ontology.cwe`. The KEV label is rare:
+ADR [`research/nvd-frame`](nvd-frame.md) fixes the NVD frame's snapshot as NVD's yearly feeds,
+mirrored, and takes every cohort record with no sampling, under 1% of them in KEV. VCDB's non-random sample and its AI-encoded records stay in the data; the frame unit records
 their shares. VCDB's published fills carry the licence obligation of Decision 4. TED's cancellation
 outcome exists only from 2011. Most candidates outside the ten re-read rest on the research pass's
 reading of their terms.
@@ -272,5 +274,6 @@ statement or KEV's licence change.**
 ## Related
 
 - [Confirmatory datasets are chosen by a fixed rule before any record is loaded, and each choice's terms are quoted from its primary page](confirmatory-dataset-selection.md)
+- [NVD's frame: CVEs of 2016 to 2023 from NVD's yearly feeds, mirrored, with the KEV label, CVSS v3 cells and CWE 5.0's ChildOf hierarchy](nvd-frame.md)
 - [ACS PUMS's frame: Massachusetts 2024, income above $50,000, occupation on the Occupation Ontology](acs-frame.md)
 - [A frame names two ordered cell axes: a banded or coded first axis, a coded second axis, then the label](generalised-cell-axes.md)
