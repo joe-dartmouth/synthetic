@@ -22,7 +22,9 @@ row blank.
 ## Decision Drivers
 
 * **One test for every work.** A method applies when it produces records or predictions for a
-  removed cell of E6's frame at either fraction or of E3's frame at 0.9.
+  removed cell of E6's frame at either fraction or of E3's frame at 0.9. A method that addresses
+  missing values, not missing cells, runs no arm; its base generator runs as its own arm where
+  the comparator set holds it.
 * **The reason comes from the primary source.** Each reason rests on what the work's own pages
   say, read 2026-12-14 and registered in [`docs/literature.md`](../../literature.md).
 * **A method that addresses missing values, not missing cells, is recorded as such.**
@@ -33,7 +35,9 @@ row blank.
 
 1. **The test.** A work applies to a frame when its method, given that frame's retained rows,
    produces records or predictions for the removed cell. A work that applies runs as an arm; a
-   work that does not is recorded here with its reason beside each frame.
+   work that does not is recorded here with its reason beside each frame. A method that addresses
+   missing values, not missing cells, is recorded as such and runs no arm; its base generator
+   runs as its own arm where the comparator set holds it.
 2. **AugMask addresses missing values.** It is a training framework that lets a diffusion
    generator built for complete rows learn from a table with missing entries: it fills each
    missing entry by conditional stochastic augmentation and supervises denoising on observed
@@ -41,9 +45,10 @@ row blank.
    only, without the masking: the paper's Table 3 lists `+AugMask` rows for TabDDPM, CDTD and
    TabDiff and `+AugFull` rows alone for TVAE, CTGAN, ARF and TabSyn, and its Scope and
    limitations paragraph says "Extending AugMask to latent diffusion pipelines (Zhang et al.,
-   2023) is non-trivial", Zhang et al. being TabSyn. The repository's README says "AugMask
-   needs no change to the model itself. This repository applies it to three diffusion models",
-   naming TabDDPM, CDTD and TabDiff. On a table with no missing entry, nothing is augmented and
+   2023) is nontrivial", Zhang et al. being TabSyn. The README of the authors' repository
+   ([`normal-kim/AugMask`](https://github.com/normal-kim/AugMask/tree/26185e0dfdfb187818bd9493426848fcc5780f9b),
+   commit `26185e0`) says "AugMask needs no change to the model itself. This repository applies
+   it to three diffusion models", naming TabDDPM, CDTD and TabDiff. On a table with no missing entry, nothing is augmented and
    every entry is supervised, so AugMask is its base generator. Of those, only TabDDPM runs here
    as an arm (`tabddpm` in `bko.baselines.methods`); CDTD and TabDiff are not comparators.
 3. **Cai and Ye's method needs a timestamp per record.** It is a training protocol, how a
@@ -58,11 +63,12 @@ row blank.
    data availability, from 0% to 100%", and every evaluation set is an image set. Neither frame
    has an image.
 5. **No arm.** `bko.baselines.methods` gains no `augmask`, `cai` or `hasny` key, and no `RUNS`
-   entry names one.
+   entry names one. AugMask's base generator TabDDPM runs as
+   its own arm, `tabddpm`.
 
 | Work | E6's Diabetes 130 frame, both fractions | E3's Synthea frame at 0.9 |
 |------|-----------------------------------------|---------------------------|
-| AugMask (`kim-2026`) | Addresses missing values; the frame has none (`?` and `None` are states, not blanks), so it is its base generator; TabDDPM runs as `tabddpm` | Addresses missing values; every column is a whole number, so it is its base generator; TabDDPM runs as `tabddpm` |
+| AugMask (`kim-2026`) | Addresses missing values; the frame has none (`?` and `None` are states, not blanks), so it is its base generator; TabDDPM runs as `tabddpm` | Addresses missing values; `bko.datasets.synthea`'s `frame_records` returns every column as int64 and holds no blank, so it is its base generator; TabDDPM runs as `tabddpm` |
 | Cai and Ye (`cai-2025`) | No timestamp per record | No timestamp per record: one snapshot date |
 | RoVTL (`hasny-2026`) | No image per record | No image per record |
 
