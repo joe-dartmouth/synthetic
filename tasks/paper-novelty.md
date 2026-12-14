@@ -1,8 +1,8 @@
 ---
 id: paper-novelty
 title: Define structured support deficiency and audit novelty
-status: blocked
-depends_on: paper-baselines-recent
+status: ready
+depends_on: --
 blocks: paper-manuscript
 parallel_safe: true
 milestone: direct-method-research
@@ -41,9 +41,11 @@ functional. Derive an uncertainty interval or sensitivity bound and give a failu
 - The works it must register in [`docs/literature.md`](../docs/literature.md), where
   [`paper-baselines`](paper-baselines.md) has not already registered CuTS or ReTabSyn: CuTS (Vero
   et al. 2024, [PMLR v235 vero24a](https://proceedings.mlr.press/v235/vero24a.html)) and ReTabSyn
-  (Lin 2026), each checked from its primary source. It uses the entries for AugMask (Kim 2026),
-  Cai et al. on temporal shift (2025) and Hasny et al. on missing values (2026) that
-  [`paper-baselines-recent`](paper-baselines-recent.md), which it waits for, registers. CLLM is
+  (Lin 2026), each checked from its primary source. It uses the registered entries for AugMask
+  (`kim-2026`), Cai et al. on temporal shift (`cai-2025`) and Hasny et al. on missing values
+  (`hasny-2026`), and ADR
+  [`research/recent-method-applicability`](../docs/adr/research/recent-method-applicability.md)
+  for why none runs as an arm. CLLM is
   registered as `seedat-2024`.
 
 ## Acceptance

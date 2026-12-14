@@ -511,7 +511,12 @@ the label bootstrap and `hb-marginals`, a multilevel model of each column
 [`gelman-2006`][gelman-2006]) are comparators. The control `prior-shift`
 adds no rows: it scores `none`'s fit with each requested subgroup's test logits moved to the
 subgroup's prevalence after the gap request's fill (ADR
-[`research/prior-shift-comparator`](adr/research/prior-shift-comparator.md)).
+[`research/prior-shift-comparator`](adr/research/prior-shift-comparator.md)). AugMask
+[`kim-2026`][kim-2026], Cai and Ye's temporal method [`cai-2025`][cai-2025] and RoVTL
+[`hasny-2026`][hasny-2026] do not run as arms: AugMask addresses missing entries and on a complete
+frame is its base generator, Cai and Ye's method needs a timestamp per record and RoVTL an image
+per record (ADR
+[`research/recent-method-applicability`](adr/research/recent-method-applicability.md)).
 
 ### Data
 
@@ -770,6 +775,7 @@ development reading and registers no confirmatory claim.
 
 [acs-nd]: https://www.census.gov/data/developers/about/terms-of-service.html
 [borisov-2023]: https://arxiv.org/abs/2210.06280
+[cai-2025]: https://arxiv.org/abs/2502.20260
 [carriero-2025]: https://doi.org/10.1002/sim.10320
 [chawla-2002]: https://doi.org/10.1613/jair.953
 [clore-2014]: https://doi.org/10.24432/C5230J
@@ -781,6 +787,7 @@ development reading and registers no confirmatory claim.
 [fecho-2025]: https://doi.org/10.1111/cts.70284
 [gardner-2023]: https://arxiv.org/abs/2312.07577
 [gelman-2006]: https://doi.org/10.1017/cbo9780511790942
+[hasny-2026]: https://arxiv.org/abs/2512.19602
 [he-2008]: https://doi.org/10.1109/IJCNN.2008.4633969
 [hpo-2026]: https://github.com/obophenotype/human-phenotype-ontology/tree/920d4eb3608b50a2c19ddb10290224ab35a759c5/src/ontology
 [jackson-2019]: https://doi.org/10.1186/s12859-019-3002-3
@@ -791,6 +798,7 @@ development reading and registers no confirmatory claim.
 [kazakov-2014]: https://doi.org/10.1007/s10817-013-9296-3
 [kev-nd]: https://github.com/cisagov/kev-data
 [kim-2022]: https://doi.org/10.1371/journal.pone.0271260
+[kim-2026]: https://arxiv.org/abs/2606.03347
 [lautrup-2024]: https://doi.org/10.1007/s10618-024-01081-4
 [lautrup-2026]: https://arxiv.org/abs/2507.19700
 [luo-2022]: https://doi.org/10.1093/bib/bbac409
