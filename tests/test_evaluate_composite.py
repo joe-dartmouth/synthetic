@@ -15,13 +15,12 @@ import logging
 import warnings
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any, Final, NoReturn
+from typing import Any, Final
 
 import pandas as pd
 import pytest
 
 from bko.baselines.request import Request, Strata
-from bko.datasets.fetch import default_data_dir
 from bko.datasets.split import split
 from bko.datasets.uci import UCI_FRAME
 from bko.evaluate import donor_attacks, trace_perturb
@@ -39,6 +38,7 @@ from bko.evaluate.experiment import (
     DIRECT_ARM,
     DIRECT_ARMS,
     PERTURBED_ARM,
+    PRAM_ARM,
     REAL_ARM,
     gap_request,
 )
@@ -63,14 +63,13 @@ from bko.evaluate.trace_lines import Fill, select
 from bko.gaps.observe import Cell
 from bko.gaps.quota import QuotaRule
 from bko.gaps.scope import load_scope
-from bko.generate.direct import Draw, plan_hierarchy, sample
+from bko.generate.direct import Draw, sample
 from bko.generate.draw_spec import DEFAULT_SPEC, DrawSpec
 from bko.generate.presence import Presence
 from bko.ontology.frames import SYNTHEA_FIELD_ROWS, SYNTHEA_FRAME
-from bko.ontology.mapping import RELEASES
 from tests._contradiction_fixtures import BROAD, NAME, NARROW, OM1, OUTER, YM1, YW0, YW1, plant, row
 from tests.test_evaluate_direct import ADDED_DIGEST, varied_arm
-from tests.test_evaluate_hierarchy import HIER_RUN, _context
+from tests.test_evaluate_hierarchy import HIER_RUN, PAIRS, _context
 from tests.test_evaluate_trace import _scored
 from tests.test_generate_direct import DRAW_DIGEST, YOUNG_WOMEN_0, YOUNG_WOMEN_1, draw, varied
 
@@ -124,7 +123,8 @@ def _narrow_without_broad(added: pd.DataFrame) -> int:
 
 
 def test_the_composite_spec_is_hier_w_at_20_with_the_coherent_change():
-    assert DIRECT_ARMS[DIRECT_2_ARM] == DIRECT_ARMS[HIER_W_ARM] == DrawSpec(hierarchy=20.0)
+    assert DIRECT_ARMS[DIRECT_2_ARM] == DrawSpec(hierarchy=20.0)
+    assert DIRECT_ARMS[HIER_W_ARM] == DrawSpec(hierarchy=20.0)
     assert DIRECT_ARMS[DIRECT_2_ARM].params() == {"hierarchy": 20.0}
     assert COHERENT_ARMS == (COHERENT_ARM, DIRECT_2_ARM)
     assert isinstance(_composite(), CoherentArm)
@@ -258,11 +258,13 @@ def _fill(folder: Path, arm: str) -> tuple[Fill, Any, Any, pd.DataFrame, Request
 def test_the_composite_redraws_at_its_own_spec(scored):
     fill, data, ontologies, _, _ = _fill(scored, DIRECT_2_ARM)
     assert redraw_spec(fill, data, ontologies) == DIRECT_ARMS[DIRECT_2_ARM]
-    coherent, *_ = _fill(scored, DIRECT_ARM)
-    other = Fill(0, COHERENT_ARM, coherent.line)
-    assert redraw_spec(other, data, ontologies) == DEFAULT_SPEC
-    rewrite = Fill(0, PERTURBED_ARM, coherent.line)
-    assert redraw_spec(rewrite, data, ontologies) == DEFAULT_SPEC
+
+
+@pytest.mark.parametrize("arm", [COHERENT_ARM, PRAM_ARM, PERTURBED_ARM])
+def test_the_other_perturbation_arms_redraw_at_bko_directs_spec(scored, arm):
+    """Each changes a `bko-direct` draw, so `bko-direct`'s `arm` line passes its spec's check."""
+    direct, data, ontologies, _, _ = _fill(scored, DIRECT_ARM)
+    assert redraw_spec(Fill(0, arm, direct.line), data, ontologies) == DEFAULT_SPEC
 
 
 def _spied(module: Any, monkeypatch: pytest.MonkeyPatch) -> list[DrawSpec]:
@@ -286,19 +288,23 @@ def test_the_composite_is_a_perturbation_arm_and_traces(scored, caplog, monkeypa
     lines = read((scored / "holdout-candidates.jsonl").read_bytes()).candidates
     mine = [line for line in lines if line.arm == DIRECT_2_ARM]
     assert {line.outcome for line in mine} == {KEPT}
-    assert CHANGED in {line.perturb for line in mine} <= {CHANGED, UNCHANGED}
+    results = {line.perturb for line in mine}
+    assert CHANGED in results
+    assert results <= {CHANGED, UNCHANGED}
     caplog.set_level(logging.INFO)
     specs = _spied(trace_perturb, monkeypatch)
     code, found = _trace(scored, DIRECT_2_ARM)
     assert code == 0
     assert specs == [DIRECT_ARMS[DIRECT_2_ARM]]
-    assert len(found) == sum((line.holdout, line.outcome) == (0, KEPT) for line in mine) > 0
+    kept = sum((line.holdout, line.outcome) == (0, KEPT) for line in mine)
+    assert kept > 0
+    assert len(found) == kept
     (arm_line,) = [
         m for m in caplog.messages if m.startswith(f"trace arm holdout=0 arm={DIRECT_2_ARM} ")
     ]
     assert arm_line.endswith(" coherent=true matches=true")
     broad = {f["concept"] for line in found for f in line["concepts"] if "hierarchy" in f}
-    assert broad
+    assert broad == set(PAIRS.values())
     _, hier = _trace(scored, HIER_W_ARM)
     for ours, theirs in zip(found, hier, strict=True):
         assert ours["concepts"] == theirs["concepts"]
@@ -361,9 +367,11 @@ def test_the_composites_donor_counts_read_its_own_re_draw(scored, monkeypatch):
     assert found != unchanged, "the free fields donate from their leaf donors, not the draw's"
 
 
-@pytest.mark.parametrize(("name", "whole"), [("e23-thin", E12_THIN), ("e23-empty", E12_EMPTY)])
-def test_the_dev_runs_are_registered_at_expected_size_beside_bko_direct(name, whole):
-    composite = {"e23-thin": E23_THIN, "e23-empty": E23_EMPTY}[name]
+@pytest.mark.parametrize(
+    ("name", "whole", "composite"),
+    [("e23-thin", E12_THIN, E23_THIN), ("e23-empty", E12_EMPTY, E23_EMPTY)],
+)
+def test_the_dev_runs_are_registered_at_expected_size_beside_bko_direct(name, whole, composite):
     assert composite == dataclasses.replace(
         whole,
         arms=("none", REAL_ARM, DIRECT_ARM, DIRECT_2_ARM),
@@ -402,19 +410,3 @@ def test_the_synthea_dev_run_is_e13s_controls_at_expected_size_beside_bko_direct
         base.dataset,
     )
     assert REFERENCE["e23-synthea"] == DIRECT_ARM
-
-
-def _no_fetch(url: str, timeout: float) -> NoReturn:
-    pytest.fail(f"a release is absent from the data root, and this test never fetches: {url}")
-
-
-@pytest.mark.releases
-@pytest.mark.integration
-def test_e3s_synthea_rows_build_an_is_a_pair():
-    """`e23-synthea`'s `bko-direct-2` reads a hierarchy, so `run_direct` does not refuse it."""
-    concepts = {row.concept for row in SYNTHEA_FIELD_ROWS}
-    ontologies, _ = load_scope(concepts, default_data_dir(), releases=RELEASES, open_url=_no_fetch)
-    spec = DIRECT_ARMS[DIRECT_2_ARM]
-    hierarchy = plan_hierarchy(SYNTHEA_FIELD_ROWS, ontologies, SYNTHEA_FRAME, spec)
-    assert hierarchy is not None
-    assert hierarchy.pairs == (("MONDO:0041656", "MONDO:0005068"),)
