@@ -2031,11 +2031,13 @@ inside `.venv`:
   declared holders, a generated code row likewise but counting only xrefs qualified
   `source="MONDO:equivalentTo"` (a row of `bko.ontology.icd9_codes` or
   `bko.ontology.icd10cm_codes`), an excluded ICD-9 category is an xref of no live MONDO concept, an
-  occupation row's concept carries exactly its SOC id as its `OCCO:00000008` literal, and an
-  out-of-scope concept is not an `is_a` ancestor of a mapped one. stdout gets a CSV with the columns
-  `table` (`field`, `code`, `out-of-scope`, `excluded-code`, `icd9`, `icd9-code`, `icd10cm-code`,
-  `excluded-icd9` or `occupation-code`), `subject` (the dataset side, such as `cp in 1|2|3`,
-  `A1Cresult in >7|>8`, `SCTID:<code>`, `ICD9:<code>`, `ICD10CM:<code>` or `OCCP:<code>`),
+  occupation row's concept carries exactly its SOC id as its `OCCO:00000008` literal, a CWE row's
+  concept is an entry whose `cwe:entry` kind is `Weakness` and no other, and an out-of-scope
+  concept is not an `is_a` ancestor of a mapped one. stdout gets a CSV with the columns `table`
+  (`field`, `code`, `out-of-scope`, `excluded-code`, `icd9`, `icd9-code`, `icd10cm-code`,
+  `excluded-icd9`, `occupation-code` or `cwe-code`), `subject` (the dataset side, such as
+  `cp in 1|2|3`, `A1Cresult in >7|>8`, `SCTID:<code>`, `ICD9:<code>`, `ICD10CM:<code>`,
+  `OCCP:<code>` or `CWE-<id>`),
   `concept` (empty for an excluded code or category), `label` and `status` (`ok`, or how the
   release disagrees; for an `excluded-code` or `excluded-icd9` row, `ok` means the code still has
   no live holder), one row per checked row, the same bytes on every run over the same releases.
@@ -2043,8 +2045,9 @@ inside `.venv`:
   [Data](#data)), the `data-version` its header names, its term counts, one warning per
   disagreeing row, and a warning for each OWL-only release left unconverted for want of a JDK.
 - **Exit codes**: 0 every row agrees; 1 an unexpected error, with its traceback; 2 the command
-  could not run; 3 a release contradicts its pin or is not OBO the loader reads (stdout is
-  empty); 4 a row disagrees with its release (the report is written first).
+  could not run; 3 a release contradicts its pin or is not OBO the loader reads, nor a CWE XML
+  catalog its reader reads (stdout is empty); 4 a row disagrees with its release (the report is
+  written first).
 - **Re-pinning**: edit the release's `Source` (URL, size, sha256), run this command, review each
   row it reports, then run the release tests below.
 - **The gate does not run it.** `make check` tests the loader on OBO text built in `tmp_path` and
@@ -2106,10 +2109,13 @@ inside `.venv`:
   compares them with the committed ones.
 - **The CWE release and its rows**: CWE 5.0 is published as XML, not OBO, so
   `bko.ontology.releases.READERS` names a reader for such a release, keyed by its `Source`'s
-  name, and every other release keeps the OBO reader. `bko.ontology.cwe` reads `cwec_v5.0.xml.zip` into the loader's
-  ontology, `CWE:<id>` each term, a weakness's parents its `ChildOf` relations in view 1000, every
-  one kept but a link to a deprecated or obsolete entry; it refuses a document type or entity declaration, a root outside CWE's namespace and a
-  repeated ID (ADR [`research/nvd-frame`](adr/research/nvd-frame.md)).
+  name, every other release keeps the OBO reader, and a `.xml.zip` release no reader names is
+  refused. `bko.ontology.cwe` reads `cwec_v5.0.xml.zip` into the loader's ontology, `CWE:<id>`
+  each term, a weakness's parents its `ChildOf` relations in view 1000, every one kept but a link
+  to a deprecated or obsolete entry, and logs one `cwe parse` line counting the entries, the
+  links and the dropped ones (`retired_links`); it refuses a document type or entity declaration,
+  a root outside CWE's namespace and a repeated ID (ADR
+  [`research/nvd-frame`](adr/research/nvd-frame.md)).
   `bko.ontology.cwe_codes_low`, `bko.ontology.cwe_codes_mid` and `bko.ontology.cwe_codes_high`
   map the NVD frame's CWE ids below 400, from 400 to 999 and from 1000 up to their live CWE
   weaknesses, split so each module stays under the size cap. They are written, never edited, each
@@ -2225,7 +2231,8 @@ folder ([Runs](#runs)):
 - **Exit codes**: 0 the report is written, whatever it lists; 1 an unexpected error, with its
   traceback; 2 the command could not run, including no JDK, ROBOT failing, timing out or writing
   no file, whose message names the stderr file and quotes its last lines; 3 a release contradicts
-  its pin, is not OBO the loader reads, or is OWL that names an import, or ROBOT's OBO has an
+  its pin, is not OBO the loader reads nor a CWE XML catalog its reader reads, or is OWL that
+  names an import, or ROBOT's OBO has an
   `id:`, `is_a:` or `equivalent_to:` line with no value (stdout is empty).
 - **The gate never runs Java**: `make check` tests the comparison and ROBOT's argv with a fake
   runner and canned OBO text.
@@ -2253,7 +2260,8 @@ the fragment encoding of ADR `research/bko-fragment-encoding`. One command, insi
   under pybkb's normalization), one warning per `differs` row, and a summary line.
 - **Exit codes**: 0 the report is written, whatever its statuses; 1 an unexpected error, with its
   traceback, including a fusion the converter should never have built; 2 the command could not
-  run; 3 a release contradicts its pin or is not OBO the loader reads. The verdict is in the rows;
+  run; 3 a release contradicts its pin or is not OBO the loader reads nor a CWE XML catalog its
+  reader reads. The verdict is in the rows;
   [RESEARCH.md](RESEARCH.md#detect) reads it.
 - **Re-pinning**: edit the `MONDO` or `DO` `Source`, run this command and `check`, and review each
   row that is not `match`; `tests/_ontology_fixtures.py` names the releases its abridged text
@@ -2308,11 +2316,8 @@ commands, inside `.venv`:
   loaded records, the line `score` logs for them, and one `split seed=<s> train=<n> test=<n>
   fingerprint=<sha256>` line, the line `uci_split` logs.
 - **What `nvd` adds**: its frame names its own cell axes, so its listing's cell columns are
-  `severity,attack_vector,target`, and its loader logs NVD's notice. Its training split's count
-  is recorded in ADR `research/nvd-frame` before any listing of it runs; the listing of record
-  then runs with the guarded command:
-
-      mkdir -p runs/<run-id> && test ! -e runs/<run-id>/gaps-nvd.csv && test ! -e runs/<run-id>/gaps-nvd.log && uv run --no-sync python -m bko.gaps nvd > runs/<run-id>/gaps-nvd.csv 2> runs/<run-id>/gaps-nvd.log </dev/null
+  `severity,attack_vector,target`, and its loader logs NVD's notice and one `feed` line per feed
+  before its `cohort` line.
 - **What `synthea` does**: it generates the population `bko.gaps.experiment.E2_RUN` names if absent
   ([Data](#data)), fetches the releases the code mappings name, observes every mapped condition
   code, and for each ablation in `E2_ABLATIONS`, each removing all of a spec's cases or a seeded

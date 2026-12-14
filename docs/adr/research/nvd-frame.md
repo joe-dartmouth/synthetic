@@ -33,9 +33,9 @@ numbering authority's, each with a `type` and values such as `CWE-79` and NVD's 
 `NVD-CWE-Other` and `NVD-CWE-noinfo`. CWE 5.0 is published as `cwec_v5.0.xml.zip`, one member
 `cwec_v5.0.xml`, whose root reads `<Weakness_Catalog Name="CWE" Version="5.0" Date="2026-10-28"
 xmlns="http://cwe.mitre.org/cwe-8" ...>`; it holds 984 `Weakness` elements, 431 `Grouping`
-elements, 62 `View` elements and no `Category` element (counted 2026-12-14). A weakness names its parents as
-`Related_Weakness` elements of `Nature="ChildOf"`, each with the `View_ID` it holds in; 1,106 of
-the 1,324 `ChildOf` elements name view 1000, Research Concepts.
+elements, 62 `View` elements and no `Category` element (counted 2026-12-14). A weakness names its
+parents as `Related_Weakness` elements of `Nature="ChildOf"`, each with the `View_ID` it holds in;
+1,106 of the 1,324 `ChildOf` elements name view 1000, Research Concepts.
 
 The cohort was measured on 2026-12-14, before any frame code, over the eight mirrored feeds and
 the yearly feeds of 2002 to 2015, 2024 and 2025 read from nvd.nist.gov that day (those fourteen
@@ -127,21 +127,22 @@ configuration, no date, no base score and no exploitability or impact sub-score.
 `bcda44c9abf61ff977f50c3c6649eea5a97a7b0626b0396c2c3ec4bfb973a3dc`, its `Source` `CWE_5_0`,
 `agreement=None`. `bko.ontology.cwe.parse_cwe` converts its XML into the loader's `Ontology`,
 `CWE:<id>` each term: a weakness's parents are its `ChildOf` relations whose `View_ID` is 1000,
-every one kept but one whose target is a `Deprecated` or `Obsolete` entry, sorted; no other nature (`PeerOf`, `CanPrecede` and the rest) and no other view's
-`ChildOf` is followed. A `Deprecated` or `Obsolete` entry is obsolete, a grouping has no parent,
-and the version is the root's. A document type declaration or an entity declaration is refused, and
-so is a root outside the `http://cwe.mitre.org/cwe-8` namespace and a repeated ID.
-`bko.ontology.releases.READERS`, keyed by a release's `Source` name, names this reader for
-`CWE_5_0`'s `cwe`; every other release keeps the OBO reader.
+every one kept but one whose target is a `Deprecated` or `Obsolete` entry, sorted; no other nature
+(`PeerOf`, `CanPrecede` and the rest) and no other view's `ChildOf` is followed. A `Deprecated` or
+`Obsolete` entry is obsolete, a grouping has no parent, and the version is the root's. A document
+type declaration or an entity declaration is refused, and so is a root outside the
+`http://cwe.mitre.org/cwe-8` namespace and a repeated ID. `bko.ontology.releases.READERS`, keyed by
+a release's `Source` name, names this reader for `CWE_5_0`'s `cwe`; every other release keeps the
+OBO reader.
 
-**7. The rows.** A slot's CWE id maps to the CWE concept of the same number where CWE 5.0 holds
-it as a live weakness; the placeholders, deprecated ids, groupings and views are frame codes with
-no concept. `python -m bko.ontology.cwe codes --part low`, `--part mid` and `--part high` write
-the code rows, for CWE ids below 400, from 400 to 999 and from 1000 up, into
-`bko.ontology.cwe_codes_low`, `bko.ontology.cwe_codes_mid` and `bko.ontology.cwe_codes_high`,
-split so each module stays under the size cap, generated and regenerated, never edited. `bko.ontology.nvd_rows`
-holds one field row per (mapped id, slot), so each slot's rows partition its mapped ids and an id
-maps the same concept in any slot. The CVSS fields map nothing.
+**7. The rows.** A slot's CWE id maps to the CWE concept of the same number where CWE 5.0 holds it
+as a live weakness; the placeholders, deprecated ids, groupings and views are frame codes with no
+concept. `python -m bko.ontology.cwe codes --part low`, `--part mid` and `--part high` write the
+code rows, for CWE ids below 400, from 400 to 999 and from 1000 up, into
+`bko.ontology.cwe_codes_low`, `bko.ontology.cwe_codes_mid` and `bko.ontology.cwe_codes_high`, split
+so each module stays under the size cap, generated and regenerated, never edited.
+`bko.ontology.nvd_rows` holds one field row per (mapped id, slot), so each slot's rows partition its
+mapped ids and an id maps the same concept in any slot. The CVSS fields map nothing.
 
 **8. Attribution.** The loader logs `NOTICE`, NVD's notice, on every load. The NVD FAQ asks a
 service to show:
@@ -154,8 +155,8 @@ them. A generated row is modified content, so nothing attributes a generated row
 
 **9. The order.** The frame's code and rows are committed; then the training split
 (`split(records, seed=0, axes=frame.cell_axes).train`) is counted, its record count, its KEV
-records and their rate, with its digest, and recorded in this record in the commit after the
-frame's; then the gap listing is read. A training split below 5,000 records excludes the frame
+records and their rate, with its digest, and recorded in this record at `3fef140`; then the gap
+listing is read. A training split below 5,000 records excludes the frame
 and revises ADR `research/non-health-dataset-selection`.
 
 **10. What runs.** `python -m bko.gaps nvd` lists the training split's gaps, and
@@ -172,39 +173,40 @@ release asset is a fixed download URL, and the loader's sha256 check fails close
 removed or altered. NVD's own JSON sha256 ties each mirrored gzip to the bytes NVD published, so
 the mirror is checked against the source and not only against itself.
 
-The cohort is the CVEs NVD itself scored in CVSS v3. Version 3.1 only, over every year, would
-admit the 2002 to 2015 CVEs that carry a Primary v3.1 entry: 4.66% of them are in KEV, against
-0.07% of the other CVEs of those years and 0.86% of 2016 to 2023's v3.1 records, so the version
-would select on the label: those 3,199 records hold 149 of those years' 204 KEV listings. CVSS
-v3.1 was published in 2019, and NVD's Primary v3.0 entries of 2016 to 2023 stand where no v3.1
-entry was added, so the v3.0 fallback keeps a record whichever v3 version NVD scored it in. Both versions share their
-base metrics' names and values, so one coding reads both, and `cvss_version` keeps the difference
-visible. A Secondary entry is a numbering authority's score, not NVD's, so taking one would mix
-two scorers in one cell. The cutoff at 2023 lets labels mature: CISA lists CVEs years after they
-are published, and 2024 and 2025 hold KEV at 0.43% against 0.65% for 2016 to 2023.
+The cohort is the CVEs NVD itself scored in CVSS v3. Version 3.1 only, over every year, would admit
+the 2002 to 2015 CVEs that carry a Primary v3.1 entry: 4.66% of them are in KEV, against 0.07% of
+the other CVEs of those years and 0.86% of 2016 to 2023's v3.1 records, so the version would select
+on the label: those 3,199 records hold 149 of those years' 204 KEV listings. CVSS v3.1 was published
+in 2019, and NVD's Primary v3.0 entries of 2016 to 2023 stand where no v3.1 entry was added, so the
+v3.0 fallback keeps a record whichever v3 version NVD scored it in. Both versions share their base
+metrics' names and values, so one coding reads both, and `cvss_version` keeps the difference
+visible. A Secondary entry is a numbering authority's score, not NVD's, so taking one would mix two
+scorers in one cell. The cutoff at 2023 lets labels mature: CISA lists CVEs years after they are
+published, and 2024 and 2025 hold KEV at 0.43% against 0.65% for 2016 to 2023.
 
 Sampling would select records by a rule the frame chooses; every cohort record enters, and the
 rare label is the frame's property, which the readings report. The three slots follow the
 NHAMCS frame's per-column rows (ADR [`research/nhamcs-frame`](nhamcs-frame.md), Decision 5); NVD's
 own weakness entries go first because they are the analysis the metric comes from.
 
-View 1000, Research Concepts, holds every weakness under the abstraction hierarchy, so its
-`ChildOf` relations are the parent relation the selection ADR quotes. A weakness may hold several
-parents in one view; keeping every one keeps the ontology's `is_a` as CWE states it. A link to a
-retired entry is the exception: CWE 5.0 keeps the deprecated CWE-377 as the only view-1000 parent
-of the live CWE-378 and CWE-379, and an OBO release keeps an obsolete class out of the hierarchy,
-and a fragment's scope refuses an obsolete class, so the link is dropped and the two weaknesses
-become roots. The other natures are not parent relations. A grouping or a view is an organising set, not a weakness, and a
-placeholder names no weakness, so none of them shows a concept. The XML reader refuses document
-type and entity declarations because the loader reads only the catalog's own elements and a
-declaration could expand content the file does not hold.
+View 1000, Research Concepts, holds every weakness under the abstraction hierarchy, so its `ChildOf`
+relations are the parent relation the selection ADR quotes. A weakness may hold several parents in
+one view; keeping every one keeps the ontology's `is_a` as CWE states it. A link to a retired entry
+is the exception: CWE 5.0 keeps the deprecated CWE-377 as the only view-1000 parent of the live
+CWE-378 and CWE-379, and an OBO release keeps an obsolete class out of the hierarchy, and a
+fragment's scope refuses an obsolete class, so the link is dropped and the two weaknesses become
+roots. The other natures are not parent relations. A grouping or a view is an organising set, not a
+weakness, and a placeholder names no weakness, so none of them shows a concept. The XML reader
+refuses document type and entity declarations because the loader reads only the catalog's own
+elements and a declaration could expand content the file does not hold.
 
 ## Consequences
 
 **The order, by commit.** The frame's code and rows are at `f2bc03d` (Add the NVD frame over CWE
-with the KEV label). The training split's count is recorded in the commit after it, before any gap
-listing or census ran: `CATALOG["nvd"].read` on the data root, fetching the eight release assets,
-then `split(records, seed=0, axes=frame.cell_axes).train`, as this command does:
+with the KEV label). The training split's count is recorded at `3fef140` (Record the NVD frame's
+training split count), before any gap listing or census ran: `CATALOG["nvd"].read` on the data root,
+fetching the eight release assets, then `split(records, seed=0, axes=frame.cell_axes).train`, as
+this command does:
 
     uv run --no-sync python -c 'from bko.datasets.fetch import default_data_dir, open_https; from bko.datasets.frames import digest; from bko.datasets.split import split; from bko.ontology.catalog import CATALOG; records, frame = CATALOG["nvd"].read(default_data_dir(), open_url=open_https); train = split(records, seed=0, axes=frame.cell_axes).train; print(len(records), int(records["target"].sum()), digest(records), len(train), int(train["target"].sum()), round(float(train["target"].mean()), 4), digest(train))' </dev/null
 
