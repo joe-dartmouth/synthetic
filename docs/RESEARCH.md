@@ -513,10 +513,9 @@ adds no rows: it scores `none`'s fit with each requested subgroup's test logits 
 subgroup's prevalence after the gap request's fill (ADR
 [`research/prior-shift-comparator`](adr/research/prior-shift-comparator.md)). AugMask
 [`kim-2026`][kim-2026], Cai and Ye's temporal method [`cai-2025`][cai-2025] and RoVTL
-[`hasny-2026`][hasny-2026] do not run as arms: AugMask addresses missing entries and on a complete
-frame is its base generator, Cai and Ye's method needs a timestamp per record and RoVTL an image
-per record (ADR
-[`research/recent-method-applicability`](adr/research/recent-method-applicability.md)).
+[`hasny-2026`][hasny-2026] do not run as arms (ADR
+[`research/recent-method-applicability`](adr/research/recent-method-applicability.md) holds each
+reason).
 
 ### Data
 
