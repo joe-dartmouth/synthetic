@@ -2149,13 +2149,15 @@ inside `.venv`:
   It reads and never fetches, and an absent snapshot fails it.
 - **The VERIS labels**: VCDB's `vcdb-labels.json` is JSON, not OBO, so `READERS` names
   `bko.ontology.veris` for it. The reader builds the action and asset variety trees under
-  `VERIS:action` and `VERIS:asset`, refuses a repeated key and an asset variety outside VERIS's
-  lettered categories, and logs one `veris parse` line (ADR
+  `VERIS:action` and `VERIS:asset`, placing a variety under another of its category where a text
+  states the link and leaving out a link stated only in combination. It refuses a repeated key, a
+  link outside its category and an asset variety outside VERIS's lettered categories, and logs one
+  `veris left_out` line per link left out and one `veris parse` line (ADR
   [`research/vcdb-frame`](adr/research/vcdb-frame.md)). `bko.ontology.vcdb_rows` maps each variety
   flag of the VCDB frame to its term, and the flags come from `bko.datasets.vcdb_varieties`, the
   labels' enumerations copied into the package. `tests/test_ontology_veris_pinned.py` reads the
-  pinned labels and checks that the copied enumerations are theirs; the gate skips it, and
-  `--releases` runs it:
+  pinned labels and checks that the copied enumerations are theirs and which links they state;
+  the gate skips it, and `--releases` runs it:
 
       uv run --no-sync pytest tests/test_ontology_veris_pinned.py --releases -q -p no:cacheprovider --no-cov </dev/null
 

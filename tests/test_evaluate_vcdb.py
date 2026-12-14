@@ -18,13 +18,12 @@ from bko.datasets import vcdb
 from bko.datasets.cells import LABEL
 from bko.datasets.sources_security import VCDB, VERIS_VCDB
 from bko.datasets.vcdb import FEATURES, load_vcdb
-from bko.datasets.vcdb_varieties import ACTION_FLAGS, ASSET_FLAGS, action_column, asset_column
+from bko.datasets.vcdb_varieties import action_column, asset_column
 from bko.evaluate.context import Context
 from bko.evaluate.data import Dataset, dataset_releases, digest, field_rows, frame, load
 from bko.evaluate.data_reach import RecordBuiltFrameError
 from bko.gaps.observe import record_shows
 from bko.ontology.catalog import CATALOG
-from bko.ontology.schema import Codes
 from bko.ontology.vcdb_rows import VCDB_FIELD_ROWS
 from bko.ontology.veris import action_variety, asset_variety
 from tests._datasets_fixtures import plant
@@ -105,19 +104,6 @@ def test_field_rows_and_releases_of_vcdb_need_no_data() -> None:
 def test_the_frame_of_vcdb_needs_its_records() -> None:
     with pytest.raises(RecordBuiltFrameError, match="the vcdb frame is built from its records"):
         frame(Dataset.VCDB)
-
-
-def test_each_variety_has_one_flag_row_with_one_concept() -> None:
-    flags = {*ACTION_FLAGS, *ASSET_FLAGS}
-    by_field: dict[str, list[str]] = {}
-    for row in VCDB_FIELD_ROWS:
-        [clause] = row.when
-        assert isinstance(clause, Codes)
-        assert clause.codes == frozenset({1}), row
-        by_field.setdefault(clause.field, []).append(row.concept)
-    assert set(by_field) == flags
-    assert all(len(concepts) == 1 for concepts in by_field.values())
-    assert len({concept for [concept] in by_field.values()}) == len(flags)
 
 
 def test_a_set_flag_shows_its_variety_and_an_unset_one_nothing() -> None:

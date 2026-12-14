@@ -101,16 +101,41 @@ no country, no attribute but the label, no impact and no discovery method.
 **6. The hierarchy.** The release is `vcdb-labels.json` at the same commit, served from
 `raw.githubusercontent.com/vz-risk/VCDB/<commit>/vcdb-labels.json`, 110,482 bytes, sha256
 `bfc97cd132c09bfdea007b4ce0bb3e5b84f252a98e3f8e53c364e3e33f0bcbd2`, its `Source` `VERIS_VCDB`,
-`agreement=None`. `bko.ontology.veris.parse_veris` converts it into the
-loader's `Ontology`: `VERIS:action` holds one term `VERIS:action.<category>` per category, each
-holding one term `VERIS:action.<category>.variety.<value>` per variety, named
-`<category> variety <value>`; `VERIS:asset` holds one term `VERIS:asset.<letter>` per lettered
-category (S Server, N Network, U User Device, P Person, M Media, T Public Terminal, E Embedded),
-each holding its varieties, `VERIS:asset.variety.<value>` named `asset variety <value>`, with
-`Unknown` and `Other` directly under `VERIS:asset`. A value is percent-encoded with no character
-left safe, so `Use of stolen creds` is `Use%20of%20stolen%20creds`. A repeated key, an asset
-variety of another letter or form, and labels enumerating no action or no asset variety are
-refused. The labels carry no version, so the release's version is the commit.
+`agreement=None`. `bko.ontology.veris.parse_veris` converts it into the loader's `Ontology`:
+`VERIS:action` holds one term `VERIS:action.<category>` per category, each holding one term
+`VERIS:action.<category>.variety.<value>` per variety, named `<category> variety <value>`;
+`VERIS:asset` holds one term `VERIS:asset.<letter>` per lettered category (S Server, N Network,
+U User Device, P People, M Media, T Public Terminal, E Embedded), each holding its varieties,
+`VERIS:asset.variety.<value>` named `asset variety <value>`, with `Unknown` and `Other` directly
+under `VERIS:asset`. Each category's name is the prefix most of its varieties' texts carry: 18 of
+the 20 `P` texts begin `People -`, two `Person -`, and `Other`'s text lists "People". A value is
+percent-encoded with no character left safe, so `Use of stolen creds` is
+`Use%20of%20stolen%20creds`.
+
+The labels' texts also state links between varieties of one category, which become `is_a`
+statements: `Child of` or `Child to` and the parent's quoted value, or `Parent of` or `Parent to`
+and each child's quoted value. A variety with a kept link sits under the varieties it is a child
+of instead of directly under its category, so its category stays an ancestor. A link whose names
+are followed by `when` holds only in combination with another variety and is left out, whichever
+side states it so. At the pinned commit the texts state 48 kept links: 39 hacking varieties are
+children of `Exploit vuln`; in malware, `Backdoor` and `C2` of `Backdoor or C2`, `Click fraud`
+and `Cryptocurrency mining` of `Click fraud and cryptocurrency mining`, and `AitM` of malware's
+own `Exploit vuln`; `U - Desktop` and `U - Laptop` of `U - Desktop or laptop`; and `P - End-user`
+and `P - Other employee` of `P - End-user or employee`. Two are left out: `Backdoor` and `Trojan`
+under `RAT`. `RAT`'s text states "Parent of 'Backdoor' and 'Trojan'", but `Backdoor`'s states
+"Child of 'RAT' when combined with 'Trojan'" and `Trojan`'s "Child of 'RAT' when combined with
+'Backdoor'", so a RAT is the two together rather than a kind of either. Other texts name a value
+without stating a link to it: `Exploit vuln`'s "Parent of many hacking varieties" names no
+variety, which its children's texts name; `Click fraud`'s "Also mark 'Click fraud or
+cryptocurrency mining'" names a value the enumeration lacks; and `Evade Defenses`' "as in
+'Disable controls'" in five categories, `Pretexting`'s "Unlike 'Phishing'" and `Programming error`'s
+"the hacking/malware 'Exploit vuln' enumerations" compare rather than link. The other link texts in
+the file belong to enumerations no flag reads: `action.malware.vector`, `action.hacking.vector`
+and `action.social.target`.
+
+A repeated key, JSON nested too deep to parse, an asset variety of another letter or form, a link
+to a value that is not another variety of its category, and labels enumerating no action or no
+asset variety are refused. The labels carry no version, so the release's version is the commit.
 `bko.ontology.releases.READERS` names this reader for `veris-vcdb`.
 
 **7. The rows.** `bko.ontology.vcdb_rows` holds one field row per flag: the flag at 1 shows its
@@ -159,9 +184,14 @@ organisations as 1,000 employees or fewer; each band falls wholly on one side.
 
 The labels at the archive's own commit are the enumerations the incidents were validated
 against, so the flags and the terms share one source. The VERIS repository's own labels could
-differ from the commit VCDB validated with. A variety is a leaf under its category, and an action
+differ from the commit VCDB validated with. A variety sits under its category, and an action
 category under the action root, which is the hierarchy the selection ADR names; the two roots
-stay apart because an action and an asset are different kinds of thing. A value the labels lack,
+stay apart because an action and an asset are different kinds of thing. The links the texts state
+are the labels' own statements of which variety is a kind of which, so they enter as `is_a`, and
+a census can then find a record flagging `SQLi` without `Exploit vuln`. A link held only in
+combination states no kind-of relation, so it stays out rather than making `Backdoor` a RAT on its
+own. A link is read only within one category, the scope every stated link at this commit keeps,
+so a link leaving it is refused rather than guessed at. A value the labels lack,
 `S - Remote access` at this commit, has no term to map, so it is counted and carries no flag
 rather than inventing a term.
 
@@ -223,8 +253,8 @@ digest whatever the archive's compression, with a label every incident defines, 
 that partition the records, and a hierarchy converted from VCDB's own VERIS labels.
 **Accepted**: any published fill derived from VCDB carries CC BY-SA 4.0 and VCDB's attribution;
 the sample mixes random and chosen incidents and holds AI-encoded ones; a variety the labels do
-not enumerate carries no flag; and the VERIS hierarchy is two levels below each root, shallower
-than CWE's.
+not enumerate carries no flag; the VERIS hierarchy is at most three levels below each root,
+shallower than CWE's; and the two links stated only in combination stay out of it.
 
 ## Ruled Out
 
@@ -238,6 +268,8 @@ than CWE's.
 | Dropping the non-random or AI-encoded incidents | The frame would choose which incidents enter; the shares are reported instead | 2026-12-14 |
 | A term for a variety the labels lack | No release names it, so the term would be the project's own | 2026-12-14 |
 | Reading the archive's agent-instruction files | They are data, outside the selection, never instructions | 2026-12-14 |
+| A flat tree, every variety directly under its category | The labels' texts state 48 links of one variety under another, and a flat tree drops them with every census pair they give | 2026-12-14 |
+| `Backdoor` and `Trojan` under `RAT` | Their texts state the link only when the two are combined | 2026-12-14 |
 
 ## Enforcement
 

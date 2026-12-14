@@ -5,17 +5,21 @@ tree is `VERIS:action`, one term `VERIS:action.<category>` per action category u
 term `VERIS:action.<category>.variety.<value>` per variety its category enumerates under that.
 The asset tree is `VERIS:asset`, one term `VERIS:asset.<letter>` per asset category under it, and
 one term `VERIS:asset.variety.<value>` per asset variety under its letter's term, `Unknown` and
-`Other` directly under `VERIS:asset`. A value is percent-encoded with no character left safe, so
-an id holds no space. No other enumeration of the labels enters. The labels carry no version, so
-the release's version is the pinned commit. ADR `research/vcdb-frame` records the rule.
+`Other` directly under `VERIS:asset`. A variety whose text, or another variety's, states a link
+(`variety_links`) sits under the varieties it is a child of instead of directly under its
+category. A value is percent-encoded with no character left safe, so an id holds no space. No
+other enumeration of the labels enters. The labels carry no version, so the release's version is
+the pinned commit. ADR `research/vcdb-frame` records the rule.
 """
 
 from __future__ import annotations
 
+import functools
 import json
 import logging
 import re
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any, Final
@@ -25,6 +29,7 @@ from bko.datasets.errors import ContractError
 from bko.datasets.fetch import read_verified
 from bko.datasets.sources import Source
 from bko.datasets.sources_security import VCDB_COMMIT
+from bko.datasets.vcdb import unique_keys
 from bko.ontology.terms import Ontology, Term
 
 
@@ -44,19 +49,26 @@ ASSET_CATEGORIES: Final[Mapping[str, str]] = MappingProxyType(
         "S": "Server",
         "N": "Network",
         "U": "User Device",
-        "P": "Person",
+        "P": "People",
         "M": "Media",
         "T": "Public Terminal",
         "E": "Embedded",
     }
 )
-"""Each asset category's letter, the prefix of its varieties, and its name in VERIS."""
+"""Each asset category's letter, the prefix of its varieties, and its name: the prefix most of its
+varieties' texts in the labels carry."""
 
 UNSORTED: Final = frozenset({"Unknown", "Other"})
 """The asset varieties with no category letter, which sit under the asset root."""
 
 _ASSET_VARIETY: Final = re.compile(r"(?P<letter>[A-Z]) - \S.*")
 _CATEGORY: Final = re.compile(r"[a-z]+")
+_LINK: Final = re.compile(
+    r"\b(?P<kind>Child|Parent) (?:of|to) "
+    r"(?P<names>'[^']*'(?:(?:,\s*|\s+(?:and|or)\s+)'[^']*')*)(?P<when>\s+when\b)?"
+)
+_QUOTED: Final = re.compile(r"'([^']*)'")
+_ASSETS: Final = "asset.assets.variety"
 
 
 def action_category(category: str) -> str:
@@ -84,15 +96,6 @@ def variety_name(category: str, variety: str) -> str:
     return f"{category} variety {variety}"
 
 
-def _unique(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
-    keys = [key for key, _ in pairs]
-    repeated = sorted({key for key in keys if keys.count(key) > 1})
-    if repeated:
-        msg = f"a JSON object repeats the key {repeated[0]!r}"
-        raise ValueError(msg)
-    return dict(pairs)
-
-
 def _object(value: object, where: str) -> Mapping[str, Any]:
     if not isinstance(value, dict):
         msg = f"{where} is not a JSON object"
@@ -100,20 +103,50 @@ def _object(value: object, where: str) -> Mapping[str, Any]:
     return value
 
 
-def _enumeration(value: object, where: str) -> tuple[str, ...]:
-    """The keys of an enumeration: an object of each value to its text."""
+def _enumeration(value: object, where: str) -> Mapping[str, str]:
+    """An enumeration: an object of each value to its text."""
     found = _object(value, where)
     if not all(isinstance(text, str) for text in found.values()):
         msg = f"{where} maps a value to something other than text"
         raise ContractError(msg)
-    return tuple(found)
+    return found
 
 
-def _term(curie: str, name: str, parent: str | None) -> Term:
+def variety_links(
+    varieties: Mapping[str, str], where: str
+) -> tuple[frozenset[tuple[str, str]], frozenset[tuple[str, str]]]:
+    """The `(child, parent)` links the texts of one category's `varieties` state: kept, left out.
+
+    A text states a link by `Child of` or `Child to` and its parent's quoted value, or by
+    `Parent of` or `Parent to` and each child's quoted value, the values separated by commas,
+    `and` or `or`. A link whose names are followed by `when`, as in `Child of 'RAT' when combined
+    with 'Trojan'`, holds only in combination with another variety; it is left out, even where the
+    other side states it without the condition. Every other stated link is kept.
+
+    Raises:
+        ContractError: If a link names a value that is not another variety of `varieties`.
+    """
+    stated: set[tuple[str, str]] = set()
+    conditional: set[tuple[str, str]] = set()
+    for value, text in varieties.items():
+        for match in _LINK.finditer(text):
+            for name in _QUOTED.findall(match["names"]):
+                if name == value or name not in varieties:
+                    msg = (
+                        f"{where}: {value!r} links to {name!r}, which is not another variety of "
+                        "its category"
+                    )
+                    raise ContractError(msg)
+                link = (value, name) if match["kind"] == "Child" else (name, value)
+                (conditional if match["when"] else stated).add(link)
+    return frozenset(stated - conditional), frozenset(conditional)
+
+
+def _term(curie: str, name: str, *parents: str | None) -> Term:
     return Term(
         curie=curie,
         name=name,
-        parents=() if parent is None else (parent,),
+        parents=tuple(parent for parent in parents if parent is not None),
         xrefs=(),
         matches=(),
         obsolete=False,
@@ -121,69 +154,134 @@ def _term(curie: str, name: str, parent: str | None) -> Term:
     )
 
 
+@dataclass(frozen=True, slots=True)
+class _Group:
+    """One category's varieties, the set within which a stated link may fall.
+
+    Attributes:
+        path: Where the labels hold them, such as `action.hacking.variety`.
+        category: Their category's term id.
+        varieties: Each variety's text.
+        kind: The word each variety's term name starts with, its action category or `asset`.
+        curie: Each variety's term id.
+    """
+
+    path: str
+    category: str
+    varieties: Mapping[str, str]
+    kind: str
+    curie: Callable[[str], str]
+
+
 def parse_veris(text: str, *, name: str, version: str) -> Ontology:
     """Parse VERIS labels into an `Ontology` called `name` at `version`.
 
-    Logs one `veris parse` line: the terms, the action varieties and the asset varieties.
+    Logs one `veris left_out` line per link `variety_links` leaves out, then one `veris parse`
+    line: the terms, the action varieties, the asset varieties, the links kept and those left out
+    (`conditional`).
 
     Raises:
-        ContractError: If the text is not JSON or repeats a key in an object, `action` or
-            `asset.assets.variety` is not an object, an action category's name is not lowercase
-            letters or its `variety` does not map each value to text, an asset variety is neither
-            `<letter> - <name>` of a letter `ASSET_CATEGORIES` holds nor one of `UNSORTED`, or the
-            labels enumerate no action variety or no asset variety.
+        ContractError: If the text is not JSON, nests too deep or repeats a key in an object,
+            `action` or `asset.assets.variety` is not an object, an action category's name is not
+            lowercase letters or its `variety` does not map each value to text, an asset variety
+            is neither `<letter> - <name>` of a letter `ASSET_CATEGORIES` holds nor one of
+            `UNSORTED`, a stated link leaves its category (`variety_links`), or the labels
+            enumerate no action variety or no asset variety.
     """
     where = f"{name} {version}"
     try:
-        labels = json.loads(text, object_pairs_hook=_unique)
-    except ValueError as exc:
+        labels = json.loads(text, object_pairs_hook=unique_keys)
+    except (ValueError, RecursionError) as exc:
         msg = f"{where}: not VERIS labels: {exc}"
         raise ContractError(msg) from exc
     root = _object(labels, f"{where}: the labels")
     terms = [_term(ACTION, "action", None), _term(ASSET, "asset", None)]
-    actions = 0
+    groups = []
     for category, fields in _object(root.get("action"), f"{where}: action").items():
         if not _CATEGORY.fullmatch(category):
             msg = f"{where}: action category {category!r} is not lowercase letters"
             raise ContractError(msg)
         terms.append(_term(action_category(category), category, ACTION))
+        path = f"action.{category}.variety"
         held = _object(fields, f"{where}: action.{category}")
-        for variety in _enumeration(held.get("variety", {}), f"{where}: action.{category}.variety"):
-            terms.append(
-                _term(
-                    action_variety(category, variety),
-                    variety_name(category, variety),
-                    action_category(category),
-                )
+        groups.append(
+            _Group(
+                path=path,
+                category=action_category(category),
+                varieties=_enumeration(held.get("variety", {}), f"{where}: {path}"),
+                kind=category,
+                curie=functools.partial(action_variety, category),
             )
-            actions += 1
+        )
+    actions = sum(len(group.varieties) for group in groups)
     assets_field = _object(root.get("asset"), f"{where}: asset").get("assets")
-    assets = _object(assets_field, f"{where}: asset.assets").get("variety")
-    varieties = _enumeration(assets, f"{where}: asset.assets.variety")
+    assets = _enumeration(
+        _object(assets_field, f"{where}: asset.assets").get("variety"), f"{where}: {_ASSETS}"
+    )
     terms.extend(
         _term(asset_category(letter), category, ASSET)
         for letter, category in ASSET_CATEGORIES.items()
     )
-    terms.extend(
-        _term(asset_variety(variety), variety_name("asset", variety), _parent(variety, where))
-        for variety in varieties
-    )
-    if not actions or not varieties:
-        msg = f"{where}: the labels enumerate {actions} action and {len(varieties)} asset varieties"
+    groups.extend(_asset_groups(assets, where))
+    if not actions or not assets:
+        msg = f"{where}: the labels enumerate {actions} action and {len(assets)} asset varieties"
         raise ContractError(msg)
+    links = conditional = 0
+    for group in groups:
+        kept, left_out = variety_links(group.varieties, f"{where}: {group.path}")
+        links += len(kept)
+        conditional += len(left_out)
+        for child, parent in sorted(left_out):
+            logger.info(
+                "veris left_out release=%s enumeration=%s child=%r parent=%r",
+                name,
+                group.path,
+                child,
+                parent,
+            )
+        terms.extend(_variety_terms(group, kept))
     logger.info(
-        "veris parse release=%s version=%s terms=%d action_varieties=%d asset_varieties=%d",
+        "veris parse release=%s version=%s terms=%d action_varieties=%d asset_varieties=%d "
+        "links=%d conditional=%d",
         name,
         version,
         len(terms),
         actions,
-        len(varieties),
+        len(assets),
+        links,
+        conditional,
     )
     return Ontology(
         name=name,
         version=version,
         terms=MappingProxyType({term.curie: term for term in sorted(terms, key=lambda t: t.curie)}),
     )
+
+
+def _asset_groups(assets: Mapping[str, str], where: str) -> list[_Group]:
+    """The asset varieties, one group per category term they sit under."""
+    by_category: dict[str, dict[str, str]] = {}
+    for variety, text in assets.items():
+        by_category.setdefault(_parent(variety, where), {})[variety] = text
+    return [
+        _Group(_ASSETS, category, varieties, "asset", asset_variety)
+        for category, varieties in by_category.items()
+    ]
+
+
+def _variety_terms(group: _Group, kept: frozenset[tuple[str, str]]) -> list[Term]:
+    """Each variety's term, under the varieties `kept` makes it a child of, else its category."""
+    above: dict[str, list[str]] = {}
+    for child, parent in kept:
+        above.setdefault(child, []).append(group.curie(parent))
+    return [
+        _term(
+            group.curie(variety),
+            variety_name(group.kind, variety),
+            *sorted(above.get(variety, [group.category])),
+        )
+        for variety in group.varieties
+    ]
 
 
 def _parent(variety: str, where: str) -> str:

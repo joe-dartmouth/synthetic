@@ -29,6 +29,7 @@ from bko.ontology.veris import (
     asset_variety,
     load_veris,
     parse_veris,
+    variety_links,
 )
 from tests._datasets_fixtures import pin, plant
 from tests._ontology_fixtures import RoutingOpener
@@ -63,6 +64,7 @@ def test_the_trees_hold_categories_then_varieties() -> None:
     assert ontology.terms[web].name == "asset variety S - Web application"
     assert ancestors(ontology, web) == {asset_category("S"), ASSET}
     assert ontology.terms[asset_category("S")].name == "Server"
+    assert ontology.terms[asset_category("P")].name == "People"
     assert ontology.terms[asset_variety("Unknown")].parents == (ASSET,)
     assert ontology.terms[ACTION].parents == ontology.terms[ASSET].parents == ()
     assert not any(term.obsolete for term in ontology.terms.values())
@@ -75,9 +77,143 @@ def test_the_parse_line_counts_the_terms_and_varieties(caplog) -> None:
     assert caplog.messages == [
         (
             "veris parse release=veris-vcdb version=c0ffee terms=16 action_varieties=2 "
-            "asset_varieties=3"
+            "asset_varieties=3 links=0 conditional=0"
         )
     ]
+
+
+LINKED = json.dumps(
+    {
+        "action": {
+            "hacking": {
+                "variety": {
+                    "Exploit vuln": "Exploit vulnerability. Parent of many hacking varieties.",
+                    "SQLi": "SQL injection. Child of 'Exploit vuln'.",
+                    "XSS": "Cross-site scripting.",
+                }
+            },
+            "malware": {
+                "variety": {
+                    "Backdoor": (
+                        "Backdoor. Child of 'RAT' when combined with 'Trojan'. "
+                        "Child of 'Backdoor or C2'."
+                    ),
+                    "Backdoor or C2": "Either. Parent of 'C2' and 'Backdoor'.",
+                    "C2": "Command and control. Child of 'Backdoor or C2'.",
+                    "RAT": "Remote Access Trojan.  Parent of 'Backdoor' and 'Trojan'",
+                    "Trojan": "Trojan. Child of 'RAT' when combined with 'Backdoor'",
+                }
+            },
+        },
+        "asset": {
+            "assets": {
+                "variety": {
+                    "U - Desktop": "User Device - Desktop. Child to 'U - Desktop or laptop'",
+                    "U - Desktop or laptop": (
+                        "User Device - Parent to 'U - Desktop' and 'U - Laptop'"
+                    ),
+                    "U - Laptop": "User Device - Laptop. Child to 'U - Desktop or laptop'",
+                    "P - End-user": "People - End-user. Child of 'P - End-user or employee'",
+                    "P - End-user or employee": (
+                        "Person - Either. Parent of 'P - End-user' or 'P - Other employee'"
+                    ),
+                    "P - Other employee": "People - Other employee.",
+                    "Unknown": "Unknown type of asset",
+                }
+            }
+        },
+    }
+)
+"""Labels whose texts state links between varieties of one category, two of them conditional."""
+
+
+def test_a_stated_link_makes_a_variety_the_child_of_another() -> None:
+    terms = _parse(LINKED).terms
+    vuln = action_variety("hacking", "Exploit vuln")
+    either = action_variety("malware", "Backdoor or C2")
+    laptop_or_desktop = asset_variety("U - Desktop or laptop")
+    employee = asset_variety("P - End-user or employee")
+    parents = {
+        action_variety("hacking", "SQLi"): (vuln,),
+        action_variety("hacking", "XSS"): (action_category("hacking"),),
+        vuln: (action_category("hacking"),),
+        action_variety("malware", "Backdoor"): (either,),
+        action_variety("malware", "C2"): (either,),
+        action_variety("malware", "RAT"): (action_category("malware"),),
+        action_variety("malware", "Trojan"): (action_category("malware"),),
+        asset_variety("U - Desktop"): (laptop_or_desktop,),
+        asset_variety("U - Laptop"): (laptop_or_desktop,),
+        laptop_or_desktop: (asset_category("U"),),
+        asset_variety("P - End-user"): (employee,),
+        asset_variety("P - Other employee"): (employee,),
+        asset_variety("Unknown"): (ASSET,),
+    }
+    assert {curie: terms[curie].parents for curie in parents} == parents
+    sqli = _parse(LINKED)
+    assert ancestors(sqli, action_variety("hacking", "SQLi")) == {
+        vuln,
+        action_category("hacking"),
+        ACTION,
+    }
+    assert ancestors(sqli, asset_variety("U - Desktop")) == {
+        laptop_or_desktop,
+        asset_category("U"),
+        ASSET,
+    }
+
+
+def test_the_links_of_an_enumeration_are_kept_or_left_out_as_conditional() -> None:
+    malware = json.loads(LINKED)["action"]["malware"]["variety"]
+    assert variety_links(malware, "w") == (
+        frozenset({("Backdoor", "Backdoor or C2"), ("C2", "Backdoor or C2")}),
+        frozenset({("Backdoor", "RAT"), ("Trojan", "RAT")}),
+    )
+
+
+def test_the_parse_line_counts_the_links_and_each_left_out_one_is_logged(caplog) -> None:
+    caplog.set_level(logging.INFO, logger="bko.ontology.veris")
+    _parse(LINKED)
+    assert caplog.messages == [
+        (
+            "veris left_out release=veris-vcdb enumeration=action.malware.variety "
+            "child='Backdoor' parent='RAT'"
+        ),
+        (
+            "veris left_out release=veris-vcdb enumeration=action.malware.variety "
+            "child='Trojan' parent='RAT'"
+        ),
+        (
+            "veris parse release=veris-vcdb version=c0ffee terms=26 action_varieties=8 "
+            "asset_varieties=7 links=7 conditional=2"
+        ),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("varieties", "assets", "problem"),
+    [
+        ({"SQLi": "Child of 'Exploit vuln'."}, {"Other": "x"}, "'SQLi' links to 'Exploit vuln'"),
+        ({"SQLi": "Child of 'SQLi'."}, {"Other": "x"}, "'SQLi' links to 'SQLi'"),
+        (
+            {"SQLi": "x"},
+            {"U - Laptop": "Child to 'S - Database'", "S - Database": "x"},
+            "'U - Laptop' links to 'S - Database'",
+        ),
+        (
+            {"SQLi": "x"},
+            {"Other": "Parent of 'U - Laptop'", "U - Laptop": "x"},
+            "'Other' links to 'U - Laptop'",
+        ),
+    ],
+)
+def test_a_link_outside_its_category_is_refused(
+    varieties: dict[str, str], assets: dict[str, str], problem: str
+) -> None:
+    text = json.dumps(
+        {"action": {"hacking": {"variety": varieties}}, "asset": {"assets": {"variety": assets}}}
+    )
+    with pytest.raises(ContractError, match=f"{problem}, which is not another variety of its"):
+        _parse(text)
 
 
 def test_a_value_with_a_slash_or_percent_is_one_id_segment() -> None:
@@ -91,6 +227,7 @@ def test_a_value_with_a_slash_or_percent_is_one_id_segment() -> None:
     ("text", "problem"),
     [
         ("{not json", "not VERIS labels"),
+        pytest.param("[" * 200_000 + "]" * 200_000, "not VERIS labels", id="deep"),
         ('{"action": {}, "action": {}}', "repeats the key 'action'"),
         ("[]", "the labels is not a JSON object"),
         ('{"asset": {"assets": {"variety": {"Other": "x"}}}}', "action is not a JSON object"),
