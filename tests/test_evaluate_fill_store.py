@@ -26,9 +26,10 @@ from bko.evaluate.fill_store import FILLS, FillsFile, kept_arm, read_fills
 from bko.evaluate.filling import Logged
 from bko.evaluate.named_runs import NamedRun
 from bko.evaluate.rows_read import RowsLine, read_rows
+from bko.evaluate.run import run
 from bko.evaluate.run_folder import BKO, fields, read_folder
 from tests._evaluate_bko_fixtures import NARROW, context, replica_script, score_argv, scripted
-from tests._evaluate_fixtures import FAST_ARMS
+from tests._evaluate_fixtures import FAST_ARMS, GRADED, SMALL
 from tests.test_evaluate_direct import SMALL_G2, g2_context
 from tests.test_evaluate_panel import ONLY_CART, refusing_once, shorting
 from tests.test_evaluate_rows import (
@@ -150,6 +151,24 @@ def test_score_keeps_a_baselines_fills_beside_a_bko_arm_and_the_direct_arm(tmp_p
     assert main(argv, context=ctx, out=io.StringIO()) == 0
     send.assert_consumed()
     assert kept_keys(path, "e1") == {(h, "smote") for h in mixed.holdout_seeds}
+
+
+def test_the_harness_keeps_a_holdouts_fills_before_a_stop_between_holdouts_can_fire():
+    light = dataclasses.replace(
+        SMALL, arms=("none", "smote"), candidate="smote", comparators=(), replica_arms=()
+    )
+    events: list[str] = []
+    run(
+        GRADED,
+        light,
+        FAST_ARMS,
+        on_holdout=lambda: events.append("on_holdout"),
+        after=lambda seed, logged: events.append(f"after {seed}"),
+        frame=UCI_FRAME,
+        rows=(),
+        source_name="",
+    )
+    assert events == [e for seed in light.holdout_seeds for e in (f"after {seed}", "on_holdout")]
 
 
 def logged_fills(holdout: int, *names: str, added=None) -> Logged:
