@@ -14,8 +14,8 @@ import hashlib
 import logging
 import signal
 import threading
-from collections.abc import Collection, Generator, Sequence
-from contextlib import contextmanager
+from collections.abc import Callable, Collection, Generator, Sequence
+from contextlib import contextmanager, nullcontext
 from dataclasses import replace
 from pathlib import Path
 from typing import Final
@@ -26,11 +26,14 @@ from bko.evaluate.data import Data, dataset_releases, field_rows, load
 from bko.evaluate.direct import run_direct
 from bko.evaluate.errors import EvaluationError
 from bko.evaluate.experiment import DIRECT_ARMS, PAID_ARMS, PERTURBED_ARM
+from bko.evaluate.fill_store import FillsFile
+from bko.evaluate.filling import Logged
 from bko.evaluate.guided import Knowledge
 from bko.evaluate.guided_run import guided_arms
 from bko.evaluate.holdout_candidates import CandidateFile, Origin
 from bko.evaluate.named_runs import NamedRun
 from bko.evaluate.provenance import log_experiment
+from bko.evaluate.rows import creatable
 from bko.evaluate.run import run
 from bko.evaluate.scores import Score, render
 from bko.gaps.scope import load_scope
@@ -78,7 +81,8 @@ def score(args: argparse.Namespace, context: Context) -> str:
 
     Raises:
         EvaluationError: As `_prepare`, or as the run.
-        FileExistsError: If the call log or candidates file exists.
+        FileExistsError: If the call log, candidates file or fills file exists.
+        FileNotFoundError: If the fills file's directory does not exist.
         KeyboardInterrupt: On `SIGINT`, `SIGTERM` or `SIGHUP`.
     """
     named = NamedRun(context.experiment, context.settings, context.dataset)
@@ -108,7 +112,7 @@ def _prepare(args: argparse.Namespace, named: NamedRun, context: Context) -> Ans
             mapping table (`DrawSpec.reads_concepts`), or the perturbed arm that draws as one,
             runs on field rows that nest in a chain (`bko.gaps.shares.nested`), which it cannot
             draw. A direct arm without the table, or a pooled one, reads no concept.
-        FileExistsError: If the call log or candidates file exists.
+        FileExistsError, FileNotFoundError: As `_refuse_flags`.
     """
     guided, direct = _arms(named, context)
     _refuse_flags(args, guided, direct=direct)
@@ -147,31 +151,48 @@ def _score(
 
     Every stage reads `data`: the harness splits its records under its frame's edges, the BKO arms
     observe cells by its field rows and name it in their knowledge, the rehearsal answers in its
-    frame, and the experiment line, call log and candidates file name its frame. The scores' row
-    count and sha256 are logged, then, once a candidates file is closed, its path, candidate lines
-    and sha256.
+    frame, and the experiment line, call log and candidates file name its frame. With `--fills`,
+    each holdout's kept fills go to the fills file as it ends (`bko.evaluate.fill_store`). The
+    scores' row count and sha256 are logged, then, once a candidates file is closed, its path,
+    candidate lines and sha256, then the fills file's `fills path=%s lines=%d sha256=%s`, or
+    `fills none` when no fill was kept.
     """
     experiment = named.experiment
     guided, direct = _arms(named, context)
     log_experiment(args.run, experiment, context.models, frame=data.frame.name)
-    if guided or direct:
-        scores = _guided(args, data, guided, named, context, answers, direct=direct)
-    else:
-        scores = run(
-            data.records,
-            experiment,
-            context.arms,
-            models=context.models,
-            frame=data.frame,
-            held=data.held,
-            rows=data.field_rows,
-            source_name=data.name,
-        )
+    fills = (
+        None
+        if args.fills is None
+        else FillsFile(args.fills, run=args.run, data=data.digest, frame=data.frame.name)
+    )
+    after = None if fills is None else fills.write_logged
+    with nullcontext() if fills is None else fills:
+        if guided or direct:
+            scores = _guided(
+                args, data, guided, named, context, answers, direct=direct, after=after
+            )
+        else:
+            scores = run(
+                data.records,
+                experiment,
+                context.arms,
+                models=context.models,
+                after=after,
+                frame=data.frame,
+                held=data.held,
+                rows=data.field_rows,
+                source_name=data.name,
+            )
     text = render(scores)
     digest = hashlib.sha256(text.encode()).hexdigest()
     logger.info("scores rows=%d sha256=%s", text.count("\n") - 1, digest)
     if args.candidates is not None:
         log_candidates(args.candidates)
+    kept = None if fills is None else fills.done()
+    if kept is None:
+        logger.info("fills none")
+    else:
+        logger.info("fills path=%s lines=%d sha256=%s", args.fills, *kept)
     return text
 
 
@@ -199,8 +220,10 @@ def _refuse_flags(
     """Refuse flags the run's arms cannot use, before any download or file is made.
 
     Raises:
-        EvaluationError: As `bko.evaluate.__main__`'s exit code 2 lists.
-        FileExistsError: If the call log or candidates file exists.
+        EvaluationError: As `bko.evaluate.__main__`'s exit code 2 lists, or if `--fills` names
+            the call log's or candidates file's path.
+        FileExistsError: If the call log, candidates file or fills file exists.
+        FileNotFoundError: If the fills file's directory does not exist.
     """
     if guided and args.log is None:
         msg = f"--log is required: the arms {guided} call the Messages API"
@@ -234,6 +257,12 @@ def _refuse_flags(
         raise FileExistsError(errno.EEXIST, "the call log exists", str(args.log))
     if args.candidates is not None and args.candidates.exists():
         raise FileExistsError(errno.EEXIST, "the candidates file exists", str(args.candidates))
+    if args.fills is not None:
+        others = [path for path in (args.log, args.candidates) if path is not None]
+        if any(path.resolve() == args.fills.resolve() for path in others):
+            msg = f"--fills names a file another flag names, {args.fills}"
+            raise EvaluationError(msg)
+        creatable(args.fills)
 
 
 def _answers(args: argparse.Namespace, context: Context, named: NamedRun) -> Answers | None:
@@ -282,6 +311,7 @@ def _guided(
     answers: Answers | None,
     *,
     direct: Sequence[str],
+    after: Callable[[int, Logged], None] | None,
 ) -> list[Score]:
     """Run every arm, the BKO arms `names` built by `bko.evaluate.guided_run.guided_arms`.
 
@@ -311,6 +341,7 @@ def _guided(
                 names=direct,
                 sink=kept,
                 models=context.models,
+                after=after,
                 frame=frame,
                 held=data.held,
             )
@@ -346,6 +377,7 @@ def _guided(
                 models=context.models,
                 drains=drains,
                 on_holdout=paid.watch.holdout_done,
+                after=after,
                 frame=frame,
                 held=data.held,
             )
@@ -356,6 +388,7 @@ def _guided(
             models=context.models,
             drains=drains,
             on_holdout=paid.watch.holdout_done,
+            after=after,
             frame=frame,
             held=data.held,
             rows=data.field_rows,

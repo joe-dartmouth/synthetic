@@ -44,9 +44,10 @@ import it (ADR `tooling/agent-config-single-home`).
 - `uv run --no-sync python -m bko.baselines <method> [--rows N]`: build one comparison method's
   training set from the UCI training split and print it as CSV
   ([`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md#baselines)).
-- `uv run --no-sync python -m bko.evaluate score [--in-flight N] --log runs/<run-id>/calls.jsonl --candidates runs/<run-id>/holdout-candidates.jsonl > runs/<run-id>/scores.csv`,
+- `uv run --no-sync python -m bko.evaluate score [--in-flight N] --log runs/<run-id>/calls.jsonl --candidates runs/<run-id>/holdout-candidates.jsonl --fills runs/<run-id>/fills.jsonl > runs/<run-id>/scores.csv`,
   then `uv run --no-sync python -m bko.evaluate compare runs/<run-id>/scores.csv`: score every E1 arm
-  on E1's holdouts, keeping every candidate a BKO arm generates per holdout, then judge `bko`
+  on E1's holdouts, keeping every candidate a BKO arm generates per holdout and every fill a kept
+  arm draws in `fills.jsonl`, then judge `bko`
   against E1's criteria. `score` spends money through its Messages arms and needs an Anthropic
   credential
   ([`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md#evaluation) holds the guarded command and says what
@@ -64,7 +65,8 @@ import it (ADR `tooling/agent-config-single-home`).
   call ([`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md#evaluation) holds the guarded commands).
 - `mkdir runs/<run-id>-rows && test ! -e runs/<run-id>-rows/scores.csv && env VECLIB_MAXIMUM_THREADS=1 OMP_NUM_THREADS=1 uv run --no-sync python -m bko.evaluate rows <run> --folder runs/<run-id> --rows runs/<run-id>-rows/rows.jsonl > runs/<run-id>-rows/scores.csv 2> runs/<run-id>-rows/scores.log`:
   rescore a run's folder at its own models through the identity checks and the strict check 7, and
-  store every fill in a sha-verified `rows.jsonl`. It makes no API call
+  store every fill in a sha-verified `rows.jsonl`, reading a kept fill from the folder's
+  `fills.jsonl` in place of fitting again. It makes no API call
   ([`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md#evaluation) holds the guarded command).
 - `mkdir runs/<run-id>-panel && test ! -e runs/<run-id>-panel/scores.csv && env VECLIB_MAXIMUM_THREADS=1 OMP_NUM_THREADS=1 uv run --no-sync python -m bko.evaluate panel <run> --folder runs/<run-id> --rows runs/<run-id>-rows/rows.jsonl > runs/<run-id>-panel/scores.csv 2> runs/<run-id>-panel/scores.log </dev/null`:
   score a run's stored fills under the classifier panel, a random forest, extra trees, a

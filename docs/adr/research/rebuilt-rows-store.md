@@ -2,7 +2,7 @@
 status: accepted
 topic: research
 created: 2026-11-05
-updated: 2026-11-26
+updated: 2026-12-14
 ---
 # A recorded run's rows are rebuilt once, checked against its log, and stored with their hash
 
@@ -61,6 +61,19 @@ sha256, so one rebuild can be checked against it and kept.
   [`research/e1-evaluation-protocol`](e1-evaluation-protocol.md)), is re-drawn through the
   harness's own fill, so its rows hash to its `arm` line's sha256 and its `shortfall` lines are
   logged again.
+- `python -m bko.evaluate score --fills <path>` keeps each fill a kept arm draws, in `fills.jsonl`:
+  one line per fill, in `rows.jsonl`'s fill-line format under a header whose `role` is `fills`,
+  carrying the `run`, `data` and `frame` the `rows` header binds on. A kept arm is any arm that is
+  not a BKO arm, `real`, `none`, `class-weight` or `prior-shift`, a kept arm's replica included.
+  The file is created at the first kept fill, so a run with none leaves no file. The writer follows
+  the `rows` store's rules: a new file only, mode 0600, no non-finite value. Keeping the fills
+  costs one write of bytes the run already holds, and a reader then fits no synthesizer for them.
+- `rows` reads a kept fill from the folder's `fills.jsonl` and binds it by its sha256, which must
+  equal its `arm` line's. A mismatch, or a header naming another run, data digest or frame, is an
+  identity error, exit 3. `rows` draws only a (holdout, arm) the file holds no line for, and a
+  folder with no `fills.jsonl` draws every fill, as before. A kept partial fill is stored at its
+  `arm` line's attempt and row count, and a kept fill at a later attempt replays that attempt's
+  refusals.
 - The panel's shortfall WARNING lines are not reproduced, because a stored fill does not run the
   generator again.
 
@@ -88,14 +101,16 @@ cannot be stored.
 | One file per holdout in a directory role | `tooling/run-folders` keeps a role to one regular file except `pytest` and `rehearsal`; one file whose lines name their holdout serves every reader, the reason of that ADR's candidates row | 2026-11-05 |
 | Gzip on the store | The hand check needs plain `jq` and `shasum` | 2026-11-05 |
 | Pickle or parquet | Neither is checkable by hand, and a pickle runs code on load | 2026-11-05 |
+| Always re-draw every fill | A seeded synthesizer is fit twice, once in `score` and again in `rows`; the fill's bytes are already in hand when `score` draws it | 2026-12-14 |
 | Privacy measures (MI, NNDR) as harness measures | They would move every recorded run's bytes | 2026-11-05 |
 | One pass that scores the classifier-panel reading ([E7](../../EVIDENCE.md#e7-classifier-panel)) while regenerating | A panel failure would repeat the regeneration, and a failed reading would couple the stage-1 checks to stage 2 | 2026-11-05 |
 
 ## Enforcement
 
 - Owner: `src/bko/evaluate/rows.py` (the command and the store's writer),
-  `src/bko/evaluate/rows_read.py` (the store's reader)
-- Pinned by: `tests/test_evaluate_rows.py`
+  `src/bko/evaluate/rows_read.py` (the store's reader), `src/bko/evaluate/fill_store.py` (the kept
+  fills' writer and reader)
+- Pinned by: `tests/test_evaluate_rows.py`, `tests/test_evaluate_fill_store.py`
 
 ## Reversal Conditions
 

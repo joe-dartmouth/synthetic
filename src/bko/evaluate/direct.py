@@ -42,6 +42,7 @@ from bko.evaluate.classifier import Factory, Model
 from bko.evaluate.coherent import CoherentArm
 from bko.evaluate.errors import EvaluationError
 from bko.evaluate.experiment import COHERENT_ARM, DIRECT_ARMS, PRAM_ARM, Experiment
+from bko.evaluate.filling import Logged
 from bko.evaluate.guided import Knowledge
 from bko.evaluate.holdout_candidates import FILLS, Candidate, CandidateFile, Seen
 from bko.evaluate.perturb import Change, Perturbing, unmapped
@@ -289,12 +290,13 @@ def run_direct(  # ruff: ignore[too-many-arguments]  (`run`'s keywords beside th
     models: Mapping[Model, Factory],
     drains: Mapping[str, Drain] = MappingProxyType({}),
     on_holdout: Callable[[], None] | None = None,
+    after: Callable[[int, Logged], None] | None = None,
     frame: FrameSpec,
     held: frozenset[int] | None = None,
 ) -> list[Score]:
     """Score every arm of `experiment` with a `DirectArm` per name of `names` writing `sink`.
 
-    `held` is `bko.evaluate.run.run`'s.
+    `after` and `held` are `bko.evaluate.run.run`'s.
 
     Each name is a key of `DIRECT_ARMS`, which says what its arm's draw reads; an arm of
     `WRAPPERS` then perturbs its draw's unmapped fields. Each arm logs its run's validity sums on
@@ -333,6 +335,7 @@ def run_direct(  # ruff: ignore[too-many-arguments]  (`run`'s keywords beside th
             models=models,
             drains={**drains, **{name: arm.drain for name, arm in direct.items()}},
             on_holdout=on_holdout,
+            after=after,
             frame=frame,
             held=held,
             rows=knowledge.field_rows,

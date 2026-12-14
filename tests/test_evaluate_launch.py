@@ -24,7 +24,7 @@ from bko.evaluate import launch as launching
 from bko.evaluate.__main__ import Context, main
 from bko.evaluate.errors import EvaluationError
 from bko.evaluate.experiment import E1
-from bko.evaluate.launch import REHEARSAL, TAKEN, launch, on_battery, spawn
+from bko.evaluate.launch import REHEARSAL, TAKEN, launch, on_battery, score_command, spawn
 from bko.evaluate.named_runs import RUNS, NamedRun
 from bko.generate.log import Answered, CallLog
 from bko.generate.messages import SETTINGS, Level
@@ -444,7 +444,13 @@ def test_a_launch_that_loses_the_folder_to_another_starts_nothing(tmp_path, monk
 
 
 def test_the_roles_a_launch_guards_are_run_folder_roles():
-    assert set(TAKEN) == {"calls.jsonl", "scores.csv", "scores.log", "holdout-candidates.jsonl"}
+    assert set(TAKEN) == {
+        "calls.jsonl",
+        "scores.csv",
+        "scores.log",
+        "holdout-candidates.jsonl",
+        "fills.jsonl",
+    }
     assert set(TAKEN) <= set(ROLES)
     assert "launch.log" in ROLES
     assert REHEARSAL in ROLES
@@ -587,6 +593,18 @@ def test_elsewhere_nothing_holds_the_machine_awake_and_power_is_recorded_uncheck
     log = (tmp_path / "e1-4" / "launch.log").read_text(encoding="utf-8")
     assert "awake=none" in log
     assert "power=unchecked" in log
+
+
+def test_launch_passes_fills_and_refuses_a_taken_name(tmp_path):
+    folder = tmp_path / "e1-4"
+    command = score_command("e1", folder)
+    at = command.index("--fills")
+    assert command[at + 1] == str(folder / "fills.jsonl")
+    (tmp_path / "e1-5").mkdir()
+    (tmp_path / "e1-5" / "fills.jsonl").write_text("x", encoding="utf-8")
+    with pytest.raises(EvaluationError, match="already holds"):
+        launch("e1-5", "e1", root=tmp_path, power=lambda: False, start=Starts())
+    assert (tmp_path / "e1-5" / "fills.jsonl").read_text(encoding="utf-8") == "x"
 
 
 @pytest.mark.parametrize("name", TAKEN)

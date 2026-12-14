@@ -18,36 +18,27 @@ from __future__ import annotations
 import argparse
 import hashlib
 import logging
-from collections import Counter
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Final
 
-import pandas as pd
 from threadpoolctl import threadpool_limits
 
-from bko.baselines.fills import CURRENT_FILL
 from bko.baselines.methods import Runner
-from bko.baselines.records import Baseline, unit_weights
-from bko.baselines.request import Method, Request
 from bko.evaluate.classifier import MODELS, PANEL, Factory, Model
 from bko.evaluate.data import Data
-from bko.evaluate.errors import EvaluationError, IdentityError
-from bko.evaluate.experiment import PRIOR_SHIFT_ARM, REAL_ARM, Experiment
-from bko.evaluate.filling import Logged, ReplayError
+from bko.evaluate.experiment import REAL_ARM, Experiment
+from bko.evaluate.fill_store import REGENERATED, StoredBaseline
+from bko.evaluate.filling import Logged
 from bko.evaluate.named_runs import DEFAULT_RUN
 from bko.evaluate.rows import ScoreKey, compare_holdout, folder_scores, held_out, subsampled
-from bko.evaluate.rows_read import Rows, bind, frame_of
-from bko.evaluate.run_folder import BKO, SCORES_LOG, Folder
+from bko.evaluate.rows_read import Rows, bind
+from bko.evaluate.run_folder import BKO, Folder
 from bko.evaluate.scores import CALIBRATION_MEASURES, Measure, Score, Source, suffixed
-from bko.evaluate.shared import logged_params, rescore
+from bko.evaluate.shared import rescore
 
 
 logger = logging.getLogger("bko.evaluate")
-
-REGENERATED: Final = frozenset({Method.NONE.value, Method.CLASS_WEIGHT.value, PRIOR_SHIFT_ARM})
-"""The arms `panel` runs again: they add no rows, `class-weight` reaches the model through its
-weights, which the store does not hold, and `prior-shift` through its params' counts."""
 
 ADMITTED: Final = frozenset(
     {
@@ -71,51 +62,6 @@ def admitted(key: ScoreKey) -> bool:
     panel model's or calibration measure's augmented key.
     """
     return held_out(key) or (key[2] == Source.AUGMENTED.value and key[3] in ADMITTED)
-
-
-class StoredBaseline:
-    """A baseline arm answered from a `rows` store, with no generator run.
-
-    Each fill's attempts before its stored one refuse with `ReplayError`, so the harness retries
-    them as the run did, logging a `replay` line for each, and logs the same `arm` line; the
-    stored attempt returns the stored rows, unit weights and the `arm` line's params. A partial
-    fill's stored rows return as a whole fill, so no `shortfall` line is logged.
-    """
-
-    def __init__(self, name: str, rows: Rows, folder: Folder) -> None:
-        """Answer `name`'s gap and replica fills from `rows`, checked against `folder`'s lines."""
-        self.name = name
-        self._rows = rows
-        self._folder = folder
-        self._tries: Counter[tuple[int, str]] = Counter()
-
-    def __call__(self, train: pd.DataFrame, request: Request) -> Baseline:
-        """The fill's stored rows on its stored attempt; a refusal before it.
-
-        Raises:
-            ReplayError: On an attempt before the stored one.
-            IdentityError: If the store or the folder holds no line for the fill, or as
-                `frame_of` and `logged_params`.
-            EvaluationError: Outside a harness fill.
-        """
-        fill = CURRENT_FILL.get()
-        if fill is None:
-            msg = f"the stored baseline {self.name} runs inside a harness fill only"
-            raise EvaluationError(msg)
-        arm = self.name if fill.kind == "gap" else f"{self.name}-replica"
-        key = (fill.holdout, arm)
-        self._tries[key] += 1
-        line, logged = self._rows.lines.get(key), self._folder.arms.get(key)
-        if line is None or logged is None:
-            msg = f"holdout {fill.holdout}'s {arm} has no stored fill and arm line in"
-            msg += f" {self._folder.path / SCORES_LOG} and its store"
-            raise IdentityError(msg)
-        if self._tries[key] != line.attempt:
-            msg = f"{arm}'s stored attempt {self._tries[key]} did not return; holdout"
-            msg += f" {fill.holdout}'s fill returned attempt {line.attempt}"
-            raise ReplayError(msg)
-        added = frame_of(line, arm_line=logged, frame=request.frame)
-        return Baseline(added, unit_weights(train), logged_params(logged))
 
 
 def runners(

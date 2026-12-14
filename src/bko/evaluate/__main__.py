@@ -68,6 +68,9 @@ the blank ones, to stdout as CSV, with no verdict and no API call (`bko.evaluate
 `likelihood [RUN] --candidates FILE...` reads one run's candidates files, one per slice of a sliced
 run, as one, and logs G7's gate (`bko.evaluate.likelihood`).
 `score --in-flight N` keeps at most N BKO calls in flight at once (`bko.generate.flight`).
+`score --fills FILE` keeps each fill a kept arm draws in FILE as each holdout ends
+(`bko.evaluate.fill_store`); a FILE that exists, whose directory does not, or that another flag
+names exits 2.
 `docs/DEVELOPMENT.md` (Evaluation) is the usage home.
 
 `score --log PATH --candidates FILE` spends money: the BKO arms call the Messages API, every call

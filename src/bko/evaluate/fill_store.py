@@ -1,0 +1,172 @@
+"""The fills `score --fills` keeps, and the arms a reader answers from a stored fill.
+
+`FillsFile` keeps each kept arm's fill of a `score` run as the run draws it, one line per fill in
+the `rows` store's fill-line format (`bko.evaluate.rows`), under a header whose `role` is `fills`.
+`read_fills` reads it back, bound to a run, data digest and frame. `StoredBaseline` answers a
+baseline arm from a store with no generator run. ADR `research/rebuilt-rows-store` holds the
+format and which arms are kept.
+"""
+
+from __future__ import annotations
+
+import hashlib
+from collections import Counter
+from collections.abc import Mapping
+from pathlib import Path
+from types import TracebackType
+from typing import Final, Self
+
+import pandas as pd
+
+from bko.baselines.fills import CURRENT_FILL
+from bko.baselines.records import Baseline, unit_weights
+from bko.baselines.request import Method, Request
+from bko.evaluate.errors import EvaluationError, IdentityError
+from bko.evaluate.experiment import PRIOR_SHIFT_ARM, REAL_ARM
+from bko.evaluate.filling import Logged, ReplayError
+from bko.evaluate.rows import RowsFile
+from bko.evaluate.rows_read import SCHEMA, Rows, RowsLine, frame_of, read_rows
+from bko.evaluate.run_folder import BKO, SCORES_LOG, Folder
+from bko.evaluate.shared import logged_params
+
+
+FILLS: Final = "fills.jsonl"
+"""The run folder role `score --fills` writes."""
+
+ROLE: Final = "fills"
+"""The `role` a fills file's header names."""
+
+REPLICA: Final = "-replica"
+"""The suffix of a replica fill's arm."""
+
+REGENERATED: Final = frozenset({Method.NONE.value, Method.CLASS_WEIGHT.value, PRIOR_SHIFT_ARM})
+"""The arms `panel` runs again: they add no rows, `class-weight` reaches the model through its
+weights, which the store does not hold, and `prior-shift` through its params' counts."""
+
+
+def kept_arm(name: str) -> bool:
+    """Whether `score --fills` keeps the fill of the `arm` line's arm `name`.
+
+    A replica fill's arm is its arm's name with `REPLICA`; the arm, less that suffix, is kept
+    unless it is a BKO arm, whose rows the candidates file holds, `REAL_ARM`, which adds the
+    removed rows, or `REGENERATED`.
+    """
+    base = name.removesuffix(REPLICA)
+    return base not in BKO and base != REAL_ARM and base not in REGENERATED
+
+
+class FillsFile:
+    """A fills file being written: a `RowsFile` labelled `fills`, created at its first kept fill.
+
+    A run with no kept fill leaves no file.
+    """
+
+    def __init__(self, path: Path, *, run: str, data: str, frame: str) -> None:
+        """Hold the header for the file at `path`, which must not exist yet.
+
+        Raises:
+            FileExistsError, FileNotFoundError: As `bko.evaluate.rows.creatable`.
+        """
+        header = {
+            "kind": "header",
+            "schema": SCHEMA,
+            "role": ROLE,
+            "run": run,
+            "data": data,
+            "frame": frame,
+        }
+        self.path = path
+        self._rows = RowsFile(path, header, label=ROLE)
+
+    def __enter__(self) -> Self:
+        """The file."""
+        return self
+
+    def __exit__(
+        self,
+        kind: type[BaseException] | None,
+        error: BaseException | None,
+        trace: TracebackType | None,
+    ) -> None:
+        """Close the file, as `RowsFile` does."""
+        self._rows.__exit__(kind, error, trace)
+
+    def write_logged(self, holdout: int, logged: Logged) -> None:
+        """Append `holdout`'s kept fills of `logged`, each checked against its own `arm` line.
+
+        Raises:
+            IdentityError, OSError: As `RowsFile.write`.
+        """
+        kept = [fill for fill in logged.fills if kept_arm(fill.name)]
+        if not kept:
+            return
+        self._rows.write(holdout, kept, arms={(holdout, fill.name): fill.line for fill in kept})
+
+    def done(self) -> tuple[int, str] | None:
+        """The fill lines written and the file's sha256; None if the file was never created."""
+        if self._rows.holdouts == 0:
+            return None
+        return self._rows.stored, hashlib.sha256(self.path.read_bytes()).hexdigest()
+
+
+def read_fills(
+    path: Path, *, run: str, data: str, frame: str
+) -> Mapping[tuple[int, str], RowsLine]:
+    """The fill lines of the fills file at `path`, by holdout and arm.
+
+    Raises:
+        OSError: If it cannot be read.
+        IdentityError: As `bko.evaluate.rows_read.read_rows`, or if its header's role is not
+            `fills` or its run, data or frame is not the one given.
+    """
+    rows = read_rows(path)
+    for name, expected in (("role", ROLE), ("run", run), ("data", data), ("frame", frame)):
+        if rows.header.get(name) != expected:
+            msg = f"the fills file names the {name} {rows.header.get(name)!r}, not {expected!r}"
+            raise IdentityError(msg)
+    return rows.lines
+
+
+class StoredBaseline:
+    """A baseline arm answered from a `rows` store, with no generator run.
+
+    Each fill's attempts before its stored one refuse with `ReplayError`, so the harness retries
+    them as the run did, logging a `replay` line for each, and logs the same `arm` line; the
+    stored attempt returns the stored rows, unit weights and the `arm` line's params. A partial
+    fill's stored rows return as a whole fill, so no `shortfall` line is logged.
+    """
+
+    def __init__(self, name: str, rows: Rows, folder: Folder) -> None:
+        """Answer `name`'s gap and replica fills from `rows`, checked against `folder`'s lines."""
+        self.name = name
+        self._rows = rows
+        self._folder = folder
+        self._tries: Counter[tuple[int, str]] = Counter()
+
+    def __call__(self, train: pd.DataFrame, request: Request) -> Baseline:
+        """The fill's stored rows on its stored attempt; a refusal before it.
+
+        Raises:
+            ReplayError: On an attempt before the stored one.
+            IdentityError: If the store or the folder holds no line for the fill, or as
+                `frame_of` and `logged_params`.
+            EvaluationError: Outside a harness fill.
+        """
+        fill = CURRENT_FILL.get()
+        if fill is None:
+            msg = f"the stored baseline {self.name} runs inside a harness fill only"
+            raise EvaluationError(msg)
+        arm = self.name if fill.kind == "gap" else f"{self.name}-replica"
+        key = (fill.holdout, arm)
+        self._tries[key] += 1
+        line, logged = self._rows.lines.get(key), self._folder.arms.get(key)
+        if line is None or logged is None:
+            msg = f"holdout {fill.holdout}'s {arm} has no stored fill and arm line in"
+            msg += f" {self._folder.path / SCORES_LOG} and its store"
+            raise IdentityError(msg)
+        if self._tries[key] != line.attempt:
+            msg = f"{arm}'s stored attempt {self._tries[key]} did not return; holdout"
+            msg += f" {fill.holdout}'s fill returned attempt {line.attempt}"
+            raise ReplayError(msg)
+        added = frame_of(line, arm_line=logged, frame=request.frame)
+        return Baseline(added, unit_weights(train), logged_params(logged))

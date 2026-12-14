@@ -563,6 +563,8 @@ def test_the_score_command_writes_its_log_and_candidates_into_the_folder(tmp_pat
         str(folder / "calls.jsonl"),
         "--candidates",
         str(folder / "holdout-candidates.jsonl"),
+        "--fills",
+        str(folder / "fills.jsonl"),
         *(["--rehearse"] if rehearse else []),
     )
 
