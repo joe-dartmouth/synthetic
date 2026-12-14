@@ -2,7 +2,7 @@
 id: paper-scarcity
 title: Register a paired support-removal and knowledge-quality sweep
 status: blocked
-depends_on: evaluate-confirmatory-registration, paper-baselines, paper-baselines-llm, paper-baselines-trees
+depends_on: evaluate-confirmatory-registration, paper-baselines, paper-baselines-llm
 blocks: paper-scarcity-results
 parallel_safe: false
 milestone: direct-method-research
@@ -40,8 +40,10 @@ information and measure the amount retained.
 
 Register the full-data reference, no augmentation, oversampling, matched controls, the
 comparators of units [`paper-baselines`](paper-baselines.md) (TabPFN among them),
-[`paper-baselines-llm`](paper-baselines-llm.md) and
-[`paper-baselines-trees`](paper-baselines-trees.md), and BKO. Fix subgroup and overall
+[`paper-baselines-llm`](paper-baselines-llm.md),
+the tree-ensemble arms `arf` and `forest-diffusion` (ADR
+[`research/tree-ensemble-comparators`](../docs/adr/research/tree-ensemble-comparators.md)), and
+BKO. Fix subgroup and overall
 recall, AUC-PR, false-positive rate at a training-selected cutoff, calibration metric,
 denominators and paired intervals. Set undefined metric and multiplicity rules. Target four to six real datasets including nonmedical ACS. Register
 distinct sweep entries after the signed confirmatory registration releases the protected frames.

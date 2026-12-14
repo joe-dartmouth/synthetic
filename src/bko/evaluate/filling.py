@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 
 import pandas as pd
 
-from bko.baselines.errors import BaselineError, OutputContractError
+from bko.baselines.errors import BaselineError, OutputContractError, ToolError
 from bko.baselines.fills import CURRENT_FILL, Fill, FillKind
 from bko.baselines.methods import Runner
 from bko.baselines.records import Baseline, derived_seed
@@ -81,6 +81,8 @@ def fill_arm(
 ) -> Filled:
     """Fill `request`, retrying a refusal with a derived seed; a contract break is never retried.
 
+    Nor is a `ToolError`: a comparator outside the lock that broke its contract stops the run.
+
     On a gap fill, a generator still short at its row limit on the last attempt returns the rows
     it kept (`bko.evaluate.shortfall.partial_fill`) rather than refusing; a replica fill refuses,
     since its scores read it as a copy of every training cell, unless `partial` is set
@@ -96,7 +98,8 @@ def fill_arm(
         The returned fill, with the `arm` line it logged.
 
     Raises:
-        BaselineError: The last refusal, if every attempt is refused, or a contract break.
+        BaselineError: The last refusal, if every attempt is refused, a contract break or a
+            `ToolError`.
         EvaluationError: If `attempts` is below 1.
     """
     first = request.seed
@@ -108,6 +111,12 @@ def fill_arm(
             # The context only; the caller logs the error itself, without a traceback.
             logger.error(  # ruff: ignore[error-instead-of-exception]
                 "contract holdout=%d arm=%s attempt=%d", holdout, name, attempt
+            )
+            raise
+        except ToolError as exc:
+            # A comparator outside the lock broke its contract; a retry would refit for days.
+            logger.error(  # ruff: ignore[error-instead-of-exception]
+                "tool holdout=%d arm=%s attempt=%d error=%s", holdout, name, attempt, exc
             )
             raise
         except BaselineError as exc:

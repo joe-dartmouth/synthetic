@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import signal
 import subprocess
 import sys
 import time
@@ -17,6 +18,7 @@ from typing import Any
 
 import pytest
 
+import bko.core.child as child_module
 import bko.evaluate.bench_runner as runner_module
 from bko.evaluate.bench_runner import (
     TAIL,
@@ -127,10 +129,10 @@ def test_the_script_gets_no_credential_a_new_session_and_a_timeout(monkeypatch):
 def test_a_hanging_script_is_stopped_with_its_output_so_far(monkeypatch):
     monkeypatch.setattr(runner_module.subprocess, "Popen", HangingPopen)
     killed = []
-    monkeypatch.setattr(runner_module.os, "killpg", lambda *args: killed.append(args))
+    monkeypatch.setattr(child_module.os, "killpg", lambda *args: killed.append(args))
     with pytest.raises(ScriptTimeoutError, match="longer than 3600 s") as raised:
         run_script(["python"], tool="Tool")
-    assert killed == [(-1, runner_module.signal.SIGKILL)]
+    assert killed == [(-1, signal.SIGKILL)]
     assert raised.value.stdout == "so far\n"
 
 

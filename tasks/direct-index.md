@@ -13,13 +13,13 @@ unit's `milestone` is `direct-method-research`, the
    [`evaluate-composite-dev-results`](evaluate-composite-dev-results.md) is ready, with
    [E21](../docs/EVIDENCE.md#e21-share-based-quota-sweep-on-the-diabetes-130-removal)'s
    supported rule recorded.
-3. The comparators: [`paper-baselines`](paper-baselines.md),
-   [`paper-baselines-llm`](paper-baselines-llm.md) and
-   [`paper-baselines-trees`](paper-baselines-trees.md) are ready, with
+3. The comparators: [`paper-baselines`](paper-baselines.md) and
+   [`paper-baselines-llm`](paper-baselines-llm.md) are ready, with
    [E19](../docs/EVIDENCE.md#e19-matched-knowledge-controls-on-the-diabetes-130-removal)'s
-   decision recorded;
-   `evaluate-confirmatory-registration` waits for all three and the composite chain, and
-   `paper-scarcity` for all three.
+   decision recorded; [`paper-baselines-results`](paper-baselines-results.md) runs the
+   comparators' registered runs after both; `evaluate-confirmatory-registration` waits for
+   `paper-baselines-results`, both code units and the composite chain, and `paper-scarcity` for
+   both code units.
 4. [`paper-novelty`](paper-novelty.md) is ready.
 
 Landing-order constraints that are not dependencies:
@@ -40,7 +40,7 @@ Landing-order constraints that are not dependencies:
 | Unit | Status | Depends on | Milestone |
 |---|---|---|---|
 | [`evaluate-composite-dev-results`](evaluate-composite-dev-results.md) | ready | -- | direct-method-research |
-| [`evaluate-confirmatory-registration`](evaluate-confirmatory-registration.md) | blocked | evaluate-composite-dev-results, paper-baselines, paper-baselines-llm, paper-baselines-trees | direct-method-research |
+| [`evaluate-confirmatory-registration`](evaluate-confirmatory-registration.md) | blocked | evaluate-composite-dev-results, paper-baselines, paper-baselines-llm, paper-baselines-results | direct-method-research |
 | [`evaluate-confirmatory-results`](evaluate-confirmatory-results.md) | blocked | evaluate-confirmatory-registration | direct-method-research |
 
 ### Follow-ups
@@ -61,16 +61,16 @@ Benchmarks" among them; limits the main paper to 8 pages; gives a "Suggested Ope
 creation deadline: December 31, 2026 AOE"; states "All submissions must include an AI Disclosure
 Statement."; and has each submission designate one author as a reciprocal reviewer.
 
-The graph below holds the chain to `paper-manuscript`, from `paper-baselines` and its two sibling
-comparator units and from the composite chain.
+The graph below holds the chain to `paper-manuscript`, from `paper-baselines`, its sibling
+comparator unit and the comparators' results unit, and from the composite chain.
 
 | Unit | Status | Depends on | Milestone |
 |---|---|---|---|
 | [`paper-novelty`](paper-novelty.md) | ready | -- | direct-method-research |
 | [`paper-baselines`](paper-baselines.md) | ready | -- | direct-method-research |
 | [`paper-baselines-llm`](paper-baselines-llm.md) | ready | -- | direct-method-research |
-| [`paper-baselines-trees`](paper-baselines-trees.md) | ready | -- | direct-method-research |
-| [`paper-scarcity`](paper-scarcity.md) | blocked | evaluate-confirmatory-registration, paper-baselines, paper-baselines-llm, paper-baselines-trees | direct-method-research |
+| [`paper-baselines-results`](paper-baselines-results.md) | blocked | paper-baselines, paper-baselines-llm | direct-method-research |
+| [`paper-scarcity`](paper-scarcity.md) | blocked | evaluate-confirmatory-registration, paper-baselines, paper-baselines-llm | direct-method-research |
 | [`paper-scarcity-results`](paper-scarcity-results.md) | blocked | paper-scarcity, evaluate-confirmatory-results | direct-method-research |
 | [`paper-manuscript`](paper-manuscript.md) | blocked | paper-novelty, paper-scarcity-results | direct-method-research |
 
@@ -80,10 +80,11 @@ flowchart LR
     u31[evaluate-confirmatory-results] --> p5[paper-scarcity-results]
     p3[paper-baselines] --> p4[paper-scarcity]
     p3l[paper-baselines-llm] --> p4
-    p3t[paper-baselines-trees] --> p4
     p3 --> u30
     p3l --> u30
-    p3t --> u30
+    p3 --> p3x[paper-baselines-results]
+    p3l --> p3x
+    p3x --> u30
     p4[paper-scarcity] --> p5[paper-scarcity-results]
     p0[paper-novelty] --> p6[paper-manuscript]
     p5[paper-scarcity-results] --> p6[paper-manuscript]
@@ -110,8 +111,10 @@ flowchart LR
   already exist lands with its code unit, recorded as a Runs row in the code unit's PR; a
   reading that runs for hours is recorded by a results unit instead.
 - **Every comparator fit records its provenance.** Each fit of an arm that
-  [`paper-baselines`](paper-baselines.md), [`paper-baselines-llm`](paper-baselines-llm.md) or
-  [`paper-baselines-trees`](paper-baselines-trees.md) adds records its seed; its pinned
+  [`paper-baselines`](paper-baselines.md) or [`paper-baselines-llm`](paper-baselines-llm.md)
+  adds, or that ADR
+  [`research/tree-ensemble-comparators`](../docs/adr/research/tree-ensemble-comparators.md)
+  holds, records its seed; its pinned
   implementation, a version or a commit; for downloaded weights, their revision and each file's
   sha256, safetensors preferred and no pickle loaded unhashed; the hardware, thread settings and
   power state; the fit's wall time; and the `versions` line. The record goes in a named run-folder

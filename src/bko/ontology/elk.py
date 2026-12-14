@@ -15,8 +15,9 @@ HPO file, whose imported terms carry cross-references it cannot parse, so the `i
 `research/ontology-mapping-design`, Ruled Out). The loaded OBO releases state no equivalence.
 
 Java runs only through a `Runner`, so a test passes a fake one. The real runner gives Java the
-environment `bko.datasets.synthea_run.child_environment` builds, runs it in the OWL file's
-snapshot directory, and writes ROBOT's stderr byte for byte beside the classified file.
+environment `bko.core.child.child_environment` builds from `bko.datasets.synthea_run`'s
+`CHILD_ENVIRONMENT`, runs it in the OWL file's snapshot directory, and writes ROBOT's stderr byte
+for byte beside the classified file.
 """
 
 from __future__ import annotations
@@ -30,9 +31,10 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Final
 
+from bko.core.child import child_environment
 from bko.datasets.errors import UnavailableError
 from bko.datasets.sources import HPO_OWL, MONDO_OWL, Source
-from bko.datasets.synthea_run import child_environment
+from bko.datasets.synthea_run import CHILD_ENVIRONMENT
 from bko.ontology.errors import ReleaseFormatError
 from bko.ontology.terms import Ontology
 
@@ -227,7 +229,7 @@ def run_robot(argv: Sequence[str], timeout: float, cwd: Path, stderr: Path) -> i
         result = subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true]
             list(argv),
             cwd=cwd,
-            env=child_environment(),
+            env=child_environment(CHILD_ENVIRONMENT),
             stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,
             stderr=kept,

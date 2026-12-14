@@ -450,6 +450,7 @@ def test_the_roles_a_launch_guards_are_run_folder_roles():
         "scores.log",
         "holdout-candidates.jsonl",
         "fills.jsonl",
+        "fits.jsonl",
     }
     assert set(TAKEN) <= set(ROLES)
     assert "launch.log" in ROLES
@@ -613,6 +614,19 @@ def test_a_resumes_score_command_keeps_its_fills_in_the_new_folder(tmp_path):
     command = score_command("e1", folder, resume=source)
     assert command[command.index("--resume") + 1] == str(source.absolute())
     assert command[command.index("--fills") + 1] == str(folder / "fills.jsonl")
+
+
+def test_a_run_with_a_bench_arm_and_only_it_passes_its_fits_file(tmp_path, monkeypatch):
+    bench = NamedRun(dataclasses.replace(E1, arms=(*E1.arms, "arf")))
+    monkeypatch.setattr(launching, "RUNS", {**RUNS, "e1-arf": bench})
+    folder = tmp_path / "e1-4"
+    command = score_command("e1-arf", folder)
+    assert command[command.index("--fits") + 1] == str(folder / "fits.jsonl")
+    assert "--fits" not in score_command("e1", folder)
+
+
+def test_an_unknown_run_has_no_bench_arm():
+    assert launching._has_bench_arm("no-such-run") is False
 
 
 @pytest.mark.parametrize("name", TAKEN)

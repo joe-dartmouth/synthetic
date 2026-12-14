@@ -22,6 +22,7 @@ from typing import Final, Self
 
 import pandas as pd
 
+from bko.baselines import bench
 from bko.baselines.fills import CURRENT_FILL
 from bko.baselines.methods import Runner
 from bko.baselines.records import Baseline, unit_weights
@@ -31,7 +32,7 @@ from bko.evaluate.experiment import PRIOR_SHIFT_ARM, REAL_ARM
 from bko.evaluate.filling import Logged, ReplayError
 from bko.evaluate.rows import RowsFile
 from bko.evaluate.rows_read import SCHEMA, Rows, RowsLine, frame_of, read_rows
-from bko.evaluate.run_folder import BKO, SCORES_LOG, Folder, base, fill_key
+from bko.evaluate.run_folder import BKO, KEPT_FILLS, SCORES_LOG, Folder, base, fill_key
 from bko.evaluate.shared import logged_params
 
 
@@ -222,21 +223,25 @@ class StoredBaseline:
 
 @dataclass(slots=True)
 class Sources:
-    """The fills of kept arms a `rows` run read from its kept lines and those it drew."""
+    """The fills of kept arms a `rows` or `shared` run read from its kept lines and those it drew.
 
+    `command` names the reader, the first word of each line it logs.
+    """
+
+    command: str = "rows"
     kept: set[tuple[int, str]] = field(default_factory=set)
     drawn: set[tuple[int, str]] = field(default_factory=set)
 
     def log(self, lines: int) -> None:
-        """Log `rows fills used kept=%d drawn=%d unused=%d` against the `lines` kept lines.
+        """Log `<command> fills used kept=%d drawn=%d unused=%d` against the `lines` kept lines.
 
         It is a WARNING when a kept line went unread, which a fills file of another run's
         holdouts or arms would leave.
         """
         unused = lines - len(self.kept)
         level = logging.WARNING if unused else logging.INFO
-        message = "rows fills used kept=%d drawn=%d unused=%d"
-        logger.log(level, message, len(self.kept), len(self.drawn), unused)
+        message = "%s fills used kept=%d drawn=%d unused=%d"
+        logger.log(level, message, self.command, len(self.kept), len(self.drawn), unused)
 
 
 class KeptOrDrawn:
@@ -244,8 +249,10 @@ class KeptOrDrawn:
 
     A fill whose holdout and arm the kept lines hold goes through `StoredBaseline`, which replays
     the refusals before its kept attempt and binds its rows to the folder's `arm` line by
-    `frame_of`; any other fill calls `runner`. The first call of each fill logs
-    `rows source holdout=%d arm=%s from=kept|drawn` and records it in `sources`.
+    `frame_of`; any other fill calls `runner`, except a comparator outside the lock's, which it
+    refuses. The first call of each fill logs
+    `<command> source holdout=%d arm=%s from=kept|drawn`, `command` being `sources`', and records
+    it in `sources`.
     """
 
     def __init__(
@@ -259,6 +266,7 @@ class KeptOrDrawn:
         """Answer `name` from `kept`, checked against `folder`'s lines, else from `runner`."""
         self.name = name
         self._kept = kept
+        self._folder = folder
         self._stored = StoredBaseline(name, kept, folder)
         self._runner = runner
         self._sources = sources
@@ -268,6 +276,8 @@ class KeptOrDrawn:
 
         Raises:
             ReplayError, IdentityError, EvaluationError: As `StoredBaseline`.
+            IdentityError: For a fill not kept of a comparator outside the lock
+                (`bko.baselines.bench.BENCH`), which no reader fits.
             BaselineError: As `runner`.
         """
         fill = CURRENT_FILL.get()
@@ -275,11 +285,16 @@ class KeptOrDrawn:
             return self._stored(train, request)
         key = fill_key(self.name, fill)
         kept = key in self._kept
+        command = self._sources.command
+        if not kept and bench.is_bench_arm(base(self.name)):
+            msg = f"holdout {key[0]}'s {key[1]} is a comparator outside the lock with no kept fill"
+            msg += f" in {self._folder.path / KEPT_FILLS}; {command} never fits one"
+            raise IdentityError(msg)
         seen = self._sources.kept if kept else self._sources.drawn
         if key not in seen:
             seen.add(key)
             source = "kept" if kept else "drawn"
-            logger.info("rows source holdout=%d arm=%s from=%s", key[0], key[1], source)
+            logger.info("%s source holdout=%d arm=%s from=%s", command, key[0], key[1], source)
         if kept:
             return self._stored(train, request)
         return self._runner(train, request)

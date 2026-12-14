@@ -3,7 +3,7 @@ id: paper-baselines
 title: Prepare modern synthesis and prediction comparators
 status: ready
 depends_on: --
-blocks: evaluate-confirmatory-registration, paper-scarcity
+blocks: evaluate-confirmatory-registration, paper-baselines-results, paper-scarcity
 parallel_safe: false
 milestone: direct-method-research
 paid: false
@@ -20,11 +20,12 @@ Predictive utility can survive imperfect joint fidelity. Constraint-guided synth
 predictors on scarce real data can also close or bound the observed gap.
 
 The paper compares BKO against old and new methods, so every modern technique is a run baseline.
-The comparator set is split across this unit and two siblings: this unit holds TabSyn, ReTabSyn,
-CuTS and TabPFN beside the built TabDDPM and CLLM arms,
-[`paper-baselines-llm`](paper-baselines-llm.md) holds GReaT and REaLTabFormer, and
-[`paper-baselines-trees`](paper-baselines-trees.md) holds ARF and ForestDiffusion. AugMask, Cai and
-Ye and Hasny et al. run as no arm (ADR
+The comparator set is split across this unit, its sibling and two built arms: this unit holds
+TabSyn, ReTabSyn, CuTS and TabPFN beside the built TabDDPM and CLLM arms,
+[`paper-baselines-llm`](paper-baselines-llm.md) holds GReaT and REaLTabFormer, and the arms `arf`
+and `forest-diffusion` hold ARF and ForestDiffusion (ADR
+[`research/tree-ensemble-comparators`](../docs/adr/research/tree-ensemble-comparators.md)).
+AugMask, Cai and Ye and Hasny et al. run as no arm (ADR
 [`research/recent-method-applicability`](../docs/adr/research/recent-method-applicability.md)).
 
 ## Scope

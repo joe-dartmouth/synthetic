@@ -70,6 +70,10 @@ run, as one, and logs G7's gate (`bko.evaluate.likelihood`).
 `score --in-flight N` keeps at most N BKO calls in flight at once (`bko.generate.flight`).
 `score --fills FILE` keeps each fill a kept arm draws in FILE as each holdout ends
 (`bko.evaluate.fill_store`).
+`score --fits FILE` writes one provenance line per comparator fit to FILE as each holdout ends
+(`bko.evaluate.fit_log`); a run with a comparator arm outside the lock (`bko.baselines.bench`)
+requires it and any other run refuses it, and such a run refuses battery power and, on macOS, is
+held awake by `caffeinate` while it runs. `launch` passes it for such a run.
 `docs/DEVELOPMENT.md` (Evaluation) is the usage home.
 
 `score --log PATH --candidates FILE` spends money: the BKO arms call the Messages API, every call
@@ -87,7 +91,11 @@ FILE, and takes no `--log`.
 
 Exit codes: 0 done; 1 an unexpected error, with its traceback; 2 the command could not run,
 including an existing call log or candidates file, a `--fills` file that exists, whose directory
-does not or that another flag names, a `rows` store path that exists or whose directory does not,
+does not or that another flag names, a run with a comparator arm outside the lock and no `--fits`
+or `--fits` for a run with none, a `--fits` file that exists, whose directory does not or that
+another flag names, a `--fits` run on battery power or whose power cannot be read or that
+`caffeinate` cannot hold awake, a comparator whose child times out, crashes or breaks its event
+protocol (`ToolError`), a `rows` store path that exists or whose directory does not,
 paid arms with no `--log` or `--candidates`, a direct arm with no `--candidates` or over field rows
 that nest in a chain, `--log`, `--replay`, `--resume` or `--rehearse` with no paid arm to build,
 `--ceiling` with no `--resume`, `--candidates` with no paid or direct arm, one path for both files,

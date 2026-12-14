@@ -41,6 +41,10 @@ import it (ADR `tooling/agent-config-single-home`).
   outside the lock, then run its scoring script's real test on the CRC bundle's Massachusetts
   excerpt, already in `data/`
   ([`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md#benchmark-environments)).
+- `make arf-env`, then `make arf-test`; `make forest-diffusion-env`, then
+  `make forest-diffusion-test`: build each comparator arm's own Python 3.12 environment outside
+  the lock, ARF's with `arfpy` cloned at its pinned commit, then run a real fit of its `fit.py` on
+  a small common split ([`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md#benchmark-environments)).
 - `uv run --no-sync python -m bko.baselines <method> [--rows N]`: build one comparison method's
   training set from the UCI training split and print it as CSV
   ([`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md#baselines)).
@@ -48,7 +52,8 @@ import it (ADR `tooling/agent-config-single-home`).
   then `uv run --no-sync python -m bko.evaluate compare runs/<run-id>/scores.csv`: score every E1 arm
   on E1's holdouts, keeping every candidate a BKO arm generates per holdout and every fill a kept
   arm draws in `fills.jsonl`, then judge `bko`
-  against E1's criteria. `score` spends money through its Messages arms and needs an Anthropic
+  against E1's criteria. A run with a bench arm also takes `--fits runs/<run-id>/fits.jsonl`,
+  one line per comparator fit. `score` spends money through its Messages arms and needs an Anthropic
   credential
   ([`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md#evaluation) holds the guarded command and says what
   `--candidate` judges); `score --replay` rereads a paid run's call log for free, and
@@ -133,7 +138,8 @@ import it (ADR `tooling/agent-config-single-home`).
   ([`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md#evaluation) holds the paragraph).
 - `uv run --no-sync python -m bko.evaluate launch <run-id> [<run>] [--runs-dir DIR] [--dry-run] [--in-flight N] [--retries R] [--rehearse | --resume <calls.jsonl> [--ceiling USD]]`:
   start a new paid `score` run detached, kept awake and refused on battery power, into
-  `runs/<run-id>/`, `<run>` defaulting to the run id's entry; it spends money. It supervises the
+  `runs/<run-id>/`, `<run>` defaulting to the run id's entry, passing `--fits` for a run with a
+  bench arm; it spends money. It supervises the
   run and resumes an API-caused stop into `runs/<run-id>-resume-<k>/`, at most R times (its
   default in `launch --help`).
   `--resume <calls.jsonl>` resumes a stopped run into the new folder under the same checks, a
@@ -271,6 +277,10 @@ synthetic/
   requirements need Python below 3.12. `bko` runs its script as a subprocess, the gate never
   imports it, and `make sdnist-test` runs the script's real test (ADR
   `research/crc-acs-comparison`).
+- **ARF and ForestDiffusion are not dependencies.** Each lives in `bench/<tool>/.venv`, built by
+  `make <tool>-env` from a hashed requirements file; `bko.baselines.bench` runs its `fit.py` as a
+  child process that fits once and draws on demand, and the gate tests the runner with a fake
+  child and never imports either tool (ADR `tooling/out-of-lock-comparator-arms`).
 - **`make setup` installs every declared extra: `dev`, `data`, `synth`, `eval`, `ontology`, `llm`,
   `app` and `slm`.** ADR `tooling/uv-ruff-ty` says when a new extra joins `make setup`, and
   [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md#environment) says how to try one before it does. Never

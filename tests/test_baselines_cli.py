@@ -16,6 +16,7 @@ import pandas as pd
 import pytest
 
 from bko.baselines.__main__ import Context, configure_logging, main
+from bko.baselines.bench import BENCH
 from bko.baselines.diffusion import tabddpm
 from bko.baselines.errors import BaselineError
 from bko.baselines.methods import METHODS
@@ -31,6 +32,7 @@ from tests._baselines_fixtures import (
     TINY_TABDDPM,
     TINY_TVAE,
     UNBALANCED_TEXT,
+    fake_bench,
 )
 from tests._corpus import REPO_ROOT
 from tests._datasets_fixtures import FakeOpener, archive, pin
@@ -54,6 +56,8 @@ ARGS = {
     Method.MARGINALS: ["--rows", "5"],
     Method.EB_MARGINALS: ["--rows", "5"],
     Method.HB_MARGINALS: ["--rows", "5"],
+    Method.ARF: ["--rows", "5"],
+    Method.FOREST_DIFFUSION: ["--rows", "5"],
 }
 """Each built method's arguments in these tests."""
 
@@ -68,9 +72,11 @@ FAST = MappingProxyType(
         Method.CTGAN: partial(ctgan, parameters=TINY_CTGAN),
         Method.TVAE: partial(tvae, parameters=TINY_TVAE),
         Method.TABDDPM: partial(tabddpm, parameters=TINY_TABDDPM),
+        **{method: fake_bench(method) for method in BENCH},
     }
 )
-"""The methods the in-process tests run, with small SDV and TabDDPM models."""
+"""The methods the in-process tests run, with small SDV and TabDDPM models and a fake child for
+each comparator outside the lock."""
 
 TRAIN_SPLIT = split(complete_records(parse_cleveland(CLI_TEXT)), axes=UCI_FRAME.cell_axes).train
 
@@ -228,6 +234,7 @@ import sys
 from functools import partial
 from types import MappingProxyType
 from bko.baselines.__main__ import Context, configure_logging, main
+from bko.baselines.bench import BENCH
 from bko.baselines.methods import METHODS
 from bko.baselines.request import Method
 from bko.baselines.synthesizers import ctgan

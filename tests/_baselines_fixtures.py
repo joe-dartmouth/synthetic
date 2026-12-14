@@ -1,20 +1,26 @@
 """Full-feature training frames, Cleveland text built from them, and a hand-written oracle.
 
 The oracle bands ages itself rather than through `cell_keys`, and takes the evaluation frame's
-columns and dtypes from the UCI loader, not from `bko.baselines`.
+columns and dtypes from the UCI loader, not from `bko.baselines`. `fake_bench` runs a comparator
+outside the lock through a fake child, and `common_split` is the split every comparator's real
+test (`bench/<tool>/tests/`) fits on.
 """
 
 from __future__ import annotations
 
+import hashlib
+import json
 from collections import Counter
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
+from pathlib import Path
 from types import MappingProxyType
 
 import numpy as np
 import pandas as pd
 
+from bko.baselines.bench import BENCH, Runner, bench_method
 from bko.baselines.diffusion import Parameters
-from bko.baselines.request import Stratum
+from bko.baselines.request import Method, Request, Stratum
 from bko.datasets.cells import AGE_BAND_EDGES, LABEL
 from bko.datasets.uci import (
     CATEGORICAL,
@@ -22,6 +28,7 @@ from bko.datasets.uci import (
     FEATURES,
     FRACTIONAL,
     NUMERIC,
+    UCI_FRAME,
     complete_records,
     parse_cleveland,
 )
@@ -140,3 +147,63 @@ def assert_contract(added: pd.DataFrame, train: pd.DataFrame, quota: Mapping[Str
     for name in FRACTIONAL:
         tenths = added[name].to_numpy() * 10
         assert np.allclose(tenths, np.rint(tenths)), name
+
+
+def common_split() -> tuple[pd.DataFrame, Request]:
+    """`full_records()` and `QUOTA` over the UCI frame: the split each comparator is tested on."""
+    return full_records(), Request(quota=QUOTA, frame=UCI_FRAME)
+
+
+class _FakeChild:
+    """A comparator's child that answers each draw with the training rows in order, wrapping."""
+
+    def __init__(self, argv: Sequence[str]) -> None:
+        self.argv = list(argv)
+        self.train = pd.read_csv(self._flag("--train"))
+        self.offset = 0
+        self.pending: list[Mapping[str, object]] = [{"event": "ready", "fit_seconds": 1.0}]
+
+    def _flag(self, name: str) -> str:
+        return self.argv[self.argv.index(name) + 1]
+
+    def event(self, timeout: float) -> Mapping[str, object]:
+        return self.pending.pop(0)
+
+    def send(self, command: Mapping[str, object]) -> None:
+        asked = int(str(command["draw"]))
+        picks = [(self.offset + i) % len(self.train) for i in range(asked)]
+        self.offset += asked
+        text = self.train.iloc[picks].to_csv(index=False)
+        Path(str(command["out"])).write_text(text, encoding="utf-8")
+        sha256 = hashlib.sha256(text.encode()).hexdigest()
+        self.pending.append({"event": "drawn", "rows": asked, "sha256": sha256})
+
+    def close(self, timeout: float) -> int:
+        provenance = {
+            "implementation": "fake",
+            "freeze_sha256": "0" * 64,
+            "device": self._flag("--device"),
+            "gpu": None,
+            "driver": None,
+            "cuda": None,
+            "torch": None,
+            "versions": {},
+        }
+        Path(self._flag("--provenance")).write_text(json.dumps(provenance), encoding="utf-8")
+        return 0
+
+    def kill(self) -> None:
+        """Nothing runs, so nothing is killed."""
+
+
+def _fake_spawn(argv: Sequence[str], *, env: Mapping[str, str], log: Path) -> _FakeChild:
+    return _FakeChild(argv)
+
+
+def fake_bench(method: Method) -> Runner:
+    """`method`'s bench runner, as `METHODS` holds it, with a fake child in place of its tool.
+
+    The child's rows are training rows, so they hold only codebook values; the runner's quota,
+    rejection and contract checks run as they do for the real tool.
+    """
+    return bench_method(BENCH[method], spawn=_fake_spawn)

@@ -15,12 +15,14 @@ import logging
 import signal
 import threading
 from collections.abc import Callable, Collection, Generator, Sequence
-from contextlib import contextmanager, nullcontext
+from contextlib import ExitStack, contextmanager, nullcontext
 from dataclasses import replace
 from pathlib import Path
 from typing import Final
 
+from bko.baselines.bench import FIT_SINK
 from bko.datasets.fetch import default_data_dir
+from bko.evaluate import fit_log
 from bko.evaluate.context import Context
 from bko.evaluate.data import Data, dataset_releases, field_rows, load
 from bko.evaluate.direct import run_direct
@@ -28,6 +30,7 @@ from bko.evaluate.errors import EvaluationError
 from bko.evaluate.experiment import DIRECT_ARMS, PAID_ARMS, PERTURBED_ARM
 from bko.evaluate.fill_store import FillsFile
 from bko.evaluate.filling import Logged
+from bko.evaluate.fit_log import FitsFile
 from bko.evaluate.guided import Knowledge
 from bko.evaluate.guided_run import guided_arms
 from bko.evaluate.holdout_candidates import CandidateFile, Origin
@@ -108,14 +111,16 @@ def _prepare(args: argparse.Namespace, named: NamedRun, context: Context) -> Ans
     It runs before any download, so a refused run fetches nothing.
 
     Raises:
-        EvaluationError: As `_refuse_flags`, or if a direct arm that reads concepts from the
-            mapping table (`DrawSpec.reads_concepts`), or the perturbed arm that draws as one,
-            runs on field rows that nest in a chain (`bko.gaps.shares.nested`), which it cannot
-            draw. A direct arm without the table, or a pooled one, reads no concept.
-        FileExistsError, FileNotFoundError: As `_refuse_flags`.
+        EvaluationError: As `_refuse_flags` and `_refuse_fits`, or if a direct arm that reads
+            concepts from the mapping table (`DrawSpec.reads_concepts`), or the perturbed arm that
+            draws as one, runs on field rows that nest in a chain (`bko.gaps.shares.nested`),
+            which it cannot draw. A direct arm without the table, or a pooled one, reads no
+            concept.
+        FileExistsError, FileNotFoundError: As `_refuse_flags` and `_refuse_fits`.
     """
     guided, direct = _arms(named, context)
     _refuse_flags(args, guided, direct=direct)
+    _refuse_fits(args, named)
     drawing = [
         *(name for name in direct if DIRECT_ARMS[name].reads_concepts),
         *(name for name in guided if name == PERTURBED_ARM),
@@ -159,6 +164,9 @@ def _score(
     candidate lines and sha256, then the fills file's `fills path=%s lines=%d sha256=%s`,
     `fills none path=%s` when no fill was kept, or `fills off` with no `--fills`; a fills file it
     cannot read back is logged as a WARNING, as a candidates file is, and the scores still go out.
+    With `--fits`, the machine is held awake for the run, each comparator fit's record goes to the
+    fits file as the fit ends, and the file's `fits path=%s lines=%d sha256=%s` is logged after
+    the candidates file's (`bko.evaluate.fit_log`).
     """
     experiment = named.experiment
     guided, direct = _arms(named, context)
@@ -168,8 +176,10 @@ def _score(
         if args.fills is None
         else FillsFile(args.fills, run=args.run, data=data.digest, frame=data.frame.name)
     )
-    after = None if fills is None else fills.write_logged
-    with nullcontext() if fills is None else fills:
+    with ExitStack() as stack:
+        _fits(args, stack)
+        stack.enter_context(nullcontext() if fills is None else fills)
+        after = None if fills is None else fills.write_logged
         if guided or direct:
             scores = _guided(
                 args, data, guided, named, context, answers, direct=direct, after=after
@@ -191,6 +201,8 @@ def _score(
     logger.info("scores rows=%d sha256=%s", text.count("\n") - 1, digest)
     if args.candidates is not None:
         log_candidates(args.candidates)
+    if args.fits is not None:
+        fit_log.log_fits(args.fits)
     if fills is None:
         logger.info("fills off")
         return text
@@ -204,6 +216,45 @@ def _score(
         else:
             logger.info("fills path=%s lines=%d sha256=%s", args.fills, *kept)
     return text
+
+
+def _fits(args: argparse.Namespace, stack: ExitStack) -> None:
+    """With `--fits`, open the fits file, hold the machine awake and set `FIT_SINK`, on `stack`."""
+    if args.fits is None:
+        return
+    power = fit_log.require_mains()
+    awake = stack.enter_context(fit_log.held_awake())
+    fits = stack.enter_context(FitsFile(args.fits, power=power, awake=awake))
+    token = FIT_SINK.set(fits.add)
+    stack.callback(FIT_SINK.reset, token)
+
+
+def _refuse_fits(args: argparse.Namespace, named: NamedRun) -> None:
+    """Refuse `--fits` where the run's bench arms do not match it, before any download.
+
+    Raises:
+        EvaluationError: If a bench arm (`bko.baselines.bench.BENCH`) runs without `--fits`,
+            `--fits` is given with none, `--fits` names a file another flag names, the
+            machine is on battery or its power cannot be read (`fit_log.require_mains`), or a
+            bench arm's environment is absent or off its lock (`fit_log.require_environments`).
+        FileExistsError, FileNotFoundError: As `bko.evaluate.rows.creatable`.
+    """
+    benches = fit_log.bench_arms(named.experiment.arms)
+    if benches and args.fits is None:
+        msg = f"--fits is required: the arms {benches} are comparators outside the lock"
+        raise EvaluationError(msg)
+    if args.fits is None:
+        return
+    if not benches:
+        msg = "--fits needs a comparator arm outside the lock"
+        raise EvaluationError(msg)
+    others = [path for path in (args.log, args.candidates, args.fills) if path is not None]
+    if any(path.resolve() == args.fits.resolve() for path in others):
+        msg = f"--fits names a file another flag names, {args.fits}"
+        raise EvaluationError(msg)
+    creatable(args.fits)
+    fit_log.require_mains()
+    fit_log.require_environments(benches)
 
 
 def log_candidates(path: Path) -> None:

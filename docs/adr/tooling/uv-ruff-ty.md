@@ -2,7 +2,7 @@
 status: accepted
 topic: tooling
 created: 2026-10-14
-updated: 2026-12-05
+updated: 2026-12-14
 ---
 # uv, ruff and ty, wrapped by a Makefile
 
@@ -51,7 +51,9 @@ We will use:
   `reproduce`, which run dataset and ontology commands outside the gate, `app`, which serves
   the Streamlit interface outside it, `video-env` and `video`, which build and run the demo
   video's environment outside the lock, `syntheval-env` and `syntheval-test`, which build and
-  test SynthEval's, and `sdnist-env` and `sdnist-test`, which build and test SDNist's.
+  test SynthEval's, `sdnist-env` and `sdnist-test`, which build and test SDNist's, and
+  `arf-env` and `arf-test` and `forest-diffusion-env` and `forest-diffusion-test`, which build
+  and test the comparator arms' environments outside the lock.
 
 ## Rationale
 

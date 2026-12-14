@@ -16,6 +16,7 @@ from bko.evaluate.direct_arms import CAPPED_ARM
 from bko.evaluate.errors import EvaluationError
 from bko.evaluate.experiment import DIRECT_ARM, REAL_ARM, Experiment
 from bko.evaluate.named_runs import NamedRun, wholes_of
+from bko.evaluate.runs_comparators import FAMILIES
 from bko.evaluate.runs_direct import E18_SHARES, E21, E22
 
 
@@ -29,6 +30,7 @@ REFERENCE: Final[Mapping[str, str]] = MappingProxyType(
     | {"e16-thin": DIRECT_ARM, "e16-empty": DIRECT_ARM}
     | {"e17-thin": DIRECT_ARM, "e17-empty": DIRECT_ARM}
     | {"e23-thin": DIRECT_ARM, "e23-empty": DIRECT_ARM, "e23-synthea": DIRECT_ARM}
+    | dict.fromkeys(FAMILIES, DIRECT_ARM)
     | {f"e18-{share}": DIRECT_ARM for share in E18_SHARES}
     | {f"e22-{name}": DIRECT_ARM for name in E22}
     | {
@@ -44,7 +46,8 @@ REFERENCE: Final[Mapping[str, str]] = MappingProxyType(
 """Each run family's reference arm, which every other arm's privacy is read against: `real`, as
 for the quota sweep, whose arms are E12's, or
 `bko-direct` for the perturbation runs, the coherent free-field runs and the composite arm's
-runs, whose arms perturb its rows or one of its variants', for the donor-limit, tree-share and
+runs, whose arms perturb its rows or one of its variants', for the tree-ensemble comparators'
+runs, whose one tool is read beside it, for the donor-limit, tree-share and
 conditional `is_a` runs, whose arms change who donates them or what they draw, and for the
 synthetic-share runs, whose comparators each read against `bko-direct`, and for the
 automatic-mapping runs, whose families change the rows it draws from;

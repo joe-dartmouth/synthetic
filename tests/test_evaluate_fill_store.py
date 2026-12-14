@@ -17,10 +17,12 @@ from typing import Any
 import pandas as pd
 import pytest
 
+from bko.baselines import bench as bench_module
+from bko.baselines.bench import BenchSpec
 from bko.baselines.fills import CURRENT_FILL
 from bko.baselines.methods import Runner
 from bko.baselines.records import Baseline
-from bko.baselines.request import Request
+from bko.baselines.request import Method, Request
 from bko.datasets.uci import UCI_FRAME
 from bko.evaluate.__main__ import main
 from bko.evaluate.errors import IdentityError
@@ -707,3 +709,20 @@ def test_a_kept_fill_at_a_later_attempt_replays_its_refusals(tmp_path, caplog):
         for arm in ("cart", "cart-replica")
     )
     assert not [m for m in caplog.messages if m.startswith("retry ")]
+
+
+BENCH_CART = BenchSpec("cart", "cpu", fit_timeout=1.0, draw_timeout=1.0, batch=1, limit=1)
+"""CART as a comparator outside the lock, for a `rows` that must not fit it."""
+
+
+def test_rows_never_fits_a_bench_arm(tmp_path, caplog, monkeypatch):
+    folder = scored(tmp_path, caplog, cart_kind(FAST_ARMS["cart"]))
+    drop_holdout(folder, 1, "cart-replica")
+    monkeypatch.setattr(bench_module, "BENCH", {Method.CART: BENCH_CART})
+    caplog.clear()
+    assert stored(tmp_path, folder, **cart_kind(fitting)) == (3, "")
+    (found,) = [r.getMessage() for r in caplog.records if r.levelno >= logging.ERROR]
+    assert found == (
+        "holdout 1's cart-replica is a comparator outside the lock with no kept fill in"
+        f" {folder / KEPT_FILLS}; rows never fits one"
+    )

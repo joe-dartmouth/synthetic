@@ -508,8 +508,13 @@ methods `row-resample`, `marginals` and `eb-marginals` are ablations of the pool
 (ADR [`research/matched-knowledge-controls`](adr/research/matched-knowledge-controls.md)). The
 row-adding methods (the comparison set, the classical synthesizers, TabDDPM, the Bayesian network,
 the label bootstrap and `hb-marginals`, a multilevel model of each column
-[`gelman-2006`][gelman-2006]) are comparators. The control `prior-shift`
-adds no rows: it scores `none`'s fit with each requested subgroup's test logits moved to the
+[`gelman-2006`][gelman-2006]) are comparators, and so are the tree-ensemble generators ARF
+[`watson-2023`][watson-2023] and ForestDiffusion
+[`jolicoeur-martineau-2023`][jolicoeur-martineau-2023], which run outside the lock at their
+authors' defaults and are read on removed-cell recall and, separately, on the fidelity of their
+rows in the removed cell (ADR
+[`research/tree-ensemble-comparators`](adr/research/tree-ensemble-comparators.md)). The control
+`prior-shift` adds no rows: it scores `none`'s fit with each requested subgroup's test logits moved to the
 subgroup's prevalence after the gap request's fill (ADR
 [`research/prior-shift-comparator`](adr/research/prior-shift-comparator.md)). AugMask
 [`kim-2026`][kim-2026], Cai and Ye's temporal method [`cai-2025`][cai-2025] and RoVTL
@@ -565,6 +570,7 @@ not a test of it.
 | [B1](EVIDENCE.md#b1-classical-baselines) | Development result |
 | [B2](EVIDENCE.md#b2-bayesian-network-baseline) | Development result |
 | [B3](EVIDENCE.md#b3-cllm-arms) | Development result |
+| [B6](EVIDENCE.md#b6-tree-ensemble-generators-on-the-diabetes-130-and-synthea-removals) | Development result |
 | [G1](EVIDENCE.md#g1-record-generation-through-the-messages-api) | Not read |
 | [G2](EVIDENCE.md#g2-direct-generation-from-the-fused-bkb) | Development result |
 | [G3](EVIDENCE.md#g3-guidance-level) | Ablation |
@@ -792,6 +798,7 @@ development reading and registers no confirmatory claim.
 [jackson-2019]: https://doi.org/10.1186/s12859-019-3002-3
 [johnson-2021]: https://doi.org/10.13026/4mxk-na84
 [johnson-2023]: https://doi.org/10.13026/dp1f-ex47
+[jolicoeur-martineau-2023]: https://arxiv.org/abs/2309.09968
 [juwara-2024]: https://doi.org/10.1016/j.patter.2024.100946
 [kallus-2019]: https://arxiv.org/abs/1902.05826
 [kazakov-2014]: https://doi.org/10.1007/s10817-013-9296-3
@@ -820,5 +827,6 @@ development reading and registers no confirmatory claim.
 [vandengoorbergh-2022]: https://doi.org/10.1093/jamia/ocac093
 [vanderbilt-2026]: https://hbiostat.org/data/
 [vcdb-nd]: https://github.com/vz-risk/VCDB
+[watson-2023]: https://arxiv.org/abs/2205.09435
 [welvaars-2023]: https://doi.org/10.1093/jamiaopen/ooad033
 [xu-2019]: https://arxiv.org/abs/1907.00503

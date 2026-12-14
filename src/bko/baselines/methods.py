@@ -9,6 +9,7 @@ from typing import Final
 import pandas as pd
 
 from bko.baselines.bayes_net import bayes_net
+from bko.baselines.bench import BENCH, bench_method
 from bko.baselines.bootstrap import label_bootstrap
 from bko.baselines.classical import cart, gaussian_copula
 from bko.baselines.controls import class_weighting, no_augmentation
@@ -42,6 +43,8 @@ METHODS: Final[Mapping[Method, Runner]] = MappingProxyType(
         Method.MARGINALS: marginals,
         Method.EB_MARGINALS: eb_marginals,
         Method.HB_MARGINALS: hb_marginals,
+        Method.ARF: bench_method(BENCH[Method.ARF]),
+        Method.FOREST_DIFFUSION: bench_method(BENCH[Method.FOREST_DIFFUSION]),
     }
 )
 """Each built method's runner; the command offers exactly these."""

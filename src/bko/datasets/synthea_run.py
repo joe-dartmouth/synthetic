@@ -24,6 +24,7 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Final
 
+from bko.core.child import child_environment
 from bko.datasets.errors import ContractError, DatasetError, UnavailableError
 from bko.datasets.fetch import UrlOpener, ensure, open_https, staging_beside
 from bko.datasets.sources import SYNTHEA_JAR, Source
@@ -186,7 +187,7 @@ def probe_version(java: Path) -> str:
             capture_output=True,
             text=True,
             stdin=subprocess.DEVNULL,
-            env=child_environment(),
+            env=child_environment(CHILD_ENVIRONMENT),
             timeout=30,
             check=False,
         )
@@ -206,12 +207,6 @@ def default_java() -> tuple[Path, str]:
     return java, probe_version(java)
 
 
-def child_environment() -> dict[str, str]:
-    """Return the environment a Java process gets: `PATH`, `HOME` and `CHILD_ENVIRONMENT`."""
-    kept = {name: os.environ[name] for name in ("PATH", "HOME") if name in os.environ}
-    return kept | dict(CHILD_ENVIRONMENT)
-
-
 def run_java(argv: Sequence[str], cwd: Path, *, timeout: float = GENERATION_TIMEOUT_SECONDS) -> int:
     """Run `argv` in `cwd` with its output in `cwd/synthea.log`, and return its exit status.
 
@@ -222,7 +217,7 @@ def run_java(argv: Sequence[str], cwd: Path, *, timeout: float = GENERATION_TIME
         result = subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true]
             list(argv),
             cwd=cwd,
-            env=child_environment(),
+            env=child_environment(CHILD_ENVIRONMENT),
             stdin=subprocess.DEVNULL,
             stdout=log,
             stderr=subprocess.STDOUT,

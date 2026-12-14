@@ -22,6 +22,7 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
+import bko.core.child as child_module
 import bko.evaluate.sdnist_reading as reading
 from bko.datasets.crc import ROOT, excerpt_records
 from bko.datasets.errors import UnavailableError
@@ -278,7 +279,7 @@ def test_the_csv_and_the_closing_line_agree(tmp_path, bench, stored, caplog):
 def test_the_script_runs_under_the_shared_runner_as_sdnist(monkeypatch):
     monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-test")
     monkeypatch.setattr(bench_runner.subprocess, "Popen", HangingPopen)
-    monkeypatch.setattr(bench_runner.os, "killpg", lambda *args: None)
+    monkeypatch.setattr(child_module.os, "killpg", lambda *args: None)
     with pytest.raises(EvaluationError, match="the SDNist script ran longer than") as raised:
         run_script(["python"])
     assert raised.value.exit_code == 2

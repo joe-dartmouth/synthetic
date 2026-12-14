@@ -50,3 +50,11 @@ class ShortfallError(BaselineError):
         self.short = short
         self.added = added
         self.baseline = baseline
+
+
+class ToolError(BaselineError):
+    """A comparator's child broke the contract: it timed out, crashed or wrote a bad event or file.
+
+    The harness never retries it (`bko.evaluate.filling.fill_arm`), so it stops the run.
+    `bko.baselines.bench` raises it.
+    """

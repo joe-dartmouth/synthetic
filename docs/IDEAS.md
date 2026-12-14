@@ -183,10 +183,11 @@ sampling from the forest's leaves, and ForestDiffusion
 diffusion or flow model.
 
 **Where it stands.** B1 runs sequential CART synthesis, the simplest tree-based synthesizer, beside
-`bko` ([`docs/EVIDENCE.md`](EVIDENCE.md#b1-classical-baselines)). Unit
-[`paper-baselines-trees`](../tasks/paper-baselines-trees.md) runs ARF and ForestDiffusion as
-comparison arms. Each resolves on Python 3.14 under a scratch copy of the lock (checked
-2026-10-28); neither has been installed or run.
+`bko` ([`docs/EVIDENCE.md`](EVIDENCE.md#b1-classical-baselines)). ARF and ForestDiffusion are
+comparator arms `arf` and `forest-diffusion`, each in its own environment outside the lock, at
+their authors' defaults (ADR
+[`research/tree-ensemble-comparators`](adr/research/tree-ensemble-comparators.md)); their runs are
+[B6](EVIDENCE.md#b6-tree-ensemble-generators-on-the-diabetes-130-and-synthea-removals).
 
 **Sources.** None in the brief or the 2-pager.
 

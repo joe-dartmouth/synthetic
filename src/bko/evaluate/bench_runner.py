@@ -8,34 +8,28 @@ group at `TIMEOUT_SECONDS`, and checks the map's shape; each reading keeps its o
 
 from __future__ import annotations
 
-import contextlib
 import json
-import os
-import signal
+import os  # ruff: ignore[unused-import]  (tests/test_evaluate_syntheval.py patches `os.killpg` here)
 import subprocess  # ruff: ignore[suspicious-subprocess-import]
 from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Final
 
+from bko.core import child
+from bko.core.child import THREADS, ChildTimeoutError, child_environment, tail
 from bko.datasets.fetch import default_data_dir
-from bko.datasets.synthea_run import child_environment
+from bko.datasets.synthea_run import CHILD_ENVIRONMENT
 from bko.evaluate.errors import EvaluationError
 
 
 type Runner = Callable[[Sequence[str]], subprocess.CompletedProcess[str]]
 """What runs the script: its argv in, the finished process, with its stderr text, out."""
 
-TAIL: Final = 20
+TAIL: Final = child.TAIL
 """The most lines of each of the script's stdout and stderr a failure names."""
 
 TIMEOUT_SECONDS: Final = 3600.0
 """The longest one fill's script may run before the reading stops it."""
-
-GRACE_SECONDS: Final = 10.0
-"""How long a stopped script's pipes may stay open before its output so far is taken as is."""
-
-THREADS: Final[dict[str, str]] = {"OMP_NUM_THREADS": "1", "VECLIB_MAXIMUM_THREADS": "1"}
-"""The thread caps the script gets, beside `child_environment`'s variables; no other is passed."""
 
 
 class ScriptTimeoutError(EvaluationError):
@@ -72,7 +66,7 @@ def bench_dir(name: str) -> Path:
 def run_script(
     argv: Sequence[str], *, tool: str, timeout: float = TIMEOUT_SECONDS
 ) -> subprocess.CompletedProcess[str]:
-    """Run `argv` in a new session with no stdin, its stdout and stderr captured as text.
+    """Run `argv` through `bko.core.child.run`, its stdout and stderr captured as text.
 
     The script gets `PATH`, `HOME`, the locale variables and `THREADS` only, so no credential
     reaches it. Past `timeout` its whole process group is killed, so no grandchild outlives it.
@@ -80,39 +74,11 @@ def run_script(
     Raises:
         ScriptTimeoutError: If it runs longer than `timeout`, with its output so far.
     """
-    with subprocess.Popen(  # ruff: ignore[subprocess-without-shell-equals-true]
-        list(argv),
-        stdin=subprocess.DEVNULL,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True,
-        env=child_environment() | THREADS,
-        start_new_session=True,
-    ) as process:
-        try:
-            stdout, stderr = process.communicate(timeout=timeout)
-        except subprocess.TimeoutExpired:
-            stdout, stderr = _stopped(process)
-            raise ScriptTimeoutError(tool, timeout, stdout, stderr) from None
-    return subprocess.CompletedProcess(list(argv), process.returncode, stdout, stderr)
-
-
-def _stopped(process: subprocess.Popen[str]) -> tuple[str, str]:
-    """Kill `process`'s group and return its output so far, waiting at most `GRACE_SECONDS`."""
-    with contextlib.suppress(ProcessLookupError, PermissionError):
-        os.killpg(process.pid, signal.SIGKILL)
+    env = child_environment({**CHILD_ENVIRONMENT, **THREADS})
     try:
-        return process.communicate(timeout=GRACE_SECONDS)
-    except subprocess.TimeoutExpired as exc:
-        process.kill()
-        return _text(exc.stdout), _text(exc.stderr)
-
-
-def _text(value: str | bytes | None) -> str:
-    """`value` as text: `TimeoutExpired` holds the partial output as bytes."""
-    if isinstance(value, bytes):
-        return value.decode("utf-8", errors="replace")
-    return value or ""
+        return child.run(argv, env=env, timeout=timeout)
+    except ChildTimeoutError as exc:
+        raise ScriptTimeoutError(tool, timeout, exc.stdout, exc.stderr) from None
 
 
 def scored(
@@ -154,8 +120,3 @@ def scored(
         msg = f"the {tool} script's metrics on {where} are not names to numbers: {found!r}"
         raise EvaluationError(msg)
     return {str(name): value for name, value in found.items()}
-
-
-def tail(text: str | None) -> str:
-    """The last `TAIL` lines of `text`."""
-    return "\n".join((text or "").splitlines()[-TAIL:])

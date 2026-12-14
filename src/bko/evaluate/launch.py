@@ -7,8 +7,8 @@ reports battery power, starts `supervise` (`bko.evaluate.supervise`), which runs
 resumes its API-caused stops, in its own session with `caffeinate` holding the machine awake
 (macOS; elsewhere it records that nothing holds it awake), sends its stdout and stderr to the run
 folder's `scores.csv` and `scores.log`, with the call log, the candidates file and the fills file
-beside them, records what it checked and ran in `launch.log`, and prints the command that watches
-the folder.
+beside them, and the fits file for a run with a comparator arm outside the lock, records what it
+checked and ran in `launch.log`, and prints the command that watches the folder.
 A rehearsal (`score --rehearse`, `bko.evaluate.rehearse`) launches the same way into the
 `rehearsal` folder inside the run's folder, which leaves the run's own folder free for the run.
 It creates the two output files exclusively before it starts the process, so two launches into one
@@ -38,8 +38,10 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Final
 
+from bko.baselines.bench import is_bench_arm
 from bko.datasets.run_folders import RUN_ID
 from bko.evaluate.errors import EvaluationError
+from bko.evaluate.named_runs import RUNS
 from bko.evaluate.resumes import raised_line, superseded
 from bko.generate.resume_guard import Raised
 
@@ -52,6 +54,7 @@ TAKEN: Final = (
     "scores.log",
     "holdout-candidates.jsonl",
     "fills.jsonl",
+    "fits.jsonl",
 )
 """The roles a run of record writes; a folder that holds any of them holds a run."""
 
@@ -270,6 +273,9 @@ def score_command(
 ) -> tuple[str, ...]:
     """The `score` command that runs `run` into `folder`, its paths absolute where given.
 
+    A run with a comparator arm outside the lock (`bko.baselines.bench.BENCH`) also writes its
+    fits file, `--fits`, which `score` requires of it and refuses of any other run.
+
     Args:
         run: The named run.
         folder: The folder its call log, candidates file and fills file go to.
@@ -296,10 +302,17 @@ def score_command(
         str(folder / "holdout-candidates.jsonl"),
         "--fills",
         str(folder / "fills.jsonl"),
+        *(["--fits", str(folder / "fits.jsonl")] if _has_bench_arm(run) else []),
         *(["--data-dir", str(data_dir.absolute())] if data_dir is not None else []),
         *(["--rehearse"] if rehearse else []),
         *(["--in-flight", str(in_flight)] if in_flight is not None else []),
     )
+
+
+def _has_bench_arm(run: str) -> bool:
+    """Whether the named run `run` has a comparator arm outside the lock; False for no such run."""
+    named = RUNS.get(run)
+    return named is not None and any(is_bench_arm(arm) for arm in named.experiment.arms)
 
 
 def check_folder(

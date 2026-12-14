@@ -241,3 +241,6 @@ scratchpad/
 # Each benchmark tool's environment, built by make <tool>-env (ADR
 # tooling/benchmark-tools-outside-the-lock)
 bench/*/.venv/
+
+# Each comparator's upstream checkout, cloned by make <tool>-env at its upstream.lock commit
+bench/*/upstream/
