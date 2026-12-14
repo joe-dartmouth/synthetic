@@ -607,6 +607,14 @@ def test_launch_passes_fills_and_refuses_a_taken_name(tmp_path):
     assert (tmp_path / "e1-5" / "fills.jsonl").read_text(encoding="utf-8") == "x"
 
 
+def test_a_resumes_score_command_keeps_its_fills_in_the_new_folder(tmp_path):
+    source = tmp_path / "e1-4" / "calls.jsonl"
+    folder = tmp_path / "e1-5"
+    command = score_command("e1", folder, resume=source)
+    assert command[command.index("--resume") + 1] == str(source.absolute())
+    assert command[command.index("--fills") + 1] == str(folder / "fills.jsonl")
+
+
 @pytest.mark.parametrize("name", TAKEN)
 def test_it_refuses_a_folder_that_already_holds_a_run(tmp_path, name):
     (tmp_path / "e1-4").mkdir()

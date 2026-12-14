@@ -186,6 +186,8 @@ def test_supervise_resumes_an_idle_stop_into_resume_1(tmp_path):
     assert _arg(second, "--resume") == str(tmp_path / "e1-4" / "calls.jsonl")
     assert second[second.index("score") + 1] == "e1"
     resumed = tmp_path / "e1-4-resume-1"
+    assert _arg(first, "--fills") == str(tmp_path / "e1-4" / "fills.jsonl")
+    assert _arg(second, "--fills") == str(resumed / "fills.jsonl")
     assert {"scores.csv", "scores.log", "launch.log"} <= {path.name for path in resumed.iterdir()}
     assert "segment=1 of=e1-4" in (resumed / "launch.log").read_text(encoding="utf-8")
     assert _lines(tmp_path) == [

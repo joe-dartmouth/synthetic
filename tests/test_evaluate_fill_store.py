@@ -407,6 +407,39 @@ def test_a_fills_file_score_cannot_read_back_is_a_warning_and_the_scores_still_g
     ]
 
 
+def test_a_fills_path_whose_directory_is_missing_is_refused_before_any_download(tmp_path):
+    ctx, opener = context(scripted(), arms=BASELINE_ARMS)
+    ctx = dataclasses.replace(ctx, experiment=BASELINE)
+    path = tmp_path / "missing" / FILLS
+    argv = ["score", "--data-dir", str(tmp_path / "data"), "--fills", str(path)]
+    out = io.StringIO()
+    assert main(argv, context=ctx, out=out) == 2
+    assert out.getvalue() == ""
+    assert opener.calls == []
+    assert not path.parent.exists()
+
+
+class StoppedError(Exception):
+    """The stop a runner raises in the middle of a run."""
+
+
+def test_a_score_stopped_after_the_fills_file_exists_logs_fills_partial(tmp_path, caplog):
+    def stopping(train: pd.DataFrame, request: Request) -> Baseline:
+        fill = CURRENT_FILL.get()
+        if fill is not None and fill.holdout == 1:
+            raise StoppedError
+        return FAST_ARMS["cart"](train, request)
+
+    ctx = rescorer(**cart_kind(stopping))
+    path = tmp_path / FILLS
+    argv = ["score", "--data-dir", str(tmp_path / "data"), "--fills", str(path)]
+    caplog.set_level(logging.INFO)
+    with pytest.raises(StoppedError):
+        main(argv, context=ctx, out=io.StringIO())
+    assert fills_warnings(caplog) == [f"fills partial path={path} holdouts=1"]
+    assert {holdout for holdout, _ in read_kept(tmp_path)} == {0}
+
+
 def test_a_fills_path_another_flag_names_is_refused_before_any_download(tmp_path):
     ctx, opener = context(scripted())
     log = tmp_path / "calls.jsonl"
@@ -540,27 +573,41 @@ def later(line: dict[str, object]) -> None:
     line["attempt"] = int(str(line["attempt"])) + 1
 
 
+def unhashed(line: dict[str, object], arm: str) -> str:
+    """The error for a kept line whose csv does not hash to its sha256."""
+    return f"holdout 1's cart csv does not hash to its sha256 {line['sha256']}"
+
+
+def unbound(line: dict[str, object], arm: str) -> str:
+    """The error for a kept line whose attempt, count or sha256 is not its `arm` line's."""
+    stored = tuple(str(line[name]) for name in ("holdout", "arm", "attempt", "added", "sha256"))
+    return f"the stored fill {stored} is not its arm line {arm!r}"
+
+
 @pytest.mark.parametrize(
     ("alter", "message"),
-    [
-        (flip, "holdout 1's cart csv does not hash to its sha256"),
-        (resealed, "the stored fill ('1', 'cart', "),
-        (later, "the stored fill ('1', 'cart', '2', "),
-    ],
+    [(flip, unhashed), (resealed, unbound), (later, unbound)],
     ids=["flipped-byte", "resealed-sha256", "attempt"],
 )
-def test_an_altered_kept_fill_exits_3(tmp_path, caplog, alter, message):
+def test_an_altered_kept_fill_exits_3(
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+    alter: Callable[[dict[str, object]], None],
+    message: Callable[[dict[str, object], str], str],
+) -> None:
     folder = scored(tmp_path, caplog, cart_kind(FAST_ARMS["cart"]))
+    altered: list[dict[str, object]] = []
 
     def edit(line: dict[str, object]) -> None:
         if (line.get("holdout"), line.get("arm")) == (1, "cart"):
             alter(line)
+            altered.append(line)
 
     edit_fills(folder, edit)
     caplog.clear()
     assert stored(tmp_path, folder, **cart_kind(fitting)) == (3, "")
     (found,) = [r.getMessage() for r in caplog.records if r.levelno >= logging.ERROR]
-    assert found.startswith(message)
+    assert found == message(altered[0], read_folder(folder).arms[1, "cart"])
     assert {holdout for holdout, _ in read_rows(tmp_path / "rows.jsonl").lines} == {0}
 
 
