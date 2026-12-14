@@ -1,8 +1,9 @@
 """The pinned downloads: where each comes from and the exact bytes it must be.
 
-A download is trusted only once its size and sha256 match the values here. This module is their one
-home (ADR `tooling/one-home-per-kind-of-statement`), so a change of upstream bytes fails closed
-until someone re-pins it on purpose.
+A download is trusted only once its size and sha256 match the values here. This module and
+`bko.datasets.sources_security`, which holds the security datasets' pins and their ontology's, are
+their one home (ADR `tooling/one-home-per-kind-of-statement`), so a change of upstream bytes fails
+closed until someone re-pins it on purpose.
 """
 
 from __future__ import annotations

@@ -14,6 +14,7 @@ from bko.evaluate.__main__ import main
 from bko.evaluate.context import Context
 from bko.evaluate.contradictions import CENSUS, CHOICES, Framed, run
 from bko.evaluate.data import Dataset
+from bko.evaluate.dataset import CATALOGUED, is_catalogued
 from bko.gaps.contradictions import KINDS
 from bko.ontology.catalog import CATALOG
 from bko.ontology.schema import Codes, FieldMapping
@@ -95,7 +96,15 @@ def test_every_catalog_name_is_a_dataset() -> None:
         "crc-ma": Dataset.CRC_MA,
         "crc-tx": Dataset.CRC_TX,
         "crc-national": Dataset.CRC_NATIONAL,
+        "nvd": Dataset.NVD,
     }
+
+
+def test_the_guard_admits_exactly_the_catalogued_datasets() -> None:
+    assert {dataset for dataset in Dataset if is_catalogued(dataset)} == {
+        Dataset(name) for name in CATALOG
+    }
+    assert {Dataset(name) for name in CATALOG} == CATALOGUED
 
 
 def test_the_choices_are_the_census_and_the_catalog() -> None:
@@ -111,6 +120,7 @@ def test_the_choices_are_the_census_and_the_catalog() -> None:
         Dataset.CRC_MA,
         Dataset.CRC_TX,
         Dataset.CRC_NATIONAL,
+        Dataset.NVD,
     )
     assert tuple(CATALOG) == (
         "support2",
@@ -121,6 +131,7 @@ def test_the_choices_are_the_census_and_the_catalog() -> None:
         "crc-ma",
         "crc-tx",
         "crc-national",
+        "nvd",
     )
 
 

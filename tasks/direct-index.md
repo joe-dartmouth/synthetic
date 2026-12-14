@@ -32,7 +32,6 @@ Landing-order constraints that are not dependencies:
 
 | Unit | Status | Depends on | Milestone |
 |---|---|---|---|
-| [`datasets-nvd-frame`](datasets-nvd-frame.md) | ready | -- | direct-method-research |
 | [`datasets-vcdb-frame`](datasets-vcdb-frame.md) | ready | -- | direct-method-research |
 
 ### Published comparisons

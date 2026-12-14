@@ -6,7 +6,7 @@ import re
 
 import pytest
 
-from bko.datasets import sources
+from bko.datasets import sources, sources_security
 from bko.datasets.sources import (
     DO,
     HPO,
@@ -19,9 +19,15 @@ from bko.datasets.sources import (
     ROBOT_JAR,
     Source,
 )
+from bko.datasets.sources_security import CWE_5_0, NVD
 
 
-PINS = tuple(value for value in vars(sources).values() if isinstance(value, Source))
+PINS = tuple(
+    value
+    for module in (sources, sources_security)
+    for value in vars(module).values()
+    if isinstance(value, Source)
+)
 
 
 def test_the_scan_finds_every_pin() -> None:
@@ -44,6 +50,8 @@ def test_the_scan_finds_every_pin() -> None:
         "nhamcs-ed-2022",
         *(f"physionet2012-{name}" for name in ("set-a", "set-b", "set-c")),
         *(f"physionet2012-outcomes-{name}" for name in ("a", "b", "c")),
+        *(f"nvd-{year}" for year in range(2016, 2024)),
+        "cwe",
     }
 
 
@@ -145,3 +153,17 @@ def test_the_nhamcs_pin_is_the_ed_file_at_nchs() -> None:
     )
     assert (NHAMCS_ED_2022.filename, NHAMCS_ED_2022.size) == ("ed2022.zip", 1_666_841)
     assert NHAMCS_ED_2022.agreement is None
+
+
+def test_the_nvd_pins_name_the_projects_dated_release() -> None:
+    for pin in NVD:
+        assert re.fullmatch(
+            r"https://github\.com/[\w.-]+/[\w.-]+/releases/download/data-nvd-\d{4}-\d{2}-\d{2}/"
+            r"nvdcve-2\.0-\d{4}\.json\.gz",
+            pin.url,
+        )
+        assert pin.url.endswith(f"/{pin.filename}")
+
+
+def test_the_cwe_pin_names_a_versioned_catalog() -> None:
+    assert re.fullmatch(r"https://cwe\.mitre\.org/data/xml/cwec_v\d+\.\d+\.xml\.zip", CWE_5_0.url)

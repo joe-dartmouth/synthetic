@@ -16,7 +16,7 @@ from bko.datasets.frames import FrameSpec
 from bko.datasets.sources import Source
 from bko.datasets.synthea_run import SyntheaRun
 from bko.datasets.uci import UCI_FRAME
-from bko.evaluate.dataset import Dataset
+from bko.evaluate.dataset import Dataset, is_catalogued
 from bko.evaluate.supported import supported_frame
 from bko.ontology.auto_tables import (
     AUTO_LEXICAL_CODES_ROWS,
@@ -134,6 +134,8 @@ def frame(dataset: Dataset) -> FrameSpec:
         RecordBuiltFrameError: For `diabetes-codes` and its row-swap variants, the TableShift
             datasets and the catalogued datasets, whose frames are built from their records.
     """
+    if is_catalogued(dataset):
+        raise _record_built(dataset)
     match dataset:
         case Dataset.UCI:
             return UCI_FRAME
@@ -152,23 +154,16 @@ def frame(dataset: Dataset) -> FrameSpec:
         ):
             variant = VARIANTS[dataset]
             return _SUPPORTED_FRAMES[dataset] if variant.supported else frame(variant.base)
-        case (
-            Dataset.DIABETES_CODES
-            | Dataset.TABLESHIFT_ID
-            | Dataset.TABLESHIFT_OOD
-            | Dataset.SUPPORT2
-            | Dataset.ACS
-            | Dataset.NHANES
-            | Dataset.NHAMCS
-            | Dataset.PHYSIONET2012
-            | Dataset.CRC_MA
-            | Dataset.CRC_TX
-            | Dataset.CRC_NATIONAL
-        ):
-            msg = f"the {dataset} frame is built from its records; load them"
-            raise RecordBuiltFrameError(msg)
+        case Dataset.DIABETES_CODES | Dataset.TABLESHIFT_ID | Dataset.TABLESHIFT_OOD:
+            raise _record_built(dataset)
         case _:
             assert_never(dataset)
+
+
+def _record_built(dataset: Dataset) -> RecordBuiltFrameError:
+    """`frame`'s refusal of `dataset`, whose frame is built from its records."""
+    msg = f"the {dataset} frame is built from its records; load them"
+    return RecordBuiltFrameError(msg)
 
 
 def field_rows(dataset: Dataset, context: Reach) -> tuple[FieldMapping, ...]:
@@ -179,6 +174,8 @@ def field_rows(dataset: Dataset, context: Reach) -> tuple[FieldMapping, ...]:
     datasets' `LAB_FIELD_ROWS`, whatever the context's; a catalogued dataset's are its entry's in
     the context's catalog. A variant's are its own, else its base's.
     """
+    if is_catalogued(dataset):
+        return context.catalog[dataset.value].rows
     match dataset:
         case Dataset.UCI:
             return context.field_rows
@@ -190,17 +187,6 @@ def field_rows(dataset: Dataset, context: Reach) -> tuple[FieldMapping, ...]:
             return DIABETES_CODES_FIELD_ROWS
         case Dataset.TABLESHIFT_ID | Dataset.TABLESHIFT_OOD:
             return LAB_FIELD_ROWS
-        case (
-            Dataset.SUPPORT2
-            | Dataset.ACS
-            | Dataset.NHANES
-            | Dataset.NHAMCS
-            | Dataset.PHYSIONET2012
-            | Dataset.CRC_MA
-            | Dataset.CRC_TX
-            | Dataset.CRC_NATIONAL
-        ):
-            return context.catalog[dataset.value].rows
         case (
             Dataset.DIABETES_SUPPORTED
             | Dataset.DIABETES_AUTO_LEXICAL
@@ -223,6 +209,8 @@ def dataset_releases(dataset: Dataset, context: Reach) -> Mapping[str, Source]:
     ontology gets its own map here (ADR `research/ontology-mapping-design`). A catalogued dataset
     reads its entry's `releases`, the context's when they are None. A variant reads its base's.
     """
+    if is_catalogued(dataset):
+        return context.catalog[dataset.value].resolved_releases(context.releases)
     match dataset:
         case (
             Dataset.UCI
@@ -233,17 +221,6 @@ def dataset_releases(dataset: Dataset, context: Reach) -> Mapping[str, Source]:
             | Dataset.TABLESHIFT_OOD
         ):
             return context.releases
-        case (
-            Dataset.SUPPORT2
-            | Dataset.ACS
-            | Dataset.NHANES
-            | Dataset.NHAMCS
-            | Dataset.PHYSIONET2012
-            | Dataset.CRC_MA
-            | Dataset.CRC_TX
-            | Dataset.CRC_NATIONAL
-        ):
-            return context.catalog[dataset.value].resolved_releases(context.releases)
         case (
             Dataset.DIABETES_SUPPORTED
             | Dataset.DIABETES_AUTO_LEXICAL

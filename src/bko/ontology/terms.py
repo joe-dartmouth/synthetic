@@ -25,6 +25,10 @@ SOC_ID: Final = "OCCO:00000008"
 """The Occupation Ontology's literal annotation that holds a class's US SOC id, such as
 `11-1011.00`."""
 
+ENTRY_KIND: Final = "cwe:entry"
+"""The literal annotation `bko.ontology.cwe` gives each CWE term: the XML element its entry is,
+`Weakness`, `Grouping` or `View`."""
+
 
 @dataclass(frozen=True, slots=True)
 class Term:

@@ -7,6 +7,7 @@ import dataclasses
 import pytest
 
 from bko.datasets import sources as pinned
+from bko.datasets import sources_security
 from bko.datasets.sources import Agreement, Source, permits_sending
 from bko.evaluate.context import Context
 from bko.evaluate.data import Dataset, load
@@ -74,8 +75,13 @@ def test_a_messages_arm_opens_on_permitted_or_open_data(tmp_path, agreement):
 
 
 def test_every_pinned_source_is_open_data():
-    sources = tuple(value for value in vars(pinned).values() if isinstance(value, Source))
-    assert {source.name for source in sources} >= {"uci-heart-disease", "uci-diabetes-130"}
+    sources = tuple(
+        value
+        for module in (pinned, sources_security)
+        for value in vars(module).values()
+        if isinstance(value, Source)
+    )
+    assert {source.name for source in sources} >= {"uci-heart-disease", "uci-diabetes-130", "cwe"}
     assert all(source.agreement is None for source in sources)
     assert all(permits_sending(source.agreement) for source in sources)
 
