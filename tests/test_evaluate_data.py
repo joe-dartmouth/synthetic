@@ -12,7 +12,7 @@ import pytest
 
 from bko.datasets.fetch import ensure
 from bko.datasets.sources import HPO, OCCO, Agreement
-from bko.datasets.sources_security import CWE_5_0
+from bko.datasets.sources_security import CWE_5_0, VERIS_VCDB
 from bko.datasets.uci import UCI_FRAME, load_uci
 from bko.evaluate.arguments import parser
 from bko.evaluate.context import Context
@@ -297,5 +297,7 @@ def test_every_dataset_reads_the_contexts_releases_or_its_own(dataset):
         assert dict(dataset_releases(dataset, context)) == {"HP": HPO}
     elif dataset is Dataset.NVD:
         assert dict(dataset_releases(dataset, context)) == {"CWE": CWE_5_0}
+    elif dataset is Dataset.VCDB:
+        assert dict(dataset_releases(dataset, context)) == {"VERIS": VERIS_VCDB}
     else:
         assert dataset_releases(dataset, context) is context.releases

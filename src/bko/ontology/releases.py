@@ -19,19 +19,21 @@ from typing import Final
 from bko.datasets.errors import ContractError
 from bko.datasets.fetch import UrlOpener, ensure
 from bko.datasets.sources import Source
-from bko.datasets.sources_security import CWE_5_0
+from bko.datasets.sources_security import CWE_5_0, VERIS_VCDB
 from bko.ontology.convert import Convert, converted
 from bko.ontology.cwe import load_cwe
 from bko.ontology.obo import load_ontology, parse_obo
 from bko.ontology.terms import Ontology
+from bko.ontology.veris import load_veris
 
 
 logger = logging.getLogger(__name__)
 
 READERS: Final[Mapping[str, Callable[[Source, Path], Ontology]]] = MappingProxyType(
-    {CWE_5_0.name: load_cwe}
+    {CWE_5_0.name: load_cwe, VERIS_VCDB.name: load_veris}
 )
-"""The reader of each release that is not OBO, by its source's name: CWE's XML catalog."""
+"""The reader of each release that is not OBO, by its source's name: CWE's XML catalog and
+VCDB's VERIS labels."""
 
 XML_SUFFIX: Final = ".xml.zip"
 """The file name ending of a zipped XML release, which no OBO reader reads."""

@@ -28,12 +28,6 @@ Landing-order constraints that are not dependencies:
 
 ## Graph and status
 
-### Datasets
-
-| Unit | Status | Depends on | Milestone |
-|---|---|---|---|
-| [`datasets-vcdb-frame`](datasets-vcdb-frame.md) | ready | -- | direct-method-research |
-
 ### Published comparisons
 
 | Unit | Status | Depends on | Milestone |

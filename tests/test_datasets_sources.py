@@ -19,7 +19,7 @@ from bko.datasets.sources import (
     ROBOT_JAR,
     Source,
 )
-from bko.datasets.sources_security import CWE_5_0, NVD
+from bko.datasets.sources_security import CWE_5_0, NVD, VCDB, VCDB_COMMIT, VERIS_VCDB
 
 
 PINS = tuple(
@@ -52,6 +52,8 @@ def test_the_scan_finds_every_pin() -> None:
         *(f"physionet2012-outcomes-{name}" for name in ("a", "b", "c")),
         *(f"nvd-{year}" for year in range(2016, 2024)),
         "cwe",
+        "vcdb",
+        "veris-vcdb",
     }
 
 
@@ -167,3 +169,12 @@ def test_the_nvd_pins_name_the_projects_dated_release() -> None:
 
 def test_the_cwe_pin_names_a_versioned_catalog() -> None:
     assert re.fullmatch(r"https://cwe\.mitre\.org/data/xml/cwec_v\d+\.\d+\.xml\.zip", CWE_5_0.url)
+
+
+def test_the_vcdb_pins_name_one_commit_of_vcdbs_repository() -> None:
+    assert re.fullmatch(r"[0-9a-f]{40}", VCDB_COMMIT)
+    assert VCDB.url == f"https://codeload.github.com/vz-risk/VCDB/tar.gz/{VCDB_COMMIT}"
+    assert VERIS_VCDB.url == (
+        f"https://raw.githubusercontent.com/vz-risk/VCDB/{VCDB_COMMIT}/vcdb-labels.json"
+    )
+    assert (VCDB.agreement, VERIS_VCDB.agreement) == (None, None)

@@ -81,7 +81,13 @@ def test_every_pinned_source_is_open_data():
         for value in vars(module).values()
         if isinstance(value, Source)
     )
-    assert {source.name for source in sources} >= {"uci-heart-disease", "uci-diabetes-130", "cwe"}
+    assert {source.name for source in sources} >= {
+        "uci-heart-disease",
+        "uci-diabetes-130",
+        "cwe",
+        "vcdb",
+        "veris-vcdb",
+    }
     assert all(source.agreement is None for source in sources)
     assert all(permits_sending(source.agreement) for source in sources)
 

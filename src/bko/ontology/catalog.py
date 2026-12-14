@@ -44,9 +44,11 @@ from bko.datasets.sources import (
     Agreement,
     Source,
 )
-from bko.datasets.sources_security import CWE_5_0, NVD
+from bko.datasets.sources_security import CWE_5_0, NVD, VCDB, VERIS_VCDB
 from bko.datasets.support2 import SUPPORT2_NAME, load_support2
 from bko.datasets.support2_frame import support2_frame
+from bko.datasets.vcdb import VCDB_NAME, load_vcdb
+from bko.datasets.vcdb_frame import vcdb_frame
 from bko.ontology.acs_rows import ACS_FIELD_ROWS, DISABILITY_ROWS
 from bko.ontology.nhamcs_rows import NHAMCS_FIELD_ROWS
 from bko.ontology.nhanes_rows import NHANES_FIELD_ROWS
@@ -54,6 +56,7 @@ from bko.ontology.nvd_rows import NVD_FIELD_ROWS
 from bko.ontology.physionet2012_rows import PHYSIONET2012_FIELD_ROWS
 from bko.ontology.schema import FieldMapping
 from bko.ontology.support2_rows import SUPPORT2_FIELD_ROWS
+from bko.ontology.vcdb_rows import VCDB_FIELD_ROWS
 
 
 class Loader(Protocol):
@@ -193,6 +196,14 @@ CATALOG: Final[Mapping[str, Catalogued]] = MappingProxyType(
             frame=nvd_frame,
             rows=NVD_FIELD_ROWS,
             releases=MappingProxyType({"CWE": CWE_5_0}),
+        ),
+        VCDB_NAME: Catalogued(
+            name=VCDB_NAME,
+            sources=(VCDB,),
+            load=load_vcdb,
+            frame=vcdb_frame,
+            rows=VCDB_FIELD_ROWS,
+            releases=MappingProxyType({"VERIS": VERIS_VCDB}),
         ),
     }
 )

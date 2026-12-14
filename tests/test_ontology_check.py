@@ -28,6 +28,7 @@ from bko.ontology.schema import (
     UnmappedCode,
 )
 from bko.ontology.terms import Ontology, Term, ancestors
+from bko.ontology.vcdb_rows import VCDB_FIELD_ROWS
 from tests._ontology_fixtures import HPO_LABELS, HPO_TEXT, MONDO_TEXT, write_obo
 
 
@@ -261,12 +262,13 @@ def _fixture_releases(tmp_path: Path) -> dict[str, Ontology]:
 _CURATED_ROWS = tuple(
     row
     for row in CHECKED_ROWS
-    if row not in {*ICD9_CODES, *ICD10CM_CODES, *OCCUPATION_CODES, *CWE_CODES}
+    if row not in {*ICD9_CODES, *ICD10CM_CODES, *OCCUPATION_CODES, *CWE_CODES, *VCDB_FIELD_ROWS}
 )
 """The checked rows but the generated code rows, which `tests/test_ontology_codes.py` and
 `tests/test_ontology_icd10cm.py` check, and
 ACS's occupation rows, whose release `tests/test_ontology_occupations.py` and the `--releases`
-tests read, and the NVD's CWE rows, which `tests/test_ontology_cwe.py` checks."""
+tests read, and the NVD's CWE rows and VCDB's variety rows, which `tests/test_ontology_cwe.py`
+and `tests/test_ontology_veris.py` check."""
 
 
 def test_the_table_agrees_with_the_fixture_releases(tmp_path: Path) -> None:

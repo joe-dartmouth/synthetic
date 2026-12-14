@@ -1,7 +1,9 @@
-"""The pinned downloads of the security datasets and their ontology: NVD's CVE feeds and CWE.
+"""The pinned downloads of the security datasets and their ontologies.
+
+They are NVD's CVE feeds and the CWE release, and VCDB's archive and its VERIS labels.
 
 The rule of `bko.datasets.sources` holds here: a download is trusted only once its size and sha256
-match the values here. ADR `research/nvd-frame` records the snapshot.
+match the values here. ADRs `research/nvd-frame` and `research/vcdb-frame` record the snapshots.
 """
 
 from __future__ import annotations
@@ -72,6 +74,37 @@ CWE_5_0: Final = Source(
     agreement=None,
 )
 """CWE 5.0 as MITRE serves it, one member `cwec_v5.0.xml`, which `bko.ontology.cwe` reads.
+
+Size and sha256 were measured from the bytes the host serves.
+"""
+
+VCDB_COMMIT: Final = "2c5d47e91c646725835bc9f7bec5b810627561ad"
+"""The VCDB repository's commit (github.com/vz-risk/VCDB) whose archive and labels are pinned."""
+
+VCDB: Final = Source(
+    name="vcdb",
+    url=f"https://codeload.github.com/vz-risk/VCDB/tar.gz/{VCDB_COMMIT}",
+    filename=f"VCDB-{VCDB_COMMIT}.tar.gz",
+    size=54_122_326,
+    sha256="addec1574ec1fd1f05d0914580b07926b375f6838a1ea7c4a1273607be131da8",
+    agreement=None,
+)
+"""The VCDB repository at `VCDB_COMMIT` as GitHub's codeload serves its gzipped tar, which
+`bko.datasets.vcdb` reads.
+
+Size and sha256 were measured from the bytes the host serves. GitHub builds the archive on
+request, so `bko.datasets.vcdb.VALIDATED_SHA256` also pins the members read, whatever the gzip.
+"""
+
+VERIS_VCDB: Final = Source(
+    name="veris-vcdb",
+    url=f"https://raw.githubusercontent.com/vz-risk/VCDB/{VCDB_COMMIT}/vcdb-labels.json",
+    filename="vcdb-labels.json",
+    size=110_482,
+    sha256="bfc97cd132c09bfdea007b4ce0bb3e5b84f252a98e3f8e53c364e3e33f0bcbd2",
+    agreement=None,
+)
+"""The VERIS labels VCDB's repository holds at `VCDB_COMMIT`, which `bko.ontology.veris` reads.
 
 Size and sha256 were measured from the bytes the host serves.
 """
