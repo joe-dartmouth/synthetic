@@ -240,15 +240,21 @@ def test_load_reads_each_feed_and_logs_the_notice_first(
     tmp_path: Path, monkeypatch, caplog
 ) -> None:
     caplog.set_level(logging.INFO)
+    feeds = (mixed(), [cve("2017-0001", **KEV)])
     records = _load(
         tmp_path,
         monkeypatch,
-        (2016, feed_text(*mixed())),
-        (2017, feed_text(cve("2017-0001", **KEV))),
+        (2016, feed_text(*feeds[0])),
+        (2017, feed_text(*feeds[1])),
     )
     assert len(records) == 11
     assert records.index[-1] == 201700000001
     assert caplog.messages[0] == f"notice dataset=nvd {NOTICE}"
+    first, second = (hashlib.sha256(feed_text(*items).encode()).hexdigest() for items in feeds)
+    assert [m for m in caplog.messages if m.startswith("feed ")] == [
+        f"feed dataset=nvd source=nvd-2016-0 year=2016 records=10 json_sha256={first}",
+        f"feed dataset=nvd source=nvd-2017-1 year=2017 records=1 json_sha256={second}",
+    ]
     check_records(records, nvd_frame(records))
 
 

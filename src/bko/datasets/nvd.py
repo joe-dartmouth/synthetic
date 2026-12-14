@@ -349,8 +349,9 @@ def feed_year(source: Source) -> int:
 def load_nvd(data_dir: Path, *, sources: Sequence[Source]) -> pd.DataFrame:
     """Load the frame records from the verified snapshots of the feeds in `sources`.
 
-    This never fetches; `bko.datasets.fetch.ensure` does. Logs the NVD's `NOTICE` first. The
-    records do not depend on the order of `sources`.
+    This never fetches; `bko.datasets.fetch.ensure` does. Logs the NVD's `NOTICE` first, then
+    one `feed` line per feed: its source, year, raw record count and JSON sha256. The records do
+    not depend on the order of `sources`.
 
     Raises:
         ValueError: If `sources` is empty.
@@ -382,7 +383,16 @@ def load_nvd(data_dir: Path, *, sources: Sequence[Source]) -> pd.DataFrame:
             msg = f"{source.name}: its JSON is not UTF-8 text: {exc}"
             raise ContractError(msg) from exc
         del body
-        feeds.append(parse_feed(text, year=year))
+        feed = parse_feed(text, year=year)
+        logger.info(
+            "feed dataset=%s source=%s year=%d records=%d json_sha256=%s",
+            NVD_NAME,
+            source.name,
+            year,
+            len(feed),
+            found,
+        )
+        feeds.append(feed)
     raw = pd.concat(feeds)
     if raw.index.has_duplicates:
         msg = f"{raw['cve'].iloc[int(raw.index.duplicated().argmax())]} is listed in two feeds"
