@@ -6,8 +6,9 @@ with a call in flight is what the checks here prevent: the command refuses to st
 reports battery power, starts `supervise` (`bko.evaluate.supervise`), which runs `score` and
 resumes its API-caused stops, in its own session with `caffeinate` holding the machine awake
 (macOS; elsewhere it records that nothing holds it awake), sends its stdout and stderr to the run
-folder's `scores.csv` and `scores.log`, with the call log and the candidates file beside them,
-records what it checked and ran in `launch.log`, and prints the command that watches the folder.
+folder's `scores.csv` and `scores.log`, with the call log, the candidates file and the fills file
+beside them, records what it checked and ran in `launch.log`, and prints the command that watches
+the folder.
 A rehearsal (`score --rehearse`, `bko.evaluate.rehearse`) launches the same way into the
 `rehearsal` folder inside the run's folder, which leaves the run's own folder free for the run.
 It creates the two output files exclusively before it starts the process, so two launches into one
@@ -45,7 +46,13 @@ from bko.generate.resume_guard import Raised
 
 logger = logging.getLogger(__name__)
 
-TAKEN: Final = ("calls.jsonl", "scores.csv", "scores.log", "holdout-candidates.jsonl")
+TAKEN: Final = (
+    "calls.jsonl",
+    "scores.csv",
+    "scores.log",
+    "holdout-candidates.jsonl",
+    "fills.jsonl",
+)
 """The roles a run of record writes; a folder that holds any of them holds a run."""
 
 REHEARSAL: Final = "rehearsal"
@@ -180,8 +187,8 @@ def launch(  # ruff: ignore[too-many-arguments]
             `RUN_ID`, `rehearse` is given with `resume`, `resume` is not a file, lies inside the
             folder or is `superseded` under `root`, the machine
             reports battery power, or on macOS its power cannot be read, the folder already holds
-            the call log, the scores, their log or the candidates file, the output files cannot
-            be claimed, or the process cannot start.
+            the call log, the scores, their log, the candidates file or the fills file, the
+            output files cannot be claimed, or the process cannot start.
         OSError: If `launch.log`'s first lines cannot be written; the claimed files are removed
             first. A failure to write the `pid=` line after the process started is logged as a
             WARNING instead, and the launch is reported started.
@@ -265,7 +272,7 @@ def score_command(
 
     Args:
         run: The named run.
-        folder: The folder its call log and candidates file go to.
+        folder: The folder its call log, candidates file and fills file go to.
         data_dir: The data root, or None for `score`'s default.
         rehearse: Rehearse the run on canned replies.
         resume: The call log of a stopped run to resume, or None.
@@ -287,6 +294,8 @@ def score_command(
         str(folder / "calls.jsonl"),
         "--candidates",
         str(folder / "holdout-candidates.jsonl"),
+        "--fills",
+        str(folder / "fills.jsonl"),
         *(["--data-dir", str(data_dir.absolute())] if data_dir is not None else []),
         *(["--rehearse"] if rehearse else []),
         *(["--in-flight", str(in_flight)] if in_flight is not None else []),

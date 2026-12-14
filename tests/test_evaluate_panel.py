@@ -36,7 +36,8 @@ from bko.evaluate.classifier import (
 from bko.evaluate.context import Context
 from bko.evaluate.errors import EvaluationError, IdentityError
 from bko.evaluate.experiment import Experiment, Removal
-from bko.evaluate.panel import StoredBaseline, admitted
+from bko.evaluate.fill_store import StoredBaseline
+from bko.evaluate.panel import admitted
 from bko.evaluate.rows import compare_holdout
 from bko.evaluate.rows_read import read_rows
 from bko.evaluate.run_folder import _extends, read_folder
@@ -384,7 +385,7 @@ def test_panel_refuses_a_store_of_another_folder(tmp_path, caplog, field, value,
 
 def test_a_stored_baseline_refuses_outside_a_fill(tmp_path, caplog):
     folder, store = folder_and_store(tmp_path, caplog, MIXED, MIXED_ARMS)
-    stored = StoredBaseline("smote", read_rows(store), read_folder(folder))
+    stored = StoredBaseline("smote", read_rows(store).lines, read_folder(folder))
     with pytest.raises(EvaluationError, match="inside a harness fill"):
         stored(pd.DataFrame(), Request(frame=UCI_FRAME))
 

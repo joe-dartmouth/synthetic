@@ -18,6 +18,7 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Final, cast
 
+from bko.baselines.fills import Fill
 from bko.datasets.cells import UNDERREPRESENTED_BELOW
 from bko.evaluate.data import Data
 from bko.evaluate.errors import IdentityError
@@ -29,6 +30,11 @@ from bko.gaps.quota import QuotaRule
 
 SCORES_LOG: Final = "scores.log"
 CANDIDATES: Final = "holdout-candidates.jsonl"
+KEPT_FILLS: Final = "fills.jsonl"
+"""The fills `score --fills` keeps (`bko.evaluate.fill_store`)."""
+
+REPLICA: Final = "-replica"
+"""The suffix of a replica fill's arm."""
 
 BKO: Final = frozenset({*PAID_ARMS, *DIRECT_ARMS})
 """The arms whose rows a candidates file holds."""
@@ -105,7 +111,7 @@ class Folder:
     def bko_fills(self) -> list[tuple[str, str, str]]:
         """Each BKO fill the `experiment` line asks for: its `arm` line's arm, its arm and fill."""
         gaps = [(arm, arm, "gap") for arm in self.listed("arms")]
-        copy = [(f"{arm}-replica", arm, "replica") for arm in self.listed("replica")]
+        copy = [(f"{arm}{REPLICA}", arm, "replica") for arm in self.listed("replica")]
         return [fill for fill in (*gaps, *copy) if fill[1] in BKO]
 
     def listed(self, key: str) -> list[str]:
@@ -226,8 +232,13 @@ def fields(line: str) -> re.Match[str]:
 
 
 def base(arm: str) -> str:
-    """An `arm` line's arm without a replica fill's `-replica` suffix."""
-    return arm.removesuffix("-replica")
+    """An `arm` line's arm without a replica fill's `REPLICA` suffix."""
+    return arm.removesuffix(REPLICA)
+
+
+def fill_key(name: str, fill: Fill) -> tuple[int, str]:
+    """The holdout and `arm` line arm of `name`'s `fill`: `name`, with `REPLICA` on a replica."""
+    return fill.holdout, name if fill.kind == "gap" else f"{name}{REPLICA}"
 
 
 def check_folders(
@@ -333,7 +344,7 @@ def _complete(folder: Folder) -> None:
         msg = f"{where} logs split lines for {len(folder.splits)} holdouts, not its experiment"
         msg += f" line's {holdouts}"
         raise IdentityError(msg)
-    expected = {*folder.listed("arms"), *(f"{arm}-replica" for arm in folder.listed("replica"))}
+    expected = {*folder.listed("arms"), *(f"{arm}{REPLICA}" for arm in folder.listed("replica"))}
     for holdout in sorted(folder.splits):
         found = {arm for seed, arm in folder.arms if seed == holdout}
         if found != expected:

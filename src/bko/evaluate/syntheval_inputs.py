@@ -25,7 +25,7 @@ from bko.evaluate.errors import IdentityError
 from bko.evaluate.experiment import Experiment
 from bko.evaluate.prepare import prepared, split_line
 from bko.evaluate.rows_read import Rows, frame_of
-from bko.evaluate.run_folder import Folder
+from bko.evaluate.run_folder import REPLICA, Folder
 
 
 METRICS: Final[Mapping[str, Mapping[str, object]]] = MappingProxyType(
@@ -42,9 +42,6 @@ METRICS: Final[Mapping[str, Mapping[str, object]]] = MappingProxyType(
 )
 """The metric set: the keyword dictionary Lautrup et al.'s code passes to `SynthEval.evaluate` at
 commit `a07cd9c007b58bee37b0837cfdc65252303afadc` (`experiments/auxiliaries/03_baselines.py`)."""
-
-REPLICA: Final = "-replica"
-"""The suffix of a replica fill's arm."""
 
 INPUTS: Final = ("real.csv", "test.csv", "synthetic.csv", "metrics.json")
 """The files `export` writes, in the order it writes them."""

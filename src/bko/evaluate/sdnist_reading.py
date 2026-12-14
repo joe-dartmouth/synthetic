@@ -37,9 +37,9 @@ from bko.evaluate.errors import EvaluationError, IdentityError
 from bko.evaluate.experiment import DIRECT_ARM
 from bko.evaluate.provenance import log_versions
 from bko.evaluate.rows_read import bind, read_rows
-from bko.evaluate.run_folder import Folder, read_folder
+from bko.evaluate.run_folder import REPLICA, Folder, read_folder
 from bko.evaluate.scoring import data_dir
-from bko.evaluate.syntheval_inputs import REPLICA, SynthevalFill, fills
+from bko.evaluate.syntheval_inputs import SynthevalFill, fills
 
 
 logger = logging.getLogger("bko.evaluate")

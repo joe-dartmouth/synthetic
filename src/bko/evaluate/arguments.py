@@ -61,6 +61,12 @@ def parser(description: str | None) -> argparse.ArgumentParser:
         help="the file to create for every candidate the BKO arms generate; it must not exist",
     )
     scoring.add_argument(
+        "--fills",
+        type=Path,
+        default=None,
+        help="the file to create for every fill a kept arm draws; it must not exist",
+    )
+    scoring.add_argument(
         "--in-flight",
         type=in_flight,
         default=IN_FLIGHT,

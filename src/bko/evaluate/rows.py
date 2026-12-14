@@ -74,16 +74,18 @@ class RowsFile:
     """A store being written, created on the first holdout it stores, mode 0600 and `O_EXCL`.
 
     Creating it lazily keeps a folder refused before any holdout passes from leaving a store.
+    Its log lines start with its `label`: `rows` for a `rows` store, `fills` for a fills file
+    (`bko.evaluate.fill_store`).
     """
 
-    def __init__(self, path: Path, header: Mapping[str, object]) -> None:
+    def __init__(self, path: Path, header: Mapping[str, object], *, label: str = "rows") -> None:
         """Hold `header` for the store at `path`, which `creatable` checks now.
 
         Raises:
             FileExistsError, FileNotFoundError: As `creatable`.
         """
         creatable(path)
-        self.path, self._header = path, header
+        self.path, self._header, self.label = path, header, label
         self._file: TextIO | None = None
         self._written: set[tuple[int, str]] = set()
         self.holdouts = 0
@@ -103,12 +105,12 @@ class RowsFile:
         error: BaseException | None,
         trace: TracebackType | None,
     ) -> None:
-        """Close the store; on an error, log the `rows partial` WARNING if it was created."""
+        """Close the store; on an error, log the `<label> partial` WARNING if it was created."""
         if self._file is None:
             return
         self._file.close()
         if error is not None:
-            logger.warning("rows partial path=%s holdouts=%d", self.path, self.holdouts)
+            logger.warning("%s partial path=%s holdouts=%d", self.label, self.path, self.holdouts)
 
     def open(self) -> TextIO:
         """The store's file, created with its header, synced with its directory, on first use.
@@ -141,7 +143,7 @@ class RowsFile:
         """Append every fill of `holdout` in one write, then flush and sync; return how many.
 
         Every line is built and checked before any is written, and a fill counts as stored only
-        once the sync returns. Each fill's `rows ... matches_arm=true` line is logged after it.
+        once the sync returns. Each fill's `<label> ... matches_arm=true` line is logged after it.
 
         Args:
             holdout: The holdout's seed.
@@ -171,7 +173,8 @@ class RowsFile:
         self.holdouts += 1
         for line in lines:
             logger.info(
-                "rows holdout=%d arm=%s added=%d sha256=%s matches_arm=true",
+                "%s holdout=%d arm=%s added=%d sha256=%s matches_arm=true",
+                self.label,
                 holdout,
                 line["arm"],
                 line["added"],

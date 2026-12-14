@@ -104,7 +104,7 @@ The harness drains each arm after the gap fills and, for a replica arm, after th
 and writes them per holdout as `Source.CANDIDATES` and `Source.REPLICA_CANDIDATES` scores."""
 
 
-def run(
+def run(  # ruff: ignore[too-many-arguments]  (the per-holdout hooks beside the run's inputs)
     records: pd.DataFrame,
     experiment: Experiment,
     arms: Mapping[str, Runner] = ARMS,
@@ -112,6 +112,7 @@ def run(
     models: Mapping[Model, Factory] = MODELS,
     drains: Mapping[str, Drain] = MappingProxyType({}),
     on_holdout: Callable[[], None] | None = None,
+    after: Callable[[int, Logged], None] | None = None,
     frame: FrameSpec,
     held: frozenset[int] | None = None,
     rows: Sequence[FieldMapping],
@@ -119,7 +120,8 @@ def run(
 ) -> list[Score]:
     """Score every arm of `experiment` on each of its holdouts of `records`, a dataset of `frame`.
 
-    `on_holdout` is called after each holdout, so a caller can stop the run between holdouts.
+    `on_holdout` is called after each holdout, so a caller can stop the run between holdouts;
+    `after`, before it, gets the holdout's seed and its `Logged` (`bko.evaluate.fill_store`).
     `held` names the test records every holdout holds out (`bko.evaluate.data.records_split`);
     None splits each holdout by its seed. `rows` are the dataset's field rows and `source_name` its
     source name, which `score_holdout` reads.
@@ -147,6 +149,7 @@ def run(
     for done, seed in enumerate(experiment.holdout_seeds, start=1):
         started = time.perf_counter()
         parts = records_split(records, held=held, seed=seed, axes=frame.cell_axes)
+        logged = Logged()
         scores += score_holdout(
             parts,
             experiment,
@@ -154,11 +157,14 @@ def run(
             models=models,
             drains=drains,
             frame=frame,
+            logged=logged,
             rows=rows,
             source_name=source_name,
         )
         elapsed = time.perf_counter() - started
         logger.info("holdout=%d done=%d/%d seconds=%.1f", seed, done, total, elapsed)
+        if after is not None:
+            after(seed, logged)
         if on_holdout is not None:
             on_holdout()
     _tally_undefined(scores, total)

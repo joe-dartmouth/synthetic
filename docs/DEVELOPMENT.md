@@ -357,8 +357,8 @@ spends nothing. Inside `.venv`, writing to the run's folder under the gitignored
 ([Runs](#runs)):
 
     mkdir -p runs/<run-id>
-    test ! -e runs/<run-id>/calls.jsonl && test ! -e runs/<run-id>/holdout-candidates.jsonl && test ! -e runs/<run-id>/scores.csv && test ! -e runs/<run-id>/scores.log && uv run --no-sync python -m bko.evaluate score --log runs/<run-id>/calls.jsonl --candidates runs/<run-id>/holdout-candidates.jsonl [--data-dir <dir>] > runs/<run-id>/scores.csv 2> runs/<run-id>/scores.log
-    mkdir -p runs/<run-id>-replay && test ! -e runs/<run-id>-replay/calls.jsonl && test ! -e runs/<run-id>-replay/holdout-candidates.jsonl && test ! -e runs/<run-id>-replay/scores.csv && test ! -e runs/<run-id>-replay/scores.log && uv run --no-sync python -m bko.evaluate score --replay runs/<run-id>/calls.jsonl --log runs/<run-id>-replay/calls.jsonl --candidates runs/<run-id>-replay/holdout-candidates.jsonl [--data-dir <dir>] > runs/<run-id>-replay/scores.csv 2> runs/<run-id>-replay/scores.log
+    test ! -e runs/<run-id>/calls.jsonl && test ! -e runs/<run-id>/holdout-candidates.jsonl && test ! -e runs/<run-id>/fills.jsonl && test ! -e runs/<run-id>/scores.csv && test ! -e runs/<run-id>/scores.log && uv run --no-sync python -m bko.evaluate score --log runs/<run-id>/calls.jsonl --candidates runs/<run-id>/holdout-candidates.jsonl --fills runs/<run-id>/fills.jsonl [--data-dir <dir>] > runs/<run-id>/scores.csv 2> runs/<run-id>/scores.log
+    mkdir -p runs/<run-id>-replay && test ! -e runs/<run-id>-replay/calls.jsonl && test ! -e runs/<run-id>-replay/holdout-candidates.jsonl && test ! -e runs/<run-id>-replay/fills.jsonl && test ! -e runs/<run-id>-replay/scores.csv && test ! -e runs/<run-id>-replay/scores.log && uv run --no-sync python -m bko.evaluate score --replay runs/<run-id>/calls.jsonl --log runs/<run-id>-replay/calls.jsonl --candidates runs/<run-id>-replay/holdout-candidates.jsonl --fills runs/<run-id>-replay/fills.jsonl [--data-dir <dir>] > runs/<run-id>-replay/scores.csv 2> runs/<run-id>-replay/scores.log
     uv run --no-sync python -m bko.evaluate compare [<run>] runs/<run-id>/scores.csv [--candidate <arm>] [--beside <scores> [--beside-arm <arm>]]
 
 `score` and `compare` take an optional run name before their other arguments, as in
@@ -368,13 +368,17 @@ takes it after the run id, and there it defaults to the run id's entry. A named 
 `bko.datasets.run_folders.RUN_ID`: `<entry>-<n>` with an optional suffix (ADR
 [`tooling/run-folders`](adr/tooling/run-folders.md)).
 
+`--fills` names the file that keeps each fill a kept arm draws, one line per fill; ADR
+[`research/rebuilt-rows-store`](adr/research/rebuilt-rows-store.md) says which arms are kept. The
+file appears only when a kept arm draws, so a run with no such arm leaves none.
+
 The run `g2` spends nothing: in place of the BKO arms it runs the direct arm `bko-direct`
 (`bko.evaluate.direct`), which draws each request's rows from the fused BKB, seeded by the
 request's seed (ADR [`research/bkb-direct-generation`](adr/research/bkb-direct-generation.md)). It
 makes no call log, so it refuses `--log`, `--replay`, `--resume` and `--rehearse`, requires
 `--candidates`, whose lines carry a null `call`, and is judged by no criterion:
 
-    mkdir -p runs/<run-id> && test ! -e runs/<run-id>/holdout-candidates.jsonl && test ! -e runs/<run-id>/scores.csv && test ! -e runs/<run-id>/scores.log && uv run --no-sync python -m bko.evaluate score g2 --candidates runs/<run-id>/holdout-candidates.jsonl [--data-dir <dir>] > runs/<run-id>/scores.csv 2> runs/<run-id>/scores.log </dev/null
+    mkdir -p runs/<run-id> && test ! -e runs/<run-id>/holdout-candidates.jsonl && test ! -e runs/<run-id>/fills.jsonl && test ! -e runs/<run-id>/scores.csv && test ! -e runs/<run-id>/scores.log && uv run --no-sync python -m bko.evaluate score g2 --candidates runs/<run-id>/holdout-candidates.jsonl --fills runs/<run-id>/fills.jsonl [--data-dir <dir>] > runs/<run-id>/scores.csv 2> runs/<run-id>/scores.log </dev/null
 
 Its stderr carries, from logger `bko.evaluate.direct`, a
 `direct arm=%s holdout=%d fill=%s seed=%d outcome=%s %s` line per attempt (the attempt's counts
@@ -405,7 +409,7 @@ group, or after widening either label). A component of
 its concepts above `bko.generate.logic.MAX_COMPONENT` exits 2 once the releases load, before any
 arm fits:
 
-    mkdir -p runs/<run-id> && test ! -e runs/<run-id>/holdout-candidates.jsonl && test ! -e runs/<run-id>/scores.csv && test ! -e runs/<run-id>/scores.log && uv run --no-sync python -m bko.evaluate score e9-thina --candidates runs/<run-id>/holdout-candidates.jsonl [--data-dir <dir>] > runs/<run-id>/scores.csv 2> runs/<run-id>/scores.log </dev/null
+    mkdir -p runs/<run-id> && test ! -e runs/<run-id>/holdout-candidates.jsonl && test ! -e runs/<run-id>/fills.jsonl && test ! -e runs/<run-id>/scores.csv && test ! -e runs/<run-id>/scores.log && uv run --no-sync python -m bko.evaluate score e9-thina --candidates runs/<run-id>/holdout-candidates.jsonl --fills runs/<run-id>/fills.jsonl [--data-dir <dir>] > runs/<run-id>/scores.csv 2> runs/<run-id>/scores.log </dev/null
 
 The no-mapping direct arm `bko-nomap` draws as `bko-direct` does with an empty mapping table (ADR
 [`research/no-mapping-ablation`](adr/research/no-mapping-ablation.md)); the control runs
@@ -526,7 +530,7 @@ A run with neither a BKO arm nor the direct arm, such as `b1-uci`, `b1-synthea`,
 and writes no candidates file, so it refuses `--log`, `--candidates`, `--replay`, `--resume` and
 `--rehearse`:
 
-    mkdir -p runs/<run-id> && test ! -e runs/<run-id>/scores.csv && test ! -e runs/<run-id>/scores.log && uv run --no-sync python -m bko.evaluate score <run> [--data-dir <dir>] > runs/<run-id>/scores.csv 2> runs/<run-id>/scores.log </dev/null
+    mkdir -p runs/<run-id> && test ! -e runs/<run-id>/fills.jsonl && test ! -e runs/<run-id>/scores.csv && test ! -e runs/<run-id>/scores.log && uv run --no-sync python -m bko.evaluate score <run> --fills runs/<run-id>/fills.jsonl [--data-dir <dir>] > runs/<run-id>/scores.csv 2> runs/<run-id>/scores.log </dev/null
 
 `compare <run> runs/<run-id>/scores.csv --candidate <arm>` reads each new method in turn, and
 `--beside` reads it beside another run's arm.
@@ -615,6 +619,12 @@ output folder is `runs/<run-id>-rows`, `<run-id>` and `<run>` the folder and nam
 
     mkdir runs/<run-id>-rows && test ! -e runs/<run-id>-rows/scores.csv && env VECLIB_MAXIMUM_THREADS=1 OMP_NUM_THREADS=1 uv run --no-sync python -m bko.evaluate rows <run> --folder runs/<run-id> --rows runs/<run-id>-rows/rows.jsonl > runs/<run-id>-rows/scores.csv 2> runs/<run-id>-rows/scores.log </dev/null
 
+When the folder holds `fills.jsonl`, `rows` reads each kept fill from it and fits no synthesizer
+for it. A fill binds when its sha256 equals its `arm` line's; a fill that differs, or a header
+naming another run, data digest or frame, exits 3. `rows` draws only a holdout and arm the file
+holds no line for, so a folder with no `fills.jsonl` draws every fill. A kept partial fill is
+stored at its `arm` line's attempt and row count.
+
 It runs `shared`'s identity checks (`rescore`) and, on each holdout, the strict check 7 (ADR
 [`research/shared-test-split-reading`](adr/research/shared-test-split-reading.md)); a holdout that
 fails a check exits 3 before its rows are written. The store is created when the first holdout
@@ -622,13 +632,21 @@ passes, so a run refused before then leaves none; a later refusal leaves the hol
 before it, which a reader refuses as incomplete (ADR
 [`research/rebuilt-rows-store`](adr/research/rebuilt-rows-store.md)). Exit codes are `shared`'s;
 a `--rows` path that exists, or whose directory does not, exits 2 before any file is read. A
-partial replica is re-drawn through the harness's own fill, so its rows hash to its `arm` line's
-sha256 and the draw's `shortfall` lines are logged again. The
-panel's shortfall WARNING lines are not reproduced, because a stored fill does not run the
-generator again.
+partial replica the folder's `fills.jsonl` does not hold is re-drawn through the harness's own
+fill, so its rows hash to its `arm` line's sha256 and the draw's `shortfall` lines are logged
+again; a kept partial fill logs none. The panel's shortfall WARNING lines are not reproduced,
+because a stored fill does not run the generator again.
 
-Its `scores.log` holds `shared`'s lines and these, at INFO unless named:
+Its `scores.log` holds `shared`'s lines, less a kept fill's `shortfall` lines and `retry`
+WARNINGs, and these, at INFO unless named:
 
+- `rows fills path=%s lines=%d sha256=%s`, first, when the folder holds `fills.jsonl`: its path,
+  the fill lines read and the sha256 of the bytes read; `rows fills none path=%s` when it does
+  not.
+- `rows source holdout=%d arm=%s from=kept|drawn`, per kept arm's fill, at its first attempt:
+  whether `rows` read the fill from `fills.jsonl` or drew it.
+- `replay holdout=%d arm=%s attempt=%d`, per attempt before a kept fill's logged one, which the
+  run refused.
 - `rows folder=%s run=%s holdouts=%d started_utc=%s pid=%d`, once, before the first holdout.
 - `rows differing holdout=%d key=%s ours=%s theirs=%s`, per replica `quality` or
   `column-pair-trends` row that differs on a holdout training on more than 50,000 rows, which the
@@ -639,8 +657,11 @@ Its `scores.log` holds `shared`'s lines and these, at INFO unless named:
 - `rows holdout=%d stored=%d differing=%d subsampled=true|false`, per holdout: the fill lines
   stored, the `rows differing` lines logged, and whether the holdout trains on more than 50,000
   rows.
-- `rows done holdouts=%d stored=%d sha256=%s`, last, once the store is closed: the holdouts and
-  fill lines stored, and the store's sha256.
+- `rows done holdouts=%d stored=%d sha256=%s`, once the store is closed: the holdouts and fill
+  lines stored, and the store's sha256.
+- `rows fills used kept=%d drawn=%d unused=%d`, last: the kept arms' fills read from
+  `fills.jsonl`, those drawn, and the file's lines never read, at WARNING when any is unread, as
+  a fills file of other holdouts or arms leaves.
 - `rows partial path=%s holdouts=%d`, at WARNING, when the run stops after the store exists: the
   holdouts stored before the stop.
 
@@ -698,7 +719,7 @@ each and sent live again. The new run's `carried_usd` holds their spend plus wha
 log itself carried, at any in-flight, so the ceiling reads the whole run. `launch --resume` runs
 this command under the paid-run protocol below; by hand it reads:
 
-    test -e runs/<last-segment>/calls.jsonl && mkdir -p runs/<new-run-id> && test ! -e runs/<new-run-id>/calls.jsonl && test ! -e runs/<new-run-id>/holdout-candidates.jsonl && test ! -e runs/<new-run-id>/scores.csv && test ! -e runs/<new-run-id>/scores.log && uv run --no-sync python -m bko.evaluate score <run> --resume runs/<last-segment>/calls.jsonl [--ceiling <usd>] --log runs/<new-run-id>/calls.jsonl --candidates runs/<new-run-id>/holdout-candidates.jsonl > runs/<new-run-id>/scores.csv 2> runs/<new-run-id>/scores.log
+    test -e runs/<last-segment>/calls.jsonl && mkdir -p runs/<new-run-id> && test ! -e runs/<new-run-id>/calls.jsonl && test ! -e runs/<new-run-id>/holdout-candidates.jsonl && test ! -e runs/<new-run-id>/fills.jsonl && test ! -e runs/<new-run-id>/scores.csv && test ! -e runs/<new-run-id>/scores.log && uv run --no-sync python -m bko.evaluate score <run> --resume runs/<last-segment>/calls.jsonl [--ceiling <usd>] --log runs/<new-run-id>/calls.jsonl --candidates runs/<new-run-id>/holdout-candidates.jsonl --fills runs/<new-run-id>/fills.jsonl > runs/<new-run-id>/scores.csv 2> runs/<new-run-id>/scores.log
 
 `<last-segment>` is the folder of the run's last segment: a supervised run that resumed its own
 stops wrote `<run-id>-resume-<k>` folders, and the stop to resume is in the highest `k`'s log.
@@ -775,9 +796,9 @@ to an absolute path; it defaults to `runs/` beside the code, and an empty value 
 launched from a frozen worktree, with `PYTHONPATH=<worktree>/src`, passes the main checkout's
 `runs/` as `--runs-dir`, because the worktree holds no `runs/`. It refuses a run id that is not a
 run of record (`RUN_ID`) of `<run>`'s entry, a run with no BKO arm, a folder that already holds
-`calls.jsonl`, `scores.csv`, `scores.log` or `holdout-candidates.jsonl`, and a machine that reports
-battery power or, on macOS, whose power `pmset -g batt` cannot read (elsewhere it cannot check and
-records `power=unchecked`). Otherwise it creates `scores.csv` and `scores.log` exclusively, so a
+`calls.jsonl`, `scores.csv`, `scores.log`, `holdout-candidates.jsonl` or `fills.jsonl`, and a
+machine that reports battery power or, on macOS, whose power `pmset -g batt` cannot read
+(elsewhere it cannot check and records `power=unchecked`). Otherwise it creates `scores.csv` and `scores.log` exclusively, so a
 second launch into the folder refuses, appends the launch line (`run=`, `dry_run=`, `rehearse=`,
 `resume=`), for a raised ceiling a `ceiling=%.4f stop=%s usd=%.4f live_usd=%.4f holdouts=%d
 projected_usd=%.4f` line (the ceiling it accepted and the stopped log's spend and projection), the
@@ -785,8 +806,8 @@ power reading, the keep-awake and the command to `launch.log`, and starts `super
 --retries R --runs-dir <runs>` in its own session, held awake by `caffeinate -i -s` on macOS, with
 stdout and stderr in those two files; `--data-dir` is forwarded as an absolute path, and
 `--in-flight` when given. `supervise` is internal to `launch`: it runs `score <run> --log
-<folder>/calls.jsonl --candidates <folder>/holdout-candidates.jsonl` as its child, with the same
-stdout and stderr (supervision, below). It appends the process id to `launch.log` as `pid=` and
+<folder>/calls.jsonl --candidates <folder>/holdout-candidates.jsonl --fills <folder>/fills.jsonl`
+as its child, with the same stdout and stderr (supervision, below). It appends the process id to `launch.log` as `pid=` and
 prints the command that watches the folder (`tail -f <runs>/<run-id>/scores.log`, its path absolute;
 for `--rehearse`, `tail -f <runs>/<run-id>/rehearsal/scores.log`). When the process cannot start it
 appends `error=<type>: <message>` and then removes the two files; it also removes them when
@@ -1105,7 +1126,18 @@ start or the supervisor cannot run.
   `holdout` line with the progress and seconds, then the CSV's row count and sha256 and a
   `candidates path=%s lines=%d sha256=%s` line for the candidates file it wrote, read in chunks
   after the scores are rendered (a file it cannot read gets a `candidates path=%s unread error=%s:
-  %s` WARNING, and the scores still go to stdout). It also logs
+  %s` WARNING, and the scores still go to stdout). With `--fills` it logs a
+  `fills holdout=%d arm=%s added=%d sha256=%s matches_arm=true` line per kept fill, once its
+  holdout's lines are synced to disk, and, after the candidates line, a
+  `fills path=%s lines=%d sha256=%s` line for the fills file (a file it cannot read back gets a
+  `fills path=%s unread error=%s: %s` WARNING, and the scores still go to stdout); a run that
+  keeps no fill logs `fills none path=%s` there, a run with no `--fills` logs `fills off`, and a
+  run that stops after the fills file exists logs a `fills partial path=%s holdouts=%d` WARNING,
+  the holdouts kept before the stop. A fills write that fails with `OSError` logs a `fills unwritten holdout=%d path=%s
+  error=%s: %s` WARNING and writes no later holdout; the file is cut back to the holdouts synced
+  before it, or removed if it holds none (a cut that fails gets a `fills uncut path=%s error=%s:
+  %s` WARNING), and the run goes on, so `rows` draws the fills it lacks. A path another process
+  created first is left as it is. It also logs
   per BKO attempt a `guided` line, `guided holdout=%d fill=%s arm=%s seed=%d outcome=%s calls=%s asked=%d
   generated=%d passed=%d dropped_range=%d dropped_cell=%d dropped_quota=%d kept=%d usd=%.4f`
   (`calls=` is the attempt's call range `<first>-<last>`, or `none` for an attempt refused before
@@ -2731,6 +2763,7 @@ home; this table mirrors it, and `tests/test_run_folders.py` holds the two equal
 | `merge.log` | `python -m bko.evaluate merge`'s stderr; its stdout is `scores.csv` |
 | `server.log` | the local model server's output, written by the operator's serve command |
 | `holdout-candidates.jsonl` | every candidate a run's BKO arms generated, per holdout |
+| `fills.jsonl` | `python -m bko.evaluate score --fills`'s kept fills, per holdout |
 | `rows.jsonl` | `python -m bko.evaluate rows`'s store of every fill, per holdout |
 | `launch.log` | `python -m bko.evaluate launch`'s record of the power reading and command |
 | `rehearsal` | `python -m bko.evaluate launch --rehearse`'s directory of the run's roles |

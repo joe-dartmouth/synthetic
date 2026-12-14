@@ -8,6 +8,8 @@
 from __future__ import annotations
 
 import argparse
+import logging
+from collections.abc import Mapping
 
 from bko.evaluate.added_contradictions import run_added
 from bko.evaluate.context import Context
@@ -15,20 +17,24 @@ from bko.evaluate.contradictions import run as census
 from bko.evaluate.data import Dataset, dataset_releases, load
 from bko.evaluate.donor_attacks import DONOR_ARMS
 from bko.evaluate.errors import EvaluationError
+from bko.evaluate.fill_store import Sources, kept_runners, read_fills
 from bko.evaluate.membership import privacy
 from bko.evaluate.named_runs import DEFAULT_RUN
 from bko.evaluate.panel import panel
 from bko.evaluate.provenance import log_versions
 from bko.evaluate.representativeness import representativeness
 from bko.evaluate.rows import creatable, store
-from bko.evaluate.rows_read import read_rows
+from bko.evaluate.rows_read import RowsLine, read_rows
 from bko.evaluate.run_context import named as named_run
 from bko.evaluate.run_context import runs_root
-from bko.evaluate.run_folder import read_folder
+from bko.evaluate.run_folder import KEPT_FILLS, read_folder
 from bko.evaluate.scoring import data_dir
 from bko.evaluate.shared import refuse_partial_replica, rescore
 from bko.evaluate.truth import truth
 from bko.gaps.scope import load_scope
+
+
+logger = logging.getLogger("bko.evaluate")
 
 
 def _shared(args: argparse.Namespace, context: Context) -> str:
@@ -59,21 +65,37 @@ def _rows(args: argparse.Namespace, context: Context) -> str:
     """Rescore the folder's run and store every checked holdout's fills at `--rows`.
 
     A `--rows` path that exists, or whose directory does not, is refused before any file is read.
+    A kept arm's fill the folder's `fills.jsonl` holds is read from it, bound to the run, the
+    data's digest and frame, and every other fill is drawn (`kept_runners`). It logs
+    `rows fills path=%s lines=%d sha256=%s`, the fill lines read and the sha256 of the bytes
+    read, or `rows fills none path=%s` for a folder without the file, and, once the store is
+    written, `rows fills used kept=%d drawn=%d unused=%d` (`Sources.log`).
     """
     creatable(args.rows)
     named = named_run(args.run, context)
     folder = read_folder(args.folder)
     data = load(named.dataset, data_dir(args), named)
-    return store(
+    path = args.folder / KEPT_FILLS
+    kept: Mapping[tuple[int, str], RowsLine] = {}
+    if path.exists():
+        fills = read_fills(path, run=args.run, data=data.digest, frame=data.frame.name)
+        kept = fills.lines
+        logger.info("rows fills path=%s lines=%d sha256=%s", path, len(kept), fills.sha256)
+    else:
+        logger.info("rows fills none path=%s", path)
+    sources = Sources()
+    text = store(
         folder,
         args.rows,
         run=args.run,
         experiment=named.experiment,
         data=data,
-        arms=named.arms,
+        arms=kept_runners(named.arms, kept, folder, sources),
         models=named.models,
         uci=named.dataset is Dataset.UCI,
     )
+    sources.log(len(kept))
+    return text
 
 
 def _panel(args: argparse.Namespace, context: Context) -> str:
