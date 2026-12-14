@@ -8,6 +8,8 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
+import logging
 
 from bko.evaluate.added_contradictions import run_added
 from bko.evaluate.context import Context
@@ -15,6 +17,7 @@ from bko.evaluate.contradictions import run as census
 from bko.evaluate.data import Dataset, dataset_releases, load
 from bko.evaluate.donor_attacks import DONOR_ARMS
 from bko.evaluate.errors import EvaluationError
+from bko.evaluate.fill_store import FILLS, kept_runners, read_fills
 from bko.evaluate.membership import privacy
 from bko.evaluate.named_runs import DEFAULT_RUN
 from bko.evaluate.panel import panel
@@ -29,6 +32,9 @@ from bko.evaluate.scoring import data_dir
 from bko.evaluate.shared import refuse_partial_replica, rescore
 from bko.evaluate.truth import truth
 from bko.gaps.scope import load_scope
+
+
+logger = logging.getLogger("bko.evaluate")
 
 
 def _shared(args: argparse.Namespace, context: Context) -> str:
@@ -59,18 +65,30 @@ def _rows(args: argparse.Namespace, context: Context) -> str:
     """Rescore the folder's run and store every checked holdout's fills at `--rows`.
 
     A `--rows` path that exists, or whose directory does not, is refused before any file is read.
+    A kept arm's fill the folder's `fills.jsonl` holds is read from it, bound to the run, the
+    data's digest and frame, and every other fill is drawn (`kept_runners`). It logs
+    `rows fills path=%s sha256=%s`, or `rows fills none path=%s` for a folder without the file.
     """
     creatable(args.rows)
     named = named_run(args.run, context)
     folder = read_folder(args.folder)
     data = load(named.dataset, data_dir(args), named)
+    path = args.folder / FILLS
+    kept = {}
+    if path.exists():
+        logger.info(
+            "rows fills path=%s sha256=%s", path, hashlib.sha256(path.read_bytes()).hexdigest()
+        )
+        kept = read_fills(path, run=args.run, data=data.digest, frame=data.frame.name)
+    else:
+        logger.info("rows fills none path=%s", path)
     return store(
         folder,
         args.rows,
         run=args.run,
         experiment=named.experiment,
         data=data,
-        arms=named.arms,
+        arms=kept_runners(named.arms, kept, folder),
         models=named.models,
         uci=named.dataset is Dataset.UCI,
     )

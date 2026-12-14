@@ -77,7 +77,7 @@ def runners(
         if name in BKO or name == REAL_ARM:
             continue
         if name not in REGENERATED:
-            found[name] = StoredBaseline(name, rows, folder)
+            found[name] = StoredBaseline(name, rows.lines, folder)
         elif name in arms:
             found[name] = arms[name]
     return found

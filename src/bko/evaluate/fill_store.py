@@ -3,13 +3,15 @@
 `FillsFile` keeps each kept arm's fill of a `score` run as the run draws it, one line per fill in
 the `rows` store's fill-line format (`bko.evaluate.rows`), under a header whose `role` is `fills`.
 `read_fills` reads it back, bound to a run, data digest and frame. `StoredBaseline` answers a
-baseline arm from a store with no generator run. ADR `research/rebuilt-rows-store` holds the
-format and which arms are kept.
+baseline arm from a store with no generator run, and `KeptOrDrawn` answers a kept arm from its
+kept fills, drawing only a fill they lack. ADR `research/rebuilt-rows-store` holds the format,
+which arms are kept and how `rows` reads them.
 """
 
 from __future__ import annotations
 
 import hashlib
+import logging
 from collections import Counter
 from collections.abc import Mapping
 from pathlib import Path
@@ -19,16 +21,19 @@ from typing import Final, Self
 import pandas as pd
 
 from bko.baselines.fills import CURRENT_FILL
+from bko.baselines.methods import Runner
 from bko.baselines.records import Baseline, unit_weights
 from bko.baselines.request import Method, Request
 from bko.evaluate.errors import EvaluationError, IdentityError
 from bko.evaluate.experiment import PRIOR_SHIFT_ARM, REAL_ARM
 from bko.evaluate.filling import Logged, ReplayError
 from bko.evaluate.rows import RowsFile
-from bko.evaluate.rows_read import SCHEMA, Rows, RowsLine, frame_of, read_rows
+from bko.evaluate.rows_read import SCHEMA, RowsLine, frame_of, read_rows
 from bko.evaluate.run_folder import BKO, SCORES_LOG, Folder
 from bko.evaluate.shared import logged_params
 
+
+logger = logging.getLogger("bko.evaluate")
 
 FILLS: Final = "fills.jsonl"
 """The run folder role `score --fills` writes."""
@@ -128,7 +133,7 @@ def read_fills(
 
 
 class StoredBaseline:
-    """A baseline arm answered from a `rows` store, with no generator run.
+    """A baseline arm answered from stored fill lines, a `rows` store's or kept, with no generator.
 
     Each fill's attempts before its stored one refuse with `ReplayError`, so the harness retries
     them as the run did, logging a `replay` line for each, and logs the same `arm` line; the
@@ -136,10 +141,12 @@ class StoredBaseline:
     fill's stored rows return as a whole fill, so no `shortfall` line is logged.
     """
 
-    def __init__(self, name: str, rows: Rows, folder: Folder) -> None:
-        """Answer `name`'s gap and replica fills from `rows`, checked against `folder`'s lines."""
+    def __init__(
+        self, name: str, lines: Mapping[tuple[int, str], RowsLine], folder: Folder
+    ) -> None:
+        """Answer `name`'s gap and replica fills from `lines`, checked against `folder`'s."""
         self.name = name
-        self._rows = rows
+        self._lines = lines
         self._folder = folder
         self._tries: Counter[tuple[int, str]] = Counter()
 
@@ -159,7 +166,7 @@ class StoredBaseline:
         arm = self.name if fill.kind == "gap" else f"{self.name}-replica"
         key = (fill.holdout, arm)
         self._tries[key] += 1
-        line, logged = self._rows.lines.get(key), self._folder.arms.get(key)
+        line, logged = self._lines.get(key), self._folder.arms.get(key)
         if line is None or logged is None:
             msg = f"holdout {fill.holdout}'s {arm} has no stored fill and arm line in"
             msg += f" {self._folder.path / SCORES_LOG} and its store"
@@ -170,3 +177,57 @@ class StoredBaseline:
             raise ReplayError(msg)
         added = frame_of(line, arm_line=logged, frame=request.frame)
         return Baseline(added, unit_weights(train), logged_params(logged))
+
+
+class KeptOrDrawn:
+    """A kept arm answered from its kept fills, drawing only a fill they lack.
+
+    A fill whose holdout and arm the kept lines hold goes through `StoredBaseline`, which replays
+    the refusals before its kept attempt and binds its rows to the folder's `arm` line by
+    `frame_of`; any other fill calls `runner`. The first call of each fill logs
+    `rows source holdout=%d arm=%s from=kept|drawn`.
+    """
+
+    def __init__(
+        self,
+        name: str,
+        kept: Mapping[tuple[int, str], RowsLine],
+        folder: Folder,
+        runner: Runner,
+    ) -> None:
+        """Answer `name` from `kept`, checked against `folder`'s lines, else from `runner`."""
+        self.name = name
+        self._kept = kept
+        self._stored = StoredBaseline(name, kept, folder)
+        self._runner = runner
+        self._seen: set[tuple[int, str]] = set()
+
+    def __call__(self, train: pd.DataFrame, request: Request) -> Baseline:
+        """The kept fill's rows, as `StoredBaseline`'s; `runner`'s for a fill not kept.
+
+        Raises:
+            ReplayError, IdentityError, EvaluationError: As `StoredBaseline`.
+            BaselineError: As `runner`.
+        """
+        fill = CURRENT_FILL.get()
+        if fill is None:
+            return self._stored(train, request)
+        key = (fill.holdout, self.name if fill.kind == "gap" else f"{self.name}{REPLICA}")
+        kept = key in self._kept
+        if key not in self._seen:
+            self._seen.add(key)
+            source = "kept" if kept else "drawn"
+            logger.info("rows source holdout=%d arm=%s from=%s", key[0], key[1], source)
+        if kept:
+            return self._stored(train, request)
+        return self._runner(train, request)
+
+
+def kept_runners(
+    arms: Mapping[str, Runner], kept: Mapping[tuple[int, str], RowsLine], folder: Folder
+) -> Mapping[str, Runner]:
+    """`arms`, each kept arm's runner a `KeptOrDrawn` over `kept`; other arms' as given."""
+    return {
+        name: KeptOrDrawn(name, kept, folder, runner) if kept_arm(name) else runner
+        for name, runner in arms.items()
+    }

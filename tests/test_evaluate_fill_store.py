@@ -7,22 +7,37 @@ import io
 import json
 import logging
 import math
+from collections.abc import Callable
 from hashlib import sha256
 from pathlib import Path
 
+import pandas as pd
 import pytest
 
+from bko.baselines.fills import CURRENT_FILL
+from bko.baselines.methods import Runner
+from bko.baselines.records import Baseline
+from bko.baselines.request import Request
 from bko.datasets.uci import UCI_FRAME
 from bko.evaluate.__main__ import main
 from bko.evaluate.errors import IdentityError
+from bko.evaluate.experiment import Experiment
 from bko.evaluate.fill_store import FILLS, FillsFile, kept_arm, read_fills
 from bko.evaluate.filling import Logged
-from bko.evaluate.rows_read import RowsLine
+from bko.evaluate.rows_read import RowsLine, read_rows
 from bko.evaluate.run_folder import BKO, fields, read_folder
 from tests._evaluate_bko_fixtures import context, replica_script, score_argv, scripted
 from tests._evaluate_fixtures import FAST_ARMS
-from tests.test_evaluate_panel import ONLY_CART, shorting
-from tests.test_evaluate_rows import BASELINE, BASELINE_ARMS, KINDS, Kind, filled, records
+from tests.test_evaluate_panel import ONLY_CART, refusing_once, shorting
+from tests.test_evaluate_rows import (
+    BASELINE,
+    BASELINE_ARMS,
+    KINDS,
+    Kind,
+    filled,
+    records,
+    stored,
+)
 from tests.test_evaluate_shared import FORMAT, rescorer
 
 
@@ -206,3 +221,191 @@ def test_a_fills_path_another_flag_names_is_refused_before_any_download(tmp_path
     assert main(argv, context=ctx, out=io.StringIO()) == 2
     assert opener.calls == []
     assert not log.exists()
+
+
+CART = dataclasses.replace(ONLY_CART, replica_arms=("cart",), decontaminate=False)
+"""A run whose kept arm, CART, fits a synthesizer for its gap and its replica fill."""
+
+
+def fitting(train: pd.DataFrame, request: Request) -> Baseline:
+    """A runner that fails the test if a reader fits it."""
+    msg = "a kept fill was fit again"
+    raise AssertionError(msg)
+
+
+class HoldoutSpy:
+    """A runner that records each call's holdout and answers through `runner`."""
+
+    def __init__(self, runner: Runner) -> None:
+        self.runner = runner
+        self.holdouts: list[int] = []
+
+    def __call__(self, train: pd.DataFrame, request: Request) -> Baseline:
+        fill = CURRENT_FILL.get()
+        assert fill is not None
+        self.holdouts.append(fill.holdout)
+        return self.runner(train, request)
+
+
+def cart_kind(cart: Runner, experiment: Experiment = CART) -> Kind:
+    """`experiment`'s keywords, with `cart` answering CART."""
+    return {"experiment": experiment, "arms": {"none": FAST_ARMS["none"], "cart": cart}}
+
+
+def edit_fills(folder: Path, edit: Callable[[dict[str, object]], None]) -> None:
+    """Apply `edit` to every line of the folder's fills file, header first, and write it back."""
+    path = folder / FILLS
+    lines = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+    for line in lines:
+        edit(line)
+    path.write_text("".join(json.dumps(line) + "\n" for line in lines), encoding="utf-8")
+
+
+def drop_holdout(folder: Path, holdout: int) -> None:
+    """Delete every fill line of `holdout` from the folder's fills file."""
+    path = folder / FILLS
+    lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
+    kept = [line for line in lines if json.loads(line).get("holdout") != holdout]
+    path.write_text("".join(kept), encoding="utf-8")
+
+
+def stores_the_arm_lines(tmp_path: Path, folder: Path) -> dict[tuple[int, str], RowsLine]:
+    """The `rows` store's lines, once each is the one its `arm` line logs."""
+    arms = read_folder(folder).arms
+    found = read_rows(tmp_path / "rows.jsonl").lines
+    assert set(found) == set(arms)
+    for key, line in found.items():
+        logged = fields(arms[key])
+        assert (line.sha256, str(line.attempt), str(line.added)) == (
+            logged["sha256"],
+            logged["attempt"],
+            logged["added"],
+        )
+    return dict(found)
+
+
+def test_rows_over_kept_fills_stores_every_fill_with_every_fit_raising(tmp_path, caplog):
+    folder = scored(tmp_path, caplog, cart_kind(FAST_ARMS["cart"]))
+    kept = read_kept(folder)
+    assert {arm for _, arm in kept} == {"cart", "cart-replica"}
+    caplog.clear()
+    code, text = stored(tmp_path, folder, **cart_kind(fitting))
+    assert code == 0
+    assert text == (folder / "scores.csv").read_text(encoding="utf-8")
+    stores_the_arm_lines(tmp_path, folder)
+    assert not [m for m in caplog.messages if m.startswith("fit ")]
+    whole = sha256((folder / FILLS).read_bytes()).hexdigest()
+    assert f"rows fills path={folder / FILLS} sha256={whole}" in caplog.messages
+    for holdout, arm in kept:
+        assert f"rows source holdout={holdout} arm={arm} from=kept" in caplog.messages
+    assert not [m for m in caplog.messages if m.endswith(" from=drawn")]
+
+
+def flip(line: dict[str, object]) -> None:
+    """Change one digit of the line's last CSV row."""
+    csv = str(line["csv"])
+    at = csv.rstrip("\n").rfind(",") + 1
+    line["csv"] = csv[:at] + ("1" if csv[at] == "0" else "0") + csv[at + 1 :]
+
+
+def resealed(line: dict[str, object]) -> None:
+    """`flip`, with the line's sha256 recomputed over the altered bytes."""
+    flip(line)
+    line["sha256"] = sha256(str(line["csv"]).encode()).hexdigest()
+
+
+def later(line: dict[str, object]) -> None:
+    """Name the attempt after the line's own."""
+    line["attempt"] = int(str(line["attempt"])) + 1
+
+
+@pytest.mark.parametrize(
+    ("alter", "message"),
+    [
+        (flip, "holdout 1's cart csv does not hash to its sha256"),
+        (resealed, "the stored fill ('1', 'cart', "),
+        (later, "the stored fill ('1', 'cart', '2', "),
+    ],
+    ids=["flipped-byte", "resealed-sha256", "attempt"],
+)
+def test_an_altered_kept_fill_exits_3(tmp_path, caplog, alter, message):
+    folder = scored(tmp_path, caplog, cart_kind(FAST_ARMS["cart"]))
+
+    def edit(line: dict[str, object]) -> None:
+        if (line.get("holdout"), line.get("arm")) == (1, "cart"):
+            alter(line)
+
+    edit_fills(folder, edit)
+    caplog.clear()
+    assert stored(tmp_path, folder, **cart_kind(fitting)) == (3, "")
+    (found,) = [r.getMessage() for r in caplog.records if r.levelno >= logging.ERROR]
+    assert found.startswith(message)
+    assert {holdout for holdout, _ in read_rows(tmp_path / "rows.jsonl").lines} == {0}
+
+
+def test_a_kept_fill_under_another_runs_header_exits_3(tmp_path, caplog):
+    folder = scored(tmp_path, caplog, cart_kind(FAST_ARMS["cart"]))
+
+    def edit(line: dict[str, object]) -> None:
+        if line.get("kind") == "header":
+            line["run"] = "e2"
+
+    edit_fills(folder, edit)
+    caplog.clear()
+    assert stored(tmp_path, folder, **cart_kind(fitting)) == (3, "")
+    (found,) = [r.getMessage() for r in caplog.records if r.levelno >= logging.ERROR]
+    assert found == "the fills file names the run 'e2', not 'e1'"
+    assert not (tmp_path / "rows.jsonl").exists()
+
+
+def test_a_folder_without_kept_fills_rebuilds_by_drawing(tmp_path, caplog):
+    folder = scored(tmp_path, caplog, cart_kind(FAST_ARMS["cart"]), fills=False)
+    spy = HoldoutSpy(FAST_ARMS["cart"])
+    caplog.clear()
+    assert stored(tmp_path, folder, **cart_kind(spy))[0] == 0
+    assert sorted(set(spy.holdouts)) == [0, 1]
+    stores_the_arm_lines(tmp_path, folder)
+    assert f"rows fills none path={folder / FILLS}" in caplog.messages
+    for holdout in (0, 1):
+        for arm in ("cart", "cart-replica"):
+            assert f"rows source holdout={holdout} arm={arm} from=drawn" in caplog.messages
+
+
+def test_rows_draws_only_the_holdout_that_keeps_none(tmp_path, caplog):
+    folder = scored(tmp_path, caplog, cart_kind(FAST_ARMS["cart"]))
+    drop_holdout(folder, 1)
+    spy = HoldoutSpy(FAST_ARMS["cart"])
+    caplog.clear()
+    assert stored(tmp_path, folder, **cart_kind(spy))[0] == 0
+    assert spy.holdouts
+    assert set(spy.holdouts) == {1}
+    stores_the_arm_lines(tmp_path, folder)
+    assert "rows source holdout=0 arm=cart from=kept" in caplog.messages
+    assert "rows source holdout=1 arm=cart from=drawn" in caplog.messages
+
+
+def test_a_kept_partial_fill_is_stored_with_its_attempt_and_row_count(tmp_path, caplog):
+    folder = scored(tmp_path, caplog, cart_kind(shorting(FAST_ARMS["cart"], last=True), ONLY_CART))
+    caplog.clear()
+    assert stored(tmp_path, folder, **cart_kind(fitting, ONLY_CART))[0] == 0
+    found = stores_the_arm_lines(tmp_path, folder)
+    arms = read_folder(folder).arms
+    for key, line in found.items():
+        if key[1] == "cart":
+            assert line.attempt == ONLY_CART.attempts
+            assert '"short": {' in arms[key]
+
+
+def test_a_kept_fill_at_a_later_attempt_replays_its_refusals(tmp_path, caplog):
+    folder = scored(tmp_path, caplog, cart_kind(refusing_once(FAST_ARMS["cart"])))
+    caplog.clear()
+    assert stored(tmp_path, folder, **cart_kind(fitting))[0] == 0
+    found = stores_the_arm_lines(tmp_path, folder)
+    assert {line.attempt for key, line in found.items() if key[1] != "none"} == {2}
+    replays = sorted(m for m in caplog.messages if m.startswith("replay "))
+    assert replays == sorted(
+        f"replay holdout={holdout} arm={arm} attempt=1"
+        for holdout in (0, 1)
+        for arm in ("cart", "cart-replica")
+    )
+    assert not [m for m in caplog.messages if m.startswith("retry ")]
