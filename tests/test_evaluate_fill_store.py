@@ -8,6 +8,7 @@ import json
 import logging
 import math
 import os
+import re
 from collections.abc import Callable
 from hashlib import sha256
 from pathlib import Path
@@ -349,7 +350,9 @@ def test_read_fills_refuses_a_header_of_another_run_data_or_frame(tmp_path, fiel
         "frame": UCI_FRAME.name,
     }
     identity = {"run": "e1", "data": "d", "frame": UCI_FRAME.name, field: value}
-    with pytest.raises(IdentityError, match=f"the fills file names the {field}"):
+    with pytest.raises(
+        IdentityError, match=f"^the fills file {re.escape(str(path))} names the {field}"
+    ):
         read_fills(path, **identity)
 
 
@@ -357,7 +360,9 @@ def test_read_fills_refuses_a_rows_store(tmp_path):
     path = tmp_path / "rows.jsonl"
     header = {"kind": "header", "schema": 1, "run": "e1", "data": "d", "frame": UCI_FRAME.name}
     path.write_text(json.dumps(header) + "\n", encoding="utf-8")
-    with pytest.raises(IdentityError, match="the fills file names the role None"):
+    with pytest.raises(
+        IdentityError, match=f"^the fills file {re.escape(str(path))} names the role None"
+    ):
         read_fills(path, run="e1", data="d", frame=UCI_FRAME.name)
 
 
@@ -570,7 +575,7 @@ def test_a_kept_fill_under_another_runs_header_exits_3(tmp_path, caplog):
     caplog.clear()
     assert stored(tmp_path, folder, **cart_kind(fitting)) == (3, "")
     (found,) = [r.getMessage() for r in caplog.records if r.levelno >= logging.ERROR]
-    assert found == "the fills file names the run 'e2', not 'e1'"
+    assert found == f"the fills file {folder / FILLS} names the run 'e2', not 'e1'"
     assert not (tmp_path / "rows.jsonl").exists()
 
 

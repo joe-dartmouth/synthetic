@@ -173,7 +173,8 @@ def read_fills(path: Path, *, run: str, data: str, frame: str) -> Rows:
     rows = read_rows(path)
     for name, expected in (("role", ROLE), ("run", run), ("data", data), ("frame", frame)):
         if rows.header.get(name) != expected:
-            msg = f"the fills file names the {name} {rows.header.get(name)!r}, not {expected!r}"
+            msg = f"the fills file {path} names the {name} {rows.header.get(name)!r},"
+            msg += f" not {expected!r}"
             raise IdentityError(msg)
     return rows
 
