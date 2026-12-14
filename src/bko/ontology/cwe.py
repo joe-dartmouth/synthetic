@@ -141,7 +141,8 @@ def parse_cwe(text: str, *, name: str) -> Ontology:
     """Parse a CWE XML catalog into an `Ontology` called `name`.
 
     A `ChildOf` link to a `Deprecated` or `Obsolete` entry is dropped, so no live weakness sits
-    under a retired one.
+    under a retired one. Logs one `cwe parse` line: the entries, the distinct view-1000 `ChildOf`
+    links read, and those dropped as `retired_links`.
 
     Raises:
         ContractError: If the text declares a document type or an entity, is not well-formed
@@ -167,6 +168,14 @@ def parse_cwe(text: str, *, name: str) -> Ontology:
         catalog.refuse("the catalog holds no entry")
     retired = frozenset(
         f"CWE:{entry.number}" for entry in catalog.entries.values() if entry.status in OBSOLETE
+    )
+    logger.info(
+        "cwe parse release=%s version=%s entries=%d hierarchy_links=%d retired_links=%d",
+        name,
+        catalog.version,
+        len(catalog.entries),
+        sum(len(entry.parents) for entry in catalog.entries.values()),
+        sum(len(entry.parents & retired) for entry in catalog.entries.values()),
     )
     terms = {
         f"CWE:{entry.number}": Term(

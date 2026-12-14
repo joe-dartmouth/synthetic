@@ -101,8 +101,9 @@ def test_view_1000_child_of_is_every_parent_sorted_and_nothing_else_is() -> None
     assert ontology.terms["CWE:79"].name == "Cross-site Scripting"
 
 
-def test_a_child_of_link_to_a_retired_entry_is_dropped_and_a_live_one_kept() -> None:
+def test_a_child_of_link_to_a_retired_entry_is_dropped_and_a_live_one_kept(caplog) -> None:
     """CWE 5.0 keeps deprecated CWE-377 as the only view-1000 parent of CWE-378 and CWE-379."""
+    caplog.set_level(logging.INFO, logger="bko.ontology.cwe")
     retired = catalog(
         weaknesses=(
             weakness(378, "Temporary File With Insecure Permissions", "ChildOf:377:1000")
@@ -118,6 +119,9 @@ def test_a_child_of_link_to_a_retired_entry_is_dropped_and_a_live_one_kept() -> 
     assert terms["CWE:379"].parents == ()
     assert terms["CWE:380"].parents == ("CWE:20",)
     assert terms["CWE:377"].obsolete
+    assert caplog.messages == [
+        "cwe parse release=cwe version=5.0 entries=6 hierarchy_links=4 retired_links=3"
+    ]
 
 
 def test_deprecated_and_obsolete_entries_are_obsolete() -> None:

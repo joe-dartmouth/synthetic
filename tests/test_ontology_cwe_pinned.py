@@ -10,6 +10,7 @@ rather than skipping them. ADR `research/nvd-frame` records the figures.
 from __future__ import annotations
 
 import functools
+import logging
 from collections import Counter
 from pathlib import Path
 
@@ -56,6 +57,14 @@ def test_the_hierarchy_is_view_1000s_child_of_on_weaknesses_only() -> None:
     assert all(not ontology.terms[parent].obsolete for term in terms for parent in term.parents)
     assert ontology.terms["CWE:378"].parents == ontology.terms["CWE:379"].parents == ()
     assert all(term.annotation(ENTRY_KIND) == ("Weakness",) for term in terms if term.parents)
+
+
+def test_the_parse_line_counts_the_dropped_links_to_cwe_377(caplog) -> None:
+    caplog.set_level(logging.INFO, logger="bko.ontology.cwe")
+    load_cwe(CWE_5_0, default_data_dir())
+    assert caplog.messages == [
+        "cwe parse release=cwe version=5.0 entries=1477 hierarchy_links=1106 retired_links=2"
+    ]
 
 
 @pytest.mark.parametrize("which", PARTS)
