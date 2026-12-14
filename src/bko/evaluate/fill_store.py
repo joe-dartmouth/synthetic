@@ -110,6 +110,8 @@ class FillsFile:
         kept = [fill for fill in logged.fills if kept_arm(fill.name)]
         if not kept:
             return
+        # Each fill is its own `arm` line, so `RowsFile.write`'s match against the folder holds
+        # here by construction; a fills file is bound to the folder's lines when `rows` reads it.
         arms = {(holdout, fill.name): fill.line for fill in kept}
         try:
             size = self.path.stat().st_size if self._rows.holdouts else 0
