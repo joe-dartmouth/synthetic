@@ -6,12 +6,13 @@ import ast
 import dataclasses
 import logging
 from pathlib import Path
+from types import MappingProxyType
 
 import pytest
 
 from bko.datasets.errors import ContractError
 from bko.ontology import cwe
-from bko.ontology.check import check
+from bko.ontology.check import _kind_problem, check
 from bko.ontology.cwe import (
     NAMESPACE,
     SPLITS,
@@ -23,7 +24,7 @@ from bko.ontology.cwe import (
 )
 from bko.ontology.releases import READERS, load_releases
 from bko.ontology.schema import CweCode
-from bko.ontology.terms import ENTRY_KIND, ancestors
+from bko.ontology.terms import ENTRY_KIND, Ontology, Term, ancestors
 from tests._datasets_fixtures import archive, pin
 from tests._ontology_fixtures import RoutingOpener
 
@@ -281,3 +282,42 @@ def test_check_reads_a_cwe_row_against_its_weakness() -> None:
         "obsolete in cwe 5.0; replaced by nothing",
         "absent from cwe 5.0",
     ]
+
+
+@pytest.mark.parametrize(
+    ("kinds", "problem"),
+    [
+        (("Weakness",), None),
+        (("Category",), "cwe 5.0 gives CWE:79 entry kind Category, not a weakness"),
+        (("View",), "cwe 5.0 gives CWE:79 entry kind View, not a weakness"),
+        (("Compound_Element",), "cwe 5.0 gives CWE:79 entry kind Compound_Element, not a weakness"),
+        ((), "cwe 5.0 gives CWE:79 entry kind none, not a weakness"),
+        (
+            ("Weakness", "Grouping"),
+            "cwe 5.0 gives CWE:79 entry kind Weakness, Grouping, not a weakness",
+        ),
+    ],
+)
+def test_check_passes_a_cwe_row_only_on_one_weakness_kind(
+    kinds: tuple[str, ...], problem: str | None
+) -> None:
+    term = Term(
+        curie="CWE:79",
+        name="Cross-site Scripting",
+        parents=(),
+        xrefs=(),
+        matches=(),
+        obsolete=False,
+        replaced_by=(),
+        annotations=tuple((ENTRY_KIND, kind) for kind in kinds),
+    )
+    ontology = Ontology(name="cwe", version="5.0", terms=MappingProxyType({"CWE:79": term}))
+    [verdict] = check((CweCode(79, "Cross-site Scripting"),), {"CWE": ontology})
+    assert verdict.problem == problem
+
+
+def test_the_cwe_kind_check_reads_an_absent_concept_as_no_kind() -> None:
+    ontology = Ontology(name="cwe", version="5.0", terms=MappingProxyType({}))
+    row = CweCode(79, "Cross-site Scripting")
+    found = _kind_problem(row, ontology, "cwe 5.0", frozenset(), {})
+    assert found == "cwe 5.0 gives CWE:79 entry kind none, not a weakness"

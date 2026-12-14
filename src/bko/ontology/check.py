@@ -156,28 +156,29 @@ def _verdict(
             assert_never(row)
 
 
-def _describe(row: ConceptRow) -> tuple[Table, str]:  # ruff: ignore[too-many-return-statements]  (one per row type)
+def _describe(row: ConceptRow) -> tuple[Table, str]:
     match row:
         case FieldMapping(when=when):
-            return "field", " and ".join(_clause(clause) for clause in when)
+            described: tuple[Table, str] = ("field", " and ".join(_clause(c) for c in when))
         case CodeMapping():
-            return "code", _target(row)
+            described = ("code", _target(row))
         case OutOfScope():
-            return "out-of-scope", ""
+            described = ("out-of-scope", "")
         case Icd9Mapping(xref=xref):
-            return "icd9", xref
+            described = ("icd9", xref)
         case Icd9Code():
-            return "icd9-code", row.xref
+            described = ("icd9-code", row.xref)
         case Icd10Code():
-            return "icd10cm-code", row.xref
+            described = ("icd10cm-code", row.xref)
         case LabMapping(field=field, states=states):
-            return "field", f"{field} in {'|'.join(sorted(states))}"
+            described = ("field", f"{field} in {'|'.join(sorted(states))}")
         case OccupationCode(code=code):
-            return "occupation-code", f"OCCP:{code}"
+            described = ("occupation-code", f"OCCP:{code}")
         case CweCode(code=code):
-            return "cwe-code", f"CWE-{code}"
+            described = ("cwe-code", f"CWE-{code}")
         case _:
             assert_never(row)
+    return described
 
 
 def _clause(clause: Clause) -> str:
@@ -229,7 +230,8 @@ def _kind_problem(
         case OccupationCode():
             return _soc_problem(row, ontology, where)
         case CweCode():
-            kinds = ontology.terms[row.concept].annotation(ENTRY_KIND)
+            term = ontology.terms.get(row.concept)
+            kinds = () if term is None else term.annotation(ENTRY_KIND)
             if kinds != ("Weakness",):
                 return f"{where} gives {row.concept} entry kind {_listed(kinds)}, not a weakness"
             return None

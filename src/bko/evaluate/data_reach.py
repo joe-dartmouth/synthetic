@@ -162,7 +162,8 @@ def frame(dataset: Dataset) -> FrameSpec:
 
 def _record_built(dataset: Dataset) -> RecordBuiltFrameError:
     """`frame`'s refusal of `dataset`, whose frame is built from its records."""
-    return RecordBuiltFrameError(f"the {dataset} frame is built from its records; load them")
+    msg = f"the {dataset} frame is built from its records; load them"
+    return RecordBuiltFrameError(msg)
 
 
 def field_rows(dataset: Dataset, context: Reach) -> tuple[FieldMapping, ...]:
