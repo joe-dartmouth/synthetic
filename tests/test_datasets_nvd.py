@@ -171,6 +171,62 @@ def test_a_none_severity_is_refused() -> None:
         _records(cve("2016-0001", v31=[entry(baseSeverity="NONE")]))
 
 
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [
+        ("attackVector", "ADJACENT"),
+        ("attackComplexity", "MEDIUM"),
+        ("privilegesRequired", "REQUIRED"),
+        ("userInteraction", "PASSIVE"),
+        ("scope", "NONE"),
+        ("confidentialityImpact", "PARTIAL"),
+        ("integrityImpact", "COMPLETE"),
+        ("availabilityImpact", ""),
+    ],
+)
+def test_a_metric_value_outside_its_values_is_refused(key: str, value: str) -> None:
+    with pytest.raises(ContractError, match=f"CVE-2016-0001: {key} is '{value}', not one of"):
+        _records(cve("2016-0001", v31=[entry(**{key: value})]))
+
+
+def test_every_metric_field_is_coded_by_its_values_position() -> None:
+    for name, (key, values) in nvd.METRICS.items():
+        items = [
+            cve(f"2016-{n + 1:04d}", v31=[entry(**{key: value})]) for n, value in enumerate(values)
+        ]
+        assert _records(*items)[name].tolist() == list(range(len(values))), name
+
+
+@pytest.mark.parametrize(
+    "item",
+    [
+        cve("2016-0001", v31=[{"cvssData": {}}]),
+        cve("2016-0001", v31=[{"type": "Primary"}]),
+        cve("2016-0001", weaknesses=[{"description": [{"value": "CWE-79"}]}]),
+        cve("2016-0001", weaknesses=[{"source": "nvd@nist.gov"}]),
+        cve("2016-0001", weaknesses=[{"source": "nvd@nist.gov", "description": [{}]}]),
+        cve("2016-0001", v31=[{"type": "Primary", "cvssData": {"version": "3.1"}}]),
+    ],
+)
+def test_a_metric_or_weakness_entry_lacking_a_field_is_refused(item: dict) -> None:
+    with pytest.raises(ContractError, match=r"CVE-2016-0001: a metric or weakness entry lacks"):
+        parse_feed(feed_text(item), year=2016)
+
+
+@pytest.mark.parametrize(
+    ("item", "problem"),
+    [
+        ({}, "a record has no cve id: KeyError"),
+        ({"cve": {}}, "a record has no cve id: KeyError"),
+        ({"cve": None}, "a record has no cve id: TypeError"),
+        ({"cve": {"id": 20160001}}, "a record's cve id is 20160001, not text"),
+    ],
+)
+def test_a_record_without_a_textual_cve_id_is_refused(item: dict, problem: str) -> None:
+    with pytest.raises(ContractError, match=f"^nvd feed 2016: {problem}"):
+        parse_feed(feed_text(item), year=2016)
+
+
 def test_a_metric_list_holding_another_version_is_refused() -> None:
     with pytest.raises(ContractError, match=r"a 3\.1 metric list holds version '3\.0'"):
         _records(cve("2016-0001", v31=[entry(version="3.0")]))
