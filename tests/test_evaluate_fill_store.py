@@ -348,11 +348,15 @@ def edit_fills(folder: Path, edit: Callable[[dict[str, object]], None]) -> None:
     path.write_text("".join(json.dumps(line) + "\n" for line in lines), encoding="utf-8")
 
 
-def drop_holdout(folder: Path, holdout: int) -> None:
-    """Delete every fill line of `holdout` from the folder's fills file."""
+def drop_holdout(folder: Path, holdout: int, arm: str | None = None) -> None:
+    """Delete `holdout`'s fill line of `arm`, or every fill line of it, from the fills file."""
     path = folder / FILLS
     lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
-    kept = [line for line in lines if json.loads(line).get("holdout") != holdout]
+
+    def dropped(line: dict[str, object]) -> bool:
+        return line.get("holdout") == holdout and (arm is None or line.get("arm") == arm)
+
+    kept = [line for line in lines if not dropped(json.loads(line))]
     path.write_text("".join(kept), encoding="utf-8")
 
 
@@ -468,6 +472,19 @@ def test_rows_draws_only_the_holdout_that_keeps_none(tmp_path, caplog):
     stores_the_arm_lines(tmp_path, folder)
     assert "rows source holdout=0 arm=cart from=kept" in caplog.messages
     assert "rows source holdout=1 arm=cart from=drawn" in caplog.messages
+
+
+def test_rows_draws_only_the_replica_a_holdout_does_not_keep(tmp_path, caplog):
+    folder = scored(tmp_path, caplog, cart_kind(FAST_ARMS["cart"]))
+    drop_holdout(folder, 1, "cart-replica")
+    spy = HoldoutSpy(FAST_ARMS["cart"])
+    caplog.clear()
+    assert stored(tmp_path, folder, **cart_kind(spy))[0] == 0
+    assert spy.holdouts
+    assert set(spy.holdouts) == {1}
+    stores_the_arm_lines(tmp_path, folder)
+    assert "rows source holdout=1 arm=cart from=kept" in caplog.messages
+    assert "rows source holdout=1 arm=cart-replica from=drawn" in caplog.messages
 
 
 def test_a_kept_partial_fill_is_stored_with_its_attempt_and_row_count(tmp_path, caplog):
