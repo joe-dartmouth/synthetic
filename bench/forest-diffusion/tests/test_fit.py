@@ -44,6 +44,10 @@ def test_a_real_fit_fills_the_quota_and_one_seed_gives_equal_bytes():
     second, _ = fill()
     assert first == second
     assert record["device"] == "cpu"
-    assert record["implementation"] == "ForestDiffusion 1.0.6"
+    assert str(record["implementation"]).startswith(
+        "ForestDiffusion 1.0.6, clean_onehot_data fixed"
+    )
+    assert record["error"] is None
+    assert "forest-diffusion: fitted t=" in str(record["log_tail"])
     assert record["threads"] == 2
     assert record["kept_rows"] == sum(QUOTA.values())

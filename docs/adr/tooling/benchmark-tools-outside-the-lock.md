@@ -39,7 +39,9 @@ interpreter and the lock. A tool that needs a system library, a different Python
 gate has no other use for runs in a hashed environment outside the lock, as ManimGL does.
 
 - **Layout.** `bench/<tool>/` holds `requirements.in`, a hashed `requirements.txt`, one script
-  that imports no `bko`, the script's own test and a README. `requirements.txt` is compiled with
+  that imports no `bko`, the script's own test and a README. `bench/common/` is no tool: it
+  holds the standard-library modules every comparator's script shares, with a README, and no
+  environment or Make pair. `requirements.txt` is compiled with
   `uv pip compile bench/<tool>/requirements.in --universal --python-version 3.14 --generate-hashes -o bench/<tool>/requirements.txt`
   (another Python where the tool needs one).
 - **Make targets.** `make <tool>-env` runs `uv venv bench/<tool>/.venv`, then

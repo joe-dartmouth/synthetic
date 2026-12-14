@@ -10,13 +10,10 @@ It imports no `bko` (ADR `tooling/out-of-lock-comparator-arms`).
 
 from __future__ import annotations
 
-import argparse
-import hashlib
 import importlib
 import json
-import platform
+import subprocess  # ruff: ignore[suspicious-subprocess-import]
 import sys
-from importlib import metadata
 from pathlib import Path
 
 
@@ -25,14 +22,19 @@ UPSTREAM = HERE / "upstream"
 NO_CUDA = 1
 """`--probe`'s exit status: this tool runs on the CPU and has no torch."""
 
+DERIVED = ":(exclude,glob)**/__pycache__/**"
+"""The bytecode Python writes beside the upstream sources it imports, which `_commit` ignores."""
+
 
 def main(argv: list[str] | None = None) -> int:
     """Fit on `--train`, write the provenance file, and serve draws until stdin ends."""
-    args = _parser().parse_args(argv)
+    sys.path.insert(0, str(HERE.parent / "common"))
+    fit_script = importlib.import_module("fit_script")
+    args = fit_script.parser(__doc__).parse_args(argv)
     if args.probe:
         return NO_CUDA
     commit = _commit()
-    sys.path[:0] = [str(HERE.parent / "common"), str(UPSTREAM)]
+    sys.path.insert(1, str(UPSTREAM))
     session = importlib.import_module("session")
     np = importlib.import_module("numpy")
     pd = importlib.import_module("pandas")
@@ -59,52 +61,45 @@ def main(argv: list[str] | None = None) -> int:
             frame[name] = frame[name].astype(train[name].cat.categories.dtype)
         frame.to_csv(out, index=False)
 
-    _provenance(Path(args.provenance), args.device, f"arfpy {commit}")
+    fit_script.write_provenance(
+        Path(args.provenance),
+        device=args.device,
+        implementation=f"arfpy {commit}",
+        packages=("numpy", "pandas", "scikit-learn", "scipy"),
+    )
     return session.serve(fit, draw)
 
 
-def _parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--probe", action="store_true")
-    parser.add_argument("--train")
-    parser.add_argument("--schema")
-    parser.add_argument("--seed", type=int)
-    parser.add_argument("--device", choices=("cpu",))
-    parser.add_argument("--parameters")
-    parser.add_argument("--weights", action="append", default=[])
-    parser.add_argument("--work")
-    parser.add_argument("--provenance")
-    return parser
-
-
 def _commit() -> str:
-    """The upstream checkout's commit, refused unless it is the one `upstream.lock` names."""
+    """The upstream checkout's commit, refused unless it is `upstream.lock`'s and the tree clean.
+
+    Clean means `git status` lists no modified, staged or untracked file but bytecode, so no file
+    beside the locked sources is imported from `upstream/`.
+    """
     url, commit = (HERE / "upstream.lock").read_text(encoding="utf-8").split()
-    head = (UPSTREAM / ".git" / "HEAD").read_text(encoding="utf-8").strip()
+    head = _git("rev-parse", "HEAD")
     if head != commit:
         msg = f"{UPSTREAM} is at {head}, not {commit}; run make arf-env"
+        raise SystemExit(msg)
+    changed = _git("status", "--porcelain", "--untracked-files=all", "--", ".", DERIVED)
+    if changed:
+        msg = f"{UPSTREAM} holds files its commit does not:\n{changed}\nrun make arf-env"
         raise SystemExit(msg)
     return f"{url}@{commit}"
 
 
-def _provenance(path: Path, device: str, implementation: str) -> None:
-    """Write the fit's implementation, environment digest, device and versions to `path`."""
-    installed = sorted(
-        f"{dist.metadata['Name'].lower()}=={dist.version}" for dist in metadata.distributions()
+def _git(*argv: str) -> str:
+    """`git -C upstream <argv>`'s stripped stdout; its failure ends the script."""
+    done = subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true]
+        ["git", "-C", str(UPSTREAM), *argv],  # ruff: ignore[start-process-with-partial-path]
+        capture_output=True,
+        text=True,
+        check=False,
     )
-    names = ("numpy", "pandas", "scikit-learn", "scipy")
-    record = {
-        "implementation": implementation,
-        "freeze_sha256": hashlib.sha256("\n".join(installed).encode()).hexdigest(),
-        "device": device,
-        "gpu": None,
-        "driver": None,
-        "cuda": None,
-        "torch": None,
-        "versions": {"python": platform.python_version()}
-        | {name: metadata.version(name) for name in names},
-    }
-    path.write_text(json.dumps(record, sort_keys=True), encoding="utf-8")
+    if done.returncode != 0:
+        msg = f"git -C {UPSTREAM} {' '.join(argv)} exited {done.returncode}: {done.stderr}"
+        raise SystemExit(msg)
+    return done.stdout.strip()
 
 
 if __name__ == "__main__":

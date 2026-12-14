@@ -3095,7 +3095,8 @@ use for runs in its own hashed environment under `bench/<tool>/`, outside the lo
 [`tooling/benchmark-tools-outside-the-lock`](adr/tooling/benchmark-tools-outside-the-lock.md)).
 `bench/<tool>/` holds `requirements.in`, the hashed `requirements.txt` compiled from it, one script
 that imports no `bko`, the script's own test under `tests/` and a README. `bko` runs the script as a
-subprocess and never imports the tool.
+subprocess and never imports the tool. `bench/common/` is no tool: it holds the standard-library
+modules every comparator's script shares ([README](../bench/common/README.md)).
 
 - **SynthEval** ([README](../bench/syntheval/README.md)): `make syntheval-env` builds
   `bench/syntheval/.venv` from `bench/syntheval/requirements.txt`, with hashes and wheels only, on
@@ -3116,14 +3117,17 @@ subprocess and never imports the tool.
   environment's interpreter, with the bundle already in `data/`, and exits 2 without the
   environment. `python -m bko.evaluate sdnist` reads with it ([Evaluation](#evaluation)).
 - **Comparator arms**: a comparator outside the lock is a `bench/<tool>/` directory whose script
-  is `fit.py`, plus `upstream.lock` naming the repository and commit `make <tool>-env` clones into
-  the gitignored `bench/<tool>/upstream/` and checks with `git rev-parse HEAD`. The runner
+  is `fit.py`, plus `upstream.lock` naming the https:// repository and commit `make <tool>-env`
+  clones into the gitignored `bench/<tool>/upstream/`, fetching the commit into an existing clone
+  that lacks it; it refuses a clone of another origin, a `git rev-parse HEAD` other than the
+  commit, and a tree holding any file but bytecode that the commit does not, which `fit.py`
+  checks again before it imports the tool. The runner
   `bko.baselines.bench` starts `fit.py` once per fill in that environment, waits for its `ready`
   event, then sends one JSON-lines draw command per batch and reads the CSV each `drawn` event
   names after checking its sha256; quota, the codebook check and the shortfall stay in
   `bko.baselines.synthesizers.fill`. The child's stdout goes to its log, its events to a private
-  descriptor, and its environment holds `PATH`, `HOME`, thread caps and the offline switches, no
-  credential (ADR
+  descriptor, and its environment holds `PATH`, `HOME`, the readings' time zone and locale,
+  thread caps, the offline switches and the device's variables, no credential (ADR
   [`tooling/out-of-lock-comparator-arms`](adr/tooling/out-of-lock-comparator-arms.md)). Each
   comparator environment is Python 3.12.
 - **ARF** ([README](../bench/arf/README.md)): `make arf-env` builds `bench/arf/.venv` from
@@ -3155,9 +3159,11 @@ subprocess and never imports the tool.
   with SDNist's report stubbed, and a PR that changes the script runs `make sdnist-test`. Nor does
   it import a comparator: `tests/test_baselines_bench.py` drives the runner through a fake child,
   `tests/test_bench_session.py` loads `bench/common/session.py`, which imports the standard
-  library alone, `tests/test_repo_gate_bench.py` checks each `bench/<tool>/` holds its files, a
-  Make pair and a `ruff.toml` entry and that `fit.py` imports no `bko`, and a PR that changes a
-  `fit.py` runs its `make <tool>-test`.
+  library alone, `tests/test_bench_contract.py` runs a fake `fit.py` on `bench/common/` through
+  the real runner and session, `tests/test_repo_gate_bench.py` checks each `bench/<tool>/` holds
+  its files, a Make pair and a `ruff.toml` entry, that `fit.py` imports no `bko` and that the
+  shared parser takes the runner's flags, and a PR that changes a `fit.py` or `bench/common/`
+  runs each `make <tool>-test`.
 
 ## Platforms
 

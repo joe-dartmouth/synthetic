@@ -118,14 +118,21 @@ sdnist-test:
 	uv run --no-sync pytest bench/sdnist/tests -q -p no:cacheprovider --no-cov
 
 # Clone the repository bench/<tool>/upstream.lock names into the gitignored bench/<tool>/upstream/
-# at its commit, then check `git rev-parse HEAD` against the commit (ADR
-# tooling/out-of-lock-comparator-arms). $(1) is the tool.
+# at its commit (ADR tooling/out-of-lock-comparator-arms). The lock's URL must be https://; an
+# existing clone must have it as its origin, and it fetches the commit when the clone lacks it.
+# After the checkout, `git rev-parse HEAD` must be the commit and `git status` must list no file
+# but Python's bytecode. $(1) is the tool.
 define clone-upstream
-	@read -r url commit < bench/$(1)/upstream.lock && \
-	{ test -d bench/$(1)/upstream/.git || git clone --quiet --no-checkout "$$url" bench/$(1)/upstream; } && \
-	git -C bench/$(1)/upstream checkout --quiet --detach "$$commit" && \
-	test "$$(git -C bench/$(1)/upstream rev-parse HEAD)" = "$$commit" || \
-	{ echo "$(1)-env: bench/$(1)/upstream is not at the commit bench/$(1)/upstream.lock names" >&2; exit 1; }
+	@read -r url commit < bench/$(1)/upstream.lock; \
+	up=bench/$(1)/upstream; \
+	fail() { echo "$(1)-env: $$*" >&2; exit 1; }; \
+	case "$$url" in https://*) ;; *) fail "bench/$(1)/upstream.lock names $$url, not an https:// URL";; esac; \
+	test -d $$up/.git || git clone --quiet --no-checkout "$$url" $$up || fail "cannot clone $$url"; \
+	test "$$(git -C $$up remote get-url origin)" = "$$url" || fail "$$up's origin is not $$url"; \
+	git -C $$up cat-file -e "$$commit^{commit}" 2>/dev/null || git -C $$up fetch --quiet origin "$$commit" || fail "cannot fetch $$commit"; \
+	git -C $$up checkout --quiet --detach "$$commit" || fail "cannot check out $$commit"; \
+	test "$$(git -C $$up rev-parse HEAD)" = "$$commit" || fail "$$up is not at the commit bench/$(1)/upstream.lock names"; \
+	test -z "$$(git -C $$up status --porcelain --untracked-files=all -- . ':(exclude,glob)**/__pycache__/**')" || fail "$$up holds files its commit does not"
 endef
 
 # Build ARF's own environment in bench/arf/.venv from the hashed bench/arf/requirements.txt, then

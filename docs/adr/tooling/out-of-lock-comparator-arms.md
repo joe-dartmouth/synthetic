@@ -45,11 +45,13 @@ in-lock runner, `bko.baselines.bench`, through one contract:
   which exits 0 only when the environment's torch sees CUDA.
 - **The session.** The script fits once, then serves draws over JSON lines through
   `bench/common/session.py`'s `serve(fit, draw, draw_given=None)`, which uses the standard library
-  alone. Each command on stdin is `{"draw": n, "out": path}`; a tool that conditions on column
+  alone, as does `bench/common/fit_script.py`, which holds the command line every script parses
+  and writes a CPU fit's provenance file. Each command on stdin is `{"draw": n, "out": path}`; a tool that conditions on column
   values also receives `"given": {column: {"in": [codes]} | {"range": [low, high]}}`, which
-  `serve` passes to the script's `draw_given`. A command that names `given` to a script with no
-  `draw_given` ends the session with exit status 2. Events go to a private stream
-  whose descriptor the parent passes in `BKO_EVENT_FD`: `ready` (with `fit_seconds`) once the fit
+  `serve` passes to the script's `draw_given`. A command the session cannot read, a `given` of
+  another shape, or a `given` to a script with no `draw_given` ends the session with exit status
+  2, its reason on stderr; a blank line is skipped. Events go to a private stream whose
+  descriptor the parent passes in `BKO_EVENT_FD`: `ready` (with `fit_seconds`) once the fit
   ends, and `drawn` (with `rows` and the CSV's `sha256`) per command. The session points the
   script's stdout at its stderr, and the parent writes the child's stderr to a log file, so
   nothing the tool prints reaches the event stream.
@@ -95,8 +97,10 @@ in-lock runner, `bko.baselines.bench`, through one contract:
   the run is a bench arm and refused otherwise. `power` is `mains`, `battery` or `none-present`,
   the last on a host with no `BAT*` under `/sys/class/power_supply`.
 - **Sources.** A tool whose code is not a released package is cloned at the commit its
-  `bench/<tool>/upstream.lock` names, and `make <tool>-env` checks `git rev-parse HEAD` against
-  it. Every weights file is a `bko.datasets.fetch` `Source` with its sha256, fetched by the parent
+  `bench/<tool>/upstream.lock` names, an https:// URL. `make <tool>-env` refuses an existing clone
+  of another origin, fetches the commit into one that lacks it, and checks `git rev-parse HEAD`
+  against it and that `git status` lists no file but bytecode; the tool's `fit.py` checks the
+  commit and the clean tree again before it imports the tool. Every weights file is a `bko.datasets.fetch` `Source` with its sha256, fetched by the parent
   and verified before the script receives its path, and loaded from that local path.
 - **Environments.** Each bench environment is Python 3.12, with its own `ruff.toml`
   `per-file-target-version` entry; `requirements.in` names packages and `requirements.txt`, from

@@ -16,6 +16,8 @@ from tests._baselines_fixtures import EVALUATION_COLUMNS, QUOTA, cells_of, commo
 
 PYTHON = Path(__file__).resolve().parents[1] / ".venv" / "bin" / "python"
 
+LOCK = Path(__file__).resolve().parents[1] / "upstream.lock"
+
 
 def fill() -> tuple[bytes, list[dict[str, object]]]:
     """The kept rows of one real fill of the common split, as CSV bytes, and its fit records."""
@@ -38,5 +40,7 @@ def test_a_real_fit_fills_the_quota_and_one_seed_gives_equal_bytes():
     second, _ = fill()
     assert first == second
     assert record["device"] == "cpu"
-    assert str(record["implementation"]).endswith("@8b63c1b3999981125b4af2828ff52cba8e29169d")
+    url, commit = LOCK.read_text(encoding="utf-8").split()
+    assert record["implementation"] == f"arfpy {url}@{commit}"
+    assert record["error"] is None
     assert record["kept_rows"] == sum(QUOTA.values())

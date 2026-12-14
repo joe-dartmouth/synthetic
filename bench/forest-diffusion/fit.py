@@ -12,18 +12,17 @@ One fix of the package's code: its `clean_onehot_data` groups a categorical colu
 the substring `"<i>_"`, so column 2's group also takes column 12's dummies once a frame has
 categorical columns at both. `_exact` groups them by the whole prefix before the underscore, which
 is what the package's comment says it does, and returns a writable array, which the package's
-next step rounds in place and pandas 3's `to_numpy()` does not give. It imports no `bko` (ADR
-`tooling/out-of-lock-comparator-arms`).
+next step rounds in place and pandas 3's `to_numpy()` does not give; the provenance file's
+`implementation` names the fix. Each noise level's model writes a progress line to the fit's log
+as it is fitted. It imports no `bko` (ADR `tooling/out-of-lock-comparator-arms`).
 """
 
 from __future__ import annotations
 
-import argparse
-import hashlib
 import importlib
 import json
-import platform
 import sys
+import time
 from importlib import metadata
 from pathlib import Path
 from typing import Any
@@ -36,10 +35,11 @@ NO_CUDA = 1
 
 def main(argv: list[str] | None = None) -> int:
     """Fit on `--train`, write the provenance file, and serve draws until stdin ends."""
-    args = _parser().parse_args(argv)
+    sys.path.insert(0, str(HERE.parent / "common"))
+    fit_script = importlib.import_module("fit_script")
+    args = fit_script.parser(__doc__).parse_args(argv)
     if args.probe:
         return NO_CUDA
-    sys.path.insert(0, str(HERE.parent / "common"))
     session = importlib.import_module("session")
     np = importlib.import_module("numpy")
     pd = importlib.import_module("pandas")
@@ -52,6 +52,8 @@ def main(argv: list[str] | None = None) -> int:
     model: dict[str, object] = {}
 
     def fit() -> None:
+        steps = given["parameters"].get("n_t", 50) * train[label].nunique()
+        _progress(f"fitting {steps} noise-level models")
         model["forest"] = model_class(
             x.to_numpy(),
             label_y=train[label].to_numpy(),
@@ -70,7 +72,13 @@ def main(argv: list[str] | None = None) -> int:
         frame[label] = frame[label].astype(train[label].dtype)
         frame.loc[:, train.columns].to_csv(out, index=False)
 
-    _provenance(Path(args.provenance), args.device)
+    version = metadata.version("forestdiffusion")
+    fit_script.write_provenance(
+        Path(args.provenance),
+        device=args.device,
+        implementation=f"ForestDiffusion {version}, clean_onehot_data fixed by fit.py's _exact",
+        packages=("forestdiffusion", "xgboost", "numpy", "pandas", "scikit-learn", "scipy"),
+    )
     return session.serve(fit, draw)
 
 
@@ -106,9 +114,21 @@ def _encoding(
 
 
 def _exact(base: type, np: Any, pd: Any) -> type:
-    """`base` with its dummies grouped by their whole column prefix when they are decoded."""
+    """`base` with its dummies grouped by their whole column prefix when they are decoded.
+
+    Each noise level's model also writes one line to stderr as it is fitted, which the parent
+    keeps in the fit's log, so a fit stopped before `ready` shows how far it got.
+    """
 
     class Exact(base):
+        def train_iterator(self, *args: Any, **kwargs: Any) -> Any:
+            """The package's own training of one noise level's model, then a progress line."""
+            started = time.perf_counter()
+            out = super().train_iterator(*args, **kwargs)
+            seconds = time.perf_counter() - started
+            _progress(f"fitted t={kwargs.get('t')} dim={kwargs.get('dim')} in {seconds:.1f} s")
+            return out
+
         def clean_onehot_data(self, values: Any) -> Any:
             """Each categorical column's code: the argmax over its dummies, the dropped one at 0.5.
 
@@ -133,38 +153,10 @@ def _exact(base: type, np: Any, pd: Any) -> type:
     return Exact
 
 
-def _parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--probe", action="store_true")
-    parser.add_argument("--train")
-    parser.add_argument("--schema")
-    parser.add_argument("--seed", type=int)
-    parser.add_argument("--device", choices=("cpu",))
-    parser.add_argument("--parameters")
-    parser.add_argument("--weights", action="append", default=[])
-    parser.add_argument("--work")
-    parser.add_argument("--provenance")
-    return parser
-
-
-def _provenance(path: Path, device: str) -> None:
-    """Write the fit's implementation, environment digest, device and versions to `path`."""
-    installed = sorted(
-        f"{dist.metadata['Name'].lower()}=={dist.version}" for dist in metadata.distributions()
-    )
-    names = ("forestdiffusion", "xgboost", "numpy", "pandas", "scikit-learn", "scipy")
-    record = {
-        "implementation": f"ForestDiffusion {metadata.version('forestdiffusion')}",
-        "freeze_sha256": hashlib.sha256("\n".join(installed).encode()).hexdigest(),
-        "device": device,
-        "gpu": None,
-        "driver": None,
-        "cuda": None,
-        "torch": None,
-        "versions": {"python": platform.python_version()}
-        | {name: metadata.version(name) for name in names},
-    }
-    path.write_text(json.dumps(record, sort_keys=True), encoding="utf-8")
+def _progress(line: str) -> None:
+    """Write `line` to stderr at once, which the parent keeps in the fit's log."""
+    sys.stderr.write(f"forest-diffusion: {line}\n")
+    sys.stderr.flush()
 
 
 if __name__ == "__main__":

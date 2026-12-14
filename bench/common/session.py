@@ -5,7 +5,9 @@ nothing of `bko`. The parent (`bko.baselines.bench`) passes a pipe's descriptor 
 events go there one JSON object per line, and the process's stdout is pointed at its stderr, so
 nothing the tool prints reaches the event stream. Each command on stdin is one JSON object
 `{"draw": n, "out": path}`, with `"given": {column: {"in": [codes]} | {"range": [low, high]}}` for
-a tool that conditions. ADR `tooling/out-of-lock-comparator-arms` records the contract.
+a tool that conditions; a blank line is skipped, and a command it cannot read ends the session
+with `MALFORMED` once its reason is written to stderr. ADR `tooling/out-of-lock-comparator-arms`
+records the contract.
 """
 
 from __future__ import annotations
@@ -34,12 +36,19 @@ type DrawGiven = Callable[[int, Path, Mapping[str, Mapping[str, list[float]]]], 
 """Writes `n` rows drawn under the command's `given` as a CSV with a header to the path."""
 
 
+class MalformedError(ValueError):
+    """A command line the session cannot read; its message says why."""
+
+
 def serve(fit: Callable[[], None], draw: Draw, *, draw_given: DrawGiven | None = None) -> int:
     """Fit once, write `ready`, then answer each command on stdin with a `drawn` event.
 
+    A blank line between commands is skipped.
+
     Returns:
-        0 at the end of stdin; `MALFORMED` at a command that is not a draw request, or that
-        names `given` when the tool has no `draw_given`.
+        0 at the end of stdin; `MALFORMED` at a command that is not a draw request, whose
+        `given` is not conditions of the documented shape, or that names `given` when the tool
+        has no `draw_given`, once the reason and the line are written to stderr.
     """
     events = os.fdopen(int(os.environ[EVENT_FD]), "w", encoding="utf-8")
     sys.stdout.flush()
@@ -48,14 +57,16 @@ def serve(fit: Callable[[], None], draw: Draw, *, draw_given: DrawGiven | None =
     fit()
     _emit(events, {"event": "ready", "fit_seconds": time.perf_counter() - started})
     for line in sys.stdin:
-        command = _command(line)
-        if command is None:
+        if not line.strip():
+            continue
+        try:
+            rows, out, given = _command(line, conditional=draw_given is not None)
+        except MalformedError as exc:
+            sys.stderr.write(f"session: malformed command ({exc}): {line.strip()[:200]!r}\n")
+            sys.stderr.flush()
             return MALFORMED
-        rows, out, given = command
-        if given is None:
+        if given is None or draw_given is None:
             draw(rows, out)
-        elif draw_given is None:
-            return MALFORMED
         else:
             draw_given(rows, out, given)
         data = out.read_bytes()
@@ -66,20 +77,51 @@ def serve(fit: Callable[[], None], draw: Draw, *, draw_given: DrawGiven | None =
     return 0
 
 
-def _command(line: str) -> tuple[int, Path, dict[str, dict[str, list[float]]] | None] | None:
-    """The rows, output path and `given` of a draw command; None for anything else."""
+def _command(
+    line: str, *, conditional: bool
+) -> tuple[int, Path, dict[str, dict[str, list[float]]] | None]:
+    """The rows, output path and `given` of a draw command to a tool that conditions or not.
+
+    Raises:
+        MalformedError: If the line is not a JSON object, not a draw request, names `given` to a
+            tool that is not `conditional`, or its `given` is not each column's
+            `{"in": [numbers]}` or `{"range": [low, high]}`.
+    """
     try:
         found = json.loads(line)
-    except ValueError:
-        return None
+    except (ValueError, RecursionError):
+        found = None
     if not isinstance(found, dict):
-        return None
+        msg = "not a JSON object"
+        raise MalformedError(msg)
     rows, out, given = found.get("draw"), found.get("out"), found.get("given")
     if type(rows) is not int or rows < 0 or not isinstance(out, str):
-        return None
-    if given is not None and not isinstance(given, dict):
-        return None
+        msg = "not a draw request"
+        raise MalformedError(msg)
+    if given is not None and not conditional:
+        msg = "this tool takes no given"
+        raise MalformedError(msg)
+    if given is not None and not _conditions(given):
+        msg = 'its given is not {column: {"in": [numbers]} | {"range": [low, high]}}'
+        raise MalformedError(msg)
     return rows, Path(out), given
+
+
+def _conditions(given: object) -> bool:
+    """Whether `given` maps each column name to one `in` list or one two-number `range`."""
+    if not isinstance(given, dict):
+        return False
+    for name, condition in given.items():
+        if not isinstance(name, str) or not isinstance(condition, dict) or len(condition) != 1:
+            return False
+        [(kind, values)] = condition.items()
+        if kind not in {"in", "range"} or not isinstance(values, list):
+            return False
+        if not all(type(value) in {int, float} for value in values):
+            return False
+        if kind == "range" and len(values) != 2:
+            return False
+    return True
 
 
 def _records(path: Path) -> int:

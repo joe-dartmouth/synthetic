@@ -72,19 +72,75 @@ def test_the_session_exits_0_at_the_end_of_its_commands(tmp_path):
         assert session.close(60.0) == 0
 
 
+def _raw(tmp_path: Path, script: str, commands: str) -> tuple[int, str, list[dict[str, object]]]:
+    """Run `script` as a tool on a raw pipe with `commands` on stdin; its status, stderr, events."""
+    read, write = os.pipe()
+    with subprocess.Popen(  # ruff: ignore[subprocess-without-shell-equals-true]
+        [sys.executable, "-c", script, str(SESSION)],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        env={**child_environment({}), "BKO_EVENT_FD": str(write)},
+        pass_fds=(write,),
+        text=True,
+        cwd=tmp_path,
+    ) as process:
+        os.close(write)
+        _, stderr = process.communicate(commands, timeout=60)
+    with os.fdopen(read, encoding="utf-8") as events:
+        return process.returncode, stderr, [json.loads(line) for line in events]
+
+
 @pytest.mark.parametrize(
-    "command",
-    ["not json", '{"draw": -1, "out": "x.csv"}', '{"draw": 2}', '{"draw": true, "out": "x"}', "[]"],
+    ("command", "reason"),
+    [
+        ("not json", "not a JSON object"),
+        ('{"draw": -1, "out": "x.csv"}', "not a draw request"),
+        ('{"draw": 2}', "not a draw request"),
+        ('{"draw": true, "out": "x"}', "not a draw request"),
+        ("[]", "not a JSON object"),
+    ],
 )
-def test_a_malformed_command_exits_2(tmp_path, command):
-    with _tool(tmp_path) as session:
-        session.event(60.0)
-        stdin = session._process.stdin
-        assert stdin is not None
-        stdin.write(command.encode() + b"\n")
-        stdin.flush()
-        with pytest.raises(ChildError, match="exit status 2"):
-            session.event(60.0)
+def test_a_malformed_command_exits_2_and_says_why(tmp_path, command, reason):
+    code, stderr, events = _raw(tmp_path, TOOL, command + "\n")
+    assert code == 2
+    assert [event["event"] for event in events] == ["ready"]
+    assert f"session: malformed command ({reason}): {command[:200]!r}" in stderr
+
+
+def test_blank_lines_between_commands_are_skipped(tmp_path):
+    command = json.dumps({"draw": 1, "out": str(tmp_path / "one.csv")})
+    code, _, events = _raw(tmp_path, TOOL, f"\n{command}\n\n   \n")
+    assert code == 0
+    assert [event["event"] for event in events] == ["ready", "drawn"]
+
+
+@pytest.mark.parametrize(
+    "given",
+    [
+        {"a": [7]},
+        {"a": {"in": 7}},
+        {"a": {"in": ["7"]}},
+        {"a": {"range": [1]}},
+        {"a": {"range": [1, "2"]}},
+        {"a": {"in": [7], "range": [1, 2]}},
+        {"a": {"between": [1, 2]}},
+        {"a": {"in": [True]}},
+    ],
+)
+def test_a_given_of_the_wrong_shape_exits_2(tmp_path, given):
+    command = json.dumps({"draw": 1, "out": str(tmp_path / "g.csv"), "given": given})
+    code, stderr, events = _raw(tmp_path, GIVEN, command + "\n")
+    assert code == 2
+    assert [event["event"] for event in events] == ["ready"]
+    assert "session: malformed command (its given is not" in stderr
+
+
+def test_a_given_to_a_tool_that_cannot_condition_says_so(tmp_path):
+    command = json.dumps({"draw": 1, "out": str(tmp_path / "g.csv"), "given": {"a": {"in": [7]}}})
+    code, stderr, _ = _raw(tmp_path, TOOL, command + "\n")
+    assert code == 2
+    assert "session: malformed command (this tool takes no given)" in stderr
 
 
 def test_prints_from_the_fit_never_reach_the_event_stream(tmp_path):
