@@ -2,7 +2,7 @@
 id: evaluate-confirmatory-registration
 title: Register the confirmatory runs, endpoint and contrasts on the new datasets and tag the commit
 status: blocked
-depends_on: evaluate-composite-dev-results, paper-baselines, paper-baselines-llm, paper-baselines-recent, paper-baselines-trees
+depends_on: evaluate-composite-dev-results, paper-baselines, paper-baselines-llm, paper-baselines-trees
 blocks: evaluate-confirmatory-results, paper-scarcity
 parallel_safe: false
 milestone: direct-method-research
@@ -48,9 +48,8 @@ readings are fixed before any score exists on the new datasets.
     This is how the control reading rule's `below` branch is applied: `bko-nomap` reads
     `equivalent` or `inconclusive` in E12 and E13, never `below`, so it stays an ablation. The
     comparators also hold every arm units [`paper-baselines`](paper-baselines.md),
-    [`paper-baselines-llm`](paper-baselines-llm.md),
-    [`paper-baselines-trees`](paper-baselines-trees.md) and
-    [`paper-baselines-recent`](paper-baselines-recent.md) build;
+    [`paper-baselines-llm`](paper-baselines-llm.md) and
+    [`paper-baselines-trees`](paper-baselines-trees.md) build;
   - ablations `bko-nomap`, `bko-logic`, and `bko` where the
     dataset's agreement permits sending records. Pay
     `cleanup:generate/logic-draw-refuses-sparse-cell` or drop `bko-logic` before the tag.
@@ -90,7 +89,7 @@ readings are fixed before any score exists on the new datasets.
 
 **Findings from planning.**
 
-- Its comparator set is fixed after the four comparator units land, and holds the four matched
+- Its comparator set is fixed after the three comparator units land, and holds the four matched
   controls `label-bootstrap`, `prior-shift`, `hb-marginals` and `eb-marginals` and every arm those
   units build.
   [E19](../docs/EVIDENCE.md#e19-matched-knowledge-controls-on-the-diabetes-130-removal)'s decision carries
@@ -102,7 +101,7 @@ readings are fixed before any score exists on the new datasets.
 
 ## Acceptance
 
-- The registered comparators include every arm the four comparator units build.
+- The registered comparators include every arm the three comparator units build.
 - A test constructs every confirmatory `NamedRun` (`bko.evaluate.named_run`) in
   `bko.evaluate.named_runs.RUNS`.
 - `git tag -v <tag>` verifies the signed tag, and each Configuration names the tagged commit.
