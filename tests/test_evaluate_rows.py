@@ -147,7 +147,8 @@ def test_rows_stores_every_fill_whose_sha256_is_its_arm_lines(tmp_path, caplog, 
     assert stored_line in caplog.messages
     assert re.search(r"rows folder=\S+ run=e1 holdouts=2 started_utc=\S+ pid=\d+", caplog.text)
     whole = sha256((tmp_path / "rows.jsonl").read_bytes()).hexdigest()
-    assert caplog.messages[-1] == f"rows done holdouts=2 stored={len(arms)} sha256={whole}"
+    assert caplog.messages[-2] == f"rows done holdouts=2 stored={len(arms)} sha256={whole}"
+    assert caplog.messages[-1].startswith("rows fills used ")
 
 
 def records(frame: FrameSpec, count: int) -> pd.DataFrame:
