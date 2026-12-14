@@ -78,6 +78,8 @@ ROLES: Final[Mapping[str, str]] = MappingProxyType(
         "gaps-physionet2012.log": "its stderr",
         "gaps-nvd.csv": "`python -m bko.gaps nvd`'s stdout",
         "gaps-nvd.log": "its stderr",
+        "gaps-vcdb.csv": "`python -m bko.gaps vcdb`'s stdout",
+        "gaps-vcdb.log": "its stderr",
         "first-flag.csv": "`python -m bko.gaps first-flag`'s stdout",
         "first-flag.log": "its stderr",
         "contradictions.csv": "`python -m bko.evaluate contradictions`'s stdout",

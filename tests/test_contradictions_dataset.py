@@ -97,6 +97,7 @@ def test_every_catalog_name_is_a_dataset() -> None:
         "crc-tx": Dataset.CRC_TX,
         "crc-national": Dataset.CRC_NATIONAL,
         "nvd": Dataset.NVD,
+        "vcdb": Dataset.VCDB,
     }
 
 
@@ -121,6 +122,7 @@ def test_the_choices_are_the_census_and_the_catalog() -> None:
         Dataset.CRC_TX,
         Dataset.CRC_NATIONAL,
         Dataset.NVD,
+        Dataset.VCDB,
     )
     assert tuple(CATALOG) == (
         "support2",
@@ -132,6 +134,7 @@ def test_the_choices_are_the_census_and_the_catalog() -> None:
         "crc-tx",
         "crc-national",
         "nvd",
+        "vcdb",
     )
 
 

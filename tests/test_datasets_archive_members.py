@@ -1,4 +1,5 @@
-"""`bko.datasets.archive.members` and `tar_members`: every member of a zip or gzipped tar, checked.
+"""`bko.datasets.archive.members`, `tar_members` and `tar_selected`: a zip's or gzipped tar's
+members, checked.
 
 Each archive is built here in memory; nothing is extracted to disk.
 """
@@ -17,7 +18,7 @@ from collections.abc import Callable, Iterator
 
 import pytest
 
-from bko.datasets.archive import member_text, members, tar_members
+from bko.datasets.archive import member_text, members, tar_members, tar_selected
 from bko.datasets.errors import ContractError
 from bko.datasets.sources import Source
 from tests._datasets_fixtures import pin
@@ -73,25 +74,48 @@ def special(name: str, kind: bytes) -> tarfile.TarInfo:
     return info
 
 
+def selected_text(
+    data: bytes, pattern: re.Pattern[str], source: Source
+) -> Iterator[tuple[str, str]]:
+    """`tar_selected`'s members, each decoded as UTF-8, so it reads as the other readers do."""
+    for name, body in tar_selected(data, pattern, source):
+        yield name, body.decode("utf-8")
+
+
 def build(kind: str, *entries: tuple[str, str]) -> tuple[bytes, Reader]:
-    """The archive of `entries` in `kind`, `zip` or `tar`, and the reader for it."""
+    """The archive of `entries` in `kind`, `zip`, `tar` or `selected`, and the reader for it."""
     if kind == "zip":
         return zipped(*entries), members
-    return tarred(*entries), tar_members
+    return tarred(*entries), tar_members if kind == "tar" else selected_text
 
 
 KINDS = pytest.mark.parametrize("kind", ["zip", "tar"])
+READERS = pytest.mark.parametrize("kind", ["zip", "tar", "selected"])
+TARS = pytest.mark.parametrize("read", [tar_members, selected_text], ids=["tar", "selected"])
 
 
-@KINDS
+@READERS
 def test_members_yields_each_matching_file_once(kind: str) -> None:
     data, read = build(kind, ("set-a/", ""), ("set-a/2.txt", "b\n"), ("set-a/1.txt", "a\n"))
     assert list(read(data, PATTERN, SOURCE)) == [("set-a/2.txt", "b\n"), ("set-a/1.txt", "a\n")]
 
 
-def test_a_tar_directory_entry_is_skipped() -> None:
+@TARS
+def test_a_tar_directory_entry_is_skipped(read: Reader) -> None:
     data = tarred(directory("set-a"), ("set-a/1.txt", "a\n"))
-    assert list(tar_members(data, PATTERN, SOURCE)) == [("set-a/1.txt", "a\n")]
+    assert list(read(data, PATTERN, SOURCE)) == [("set-a/1.txt", "a\n")]
+
+
+@TARS
+def test_a_tar_of_exactly_the_entry_cap_is_read_and_one_entry_more_refused(
+    read: Reader, monkeypatch
+) -> None:
+    monkeypatch.setattr("bko.datasets.archive.ENTRY_LIMIT", 2)
+    data = tarred(directory("set-a"), ("set-a/1.txt", "a\n"))
+    assert list(read(data, PATTERN, SOURCE)) == [("set-a/1.txt", "a\n")]
+    data = tarred(directory("set-a"), ("set-a/1.txt", "a\n"), ("set-a/2.txt", "b\n"))
+    with pytest.raises(ContractError, match=r"set-a/2\.txt: over the 2-entry cap"):
+        list(read(data, PATTERN, SOURCE))
 
 
 @KINDS
@@ -111,14 +135,14 @@ def test_a_name_outside_the_pattern_is_refused(kind: str, name: str, match: str)
         list(read(data, PATTERN, SOURCE))
 
 
-@KINDS
+@READERS
 def test_a_parent_path_directory_entry_is_refused(kind: str) -> None:
     data, read = build(kind, ("../set-a/", ""), ("set-a/1.txt", "a\n"))
     with pytest.raises(ContractError, match="an absolute or parent path"):
         list(read(data, PATTERN, SOURCE))
 
 
-@KINDS
+@READERS
 def test_a_repeated_name_is_refused(kind: str) -> None:
     warned = pytest.warns(UserWarning, match="Duplicate name")
     with warned if kind == "zip" else contextlib.nullcontext():
@@ -127,7 +151,7 @@ def test_a_repeated_name_is_refused(kind: str) -> None:
         list(read(data, PATTERN, SOURCE))
 
 
-@KINDS
+@READERS
 def test_a_member_over_the_cap_is_refused_before_it_is_read(kind: str, monkeypatch) -> None:
     data, read = build(kind, ("set-a/1.txt", "a\n"), ("set-a/2.txt", "x" * 101))
     monkeypatch.setattr("bko.datasets.archive.MEMBER_LIMIT", 100)
@@ -149,7 +173,7 @@ def test_a_member_over_the_cap_is_refused_before_it_is_read(kind: str, monkeypat
     assert "set-a/2.txt" not in opened
 
 
-@KINDS
+@READERS
 def test_a_member_of_exactly_the_cap_is_read_and_one_byte_more_refused(
     kind: str, monkeypatch
 ) -> None:
@@ -161,7 +185,7 @@ def test_a_member_of_exactly_the_cap_is_read_and_one_byte_more_refused(
         list(read(data, PATTERN, SOURCE))
 
 
-@KINDS
+@READERS
 def test_a_total_over_the_cap_is_refused(kind: str, monkeypatch) -> None:
     data, read = build(kind, ("set-a/1.txt", "x" * 60), ("set-a/2.txt", "y" * 60))
     monkeypatch.setattr("bko.datasets.archive.TOTAL_LIMIT", 100)
@@ -176,10 +200,11 @@ def test_a_total_over_the_cap_is_refused(kind: str, monkeypatch) -> None:
     [tarfile.SYMTYPE, tarfile.LNKTYPE, tarfile.CHRTYPE, tarfile.BLKTYPE, tarfile.FIFOTYPE],
     ids=["symlink", "hard-link", "char-device", "block-device", "fifo"],
 )
-def test_a_tar_link_or_device_member_is_refused(kind: bytes) -> None:
+@TARS
+def test_a_tar_link_or_device_member_is_refused(kind: bytes, read: Reader) -> None:
     data = tarred(("set-a/1.txt", "a\n"), special("set-a/2.txt", kind))
     with pytest.raises(ContractError, match=r"set-a/2\.txt: not a regular file"):
-        list(tar_members(data, PATTERN, SOURCE))
+        list(read(data, PATTERN, SOURCE))
 
 
 def test_a_zip_symlink_member_is_refused() -> None:

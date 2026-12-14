@@ -16,6 +16,7 @@ from bko.datasets.nhanes import NHANES_NAME
 from bko.datasets.nvd import NVD_NAME
 from bko.datasets.physionet2012 import PHYSIONET2012_NAME
 from bko.datasets.support2 import SUPPORT2_NAME
+from bko.datasets.vcdb import VCDB_NAME
 from bko.ontology.code_frames import DIABETES_CODES_NAME
 from bko.ontology.frames import DIABETES_NAME
 
@@ -45,6 +46,7 @@ class Dataset(StrEnum):
     CRC_TX = "crc-tx"
     CRC_NATIONAL = "crc-national"
     NVD = NVD_NAME
+    VCDB = VCDB_NAME
 
 
 type CataloguedDataset = Literal[
@@ -57,6 +59,7 @@ type CataloguedDataset = Literal[
     Dataset.CRC_TX,
     Dataset.CRC_NATIONAL,
     Dataset.NVD,
+    Dataset.VCDB,
 ]
 """The members a catalog entry backs, whose data and rows the context's catalog holds."""
 

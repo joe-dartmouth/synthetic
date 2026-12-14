@@ -236,7 +236,7 @@ def test_the_module_runs_as_a_program():
     )
     assert result.returncode == 0, result.stderr
     assert (
-        "{uci,synthea,first-flag,support2,acs,nhanes,nhamcs,physionet2012,crc-ma,crc-tx,crc-national,nvd}"
+        "{uci,synthea,first-flag,support2,acs,nhanes,nhamcs,physionet2012,crc-ma,crc-tx,crc-national,nvd,vcdb}"
         in result.stdout
     )
 

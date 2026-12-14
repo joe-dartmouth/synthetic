@@ -259,7 +259,8 @@ sha256; the `cohort` line's `kev_excluded=121`, the KEV members among the 12,814
 Secondary v3 metric only or none, as the Context's table counts them, and none rejected; and the
 line `cwe parse release=cwe version=5.0 entries=1477 hierarchy_links=1106 retired_links=2`, the two
 links to CWE-377 Decision 6 drops. Its `cohort` line otherwise reads as `f2bc03d`'s above, and its
-`data` line gives the records' digest above.
+`data` line gives the records' digest above. The commits this section names are commits of pull
+request #178, kept at `refs/pull/178/head` after its squash merge.
 
 **Gained**: a non-health frame read from NVD's own bytes, held at their sha256 in the project's
 release, with a label every record defines, two coded axes that partition the records, and a

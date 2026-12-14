@@ -233,10 +233,13 @@ Each would be chosen by a re-read that quotes what it lacks.
 **Gained**: two non-health frames chosen from quoted terms, each with its outcome, axes and
 hierarchy named before any record is loaded, and each candidate's exclusion stated.
 **Accepted**: neither chosen hierarchy is OBO, so each frame needs a reader for CWE's XML or the
-VERIS schema before the loader holds it; CWE's is `bko.ontology.cwe`. The KEV label is rare:
+VERIS schema before the loader holds it; CWE's is `bko.ontology.cwe` and VERIS's
+`bko.ontology.veris`. The KEV label is rare:
 ADR [`research/nvd-frame`](nvd-frame.md) fixes the NVD frame's snapshot as NVD's yearly feeds,
-mirrored, and takes every cohort record with no sampling, under 1% of them in KEV. VCDB's non-random sample and its AI-encoded records stay in the data; the frame unit records
-their shares. VCDB's published fills carry the licence obligation of Decision 4. TED's cancellation
+mirrored, and takes every cohort record with no sampling, under 1% of them in KEV. ADR
+[`research/vcdb-frame`](vcdb-frame.md) fixes VCDB's snapshot as its validated incidents at one
+commit; its non-random and AI-encoded incidents stay in the data, and that record counts their
+shares. VCDB's published fills carry the licence obligation of Decision 4. TED's cancellation
 outcome exists only from 2011. Most candidates outside the ten re-read rest on the research pass's
 reading of their terms.
 
@@ -275,5 +278,6 @@ statement or KEV's licence change.**
 
 - [Confirmatory datasets are chosen by a fixed rule before any record is loaded, and each choice's terms are quoted from its primary page](confirmatory-dataset-selection.md)
 - [NVD's frame: CVEs of 2016 to 2023 from NVD's yearly feeds, mirrored, with the KEV label, CVSS v3 cells and CWE 5.0's ChildOf hierarchy](nvd-frame.md)
+- [VCDB's frame: every validated incident at one commit, with the breach label, NAICS sector by victim size cells and the VERIS action and asset varieties](vcdb-frame.md)
 - [ACS PUMS's frame: Massachusetts 2024, income above $50,000, occupation on the Occupation Ontology](acs-frame.md)
 - [A frame names two ordered cell axes: a banded or coded first axis, a coded second axis, then the label](generalised-cell-axes.md)
