@@ -1,7 +1,8 @@
 """Check the table's rows against parsed releases: `python -m bko.ontology check`'s core.
 
-The rows are the concept rows, the generated ICD-9 and ICD-10-CM code rows, ACS occupation rows
-and NVD CWE rows among them, the excluded Synthea codes and the excluded ICD-9 categories
+The rows are the concept rows, the generated ICD-9 and ICD-10-CM code rows, ACS occupation rows,
+NVD CWE rows and VCDB variety rows among them, the excluded Synthea codes and the excluded ICD-9
+categories
 (`bko.ontology.mapping.CHECKED_ROWS`).
 """
 

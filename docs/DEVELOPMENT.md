@@ -39,13 +39,13 @@ converting an OWL-only release writes beside its OWL ([Ontologies](#ontologies))
 as a hidden partial file renamed into place, and ROBOT's stderr, kept only when the conversion
 fails. Each download (UCI Heart Disease, UCI Diabetes 130-US Hospitals, SUPPORT2, the ACS
 Massachusetts file, the NHANES component files, the NHAMCS 2022 ED file, the PhysioNet 2012
-files, the CRC excerpts' bundle (`CRC_EXCERPTS_2_3_0`), the Synthea jar, the MONDO, HPO and DO releases, OccO's OWL file, and the OWL files and
-ROBOT jar the `elk` command reads) is pinned by size and sha256 in `bko.datasets.sources`, and NVD's
-yearly feeds, the CWE 5.0 release, VCDB's archive and its VERIS labels in
-`bko.datasets.sources_security`. A
-download that differs from its pin is refused; the commands delete and fetch again a snapshot on
-disk that fails its pin, and the UCI and Diabetes loaders refuse one. A generated population is checked against its own `run.json`: the
-commands regenerate one whose CSVs or recorded settings differ.
+files, the CRC excerpts' bundle (`CRC_EXCERPTS_2_3_0`), the Synthea jar, the MONDO, HPO and DO
+releases, OccO's OWL file, and the OWL files and ROBOT jar the `elk` command reads) is pinned by
+size and sha256 in `bko.datasets.sources`, and NVD's yearly feeds, the CWE 5.0 release, VCDB's
+archive and its VERIS labels in `bko.datasets.sources_security`. A download that differs from its
+pin is refused; the commands delete and fetch again a snapshot on disk that fails its pin, and the
+UCI and Diabetes loaders refuse one. A generated population is checked against its own `run.json`:
+the commands regenerate one whose CSVs or recorded settings differ.
 
 Both commands run inside the project's virtual environment (`.venv`, built by `make setup`), write
 their report to stdout as CSV and their logs to stderr. The module exits 0 when done, 1 on an
@@ -2058,24 +2058,24 @@ inside `.venv`:
   disagreeing row, and a warning for each OWL-only release left unconverted for want of a JDK.
 - **Exit codes**: 0 every row agrees; 1 an unexpected error, with its traceback; 2 the command
   could not run; 3 a release contradicts its pin or is not OBO the loader reads, nor a CWE XML
-  catalog or VERIS labels file its reader reads (stdout is empty); 4 a row disagrees with its release (the report is
-  written first).
+  catalog or VERIS labels file its reader reads (stdout is empty); 4 a row disagrees with its
+  release (the report is written first).
 - **Re-pinning**: edit the release's `Source` (URL, size, sha256), run this command, review each
   row it reports, then run the release tests below.
 - **The gate does not run it.** `make check` tests the loader on OBO text built in `tmp_path` and
   the table's invariants; a row naming a concept the release lacks passes `make check` and fails
   this command, so run it after editing the table or re-pinning a release.
 - **The release tests**: `tests/test_ontology_pinned_releases.py` loads MONDO, HPO, DO, the
-  converted OccO, CWE and the VERIS labels from the data root and asserts that every row agrees and that the
-  [fusion reproduction](#fusion-reproduction) differs nowhere. The gate skips them, and no `-m`
-  expression runs them; `--releases` does:
+  converted OccO, CWE and the VERIS labels from the data root and asserts that every row agrees and
+  that the [fusion reproduction](#fusion-reproduction) differs nowhere. The gate skips them, and no
+  `-m` expression runs them; `--releases` does:
 
       uv run --no-sync pytest tests/test_ontology_pinned_releases.py --releases -q -p no:cacheprovider --no-cov </dev/null
 
   They read and never fetch or convert, so run `check` and `reproduce` first: `check` fetches
-  MONDO, HPO, OccO, CWE and the VERIS labels and converts OccO, `reproduce` fetches MONDO and DO. An absent release fails
-  them. Run them after a re-pin, a change to `bko.ontology.obo`, or a change to pronto or fastobo
-  in `uv.lock`, from the checkout whose `data/` holds the releases.
+  MONDO, HPO, OccO, CWE and the VERIS labels and converts OccO, `reproduce` fetches MONDO and DO. An
+  absent release fails them. Run them after a re-pin, a change to `bko.ontology.obo`, or a change to
+  pronto or fastobo in `uv.lock`, from the checkout whose `data/` holds the releases.
 - **OWL-only releases**: a release pinned as OWL, a `Source` whose `filename` ends `.owl`, is
   converted to OBO when a command first loads it: the pinned ROBOT jar's `convert`, run with no
   reasoning, writes a hidden partial file beside the OWL in its snapshot directory, renamed to
@@ -2445,8 +2445,9 @@ commands, inside `.venv`:
 - **Which frames**: UCI Heart Disease's, Synthea's and Diabetes 130's, in that order, with no
   `--dataset`. A repeatable `--dataset NAME` reads the named frames instead, in the order given:
   `uci`, `synthea`, `diabetes` or a catalogued dataset, `support2`, `acs`, `nhanes`, `nhamcs`,
-  `physionet2012`, `crc-ma`, `crc-tx`, `crc-national`, `nvd` or `vcdb`; a name given twice is read once, at its first place. `--dataset` and `--rows`
-  exclude each other, and `--dataset` takes no run.
+  `physionet2012`, `crc-ma`, `crc-tx`, `crc-national`, `nvd` or `vcdb`; a name given twice is read
+  once, at its first place. `--dataset` and `--rows` exclude each other, and `--dataset` takes no
+  run.
 - **What it needs**: for the default frames, the pinned Synthea population in the data root,
   which `make synthea` generates and the command never does. It fetches UCI Heart Disease,
   Diabetes 130, a named catalogued dataset's files and the pinned releases its rows name (MONDO

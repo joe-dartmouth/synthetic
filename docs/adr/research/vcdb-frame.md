@@ -41,10 +41,10 @@ name the asset variety `S - Remote access`, which the labels do not enumerate.
 
 * **Must be read from bytes held at a sha256**, so every reading loads the records it names,
   however GitHub compresses the archive.
-* **Must fix the cohort, the label, the axes and every row before any count is read**, so no
-  figure picks them.
-* **Must take every validated incident, as the unit states**, and report the non-random and
-  AI-encoded shares rather than select on them.
+* **Must fix the cohort, the label, the axes and every row before the training split is
+  counted**, so no figure picks them.
+* **Must take every validated incident**, since VCDB's analysts assign the incident status, and
+  report the non-random and AI-encoded shares rather than select on them.
 * **Must keep VCDB's licence**: CC BY-SA 4.0 with attribution, its share-alike condition taken
   to bind.
 
@@ -57,8 +57,9 @@ name the asset variety `S - Remote access`, which the labels do not enumerate.
 `research/confirmatory-dataset-selection` point 4 gives open data. The loader reads the members
 whose path is `VCDB-<commit>/data/json/validated/<stem>.json` or `.JSON` (`VALIDATED`) through
 `bko.datasets.archive.tar_selected`, which checks every entry's header, refuses a link, a device,
-an absolute path or a parent step anywhere in the archive, skips every other member unread, and
-caps the selected members' bytes. The selection is held at `VALIDATED_SHA256`,
+an absolute path or a parent step anywhere in the archive, skips every other member without
+extracting it or handing it on, and caps the archive's entries and the selected members' bytes.
+The selection is held at `VALIDATED_SHA256`,
 `d5209b297e5f73b12a0bbebcc2a050a8122ceb9ff23fb96bb7f9220faa49d064`: the sha256 of, per selected
 member in sorted path order, its path, a NUL byte, and the hex sha256 of its bytes with a newline.
 A `selection` line logs the members and the digest. The archive's other members, its
@@ -170,11 +171,10 @@ and re-pinned on purpose without the records moving. Reading the incident files 
 never reading the rest keeps the agent-instruction files, and every other file, out of the
 loader.
 
-The unit fixes the cohort as every validated incident. Taking confirmed incidents only would drop
-111 records on a property VCDB's analysts assign, and the counts let a reading restrict them
-later. The non-random and AI-encoded incidents stay for the same reason: the selection ADR records
-that VCDB mixes random and chosen incidents, and the frame reports the shares instead of choosing
-a subset.
+The cohort is every validated incident. Taking confirmed incidents only would drop 111 records on a
+property VCDB's analysts assign, and the counts let a reading restrict them later. The non-random
+and AI-encoded incidents stay for the same reason: the selection ADR records that VCDB mixes random
+and chosen incidents, and the frame reports the shares instead of choosing a subset.
 
 The sector rule follows Census's twenty sectors with each range merged, as the selection ADR
 quotes. A code outside them, such as `99`, names no sector Census defines, so it is `unknown`
@@ -197,11 +197,12 @@ rather than inventing a term.
 
 ## Consequences
 
-**The order, by commit.** The frame's code and rows are at `5e030dc` (Add the VCDB frame over the
-VERIS enumerations). The training split's count is recorded at `1a5060c` (Record the VCDB frame's
-training split count), before any gap listing or census ran: `CATALOG["vcdb"].read` on the
-data root, fetching the archive, then `split(records, seed=0, axes=frame.cell_axes).train`, as
-this command does:
+**The order, by commit.** The commits this section names are commits of pull request #179, kept
+at `refs/pull/179/head` after its squash merge. The frame's code and rows are at `5e030dc` (Add the
+VCDB frame over the VERIS enumerations). The training split's count is recorded at `1a5060c`
+(Record the VCDB frame's training split count), before any gap listing or census ran:
+`CATALOG["vcdb"].read` on the data root, fetching the archive, then
+`split(records, seed=0, axes=frame.cell_axes).train`, as this command does:
 
     uv run --no-sync python -c 'from bko.datasets.fetch import default_data_dir, open_https; from bko.datasets.frames import digest; from bko.datasets.split import split; from bko.ontology.catalog import CATALOG; records, frame = CATALOG["vcdb"].read(default_data_dir(), open_url=open_https); train = split(records, seed=0, axes=frame.cell_axes).train; print(len(records), int(records["target"].sum()), digest(records), len(train), int(train["target"].sum()), round(float(train["target"].mean()), 4), digest(train))' </dev/null
 
@@ -260,7 +261,7 @@ shallower than CWE's; and the two links stated only in combination stay out of i
 
 | Idea | Why ruled out | When |
 |------|---------------|------|
-| Confirmed incidents only | The unit takes every validated incident; the counts let a reading restrict them | 2026-12-14 |
+| Confirmed incidents only | It drops 111 records on a property VCDB's analysts assign; the counts let a reading restrict them | 2026-12-14 |
 | The archive's gzip sha256 as the only pin | GitHub builds the archive on request, so its gzip bytes may change while the incidents do not | 2026-12-14 |
 | `data/joined/vcdb.json.zip` as the records | It omits the 572 `.JSON` incidents | 2026-12-13 |
 | The VERIS repository's labels as the hierarchy | VCDB's labels at the archive's commit are the enumerations its incidents were validated against | 2026-12-14 |
