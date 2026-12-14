@@ -12,6 +12,7 @@ import hashlib
 import io
 import json
 import logging
+import warnings
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any, Final, NoReturn
@@ -190,6 +191,17 @@ def test_on_a_frame_with_no_free_field_the_composite_equals_hier_w():
     ours = _composite(())(train, request).added
     theirs = _direct(HIER_W_ARM, DIRECT_ARMS[HIER_W_ARM])(train, request).added
     assert digest(ours) == digest(theirs)
+
+
+def test_with_no_free_field_the_reading_logs_fields_0(caplog):
+    """A frame with no free field reads no quality report over zero columns."""
+    train, request = _request()
+    caplog.set_level(logging.INFO)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        _composite(())(train, request)
+    shapes = [m for m in caplog.messages if m.startswith(("perturb shapes", "perturb columns"))]
+    assert shapes == [f"perturb shapes holdout=-1 arm={DIRECT_2_ARM} fields=0"]
 
 
 def test_bko_directs_digests_are_unchanged():

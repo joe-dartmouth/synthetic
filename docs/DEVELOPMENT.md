@@ -1701,17 +1701,19 @@ Both arms, and `bko-coherent`, log to `scores.log` (`bko.evaluate.perturb`, `bko
   breaking any of the ADR's three Diabetes rules (`none` off Diabetes), `rows_changed` the lines
   whose `perturb` is `perturbed` or `changed`, and `values_changed` the values that differ from
   the draw. A score SDMetrics cannot read logs `nan`. A fill that drew no row
-  logs `perturb shapes holdout=%d arm=%s empty=true` in its place.
+  logs `perturb shapes holdout=%d arm=%s empty=true` in its place, and an arm with no field to
+  perturb, on a frame with no free field (`bko.evaluate.perturb.unmapped`), such as Synthea's, logs
+  `perturb shapes holdout=%d arm=%s fields=0`.
 - `perturb columns holdout=%d arm=%s kind=%s <field>=%.6f ...` twice per holdout, `kind`
   `perturbed` then `unperturbed`: each perturbed field's column shape, in field order. A fill that
-  drew no row logs neither line.
+  drew no row, or an arm with no field to perturb, logs neither line.
 - `perturb unscored holdout=%d field=%s`, a WARNING: a field SDMetrics' column-shapes details
   lack, whose column shape logs `nan`.
 - `perturb summary arm=%s holdouts=%d read=%d empty=%d rows=%d rows_changed=%d values_changed=%d
   mean_shapes=%s mean_unperturbed=%s` at the end of the run, a stopped run included: the holdouts
   read and with no row drawn, and the mean column shapes of the arm's and the drawn rows over the
   read holdouts, at six places, `nan` when a read holdout's shape is `nan` and `none` when no
-  holdout was read; the perturbed arm's adds its run's merge outcomes as the holdout line names
+  holdout's shape was read, as for an arm with no field to perturb; the perturbed arm's adds its run's merge outcomes as the holdout line names
   them.
 
 A rewrite call's `generate` line carries `rewrite=true` in place of `level=`, and its `short`
