@@ -126,7 +126,7 @@ configuration, no date, no base score and no exploitability or impact sub-score.
 `bcda44c9abf61ff977f50c3c6649eea5a97a7b0626b0396c2c3ec4bfb973a3dc`, its `Source` `CWE_5_0`,
 `agreement=None`. `bko.ontology.cwe.parse_cwe` converts its XML into the loader's `Ontology`,
 `CWE:<id>` each term: a weakness's parents are its `ChildOf` relations whose `View_ID` is 1000,
-every one kept, sorted; no other nature (`PeerOf`, `CanPrecede` and the rest) and no other view's
+every one kept but one whose target is a `Deprecated` or `Obsolete` entry, sorted; no other nature (`PeerOf`, `CanPrecede` and the rest) and no other view's
 `ChildOf` is followed. A `Deprecated` or `Obsolete` entry is obsolete, a grouping has no parent,
 and the version is the root's. A document type declaration or an entity declaration is refused, and
 so is a root outside the `http://cwe.mitre.org/cwe-8` namespace and a repeated ID.
@@ -189,8 +189,11 @@ own weakness entries go first because they are the analysis the metric comes fro
 
 View 1000, Research Concepts, holds every weakness under the abstraction hierarchy, so its
 `ChildOf` relations are the parent relation the selection ADR quotes. A weakness may hold several
-parents in one view; keeping every one keeps the ontology's `is_a` as CWE states it. The other
-natures are not parent relations. A grouping or a view is an organising set, not a weakness, and a
+parents in one view; keeping every one keeps the ontology's `is_a` as CWE states it. A link to a
+retired entry is the exception: CWE 5.0 keeps the deprecated CWE-377 as the only view-1000 parent
+of the live CWE-378 and CWE-379, and an OBO release keeps an obsolete class out of the hierarchy,
+and a fragment's scope refuses an obsolete class, so the link is dropped and the two weaknesses
+become roots. The other natures are not parent relations. A grouping or a view is an organising set, not a weakness, and a
 placeholder names no weakness, so none of them shows a concept. The XML reader refuses document
 type and entity declarations because the loader reads only the catalog's own elements and a
 declaration could expand content the file does not hold.
@@ -215,8 +218,9 @@ lose 77 values. The records' digest is
 floor of 5,000 records.
 
 **The release and the rows.** CWE 5.0 reads as 1,477 terms: 956 live and 28 obsolete weaknesses,
-310 live and 121 obsolete groupings, and 46 live and 16 obsolete views. Its 1,106 view-1000
-`ChildOf` relations give parents to 946 weaknesses and to no grouping or view. The code rows hold
+310 live and 121 obsolete groupings, and 46 live and 16 obsolete views. Of its 1,106 view-1000
+`ChildOf` relations, the two to CWE-377 are dropped (Decision 6); the other 1,104 give parents to
+944 weaknesses and to no grouping or view. The code rows hold
 the 956 live weaknesses: 341 below 400, 359 from 400 to 999 and 256 from 1000 up.
 
 **Gained**: a non-health frame read from NVD's own bytes, held at their sha256 in the project's
@@ -239,6 +243,7 @@ frame codes with no concept.
 | CVEs of 2024 and later | Their KEV labels have not matured (Rationale) | 2026-12-14 |
 | Sampling the cohort, such as balancing KEV | The frame would choose which records enter; the rare label is reported instead | 2026-12-14 |
 | CWE parents through `PeerOf`, `CanPrecede` or another view's `ChildOf` | None is the abstraction hierarchy the selection ADR quotes | 2026-12-14 |
+| Keeping a `ChildOf` link to a deprecated or obsolete entry | It puts an obsolete class above a live weakness, which a fragment's scope refuses and an OBO release never does | 2026-12-14 |
 | Mapping a placeholder, a deprecated id, a grouping or a view to a concept | None names a live weakness of CWE 5.0 | 2026-12-14 |
 
 ## Enforcement

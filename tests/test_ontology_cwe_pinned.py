@@ -49,9 +49,12 @@ def test_the_release_holds_its_entries_by_kind_and_status() -> None:
 
 
 def test_the_hierarchy_is_view_1000s_child_of_on_weaknesses_only() -> None:
-    terms = _release().terms.values()
-    assert sum(len(term.parents) for term in terms) == 1106
-    assert sum(bool(term.parents) for term in terms) == 946
+    ontology = _release()
+    terms = ontology.terms.values()
+    assert sum(len(term.parents) for term in terms) == 1104
+    assert sum(bool(term.parents) for term in terms) == 944
+    assert all(not ontology.terms[parent].obsolete for term in terms for parent in term.parents)
+    assert ontology.terms["CWE:378"].parents == ontology.terms["CWE:379"].parents == ()
     assert all(term.annotation(ENTRY_KIND) == ("Weakness",) for term in terms if term.parents)
 
 

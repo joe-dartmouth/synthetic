@@ -4,7 +4,8 @@
 the text cannot define what it expands to. Each `Weakness`, `Grouping` and `View` entry becomes a
 term `CWE:<ID>` named by its `Name`, carrying its element's name under `ENTRY_KIND`; a `Deprecated`
 or `Obsolete` status makes it obsolete. A term's parents are every `ChildOf` target of view 1000,
-the complete weakness hierarchy (`HIERARCHY_VIEW`); no other relation or view is followed, so a
+the complete weakness hierarchy (`HIERARCHY_VIEW`), but an obsolete one, which leaves the
+hierarchy as an OBO release's obsolete class does; no other relation or view is followed, so a
 grouping and a view have none. The release's version is the root's `Version`.
 
 `python -m bko.ontology.cwe codes --part low`, `--part mid` and `--part high` print the generated
@@ -139,6 +140,9 @@ class _Catalog:
 def parse_cwe(text: str, *, name: str) -> Ontology:
     """Parse a CWE XML catalog into an `Ontology` called `name`.
 
+    A `ChildOf` link to a `Deprecated` or `Obsolete` entry is dropped, so no live weakness sits
+    under a retired one.
+
     Raises:
         ContractError: If the text declares a document type or an entity, is not well-formed
             XML, its root is not `Weakness_Catalog` in `NAMESPACE` or has no `Version`, an entry
@@ -161,11 +165,14 @@ def parse_cwe(text: str, *, name: str) -> Ontology:
         catalog.refuse("the root has no Version")
     if not catalog.entries:
         catalog.refuse("the catalog holds no entry")
+    retired = frozenset(
+        f"CWE:{entry.number}" for entry in catalog.entries.values() if entry.status in OBSOLETE
+    )
     terms = {
         f"CWE:{entry.number}": Term(
             curie=f"CWE:{entry.number}",
             name=entry.name,
-            parents=tuple(sorted(entry.parents)),
+            parents=tuple(sorted(entry.parents - retired)),
             xrefs=(),
             matches=(),
             obsolete=entry.status in OBSOLETE,

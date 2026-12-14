@@ -100,6 +100,25 @@ def test_view_1000_child_of_is_every_parent_sorted_and_nothing_else_is() -> None
     assert ontology.terms["CWE:79"].name == "Cross-site Scripting"
 
 
+def test_a_child_of_link_to_a_retired_entry_is_dropped_and_a_live_one_kept() -> None:
+    """CWE 5.0 keeps deprecated CWE-377 as the only view-1000 parent of CWE-378 and CWE-379."""
+    retired = catalog(
+        weaknesses=(
+            weakness(378, "Temporary File With Insecure Permissions", "ChildOf:377:1000")
+            + weakness(379, "Temporary File in Insecure Directory", "ChildOf:376:1000")
+            + weakness(380, "Both", "ChildOf:377:1000", "ChildOf:20:1000")
+            + weakness(377, "DEPRECATED: Insecure Temporary File", status="Deprecated")
+            + weakness(376, "Retired", status="Obsolete")
+            + weakness(20, "Improper Input Validation", status="Stable")
+        )
+    )
+    terms = parse_cwe(retired, name="cwe").terms
+    assert terms["CWE:378"].parents == ()
+    assert terms["CWE:379"].parents == ()
+    assert terms["CWE:380"].parents == ("CWE:20",)
+    assert terms["CWE:377"].obsolete
+
+
 def test_deprecated_and_obsolete_entries_are_obsolete() -> None:
     terms = parse_cwe(LADDER, name="cwe").terms
     assert {curie for curie, term in terms.items() if term.obsolete} == {

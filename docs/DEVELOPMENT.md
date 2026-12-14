@@ -2108,7 +2108,7 @@ inside `.venv`:
   `bko.ontology.releases.READERS` names a reader for such a release, keyed by its `Source`'s
   name, and every other release keeps the OBO reader. `bko.ontology.cwe` reads `cwec_v5.0.xml.zip` into the loader's
   ontology, `CWE:<id>` each term, a weakness's parents its `ChildOf` relations in view 1000, every
-  one kept; it refuses a document type or entity declaration, a root outside CWE's namespace and a
+  one kept but a link to a deprecated or obsolete entry; it refuses a document type or entity declaration, a root outside CWE's namespace and a
   repeated ID (ADR [`research/nvd-frame`](adr/research/nvd-frame.md)).
   `bko.ontology.cwe_codes_low`, `bko.ontology.cwe_codes_mid` and `bko.ontology.cwe_codes_high`
   map the NVD frame's CWE ids below 400, from 400 to 999 and from 1000 up to their live CWE
