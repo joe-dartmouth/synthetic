@@ -632,13 +632,21 @@ passes, so a run refused before then leaves none; a later refusal leaves the hol
 before it, which a reader refuses as incomplete (ADR
 [`research/rebuilt-rows-store`](adr/research/rebuilt-rows-store.md)). Exit codes are `shared`'s;
 a `--rows` path that exists, or whose directory does not, exits 2 before any file is read. A
-partial replica is re-drawn through the harness's own fill, so its rows hash to its `arm` line's
-sha256 and the draw's `shortfall` lines are logged again. The
-panel's shortfall WARNING lines are not reproduced, because a stored fill does not run the
-generator again.
+partial replica the folder's `fills.jsonl` does not hold is re-drawn through the harness's own
+fill, so its rows hash to its `arm` line's sha256 and the draw's `shortfall` lines are logged
+again; a kept partial fill logs none. The panel's shortfall WARNING lines are not reproduced,
+because a stored fill does not run the generator again.
 
-Its `scores.log` holds `shared`'s lines and these, at INFO unless named:
+Its `scores.log` holds `shared`'s lines, less a kept fill's `shortfall` lines and `retry`
+WARNINGs, and these, at INFO unless named:
 
+- `rows fills path=%s lines=%d sha256=%s`, first, when the folder holds `fills.jsonl`: its path,
+  the fill lines read and the sha256 of the bytes read; `rows fills none path=%s` when it does
+  not.
+- `rows source holdout=%d arm=%s from=kept|drawn`, per kept arm's fill, at its first attempt:
+  whether `rows` read the fill from `fills.jsonl` or drew it.
+- `replay holdout=%d arm=%s attempt=%d`, per attempt before a kept fill's logged one, which the
+  run refused.
 - `rows folder=%s run=%s holdouts=%d started_utc=%s pid=%d`, once, before the first holdout.
 - `rows differing holdout=%d key=%s ours=%s theirs=%s`, per replica `quality` or
   `column-pair-trends` row that differs on a holdout training on more than 50,000 rows, which the
