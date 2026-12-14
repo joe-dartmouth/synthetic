@@ -36,7 +36,8 @@ from bko.evaluate.classifier import (
 from bko.evaluate.context import Context
 from bko.evaluate.errors import EvaluationError, IdentityError
 from bko.evaluate.experiment import Experiment, Removal
-from bko.evaluate.panel import StoredBaseline, admitted
+from bko.evaluate.fill_store import StoredBaseline
+from bko.evaluate.panel import admitted
 from bko.evaluate.rows import compare_holdout
 from bko.evaluate.rows_read import read_rows
 from bko.evaluate.run_folder import _extends, read_folder
