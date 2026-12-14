@@ -9,9 +9,10 @@ unit's `milestone` is `direct-method-research`, the
 ## Order of work
 
 1. [`evaluate-synthetic-share-results`](evaluate-synthetic-share-results.md).
-2. The composite chain: [`evaluate-composite-arm`](evaluate-composite-arm.md) is ready, with
+2. The composite chain:
+   [`evaluate-composite-dev-results`](evaluate-composite-dev-results.md) is ready, with
    [E21](../docs/EVIDENCE.md#e21-share-based-quota-sweep-on-the-diabetes-130-removal)'s
-   supported rule recorded, then `evaluate-composite-dev-results`.
+   supported rule recorded.
 3. The comparators: [`paper-baselines`](paper-baselines.md),
    [`paper-baselines-llm`](paper-baselines-llm.md),
    [`paper-baselines-trees`](paper-baselines-trees.md) and
@@ -47,8 +48,7 @@ Landing-order constraints that are not dependencies:
 
 | Unit | Status | Depends on | Milestone |
 |---|---|---|---|
-| [`evaluate-composite-arm`](evaluate-composite-arm.md) | ready | -- | direct-method-research |
-| [`evaluate-composite-dev-results`](evaluate-composite-dev-results.md) | blocked | evaluate-composite-arm | direct-method-research |
+| [`evaluate-composite-dev-results`](evaluate-composite-dev-results.md) | ready | -- | direct-method-research |
 | [`evaluate-confirmatory-registration`](evaluate-confirmatory-registration.md) | blocked | evaluate-composite-dev-results, paper-baselines, paper-baselines-llm, paper-baselines-recent, paper-baselines-trees | direct-method-research |
 | [`evaluate-confirmatory-results`](evaluate-confirmatory-results.md) | blocked | evaluate-confirmatory-registration | direct-method-research |
 
@@ -100,8 +100,7 @@ flowchart LR
     p4[paper-scarcity] --> p5[paper-scarcity-results]
     p0[paper-novelty] --> p6[paper-manuscript]
     p5[paper-scarcity-results] --> p6[paper-manuscript]
-    u28[evaluate-composite-arm] --> u29[evaluate-composite-dev-results]
-    u29 --> u30
+    u29[evaluate-composite-dev-results] --> u30
     u30 --> u31[evaluate-confirmatory-results]
     u31 --> u42[evaluate-crc-acs-results]
     u29 --> u36[slm-lora-results]

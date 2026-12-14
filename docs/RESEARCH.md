@@ -499,7 +499,10 @@ registered `candidate` stays `bko`.
 The BKO variants `bko`, `bko-population`, `bko-frequency`, `bko-logic`, `bko-nomap`, `bko-capped`,
 `bko-micro`, `bko-tree`, `bko-hier-0`, `bko-hier-w`, `bko-hier-closed`, `bko-coherent`,
 `bko-skeleton`, `bko-donor`, `bko-pool-random`, `bko-pool-all` and `bko-kb`, and the guidance
-levels, are ablations: each changes one part of how the BKB guides generation. The retained-data
+levels, are ablations: each changes one part of how the BKB guides generation. `bko-direct-2`
+composes `bko-hier-w` and `bko-coherent` under the [variant inclusion rule](#variant-inclusion-rule)
+and is read against `bko-direct` (ADR
+[`research/bko-direct-candidate`](adr/research/bko-direct-candidate.md)). The retained-data
 methods `row-resample`, `marginals` and `eb-marginals` are ablations of the pooling itself, from
 `label-bootstrap` to one weight per cell fitted by empirical Bayes [`efron-1975`][efron-1975]
 (ADR [`research/matched-knowledge-controls`](adr/research/matched-knowledge-controls.md)). The
@@ -554,6 +557,7 @@ not a test of it.
 | [E20](EVIDENCE.md#e20-microaggregated-count-fields-on-the-diabetes-130-removal) | Ablation |
 | [E21](EVIDENCE.md#e21-share-based-quota-sweep-on-the-diabetes-130-removal) | Development result |
 | [E22](EVIDENCE.md#e22-automatic-mappings-on-the-diabetes-130-removal) | Development result |
+| [E23](EVIDENCE.md#e23-composite-arm-on-the-diabetes-130-and-synthea-removals) | Development result |
 | [B1](EVIDENCE.md#b1-classical-baselines) | Development result |
 | [B2](EVIDENCE.md#b2-bayesian-network-baseline) | Development result |
 | [B3](EVIDENCE.md#b3-cllm-arms) | Development result |
@@ -747,6 +751,22 @@ corrected resampled t interval `compare` uses, at 0.95, family 1. The better sid
 match AUC, counts, `code-share-error` and Brier, and above 0 for recall. Non-inferior means the
 regression's recall interval lies wholly above -0.0480. No correction is made across variants or
 fractions beyond each interval's own.
+
+### Composite arm
+
+`bko-direct-2` composes two variants that passed the
+[variant inclusion rule](#variant-inclusion-rule): `bko-hier-w` at `hierarchy=20.0` and
+`bko-coherent`'s change to the free fields. Its development runs draw at the quota rule `expected-size` run-wide, so `bko-direct` is asked the same count. E23
+reads it against the in-run `bko-direct` on E6's frame at both removal fractions and on E3's
+frame. The deciding contrast is removed-cell recall under the regression, non-inferior when its
+interval lies wholly above -0.0480, the [control reading rule](#control-reading-rule)'s margin;
+the boosting model's is reported. Beside it the study reads whether each part keeps its own
+target, as the variant inclusion rule reads a target: E16's, the narrow-without-broad count of
+`contradictions --rows`; E17's, the three Diabetes coherence-rule counts, on E6's frame; and
+`privacy`'s `match-auc-outside`, E17's shift. ADR
+[`research/bko-direct-candidate`](adr/research/bko-direct-candidate.md) holds the composition and
+[E23](EVIDENCE.md#e23-composite-arm-on-the-diabetes-130-and-synthea-removals) the runs. It is a
+development reading and registers no confirmatory claim.
 
 [acs-nd]: https://www.census.gov/data/developers/about/terms-of-service.html
 [borisov-2023]: https://arxiv.org/abs/2210.06280

@@ -2,7 +2,7 @@
 status: accepted
 topic: research
 created: 2026-11-05
-updated: 2026-11-29
+updated: 2026-12-14
 ---
 # A record's explanation is the stored or re-derivable facts that determine it
 
@@ -65,6 +65,9 @@ is not. A baseline fits a method at a seed. A run folder keeps the call log, the
    * `bko-coherent`: as `bko-direct-pram` below, and each free field names as its source the
      training record id of its leaf donor, the training row whose value sequential CART copied
      (ADR `research/free-field-synthesis`).
+   * `bko-direct-2`: as `bko-coherent`, over a draw at `bko-hier-w`'s spec, so each broad
+     concept of an `is_a` pair also adds `bko-hier-w`'s pair parts (ADR
+     `research/bko-direct-candidate`).
    * `bko-direct-pram` and `bko-direct-perturbed`: the record as its candidate line holds it, the
      facts of the direct draw underneath, and a `perturb` object: the line's `perturb` result
      (decision 6; on a schema-3 line, `perturbed` or `unchanged` by comparison with the draw when
@@ -78,9 +81,12 @@ is not. A baseline fits a method at a seed. A run folder keeps the call log, the
    * Not traceable: a model's choice of value within its prompt.
 3. **Mechanism.** `bko.evaluate.trace` re-draws a fill of an arm of `DIRECT_ARMS` at the logged
    attempt's seed with that arm's spec and no extra random draw, and rebuilds a perturbation
-   arm's fill from its candidate lines over that re-draw. `bko-coherent` then re-runs its change
-   at the fill's seed, whose leaf draws read their own stream, and refuses unless the changed
-   rows are the candidate lines' records. It refuses (exit 3) a holdout whose
+   arm's fill from its candidate lines over that re-draw, at the arm's own spec for an arm of
+   `DIRECT_ARMS` (`bko-hier-w`'s for `bko-direct-2`) and at `bko-direct`'s for the rewrite arm.
+   `bko-coherent` and `bko-direct-2` then re-run their change at the fill's seed, whose leaf
+   draws read their own stream, and refuse unless the changed rows are the candidate lines'
+   records. A perturbation arm's spec draws at shares, the one presence whose facts its trace
+   reads, and `trace` refuses any other. It refuses (exit 3) a holdout whose
    `split` line the data does not reproduce, a re-drawn fill whose digest is not the sha256 of the
    folder's `arm` line, re-drawn kept records that are not the candidates file's kept lines, a
    direct fill whose `arm` line's params are not a JSON object or whose logged spec fields are
@@ -100,7 +106,8 @@ is not. A baseline fits a method at a seed. A run folder keeps the call log, the
    never in the app's download.
 6. **Perturbation outcomes are stored.** The candidates file (schema 4) carries each perturbation
    row's outcome in its line's `perturb` key: `perturbed`, `unchanged` or `refused_<reason>` for
-   `bko-direct-perturbed`, `changed` or `unchanged` for `bko-direct-pram` and `bko-coherent`.
+   `bko-direct-perturbed`, `changed` or `unchanged` for `bko-direct-pram`, `bko-coherent` and
+   `bko-direct-2`.
 7. **Attribution.** A reading over `trace.jsonl` files counts, per arm, what each record field
    can be attributed to. An arm's kind is read from one trace line: a line whose `record` is null
    is a baseline's; one holding a `perturb` key is a perturbation arm's; one whose `request` holds
@@ -119,8 +126,8 @@ is not. A baseline fits a method at a seed. A run folder keeps the call log, the
      fill's counts keep their bytes; a fill that names an averaged field under any other arm is
      refused.
    * Perturbation: a field the line's `perturb` names as changed is prompt section only under the
-     rewrite arm, method and seed only under PRAM, and a training donor id under `bko-coherent`,
-     whose leaf donor it names, a mapped field among them, since its value is no longer the drawn
+     rewrite arm, method and seed only under PRAM, and a training donor id under `bko-coherent`
+     and `bko-direct-2`, whose leaf donor it names, a mapped field among them, since its value is no longer the drawn
      fact; this class comes before every other. Every other field is read as a direct one.
    * Messages: every field is prompt section only; every field of a record whose call the log
      lacks (`untraced`) is method and seed only, and the reading counts such records.

@@ -28,6 +28,7 @@ REFERENCE: Final[Mapping[str, str]] = MappingProxyType(
     | {"e15-thin": DIRECT_ARM, "e15-empty": DIRECT_ARM}
     | {"e16-thin": DIRECT_ARM, "e16-empty": DIRECT_ARM}
     | {"e17-thin": DIRECT_ARM, "e17-empty": DIRECT_ARM}
+    | {"e23-thin": DIRECT_ARM, "e23-empty": DIRECT_ARM, "e23-synthea": DIRECT_ARM}
     | {f"e18-{share}": DIRECT_ARM for share in E18_SHARES}
     | {f"e22-{name}": DIRECT_ARM for name in E22}
     | {
@@ -42,10 +43,11 @@ REFERENCE: Final[Mapping[str, str]] = MappingProxyType(
 )
 """Each run family's reference arm, which every other arm's privacy is read against: `real`, as
 for the quota sweep, whose arms are E12's, or
-`bko-direct` for the perturbation runs and the coherent free-field runs, whose arms perturb its
-rows, for the donor-limit, tree-share and conditional `is_a` runs, whose arms change who donates
-them or what they draw, and for the synthetic-share runs, whose comparators each read against
-`bko-direct`, and for the automatic-mapping runs, whose families change the rows it draws from;
+`bko-direct` for the perturbation runs, the coherent free-field runs and the composite arm's
+runs, whose arms perturb its rows or one of its variants', for the donor-limit, tree-share and
+conditional `is_a` runs, whose arms change who donates them or what they draw, and for the
+synthetic-share runs, whose comparators each read against `bko-direct`, and for the
+automatic-mapping runs, whose families change the rows it draws from;
 or `bko-capped` for the microaggregation runs, whose candidate `bko-micro` refines
 `bko-capped`'s draw, so `bko-micro` and `bko-direct` each read against it."""
 

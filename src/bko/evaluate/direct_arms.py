@@ -1,8 +1,10 @@
 """The direct arms by name, each with the draw spec it reads: a light module the run table imports.
 
 `bko.evaluate.experiment` re-exports `DIRECT_ARM`, `DIRECT_ARMS`, `LOGIC_ARM`, `NOMAP_ARM`,
-`PRAM_ARM` and `COHERENT_ARM`, the last for `bko.evaluate.holdout_candidates`; every other name
-here is imported from here.
+`PRAM_ARM`, `COHERENT_ARM`, `DIRECT_2_ARM` and `COHERENT_ARMS`, the last read through it by
+`bko.evaluate.holdout_candidates`, `bko.evaluate.direct`, `bko.evaluate.attribution`,
+`bko.evaluate.donor_attacks` and `bko.evaluate.trace_perturb`; every other name here is imported
+from here.
 """
 
 from __future__ import annotations
@@ -59,6 +61,13 @@ COHERENT_ARM: Final = "bko-coherent"
 given the cell, the label and the mapped fields (`bko.evaluate.coherent`; ADR
 `research/free-field-synthesis`)."""
 
+DIRECT_2_ARM: Final = "bko-direct-2"
+"""The composite free arm: it draws as `HIER_W_ARM` does, then changes its free fields as
+`COHERENT_ARM` does (ADR `research/bko-direct-candidate`)."""
+
+COHERENT_ARMS: Final = (COHERENT_ARM, DIRECT_2_ARM)
+"""The arms whose draw `bko.evaluate.coherent.CoherentArm` changes, each at its own spec."""
+
 DONOR_ARM: Final = "bko-donor"
 """The free arm that draws `NOMAP_ARM`'s record with each mapping group copied whole by the pooled
 rule: a cell record with probability n/(n + `GROUP_WEIGHT`), else a label-group record (ADR
@@ -90,6 +99,7 @@ DIRECT_ARMS: Final[Mapping[str, DrawSpec]] = MappingProxyType(
         HIER_W_ARM: DrawSpec(hierarchy=float(GROUP_WEIGHT)),
         HIER_CLOSED_ARM: DrawSpec(closed=True),
         COHERENT_ARM: DEFAULT_SPEC,
+        DIRECT_2_ARM: DrawSpec(hierarchy=float(GROUP_WEIGHT)),
         DONOR_ARM: DrawSpec(presence=Presence.POOLED),
         POOL_RANDOM_ARM: DrawSpec(presence=Presence.POOLED, pool=Pool.RANDOM),
         POOL_ALL_ARM: DrawSpec(presence=Presence.POOLED, pool=Pool.ALL),

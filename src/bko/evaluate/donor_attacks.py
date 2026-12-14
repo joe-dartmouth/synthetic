@@ -33,18 +33,17 @@ from bko.evaluate.attack_stats import RATES, SCOPE_FPRS, SCOPES, attack, scopes
 from bko.evaluate.coherent import coherent_draws
 from bko.evaluate.data import Data, digest
 from bko.evaluate.errors import IdentityError
-from bko.evaluate.experiment import COHERENT_ARM, DIRECT_ARMS
+from bko.evaluate.experiment import COHERENT_ARMS, DIRECT_ARMS
 from bko.evaluate.holdout_candidates import PERTURBS, Candidate
 from bko.evaluate.perturb import unmapped
 from bko.evaluate.redraw import redraw
 from bko.evaluate.run_folder import fields
 from bko.evaluate.scores import Measure
 from bko.evaluate.shared import rebuilt
-from bko.evaluate.trace_direct import arm_spec
+from bko.evaluate.trace_direct import redraw_spec
 from bko.evaluate.trace_lines import Fill, ordered, returned_lines
 from bko.evaluate.trace_perturb import kept_draws, line_draws
 from bko.generate.direct import Draw
-from bko.generate.draw_spec import DEFAULT_SPEC
 from bko.generate.fields import field_groups
 from bko.ontology.schema import FieldMapping
 from bko.ontology.terms import Ontology
@@ -185,27 +184,27 @@ def donor_counts(
 ) -> Counter[int]:
     """How many of `stored`'s rows each training record donates a verbatim unit to.
 
-    The fill is re-drawn at its `arm` line's seed, a direct arm's at its spec and a perturbation
-    arm's at `bko-direct`'s, and each stored row is aligned with its draw in the order
-    `bko.evaluate.shared.rebuilt` places them. A direct arm's draws are the re-draw's kept ones;
-    a perturbation arm's are those of its candidate `lines` that its own attempt kept, each
+    The fill is re-drawn at its `arm` line's seed and at its arm's spec
+    (`bko.evaluate.trace_direct.redraw_spec`), and each stored row is aligned with its draw in the
+    order `bko.evaluate.shared.rebuilt` places them. A direct arm's draws are the re-draw's kept
+    ones; a perturbation arm's are those of its candidate `lines` that its own attempt kept, each
     returned line paired with its draw in generation order as `trace` pairs them
-    (`bko.evaluate.trace_perturb.line_draws`). A `bko-coherent` draw is first changed as the arm
-    changes it (`bko.evaluate.coherent.coherent_draws`), so each free field donates from its leaf
-    donor, and every column of its stored row must be the changed draw's.
+    (`bko.evaluate.trace_perturb.line_draws`). A draw of an arm of `COHERENT_ARMS` is first
+    changed as the arm changes it (`bko.evaluate.coherent.coherent_draws`), so each free field
+    donates from its leaf donor, and every column of its stored row must be the changed draw's.
 
     Raises:
         IdentityError: If a direct arm's re-drawn rows do not hash to its `arm` line's sha256; if
             a perturbation arm's `lines` rebuild rows that do not, are not one per draw or
             differ from their draws outside the perturbed fields; if the stored rows are not one
             per kept draw, or a perturbation arm's differ from their draws outside the perturbed
-            fields, or a `bko-coherent` row from its changed draw in any field; or as `arm_spec`,
-            `ordered` and `rebuilt`.
-        EvaluationError: As `arm_spec` and `bko.evaluate.perturb.unmapped`.
+            fields, or a `COHERENT_ARMS` row from its changed draw in any field; or as
+            `redraw_spec`, `ordered` and `rebuilt`.
+        EvaluationError: As `redraw_spec` and `bko.evaluate.perturb.unmapped`.
     """
     where = f"holdout {fill.holdout}'s {fill.arm} fill"
     perturbed = fill.name in PERTURBS
-    spec = DEFAULT_SPEC if perturbed else arm_spec(fill, data, ontologies)
+    spec = redraw_spec(fill, data, ontologies)
     seeded = dataclasses.replace(request, seed=fill.seed)
     tag = (fill.holdout, fill.kind)
     redrawn = redraw(
@@ -213,7 +212,7 @@ def donor_counts(
     )
     logged = fields(fill.line)["sha256"]
     free = set(unmapped(data.field_rows, frame=data.frame)) if perturbed else set()
-    drawn, coherent = redrawn.drawn, fill.name == COHERENT_ARM
+    drawn, coherent = redrawn.drawn, fill.name in COHERENT_ARMS
     if coherent:
         # The change re-run gives each draw its stored values and leaf donors, so every column
         # of a stored row is checked against it below.
@@ -246,8 +245,8 @@ def _refuse_moved(
 ) -> None:
     """Refuse a stored row that differs from its draw in a column the identity check reads.
 
-    A perturbation arm's draws exempt the perturbed fields `free`; a `bko-coherent` draw is its
-    change re-run's, which gives every column, so none is exempt.
+    A perturbation arm's draws exempt the perturbed fields `free`; a draw of an arm of
+    `COHERENT_ARMS` is its change re-run's, which gives every column, so none is exempt.
 
     Raises:
         IdentityError: If a row differs from its draw in a column that is not exempt.

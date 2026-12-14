@@ -491,6 +491,13 @@ per fill with the rows it redrew, and the `perturb shapes`, `perturb columns` an
 `perturb summary` lines the perturbation runs' paragraph below lists; each of its candidates
 lines' `perturb` is `changed` or `unchanged`.
 
+The composite direct arm `bko-direct-2` draws as `bko-hier-w` does, at `hierarchy=20.0`, then
+redraws the free fields as `bko-coherent` does (ADR
+[`research/bko-direct-candidate`](adr/research/bko-direct-candidate.md)); the E23 runs hold it.
+Its `direct`, `direct arm=` and `hier` lines take `bko-hier-w`'s forms, and its `arm` line's params are
+`bko-hier-w`'s with `"perturb": "coherent"` added. It logs `bko-coherent`'s `perturb` lines under
+its own name, and its candidates lines' `perturb` is `changed` or `unchanged`.
+
 The pooled direct arms `bko-donor`, `bko-pool-random` and `bko-pool-all` draw `bko-nomap`'s
 record with a set of fields drawn by the pooled rule: a unit's donor is a uniform cell record with
 probability n/(n+`GROUP_WEIGHT`), else a uniform record of the whole label group (ADR
@@ -1377,7 +1384,13 @@ start or the supervisor cannot run.
   without `bko-hier-w`, and `e22-codes-hand-<fraction>`, `e22-codes-auto-lexical-<fraction>`,
   `e22-codes-auto-local-<fraction>` and `e22-codes-permuted-<fraction>` on `diabetes-codes` and
   its three with `bko-tree` in place of `bko-hier-w`, `<fraction>` `thin` or `empty`, and their
-  slices `<run>a` to `<run>j`, sliced as E6's are; `docs/EVIDENCE.md`, E22, describes them. `RUNS` also holds P1's runs,
+  slices `<run>a` to `<run>j`, sliced as E6's are; `docs/EVIDENCE.md`, E22, describes them. `RUNS`
+  holds E23's runs, `e23-thin` and `e23-empty` on E6's frame and `e23-synthea` on E3's
+  (`bko.evaluate.runs_direct.E23_THIN`, `E23_EMPTY` and `E23_SYNTHEA`: E12's thin and empty runs
+  and E13's controls with the arms `none`, `real`, `bko-direct` and `bko-direct-2`, candidate
+  `bko-direct-2` against `bko-direct` and `none`, no replica, `quota_rule` `expected-size`,
+  `REFERENCE` `bko-direct`) and their slices `<run>a` to `<run>j`, sliced as E6's are;
+  `docs/EVIDENCE.md`, E23, describes them. `RUNS` also holds P1's runs,
   `p1-id` on `tableshift-id` and `p1-ood` on `tableshift-ood` (`bko.evaluate.runs_published.P1`: E1
   on ten holdouts with the comparison set, the classical synthesizers, the Bayesian network,
   TabDDPM, the label bootstrap and the candidate `bko-direct`, a replica for every row-adding arm
@@ -1476,8 +1489,8 @@ no rows; a fill with rows but no donation reads `donor-max` 0 and `donor-p95` Na
 direct or perturbation arm it loads the pinned releases of the dataset's mapped concepts, as `trace`
 does, fetching an absent one into the data root, and re-draws each such arm's gap fill at its `arm`
 line's seed to read each row's donors; a perturbation fill's candidate lines are paired with their
-draws as `trace` pairs them, and a `bko-coherent` fill's change is re-run so each free field donates
-from its leaf donor. Its `privacy.log` opens with the `versions commit=` line, then the data's
+draws as `trace` pairs them, and a `bko-coherent` or `bko-direct-2` fill's change is re-run so each
+free field donates from its leaf donor. Its `privacy.log` opens with the `versions commit=` line, then the data's
 fetch, cohort and `data` lines, for a run with a direct or perturbation arm the releases' fetch
 lines, then `privacy run=%s stores=%d holdouts=%d reference=%s cell=%s root=%s`, `root` the runs
 root read, one `privacy store=%s run=%s folder=%s log_sha256=%s holdouts=%s sha256=%s` line per
@@ -1670,13 +1683,14 @@ directly has no keep-awake or battery guard, so keep the machine on AC power and
 `merge` joins each run's ten slices, and `rows`, `panel` and `privacy` read them against
 `bko-direct`.
 
-Both arms, and `bko-coherent`, log to `scores.log` (`bko.evaluate.perturb`, `bko.evaluate.pram`,
-`bko.evaluate.perturbed`, `bko.evaluate.coherent`):
+Both arms, and `bko-coherent` and `bko-direct-2`, log to `scores.log` (`bko.evaluate.perturb`,
+`bko.evaluate.pram`, `bko.evaluate.perturbed`, `bko.evaluate.coherent`):
 
 - `perturb arm=%s fields=%s` at construction, ending `theta=%s` for PRAM,
-  `per_call=%d model=%s` for the perturbed arm and `stream=%d` for `bko-coherent`.
-- `perturb pram holdout=%d arm=%s rows=%d`: the rows PRAM read; `bko-coherent` logs
-  `perturb coherent holdout=%d arm=%s rows=%d` in its place.
+  `per_call=%d model=%s` for the perturbed arm and `stream=%d` for `bko-coherent` and
+  `bko-direct-2`.
+- `perturb pram holdout=%d arm=%s rows=%d`: the rows PRAM read; `bko-coherent` and
+  `bko-direct-2` log `perturb coherent holdout=%d arm=%s rows=%d` in its place.
 - `perturb call=%d holdout=%d rows=%d returned=%d accepted=%d refused=%d reason=%s stop_reason=%s
   checks=%s quota_off=%d` per rewrite call: `returned` the items its reply decoded to, `reason`
   the first refusal (`empty`, `short`, `undecodable` or `order` for the whole call; `keys`,
@@ -1695,17 +1709,19 @@ Both arms, and `bko-coherent`, log to `scores.log` (`bko.evaluate.perturb`, `bko
   breaking any of the ADR's three Diabetes rules (`none` off Diabetes), `rows_changed` the lines
   whose `perturb` is `perturbed` or `changed`, and `values_changed` the values that differ from
   the draw. A score SDMetrics cannot read logs `nan`. A fill that drew no row
-  logs `perturb shapes holdout=%d arm=%s empty=true` in its place.
+  logs `perturb shapes holdout=%d arm=%s empty=true` in its place, and an arm with no field to
+  perturb, on a frame with no free field (`bko.evaluate.perturb.unmapped`), such as Synthea's, logs
+  `perturb shapes holdout=%d arm=%s fields=0`.
 - `perturb columns holdout=%d arm=%s kind=%s <field>=%.6f ...` twice per holdout, `kind`
   `perturbed` then `unperturbed`: each perturbed field's column shape, in field order. A fill that
-  drew no row logs neither line.
+  drew no row, or an arm with no field to perturb, logs neither line.
 - `perturb unscored holdout=%d field=%s`, a WARNING: a field SDMetrics' column-shapes details
   lack, whose column shape logs `nan`.
 - `perturb summary arm=%s holdouts=%d read=%d empty=%d rows=%d rows_changed=%d values_changed=%d
   mean_shapes=%s mean_unperturbed=%s` at the end of the run, a stopped run included: the holdouts
   read and with no row drawn, and the mean column shapes of the arm's and the drawn rows over the
   read holdouts, at six places, `nan` when a read holdout's shape is `nan` and `none` when no
-  holdout was read; the perturbed arm's adds its run's merge outcomes as the holdout line names
+  holdout's shape was read, as for an arm with no field to perturb; the perturbed arm's adds its run's merge outcomes as the holdout line names
   them.
 
 A rewrite call's `generate` line carries `rewrite=true` in place of `level=`, and its `short`
@@ -1720,8 +1736,8 @@ It makes no API call. `--arm` takes the `arm` line's arm, `<arm>-replica` for a 
 It reads the data the run used from the data root, and for a direct or perturbation arm the
 pinned ontology releases too, fetching what is absent ([Data](#data), [Ontologies](#ontologies)).
 Every arm of `DIRECT_ARMS` (`bko-direct`, `bko-logic`, `bko-direct-pram`, `bko-nomap`, `bko-capped`,
-`bko-micro`, `bko-tree`, `bko-hier-0`, `bko-hier-w`, `bko-hier-closed`, `bko-coherent`, `bko-donor`,
-`bko-pool-random`, `bko-pool-all`, `bko-kb`) re-draws at its `arm` line's seed with that arm's
+`bko-micro`, `bko-tree`, `bko-hier-0`, `bko-hier-w`, `bko-hier-closed`, `bko-coherent`,
+`bko-direct-2`, `bko-donor`, `bko-pool-random`, `bko-pool-all`, `bko-kb`) re-draws at its `arm` line's seed with that arm's
 draw spec and no extra random draw; a `bko-logic` or `bko-kb` record's concepts are its closed
 draw, not share priors, a `bko-nomap` record names no concept, nor does a pooled direct arm's,
 and a `bko-tree` record's concepts end in one entry per tree field: its `field`, `leaf`, `concept`
@@ -1732,13 +1748,15 @@ counts `both` and `narrow`, the `pseudo`-count (null when closed), the `conditio
 `complement` (null when the narrow concept's share is within one float of 1) and whether it was
 `clamped`. A `bko-micro` record adds `averaged`, each averaged field's three donor training record
 ids, the primary's first, its `sources` entry the primary's; a record with no averaged field writes
-no `averaged` key. `bko-direct-pram`, `bko-direct-perturbed` and `bko-coherent` rebuild their rows
-from their candidate lines and re-draw underneath, and each of their records gets a `perturb`
-object: `result`, the line's schema-4 `perturb` value (on a schema-3 line, `perturbed` or
+no `averaged` key. `bko-direct-pram`, `bko-direct-perturbed`, `bko-coherent` and `bko-direct-2`
+rebuild their rows from their candidate lines and re-draw underneath, at `bko-direct`'s spec but
+`bko-direct-2`'s, which is `bko-hier-w`'s, so its records add the `bko-hier` broad concepts'
+`hierarchy`; a perturbation arm whose spec does not draw at shares is refused. Each of their
+records gets a `perturb` object: `result`, the line's schema-4 `perturb` value (on a schema-3 line, `perturbed` or
 `unchanged` by comparison with the draw when the line names a call, `kept` when it names none, and
 PRAM's `changed` or `unchanged`); `fields`, the fields that differ from the draw; and `drawn`, the
-draw's values for them. `bko-coherent` then re-runs its change at the fill's seed, which reads its
-own stream, refuses unless the changed rows are the lines' records, and names each free field's leaf
+draw's values for them. `bko-coherent` and `bko-direct-2` then re-run their change at the fill's
+seed, which reads its own stream, refuse unless the changed rows are the lines' records, and names each free field's leaf
 donor in `sources`. The other arm kinds read their facts from the run folder, a Messages arm's from
 its `calls.jsonl`. A baseline is never re-drawn: its one line names its method and seed, and for
 a replica filled partially (`Experiment.partial_replica`) its `arm` line's `short` params too,
@@ -1755,7 +1773,7 @@ for a baseline), which holds source training record ids; keep the file in its ru
   fails. A direct arm's check is `kept_lines=`, whether its re-drawn kept records are the
   candidates file's kept lines; a perturbation arm's is `unperturbed=`, whether its returned
   attempt holds one line per draw and every column no perturbation changes is its draw's.
-  `bko-coherent`'s is `coherent=`, whether that holds and its change re-run gives every line's
+  `bko-coherent`'s and `bko-direct-2`'s is `coherent=`, whether that holds and its change re-run gives every line's
   record; when the unperturbed check fails, the `trace coherent` WARNING says the re-run was
   skipped (`rerun=skipped failed=unperturbed`) and the check stays `unperturbed=`. For a
   Messages arm, the `trace partial` WARNING counts the records left `untraced`, names the calls
@@ -1771,16 +1789,17 @@ for a baseline), which holds source training record ids; keep the file in its ru
   `microaggregate`) differ
   from its arm's, and
   a perturbation fill whose rebuilt rows miss its `arm` sha256, whose returned attempt is not one
-  line per draw, or whose unperturbed columns differ from the re-draw, or a `bko-coherent` fill
-  whose change re-run does not give its lines' records. A `bko-logic` trace over an ontology whose logic
-  components cannot be enumerated, a `bko-kb` trace over a frame `bko-kb` refuses, and a
-  perturbation trace over a frame whose unmapped fields are not its pinned ones, exit 2.
+  line per draw, or whose unperturbed columns differ from the re-draw, or a `bko-coherent` or
+  `bko-direct-2` fill whose change re-run does not give its lines' records. A `bko-logic` trace
+  over an ontology whose logic components cannot be enumerated, a `bko-kb` trace over a frame
+  `bko-kb` refuses, a perturbation trace over a frame whose unmapped fields are not its pinned
+  ones, and a perturbation trace whose arm's spec does not draw at shares, exit 2.
 
 **`attribution`** reads `trace.jsonl` files and counts, per fill, what each record field can be
 attributed to (ADR [`research/record-explainability`](adr/research/record-explainability.md),
 decision 7): `knowledge`, a field a mapping row of `<run>`'s dataset reads under an arm whose draw
 reads the mapping table; `donor`, a field with a source training record id, a field
-`bko-coherent` changed among them; `donor-mean`, a field a `bko-micro` record's `averaged`
+`bko-coherent` or `bko-direct-2` changed among them; `donor-mean`, a field a `bko-micro` record's `averaged`
 names, ranked after `knowledge` and before `donor`; `prompt`, a Messages record's field or a
 rewritten one; `method-seed`, any other, a PRAM-changed field and every field of an `untraced`
 record among them. A pooled field of `bko-donor`, `bko-pool-random` or

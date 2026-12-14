@@ -152,6 +152,23 @@ def arm_spec(fill: Fill, data: Data, ontologies: Mapping[str, Ontology]) -> Draw
     return spec
 
 
+def redraw_spec(fill: Fill, data: Data, ontologies: Mapping[str, Ontology]) -> DrawSpec:
+    """The spec `fill` is re-drawn at: its arm's (`arm_spec`) for an arm of `DIRECT_ARMS`.
+
+    An arm of `DIRECT_ARMS`, the PRAM arm and the arms of `COHERENT_ARMS` among them, has its
+    `arm` line's params checked against that spec by `arm_spec`. `bko-direct-perturbed`
+    (`PERTURBED_ARM`) is the only perturbation arm outside `DIRECT_ARMS`; it changes a
+    `bko-direct` draw, so it is re-drawn at `DEFAULT_SPEC`, unchecked.
+
+    Raises:
+        IdentityError: As `arm_spec`.
+        EvaluationError: As `arm_spec`.
+    """
+    if fill.name in DIRECT_ARMS:
+        return arm_spec(fill, data, ontologies)
+    return DEFAULT_SPEC
+
+
 def _no_concepts(draw: Draw) -> tuple[Json, ...]:
     """A draw without the mapping table, or a pooled one, names no concept."""
     del draw

@@ -78,7 +78,10 @@ DIABETES_UNMAPPED: Final = (
 """The 19 Diabetes fields no field row reads, in frame order: all a rewrite call may send."""
 
 PINNED: Final[Mapping[str, tuple[str, ...]]] = MappingProxyType({DIABETES_NAME: DIABETES_UNMAPPED})
-"""Each frame's pinned perturbed fields, by frame name; every named run that perturbs is on one."""
+"""Each frame's pinned perturbed fields, by frame name.
+
+A frame absent from it perturbs its free fields (`bko.generate.fields.free_fields`), unchecked.
+"""
 
 type Record = dict[str, int | float]
 """One drawn row's value per column."""
@@ -396,8 +399,11 @@ class Perturbing(abc.ABC):
         """Log the holdout's reading of `changed` beside `drawn`; it changes no row.
 
         A fill that drew no row is counted `empty` and logs its `perturb shapes` line with
-        `empty=true` alone. `rows_changed` counts the rows whose `result` is in
-        `bko.evaluate.holdout_candidates.MOVED`, as their candidates lines' `perturb` names them.
+        `empty=true` alone. An arm with no field to perturb, on a frame with no free field,
+        changes no row and reads no quality report over zero columns: it is counted `read` and
+        logs its `perturb shapes` line with `fields=0` alone. `rows_changed` counts the rows whose
+        `result` is in `bko.evaluate.holdout_candidates.MOVED`, as their candidates lines'
+        `perturb` names them.
         Each step marks a row moved exactly when one of its fields' values changed, so
         `rows_changed` is above zero exactly when `values_changed` is.
         """
@@ -407,6 +413,10 @@ class Perturbing(abc.ABC):
         if not rows:
             self.counts["empty"] += 1
             logger.info("perturb shapes holdout=%d arm=%s empty=true", holdout, self.name)
+            return
+        if not self.fields:
+            self.counts["read"] += 1
+            logger.info("perturb shapes holdout=%d arm=%s fields=0", holdout, self.name)
             return
         pairs = [
             (row.record, record)

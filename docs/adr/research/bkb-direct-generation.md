@@ -2,7 +2,7 @@
 status: accepted
 topic: research
 created: 2026-10-27
-updated: 2026-12-05
+updated: 2026-12-14
 ---
 # Direct generation draws each mapped concept at its fused share and reads fields from matching records
 
@@ -127,7 +127,9 @@ mapping table (ADR `research/no-mapping-ablation`).
     `bko-hier-closed`: Decision 12 draws each `is_a` pair's broad concept given its narrow one, so
     only the pairs' concepts leave Decision 2. `bko-coherent` draws at the default spec, as
     `bko-direct` does, and then redraws Decision 6's free fields by sequential CART outside the
-    sampler (ADR `research/free-field-synthesis`). At `presence` pooled, the arms are `bko-donor`
+    sampler (ADR `research/free-field-synthesis`). `bko-direct-2` draws at `hierarchy=20.0`, as
+    `bko-hier-w` does, and then redraws the free fields as `bko-coherent` does (ADR
+    `research/bko-direct-candidate`). At `presence` pooled, the arms are `bko-donor`
     (`pool` mapped), `bko-pool-random` (`pool` random) and `bko-pool-all` (`pool` all), and at logic
     with `donors=False` the arm is `bko-kb`, which reads no training record: ADR
     `research/matched-knowledge-controls` fixes all four.
