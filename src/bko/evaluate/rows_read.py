@@ -62,12 +62,16 @@ def read_rows(path: Path) -> Rows:
 
     Raises:
         OSError: If it cannot be read.
-        IdentityError: If a line is not a JSON object, its first line is not a schema-1 header, a
-            later line's kind is not `rows`, it lacks a field or holds one of the wrong kind, or
-            two lines name one holdout and arm.
+        IdentityError: If it is not UTF-8, a line is not a JSON object, its first line is not a
+            schema-1 header, a later line's kind is not `rows`, it lacks a field or holds one of
+            the wrong kind, or two lines name one holdout and arm.
     """
     data = path.read_bytes()
-    text = data.decode("utf-8")
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError:
+        msg = f"{path} is not UTF-8"
+        raise IdentityError(msg) from None
     raw: list[dict[str, object]] = []
     for number, line in enumerate(text.splitlines(), start=1):
         try:

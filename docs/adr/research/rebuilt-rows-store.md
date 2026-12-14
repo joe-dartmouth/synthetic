@@ -46,9 +46,9 @@ sha256, so one rebuild can be checked against it and kept.
   checks pass.
 - A reader binds on the header's `run`, `data` and `frame`, `log_sha256` and the folder name,
   and requires one fill line for each of the folder's `arm` lines, so a store whose run stopped
-  early is refused. It refuses a line that is not a JSON object, and a fill line that lacks a
-  field, whose `holdout`, `attempt` or `added` is not a non-negative integer, or whose `arm`,
-  `sha256` or `csv` is not text. It checks that `sha256(csv)` equals the line's `sha256` and the
+  early is refused. It refuses a file that is not UTF-8, a line that is not a JSON object, and a
+  fill line that lacks a field, whose `holdout`, `attempt` or `added` is not a non-negative
+  integer, or whose `arm`, `sha256` or `csv` is not text. It checks that `sha256(csv)` equals the line's `sha256` and the
   folder's `arm` line's, that `added` is the row count, that the CSV reads at `frame.dtypes` with
   exactly `frame.columns`, and that
   `digest(pd.read_csv(io.StringIO(csv), index_col="record_id", dtype=frame.dtypes,

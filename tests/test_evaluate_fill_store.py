@@ -448,6 +448,17 @@ def test_a_kept_fill_under_another_runs_header_exits_3(tmp_path, caplog):
     assert not (tmp_path / "rows.jsonl").exists()
 
 
+def test_a_fills_file_that_is_not_utf8_exits_3(tmp_path, caplog):
+    folder = scored(tmp_path, caplog, cart_kind(FAST_ARMS["cart"]))
+    path = folder / FILLS
+    path.write_bytes(path.read_bytes() + b"\xff\n")
+    caplog.clear()
+    assert stored(tmp_path, folder, **cart_kind(fitting)) == (3, "")
+    (found,) = [r.getMessage() for r in caplog.records if r.levelno >= logging.ERROR]
+    assert found == f"{path} is not UTF-8"
+    assert not (tmp_path / "rows.jsonl").exists()
+
+
 def test_a_folder_without_kept_fills_rebuilds_by_drawing(tmp_path, caplog):
     folder = scored(tmp_path, caplog, cart_kind(FAST_ARMS["cart"]), fills=False)
     spy = HoldoutSpy(FAST_ARMS["cart"])
