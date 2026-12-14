@@ -33,8 +33,9 @@ The runs root is `runs/` beside the code by default; `launch` and `privacy` take
 for another, so a run from a frozen worktree writes and reads the main checkout's `runs/`.
 A role is one regular file, except `pytest` and `rehearsal`, directories: a run's per-holdout
 candidates are one file, `holdout-candidates.jsonl`, whose every line names its holdout, a run's
-kept fills are one file, `fills.jsonl`, and a run's rehearsal (`launch <run-id> [<run>] --rehearse`) writes its own roles into
-`runs/<run-id>/rehearsal/`, so the run's folder stays free for the run itself.
+kept fills are one file, `fills.jsonl`, and a run's rehearsal
+(`launch <run-id> [<run>] --rehearse`) writes its own roles into `runs/<run-id>/rehearsal/`, so
+the run's folder stays free for the run itself.
 The latest run of each entry whose rows name `scratchpad/` is hard-linked into its folder
 (`docs/DEVELOPMENT.md`, Runs, lists them); earlier runs stay where their rows say.
 
