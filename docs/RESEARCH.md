@@ -499,7 +499,10 @@ registered `candidate` stays `bko`.
 The BKO variants `bko`, `bko-population`, `bko-frequency`, `bko-logic`, `bko-nomap`, `bko-capped`,
 `bko-micro`, `bko-tree`, `bko-hier-0`, `bko-hier-w`, `bko-hier-closed`, `bko-coherent`,
 `bko-skeleton`, `bko-donor`, `bko-pool-random`, `bko-pool-all` and `bko-kb`, and the guidance
-levels, are ablations: each changes one part of how the BKB guides generation. The retained-data
+levels, are ablations: each changes one part of how the BKB guides generation. `bko-direct-2`
+composes `bko-hier-w` and `bko-coherent` under the [variant inclusion rule](#variant-inclusion-rule)
+and is read against `bko-direct` (ADR
+[`research/bko-direct-candidate`](adr/research/bko-direct-candidate.md)). The retained-data
 methods `row-resample`, `marginals` and `eb-marginals` are ablations of the pooling itself, from
 `label-bootstrap` to one weight per cell fitted by empirical Bayes [`efron-1975`][efron-1975]
 (ADR [`research/matched-knowledge-controls`](adr/research/matched-knowledge-controls.md)). The
@@ -554,6 +557,7 @@ not a test of it.
 | [E20](EVIDENCE.md#e20-microaggregated-count-fields-on-the-diabetes-130-removal) | Ablation |
 | [E21](EVIDENCE.md#e21-share-based-quota-sweep-on-the-diabetes-130-removal) | Development result |
 | [E22](EVIDENCE.md#e22-automatic-mappings-on-the-diabetes-130-removal) | Development result |
+| [E23](EVIDENCE.md#e23-composite-arm-on-the-diabetes-130-and-synthea-removals) | Development result |
 | [B1](EVIDENCE.md#b1-classical-baselines) | Development result |
 | [B2](EVIDENCE.md#b2-bayesian-network-baseline) | Development result |
 | [B3](EVIDENCE.md#b3-cllm-arms) | Development result |

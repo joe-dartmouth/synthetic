@@ -23,7 +23,7 @@ from bko.evaluate.attribution import Attribution, arm_kind, classify
 from bko.evaluate.coherent import CoherentArm, coherent_draws, coherent_records
 from bko.evaluate.data import digest, load
 from bko.evaluate.direct import WRAPPERS, DirectArm
-from bko.evaluate.direct_arms import COHERENT_ARM
+from bko.evaluate.direct_arms import COHERENT_ARM, COHERENT_ARMS
 from bko.evaluate.errors import EvaluationError, IdentityError
 from bko.evaluate.experiment import DIRECT_ARM, DIRECT_ARMS, PRAM_ARM
 from bko.evaluate.holdout_candidates import CHANGED, KEPT, PERTURBS, UNCHANGED, read
@@ -101,10 +101,11 @@ def _training(folder: Path, ctx: Context) -> pd.DataFrame:
 
 def test_the_coherent_arm_is_a_direct_arm_at_the_default_spec_a_bko_arm_and_a_perturbing_one():
     assert DIRECT_ARMS[COHERENT_ARM] == DEFAULT_SPEC
-    assert COHERENT_ARM in BKO
-    assert PERTURBS[COHERENT_ARM] == frozenset({CHANGED, UNCHANGED})
     inner = coherent_arm().inner
-    assert isinstance(WRAPPERS[COHERENT_ARM](inner, FIELDS), CoherentArm)
+    for arm in COHERENT_ARMS:
+        assert arm in BKO
+        assert PERTURBS[arm] == frozenset({CHANGED, UNCHANGED})
+        assert isinstance(WRAPPERS[arm](inner, FIELDS), CoherentArm)
     assert isinstance(WRAPPERS[PRAM_ARM](inner, FIELDS), PramArm)
 
 

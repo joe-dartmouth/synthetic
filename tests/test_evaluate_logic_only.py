@@ -14,6 +14,7 @@ from bko.evaluate.__main__ import main
 from bko.evaluate.direct_arms import (
     CAPPED_ARM,
     COHERENT_ARM,
+    DIRECT_2_ARM,
     DONOR_ARM,
     HIER_0_ARM,
     HIER_CLOSED_ARM,
@@ -68,6 +69,7 @@ def test_the_direct_arms_draw_at_their_specs():
         HIER_W_ARM: DrawSpec(hierarchy=20.0),
         HIER_CLOSED_ARM: DrawSpec(closed=True),
         COHERENT_ARM: DEFAULT_SPEC,
+        DIRECT_2_ARM: DrawSpec(hierarchy=20.0),
         DONOR_ARM: DrawSpec(presence=Presence.POOLED),
         POOL_RANDOM_ARM: DrawSpec(presence=Presence.POOLED, pool=Pool.RANDOM),
         POOL_ALL_ARM: DrawSpec(presence=Presence.POOLED, pool=Pool.ALL),

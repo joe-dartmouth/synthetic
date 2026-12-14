@@ -1377,7 +1377,13 @@ start or the supervisor cannot run.
   without `bko-hier-w`, and `e22-codes-hand-<fraction>`, `e22-codes-auto-lexical-<fraction>`,
   `e22-codes-auto-local-<fraction>` and `e22-codes-permuted-<fraction>` on `diabetes-codes` and
   its three with `bko-tree` in place of `bko-hier-w`, `<fraction>` `thin` or `empty`, and their
-  slices `<run>a` to `<run>j`, sliced as E6's are; `docs/EVIDENCE.md`, E22, describes them. `RUNS` also holds P1's runs,
+  slices `<run>a` to `<run>j`, sliced as E6's are; `docs/EVIDENCE.md`, E22, describes them. `RUNS`
+  holds E23's runs, `e23-thin` and `e23-empty` on E6's frame and `e23-synthea` on E3's
+  (`bko.evaluate.runs_direct.E23_THIN`, `E23_EMPTY` and `E23_SYNTHEA`: E12's thin and empty runs
+  and E13's controls with the arms `none`, `real`, `bko-direct` and `bko-direct-2`, candidate
+  `bko-direct-2` against `bko-direct` and `none`, no replica, `quota_rule` `expected-size`,
+  `REFERENCE` `bko-direct`) and their slices `<run>a` to `<run>j`, sliced as E6's are;
+  `docs/EVIDENCE.md`, E23, describes them. `RUNS` also holds P1's runs,
   `p1-id` on `tableshift-id` and `p1-ood` on `tableshift-ood` (`bko.evaluate.runs_published.P1`: E1
   on ten holdouts with the comparison set, the classical synthesizers, the Bayesian network,
   TabDDPM, the label bootstrap and the candidate `bko-direct`, a replica for every row-adding arm

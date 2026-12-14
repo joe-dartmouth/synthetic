@@ -5,8 +5,9 @@
 `bko-capped`, `E15_THIN` and `E15_EMPTY` `bko-tree`, `E16_THIN` and `E16_EMPTY` the three `bko-hier`
 arms, `E17_THIN` and `E17_EMPTY` `bko-coherent`, `E18` the synthetic-share sweep, `E19_THIN`,
 `E19_EMPTY`, `E19_SUPPORTED_THIN` and `E19_SUPPORTED_EMPTY` the matched knowledge controls,
-`E20_THIN` and `E20_EMPTY` `bko-micro`, `E21` the quota sweep, and `E22` the automatic-mapping runs.
-`bko.evaluate.named_runs.RUNS` names them (`docs/EVIDENCE.md`, E12 to E22).
+`E20_THIN` and `E20_EMPTY` `bko-micro`, `E21` the quota sweep, `E22` the automatic-mapping runs,
+and `E23_THIN`, `E23_EMPTY` and `E23_SYNTHEA` the composite arm `bko-direct-2`.
+`bko.evaluate.named_runs.RUNS` names them (`docs/EVIDENCE.md`, E12 to E23).
 """
 
 from __future__ import annotations
@@ -22,6 +23,7 @@ from bko.evaluate.data import Dataset
 from bko.evaluate.direct_arms import (
     CAPPED_ARM,
     COHERENT_ARM,
+    DIRECT_2_ARM,
     DIRECT_ARM,
     DONOR_ARM,
     HIER_0_ARM,
@@ -321,3 +323,20 @@ E22: Final[Mapping[str, tuple[Experiment, Dataset]]] = MappingProxyType(
 """E22's runs, by `<family>-<fraction>`, each with the dataset it reads: `E9_THIN` and
 `E9_EMPTY` with its family's arms, `bko-direct` the candidate against `bko-nomap` and `none`, and
 no replica (ADR `research/automatic-mapping`). No arm calls the API, so the ceiling is inert."""
+
+
+E23_THIN, E23_EMPTY, E23_SYNTHEA = (
+    replace(
+        controls,
+        arms=("none", REAL_ARM, DIRECT_ARM, DIRECT_2_ARM),
+        candidate=DIRECT_2_ARM,
+        comparators=(DIRECT_ARM, "none"),
+        replica_arms=(),
+        quota_rule=QuotaRule.EXPECTED,
+    )
+    for controls in (E12_THIN, E12_EMPTY, E13_CONTROLS)
+)
+"""E23's runs: `E12_THIN`, `E12_EMPTY` and `E13_CONTROLS` with `bko-direct-2` the candidate
+against `bko-direct` and `none`, no replica, and `quota_rule` `expected-size` run-wide, so
+`bko-direct` is asked the same count (ADR `research/bko-direct-candidate`). No arm calls the API,
+so the ceiling is inert."""

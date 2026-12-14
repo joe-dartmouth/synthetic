@@ -26,7 +26,7 @@ from typing import TYPE_CHECKING, Final, cast
 
 from bko.evaluate.data import Dataset, RecordBuiltFrameError, field_rows, frame, load
 from bko.evaluate.errors import EvaluationError
-from bko.evaluate.experiment import COHERENT_ARM, DIRECT_ARMS, PERTURBED_ARM, PRAM_ARM
+from bko.evaluate.experiment import COHERENT_ARMS, DIRECT_ARMS, PERTURBED_ARM, PRAM_ARM
 from bko.evaluate.named_runs import DEFAULT_RUN
 from bko.evaluate.provenance import log_versions
 from bko.evaluate.run_folder import base
@@ -63,14 +63,14 @@ class Attribution(enum.StrEnum):
 
 ATTRIBUTION_COLUMNS: Final = ("holdout", "arm", "kind", "class", "unit", "count")
 
-PERTURBATION_ARMS: Final = frozenset({PERTURBED_ARM, PRAM_ARM, COHERENT_ARM})
+PERTURBATION_ARMS: Final = frozenset({PERTURBED_ARM, PRAM_ARM, *COHERENT_ARMS})
 """The arms whose trace lines carry a `perturb` key, by name without a `-replica` suffix."""
 
 CHANGED_CLASS: Final[Mapping[str, Attribution]] = MappingProxyType(
-    {PRAM_ARM: Attribution.SEED, COHERENT_ARM: Attribution.DONOR}
+    {PRAM_ARM: Attribution.SEED, **dict.fromkeys(COHERENT_ARMS, Attribution.DONOR)}
 )
 """A changed field's class under each perturbation arm but the rewrite arm, whose is `PROMPT`:
-PRAM's redraw is its method and seed's, and `bko-coherent`'s copy names its leaf donor."""
+PRAM's redraw is its method and seed's, and a `COHERENT_ARMS` copy names its leaf donor."""
 
 ARM_NAME: Final = re.compile(r"[a-z0-9-]+")
 """The shape of every arm name, so a CSV cell holding one cannot start a spreadsheet formula."""
@@ -131,7 +131,7 @@ def classify(line: Mapping[str, object], *, mapped: frozenset[str]) -> dict[str,
     donor's, a pooled field among them, and any other the
     method and seed's, `bko-kb`'s `age` among them. A
     perturbation arm's changed field is the prompt's under the rewrite arm, the method and seed's
-    under PRAM and a donor's under `bko-coherent` (`CHANGED_CLASS`), its other fields read as a
+    under PRAM and a donor's under `COHERENT_ARMS` (`CHANGED_CLASS`), its other fields read as a
     direct arm's over `bko-direct`'s spec. A
     Messages record's fields are the prompt's, or the method and seed's when it is `untraced`.
     A changed field's class comes first, since its value is no longer the drawn fact.

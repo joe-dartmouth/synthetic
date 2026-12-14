@@ -2,7 +2,7 @@
 status: accepted
 topic: research
 created: 2026-11-22
-updated: 2026-11-22
+updated: 2026-12-14
 ---
 # `bko-direct` is the candidate of the direct-method study, and E1's candidate stays `bko`
 
@@ -32,6 +32,15 @@ registered candidate stays `bko`, and their verdicts stand. The study's question
 comparators, published comparisons, synthetic-share ablation, control reading rule and variant
 inclusion rule live in section 11 and are not copied here.
 
+The study's composite arm, `bko-direct-2`, draws at `bko-hier-w`'s spec (`hierarchy=20.0`) under
+`bko-coherent`'s change to the free fields, and its development runs set the quota rule
+`expected-size` run-wide, so `bko-direct` is drawn at the same rule in each run. Both parts and
+the rule passed their own entries ([E16](../../EVIDENCE.md#e16-conditional-is_a-draws-on-the-diabetes-130-removal),
+[E17](../../EVIDENCE.md#e17-coherent-free-fields-on-the-diabetes-130-removal),
+[E21](../../EVIDENCE.md#e21-share-based-quota-sweep-on-the-diabetes-130-removal)); the composite's
+own runs, [E23](../../EVIDENCE.md#e23-composite-arm-on-the-diabetes-130-and-synthea-removals), read
+whether the composition holds. The candidate stays `bko-direct` until a reading names otherwise.
+
 ## Rationale
 
 The candidate was chosen after E6's results were read, so E6 cannot test it: section 11 names E6
@@ -56,6 +65,7 @@ the study's claims rest on runs not yet made.
 | Rewriting section 4's criteria around `bko-direct` | Section 4 judges E1; a study chosen after E6 adds readings, not criteria | 2026-11-22 |
 | Keeping `bko` as the study's candidate | The study asks about the direct method; `bko` is one of its ablations | 2026-11-22 |
 | A companion page for the task set under `docs/` | A set has no companion page; the plan holds the study and the board holds its units | 2026-11-22 |
+| Making `bko-direct-2` the candidate in its development runs | The runs read it against `bko-direct`, the candidate of the study; a composite becomes the confirmatory candidate only through the variant inclusion rule | 2026-12-14 |
 
 ## Enforcement
 

@@ -20,6 +20,8 @@ from bko.datasets.cells import UNDERREPRESENTED_BELOW
 from bko.datasets.split import require_share
 from bko.evaluate.direct_arms import (
     COHERENT_ARM,  # ruff: ignore[unused-import]  (re-exported)
+    COHERENT_ARMS,  # ruff: ignore[unused-import]  (re-exported)
+    DIRECT_2_ARM,  # ruff: ignore[unused-import]  (re-exported)
     DIRECT_ARM,  # ruff: ignore[unused-import]  (re-exported)
     DIRECT_ARMS,  # ruff: ignore[unused-import]  (re-exported)
     LOGIC_ARM,  # ruff: ignore[unused-import]  (re-exported)

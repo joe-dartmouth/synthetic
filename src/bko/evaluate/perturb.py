@@ -78,7 +78,10 @@ DIABETES_UNMAPPED: Final = (
 """The 19 Diabetes fields no field row reads, in frame order: all a rewrite call may send."""
 
 PINNED: Final[Mapping[str, tuple[str, ...]]] = MappingProxyType({DIABETES_NAME: DIABETES_UNMAPPED})
-"""Each frame's pinned perturbed fields, by frame name; every named run that perturbs is on one."""
+"""Each frame's pinned perturbed fields, by frame name.
+
+A frame absent from it perturbs its `unmapped` fields.
+"""
 
 type Record = dict[str, int | float]
 """One drawn row's value per column."""
