@@ -56,8 +56,9 @@ started its `bench/<tool>/fit.py` through the runner on holdout 0's 54,177 retai
 quota of 1,250 in `6-7/male/1`. The script that drove the pilots is not in the repository. They
 ran on 2026-12-15 on a second machine, Linux on aarch64 with an NVIDIA GB10 (driver 580.196.07,
 CUDA 13.0, 20 cores, 121 GB of memory), each environment's torch the build `2.14.1+cu130`, at the
-branch's commit `5913731`, one pilot at a time, each fit capped at 7200 s. The environments'
-builds and bench tests passed there first: `make great-test` 4 passed, once GReaT's model load
+branch's commit `5913731`, kept at `refs/pull/182/head` after its squash merge, one pilot at a
+time, each fit capped at 7200 s. The environments' builds and bench tests passed there first:
+`make great-test` 4 passed, once GReaT's model load
 set `use_kernels=False` (without it, transformers 5 asked the hub for a GELU kernel and the fit
 failed: "ValueError: Version 2 of 'kernels-community/activation' is not available in the local
 cache and Hugging Face Hub is in offline mode.") and its test fine-tuned for ten epochs (at one,
@@ -79,6 +80,13 @@ threshold of 0.0021. Each capped fit's runner stopped it with a tool error (exit
 tool's `e13-controls` pilot ran, since its E6 thin fit did not finish. Each tool's tier holds on
 all of its frames, since the rule reads the E6 thin pilot alone. No frame is recorded
 unsupported for either.
+
+The scripts the pilots ran differ from the branch's in what they write to stderr and where they
+keep shared code; no fit or draw of a valid input changes. Each script's `--probe` answers through
+`bench/common/fit_script.py`'s `cuda_seen`, which writes why torch sees no CUDA device; each passes
+NumPy to `deterministic`, which seeds the same generators it seeded through its own import; each
+writes its progress lines through `progress`, as the same `<tool>: <line>` stderr line; and
+`driver` writes why `nvidia-smi` could not be read.
 
 ## Decision Drivers
 
