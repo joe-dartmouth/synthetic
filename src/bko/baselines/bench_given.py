@@ -3,7 +3,8 @@
 `fill_given` fills a request stratum by stratum through a tool that conditions on record values,
 asking each stratum's rows with `given_of`'s conditions and keeping only the rows whose own values
 key them to it, as `bko.baselines.synthesizers.fill` keeps an unconditioned draw's. `schema` is the
-frame as `schema.json` hands it to the tool. ADR `tooling/out-of-lock-comparator-arms` records
+frame as `schema.json` hands it to the tool, beside `given_fields`, the fields every stratum's
+conditions name. ADR `tooling/out-of-lock-comparator-arms` records
 the contract `bko.baselines.bench` runs.
 """
 
@@ -37,11 +38,8 @@ def given_of(stratum: Stratum, request: Request) -> Given:
     of the frame's precision for a fractional one, whose end is rounded to that precision.
     """
     frame = request.frame
-    axes = frame.cell_axes
-    columns = request.strata.columns(axes)
     given: dict[str, Mapping[str, Sequence[float]]] = {}
-    for column, value in zip(columns, stratum, strict=True):
-        axis = next((a for a in (axes.first, axes.second) if a.name == column), None)
+    for axis, value in zip(_axes(request), stratum, strict=True):
         if isinstance(axis, CodedAxis):
             given[axis.field] = {"in": [axis.code(str(value))]}
         elif isinstance(axis, BandedAxis):
@@ -49,6 +47,26 @@ def given_of(stratum: Stratum, request: Request) -> Given:
         else:
             given[frame.label] = {"in": [int(value)]}
     return given
+
+
+def given_fields(request: Request) -> tuple[str, ...]:
+    """The record fields `given_of` names for each stratum of `request`, in its order.
+
+    A tool that conditions on a prefix of its columns, as REaLTabFormer does, puts them first.
+    """
+    label = request.frame.label
+    return tuple(
+        axis.field if isinstance(axis, CodedAxis | BandedAxis) else label for axis in _axes(request)
+    )
+
+
+def _axes(request: Request) -> list[CodedAxis | BandedAxis | None]:
+    """The cell axis behind each of `request`'s stratum columns, in order; None for the label."""
+    axes = request.frame.cell_axes
+    return [
+        next((a for a in (axes.first, axes.second) if a.name == column), None)
+        for column in request.strata.columns(axes)
+    ]
 
 
 def _band(axis: BandedAxis, label: str, frame: FrameSpec) -> list[float]:

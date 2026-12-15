@@ -2,11 +2,12 @@
 
 The gate never imports a comparator (ADR `tooling/out-of-lock-comparator-arms`), so these tests
 read the files: each `BENCH` tool holds its README, requirements, script and real test, tracked;
-`make <tool>-env` builds a hashed Python 3.12 environment, cloning `upstream.lock`'s https://
-commit where the tool has one into a clean tree; `make <tool>-test` refuses with exit 2 without the
-environment; `ruff.toml` lints its script at Python 3.12; `fit.py` and `bench/common/`'s scripts
-parse under Python 3.12's grammar and import no `bko`; and the shared parser takes exactly the
-flags the runner writes.
+`make <tool>-env` builds a hashed environment on uv's managed Python 3.12, refusing an existing one
+on another interpreter, cloning
+`upstream.lock`'s https:// commit where the tool has one into a clean tree; `make <tool>-test`
+refuses with exit 2 without the environment; `ruff.toml` lints its script at Python 3.12; `fit.py`
+and `bench/common/`'s scripts parse under Python 3.12's grammar and import no `bko`; and the
+shared parser takes exactly the flags the runner writes.
 """
 
 from __future__ import annotations
@@ -64,9 +65,11 @@ def test_each_classifier_holds_its_files(tool):
 
 @pytest.mark.parametrize("tool", [*TOOLS, *CLASSIFIERS])
 def test_each_tool_has_a_make_pair(tool):
-    venv, sync, *clone = _recipe(f"{tool}-env")
+    managed, venv, sync, *clone = _recipe(f"{tool}-env")
+    assert managed == f"$(call require-managed,{tool})"
     assert venv.split() == [
-        "uv", "venv", "--allow-existing", "--python", "3.12", f"bench/{tool}/.venv"
+        "uv", "venv", "--allow-existing", "--managed-python", "--python", "3.12",
+        f"bench/{tool}/.venv",
     ]  # fmt: skip
     assert sync.split() == [
         "uv",
@@ -97,6 +100,18 @@ def test_each_tool_has_a_make_pair(tool):
     )
     phony = next(line for line in makefile_text().splitlines() if line.startswith(".PHONY:"))
     assert {f"{tool}-env", f"{tool}-test"} <= set(phony.split()[1:])
+
+
+def test_an_existing_environment_off_uvs_managed_python_is_refused():
+    """`--allow-existing` keeps any `.venv`, so the recipe first reads its interpreter's home."""
+    text = makefile_text()
+    start = text.index("define require-managed")
+    body = text[start : text.index("endef", start)]
+    assert "bench/$(1)/.venv/pyvenv.cfg" in body
+    assert 'managed="$$(uv python dir)"' in body
+    assert "sed -n 's/^home = //p'" in body
+    assert 'case "$$home" in "$$managed"/*) ;;' in body
+    assert "exit 1" in body
 
 
 def test_the_clone_checks_the_url_origin_commit_and_a_clean_tree():

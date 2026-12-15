@@ -2,7 +2,7 @@
 status: accepted
 topic: tooling
 created: 2026-11-24
-updated: 2026-12-14
+updated: 2026-12-15
 ---
 # Benchmark tools in `bench/<tool>/`, each in a hashed environment outside the lock
 
@@ -101,7 +101,8 @@ when someone runs `make <tool>-test`. Each tool's environment must be rebuilt wh
 
 - Owner: `Makefile` (`syntheval-env`, `syntheval-test`, `sdnist-env`, `sdnist-test`, `arf-env`,
   `arf-test`, `forest-diffusion-env`, `forest-diffusion-test`, `tabsyn-env`, `tabsyn-test`,
-  `cuts-env`, `cuts-test`, `tabpfn-env`, `tabpfn-test`),
+  `cuts-env`, `cuts-test`, `tabpfn-env`, `tabpfn-test`, `great-env`, `great-test`,
+  `realtabformer-env`, `realtabformer-test`),
   `tools/check_file_size.py`,
   `bench/syntheval/requirements.txt`, `bench/sdnist/requirements.txt`,
   `src/bko/evaluate/bench_runner.py`, `src/bko/evaluate/syntheval_reading.py`,

@@ -35,6 +35,7 @@ CHILD_FIELDS: Final = (
     "cuda",
     "torch",
     "versions",
+    "settings",
 )
 """The fields a tool's provenance file must hold; the runner adds the rest of a fit's record."""
 
@@ -131,10 +132,14 @@ def drawn_rows(
     """The drawn file's rows, once its bytes hash to the event's sha256 and fit the frame.
 
     Raises:
-        ToolError: If the bytes differ, the file does not read as CSV, its row count is not
-            the event's or exceeds `asked`, or its columns are not the frame's.
+        ToolError: If the event's `dropped`, when present, is not a whole number from 0 to
+            `asked`, the bytes differ, the file does not read as CSV, its row count is not the
+            event's or exceeds `asked`, or its columns are not the frame's.
         OutputContractError: If a coded value or the label is outside its codes.
     """
+    dropped = event.get("dropped")
+    if "dropped" in event and (type(dropped) is not int or not 0 <= dropped <= asked):
+        _fail(tool, f"its drawn event's dropped is {dropped!r} for a draw of {asked}")
     try:
         data = out.read_bytes()
     except OSError as exc:

@@ -518,7 +518,11 @@ rows in the removed cell (ADR
 read the same two ways, CuTS fine-tuned under constraints that state K and nothing else; TabPFN
 [`hollmann-2025`][hollmann-2025] is a classifier that scores the arms of the run families it is
 named for, beside the panel; and ReTabSyn [`lin-2026`][lin-2026] does not run (ADR
-[`research/modern-comparators`](adr/research/modern-comparators.md) holds each choice). The control
+[`research/modern-comparators`](adr/research/modern-comparators.md) holds each choice). GReaT
+[`borisov-2023`][borisov-2023], fine-tuning GPT-2 medium, and REaLTabFormer
+[`solatorio-2023`][solatorio-2023], trained from scratch, are comparators outside the lock read
+the same two ways, each asked for a stratum through its own conditioning (ADR
+[`research/language-model-comparators`](adr/research/language-model-comparators.md)). The control
 `prior-shift` adds no rows: it scores `none`'s fit with each requested subgroup's test logits moved to the
 subgroup's prevalence after the gap request's fill (ADR
 [`research/prior-shift-comparator`](adr/research/prior-shift-comparator.md)). AugMask
@@ -576,6 +580,7 @@ not a test of it.
 | [B2](EVIDENCE.md#b2-bayesian-network-baseline) | Development result |
 | [B3](EVIDENCE.md#b3-cllm-arms) | Development result |
 | [B4](EVIDENCE.md#b4-modern-synthesis-and-prediction-comparators-on-the-diabetes-130-and-synthea-removals) | Development result |
+| [B5](EVIDENCE.md#b5-language-model-generators-on-the-diabetes-130-and-synthea-removals) | Development result |
 | [B6](EVIDENCE.md#b6-tree-ensemble-generators-on-the-diabetes-130-and-synthea-removals) | Development result |
 | [G1](EVIDENCE.md#g1-record-generation-through-the-messages-api) | Not read |
 | [G2](EVIDENCE.md#g2-direct-generation-from-the-fused-bkb) | Development result |
@@ -828,6 +833,7 @@ development reading and registers no confirmatory claim.
 [seedat-2024]: https://arxiv.org/abs/2312.12112
 [silva-2012a]: https://physionet.org/content/challenge-2012/1.0.0/
 [silva-2012b]: https://pmc.ncbi.nlm.nih.gov/articles/PMC3965265/
+[solatorio-2023]: https://arxiv.org/abs/2302.02041
 [strack-2014]: https://doi.org/10.1155/2014/781670
 [task-2024]: https://doi.org/10.18434/mds2-3024
 [translator-2019]: https://doi.org/10.1111/cts.12591

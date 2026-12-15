@@ -2,7 +2,7 @@
 id: evaluate-confirmatory-registration
 title: Register the confirmatory runs, endpoint and contrasts on the new datasets and tag the commit
 status: blocked
-depends_on: evaluate-composite-dev-results, paper-baselines-llm, paper-baselines-results
+depends_on: evaluate-composite-dev-results, paper-baselines-results
 blocks: evaluate-confirmatory-results, paper-scarcity
 parallel_safe: false
 milestone: direct-method-research
@@ -47,11 +47,12 @@ readings are fixed before any score exists on the new datasets.
     carries forward, chosen after its data were read.
     This is how the control reading rule's `below` branch is applied: `bko-nomap` reads
     `equivalent` or `inconclusive` in E12 and E13, never `below`, so it stays an ablation. The
-    comparators also hold every arm unit [`paper-baselines-llm`](paper-baselines-llm.md) builds,
-    the tree-ensemble arms `arf` and `forest-diffusion` (ADR
+    comparators also hold the tree-ensemble arms `arf` and `forest-diffusion` (ADR
     [`research/tree-ensemble-comparators`](../docs/adr/research/tree-ensemble-comparators.md)),
-    and the arms `tabsyn` and `cuts` and the classifier `tabpfn` (ADR
-    [`research/modern-comparators`](../docs/adr/research/modern-comparators.md)),
+    the arms `tabsyn` and `cuts` and the classifier `tabpfn` (ADR
+    [`research/modern-comparators`](../docs/adr/research/modern-comparators.md)), and the arms
+    `great` and `realtabformer` (ADR
+    [`research/language-model-comparators`](../docs/adr/research/language-model-comparators.md)),
     each read in [`paper-baselines-results`](paper-baselines-results.md);
   - ablations `bko-nomap`, `bko-logic`, and `bko` where the
     dataset's agreement permits sending records. Pay

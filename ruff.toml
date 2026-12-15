@@ -36,7 +36,7 @@ target-version = "py314"
 # `tests/pybkb/export.py` and `bench/sdnist/` run under Python 3.11, outside the lock
 # (`docs/DEVELOPMENT.md`); `bench/common/` and each comparator's `bench/<tool>/` run in that
 # comparator's Python 3.12 environment.
-per-file-target-version = { "tests/pybkb/export.py" = "py311", "bench/sdnist/**" = "py311", "bench/common/**" = "py312", "bench/arf/**" = "py312", "bench/forest-diffusion/**" = "py312", "bench/tabpfn/**" = "py312", "bench/tabsyn/**" = "py312", "bench/cuts/**" = "py312" }
+per-file-target-version = { "tests/pybkb/export.py" = "py311", "bench/sdnist/**" = "py311", "bench/common/**" = "py312", "bench/arf/**" = "py312", "bench/forest-diffusion/**" = "py312", "bench/tabpfn/**" = "py312", "bench/tabsyn/**" = "py312", "bench/cuts/**" = "py312", "bench/great/**" = "py312", "bench/realtabformer/**" = "py312" }
 
 [lint]
 # Required: rules are selected and suppressed by name, which ruff accepts only in preview mode, and

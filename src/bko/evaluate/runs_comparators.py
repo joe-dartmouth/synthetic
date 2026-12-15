@@ -1,11 +1,12 @@
-"""The comparators' runs: B6's tree ensembles and B4's modern tools beside `bko-direct`.
+"""The comparators' runs: B6's, B4's and B5's tools beside `bko-direct`.
 
 `comparator_runs` builds one generator's runs on E12's and E13's frames, and `classifier_runs` one
 classifier's, whose arms are `none`, `real` and `bko-direct`. `COMPARATOR_RUNS` holds B6's `arf`
-and `forest-diffusion` runs, then B4's `tabsyn`, `cuts` and `tabpfn` runs, each tool at the
-holdout tier its pilot set (ADRs `research/tree-ensemble-comparators`, Decision 7, and
-`research/modern-comparators`). `bko.evaluate.named_runs.RUNS` names them (`docs/EVIDENCE.md`, B4
-and B6).
+and `forest-diffusion` runs, then B4's `tabsyn` and `cuts` runs, B5's `great` and
+`realtabformer` runs and B4's `tabpfn` runs, each tool at the holdout tier its pilot set (ADRs
+`research/tree-ensemble-comparators`, Decision 7, `research/modern-comparators` and
+`research/language-model-comparators`). `bko.evaluate.named_runs.RUNS` names them
+(`docs/EVIDENCE.md`, B4, B5 and B6).
 """
 
 from __future__ import annotations
@@ -114,16 +115,19 @@ holdout 0 met `100*s <= 48 h`, and ForestDiffusion on holdouts 0 to 9 in five sl
 pilot fit passed its 2-hour cap (ADR `research/tree-ensemble-comparators`, Pilot measurements). A
 tool's tier holds on all three of its frames."""
 
-GENERATORS: Final[Mapping[str, tuple[int, int, tuple[str, ...]]]] = MappingProxyType(
+GENERATORS: Final[Mapping[tuple[str, str], tuple[int, int, tuple[str, ...]]]] = MappingProxyType(
     {
-        str(Method.TABSYN): (10, 5, ("thin", "empty", "synthea")),
-        str(Method.CUTS): (10, 5, ("thin", "empty")),
+        ("b4", str(Method.TABSYN)): (10, 5, tuple(FRAMES)),
+        ("b4", str(Method.CUTS)): (10, 5, ("thin", "empty")),
+        ("b5", str(Method.GREAT)): (10, 5, tuple(FRAMES)),
+        ("b5", str(Method.REALTABFORMER)): (10, 5, tuple(FRAMES)),
     }
 )
-"""B4's generators with their holdouts, slices and frames: TabSyn and CuTS each on holdouts 0 to
-9 in five slices, as each pilot fit on E6 thin holdout 0 passed its 2-hour cap; TabSyn on all
-three frames and CuTS on E6's two, the frame its constraints state (ADR
-`research/modern-comparators`, Pilot measurements)."""
+"""B4's and B5's generators, each under its entry with its holdouts, slices and frames: each on
+holdouts 0 to 9 in five slices, as each pilot fit on E6 thin holdout 0 passed its 2-hour cap.
+TabSyn, GReaT and REaLTabFormer run on all three frames and CuTS on E6's two, the frame its
+constraints state (ADRs `research/modern-comparators` and `research/language-model-comparators`,
+Pilot measurements)."""
 
 CLASSIFIERS: Final[Mapping[Model, tuple[int, int]]] = MappingProxyType({Model.TABPFN: (100, 10)})
 """B4's classifiers with their holdouts and slices: TabPFN on 100 holdouts in ten slices, on all
@@ -140,11 +144,15 @@ their slices (`bko.evaluate.panel.EXTRA`)."""
 
 FAMILIES: Final = (
     *(f"b6-{tool}-{frame}" for tool in TIERS for frame in FRAMES),
-    *(f"b4-{tool}-{frame}" for tool, (_, _, frames) in GENERATORS.items() for frame in frames),
+    *(
+        f"{entry}-{tool}-{frame}"
+        for (entry, tool), (*_, frames) in GENERATORS.items()
+        for frame in frames
+    ),
     *CLASSIFIER_FAMILIES,
 )
-"""B4's and B6's whole runs, each tool on each of its frames; `bko.evaluate.reference` reads them
-against `bko-direct`."""
+"""B4's, B5's and B6's whole runs, each tool on each of its frames; `bko.evaluate.reference` reads
+them against `bko-direct`."""
 
 COMPARATOR_RUNS: Final[Mapping[str, NamedRun]] = MappingProxyType(
     {
@@ -156,9 +164,9 @@ COMPARATOR_RUNS: Final[Mapping[str, NamedRun]] = MappingProxyType(
     }
     | {
         name: run
-        for tool, (holdouts, slices, frames) in GENERATORS.items()
+        for (entry, tool), (holdouts, slices, frames) in GENERATORS.items()
         for name, run in comparator_runs(
-            "b4", tool, holdouts=holdouts, slices=slices, frames=frames
+            entry, tool, holdouts=holdouts, slices=slices, frames=frames
         ).items()
     }
     | {
@@ -170,6 +178,7 @@ COMPARATOR_RUNS: Final[Mapping[str, NamedRun]] = MappingProxyType(
     }
 )
 """The comparators' runs, `FAMILIES` and their slices: B6's `b6-arf-*` and
-`b6-forest-diffusion-*` at their `TIERS` entries, then B4's `b4-tabsyn-*` and `b4-cuts-*` at
-their `GENERATORS` entries and `b4-tabpfn-*` at its `CLASSIFIERS` entry. No arm calls the API,
-so the ceiling is inert."""
+`b6-forest-diffusion-*` at their `TIERS` entries, then B4's `b4-tabsyn-*` and `b4-cuts-*` and
+B5's `b5-great-*` and `b5-realtabformer-*` at their `GENERATORS` entries, and B4's `b4-tabpfn-*`
+at its `CLASSIFIERS` entry. No arm calls the API, so the ceiling
+is inert."""

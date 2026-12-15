@@ -2,7 +2,7 @@
 
 CuTS ([`vero-2024`](../../docs/literature.md#knowledge-guided-generation)) runs here as the
 comparator arm `cuts`, from the repository `eth-sri/cuts` at the commit `upstream.lock` names, in
-its own hashed environment on Python 3.12, on CUDA (ADR
+its own hashed environment on uv's managed Python 3.12, on CUDA (ADR
 [`research/modern-comparators`](../../docs/adr/research/modern-comparators.md)). Its program
 states K, the mapping table and its pinned releases, and nothing else:
 `bko.baselines.cuts_constraints` writes it into the spec's parameters.
@@ -16,7 +16,7 @@ states K, the mapping table and its pinned releases, and nothing else:
   on, writing a stderr line as each phase starts, and answers each
   stratum's draw by upstream's rejection sampling under the stratum's conditions and K's, through
   `bench/common/session.py`. It refuses parameters without K's constraints or with another
-  frame's, seeds torch, NumPy and `random`, turns deterministic algorithms on, refuses an
+  frame's, seeds torch, NumPy and `random`, turns deterministic algorithms and TF32 on, refuses an
   `upstream/` at another commit or with a file its commit does not hold, and imports no `bko`;
   `bko.baselines.bench` runs it as a child process (ADR
   [`tooling/out-of-lock-comparator-arms`](../../docs/adr/tooling/out-of-lock-comparator-arms.md)).

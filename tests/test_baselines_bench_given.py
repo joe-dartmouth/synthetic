@@ -12,9 +12,9 @@ import dataclasses
 import pandas as pd
 import pytest
 
-from bko.baselines.bench_given import fill_given, given_of
+from bko.baselines.bench_given import fill_given, given_fields, given_of
 from bko.baselines.errors import BaselineError
-from bko.baselines.request import Request
+from bko.baselines.request import Request, Strata
 from bko.datasets.uci import UCI_FRAME
 
 
@@ -51,3 +51,11 @@ def test_a_request_past_the_limit_is_refused_before_any_draw():
     with pytest.raises(BaselineError, match="cannot add 5 rows; it draws at most 4"):
         fill_given(draw, request, method="fake", limit=4)
     assert drawn == []
+
+
+def test_the_given_fields_are_each_strata_conditions_fields_in_order():
+    request = Request(quota={("40-59", "female", 1): 1}, seed=0, frame=BANDED)
+    assert given_fields(request) == tuple(given_of(("40-59", "female", 1), request))
+    assert given_fields(request) == ("age", "sex", UCI_FRAME.label)
+    labels = Request(quota={(1,): 1}, seed=0, frame=BANDED, strata=Strata.LABEL)
+    assert given_fields(labels) == (UCI_FRAME.label,)

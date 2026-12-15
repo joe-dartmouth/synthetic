@@ -273,8 +273,9 @@ What the literature says about relative performance, per the brief:
 
 - **GReaT** reports that it "decreases the discriminator performance by 16.2% over other competitive
   baselines", meaning its synthetic rows are harder to tell from real ones. It is expensive: the
-  original paper reports training or fine-tuning time of ~9h10m for GReaT against 0:46 for TVAE and
-  1:10 for CTGAN, and sampling time of 17s against 0.045s for CTGAN.
+  original paper's Table 6 reports training or fine-tuning times of 9:10 h for GReaT against
+  0:46 min for TVAE and 1:10 min for CTGAN, and sampling times for 1000 rows of 17 sec against
+  0.045 sec for CTGAN (`borisov-2023`).
 - **A GPT-4o zero-shot study** found GPT-4o outperformed CTGAN at preserving means, 95% CIs,
   bivariate correlations and privacy, without fine-tuning. Its failure mode: the LLM output violated
   "definitional ranges (e.g., negative measurements)".
@@ -323,6 +324,12 @@ The plan's arms differ in what decides a new record's content.
   [`research/tree-ensemble-comparators`](adr/research/tree-ensemble-comparators.md)), as does
   TabSyn, a diffusion model trained in a VAE's latent space (ADR
   [`research/modern-comparators`](adr/research/modern-comparators.md)).
+- **A language model trained on the table's rows as text.** GReaT fine-tunes GPT-2 medium on each
+  training row written as `column is value` pairs, and REaLTabFormer trains a GPT-2 of its own
+  configuration from scratch on the rows' values; each is asked for a stratum through its own
+  conditioning, a prompt or a prefix naming the stratum's values, and its rows are kept as a joint
+  model's are (ADR
+  [`research/language-model-comparators`](adr/research/language-model-comparators.md)).
 - **A joint model fine-tuned on constraints.** CuTS fits a joint model on the training split, then
   fine-tunes it toward K's constraints: each mapped field's codes or plausible range, and each
   `is_a` pair of mapped concepts as an implication. It samples each stratum by rejection under the

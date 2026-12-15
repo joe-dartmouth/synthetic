@@ -2,7 +2,7 @@
 status: accepted
 topic: tooling
 created: 2026-12-14
-updated: 2026-12-14
+updated: 2026-12-15
 ---
 # Comparator arms outside the lock: one fit per child process, draws on demand, quota in the lock
 
@@ -51,11 +51,17 @@ in-lock runner, `bko.baselines.bench`, through one contract:
   `"given": {column: {"in": [codes]} | {"range": [low, high]}}`, which `serve` passes to the
   script's `draw_given`. A command the session cannot read, a `given` of
   another shape, or a `given` to a script with no `draw_given` ends the session with exit status
-  2, its reason on stderr; a blank line is skipped. Events go to a private stream whose
+  2, its reason on stderr; a blank line is skipped. `schema.json` names, beside the frame's
+  columns, the fields every stratum's `given` holds, in order (`given`), so a tool that
+  conditions on a prefix of its columns can put them first. Events go to a private stream whose
   descriptor the parent passes in `BKO_EVENT_FD`: `ready` (with `fit_seconds`) once the fit
-  ends, and `drawn` (with `rows` and the CSV's `sha256`) per command. The session points the
-  script's stdout at its stderr, and the parent writes the child's stderr to a log file, so
-  nothing the tool prints reaches the event stream.
+  ends, and `drawn` (with `rows` and the CSV's `sha256`, and `dropped` when the tool reports it)
+  per command. `dropped` is the rows the tool generated and discarded as unreadable: a value that
+  does not parse, a missing value, or a code outside its column's codes; a row never asked of the
+  tool is not dropped. The runner refuses a `dropped` that is not a whole number from 0 to the
+  rows asked as a `ToolError`, logs it on each `bench draw` line and totals it in the fit's
+  record. The session points the script's stdout, line-buffered, at its stderr, and the parent
+  writes the child's stderr to a log file, so nothing the tool prints reaches the event stream.
 - **Quota stays in the lock.** The runner asks for rows and keeps them by
   `synthesizers.fill`: quota, the codebook check, rejection by each row's own values, `limit`
   drawn rows and `ShortfallError` with the partial rows. A drawn row whose rounded measured value
@@ -72,8 +78,10 @@ in-lock runner, `bko.baselines.bench`, through one contract:
   7-day ceiling per fit.
 - **Device.** The device is fixed per arm in its `BenchSpec`, `cpu` or `cuda`; no flag sets it. A
   `cuda` arm first runs `fit.py --probe` and raises `ToolError` when CUDA is absent. A fit on
-  torch seeds torch, NumPy and `random` and sets deterministic algorithms with cuDNN's benchmark
-  off through `bench/common/fit_script.py`'s `deterministic`, and records the GPU's name, the
+  torch seeds torch, NumPy and `random`, sets deterministic algorithms with cuDNN's benchmark
+  off, and turns TF32 on for matrix products and cuDNN (`torch.backends.cuda.matmul.allow_tf32`
+  and `torch.backends.cudnn.allow_tf32`) through `bench/common/fit_script.py`'s `deterministic`,
+  and records the GPU's name, the
   driver `nvidia-smi` reports, the wheel's CUDA version and torch's in its provenance file; a
   CUDA fit runs under `CUBLAS_WORKSPACE_CONFIG=:4096:8` and
   `CUDA_VISIBLE_DEVICES=0`; its fill's sha256 holds only for the device, driver and torch wheel
@@ -82,17 +90,22 @@ in-lock runner, `bko.baselines.bench`, through one contract:
 - **The child's environment.** The runner passes `bko.core.child.child_environment` the
   readings' set of ADR [`tooling/benchmark-tools-outside-the-lock`](benchmark-tools-outside-the-lock.md)
   (`PATH`, `HOME`, `TZ=UTC`, `LANG=C.UTF-8`, `LC_ALL=C.UTF-8`), its spec's thread caps for
-  OpenMP, vecLib, OpenBLAS and MKL, `HF_HUB_OFFLINE=1`, `TRANSFORMERS_OFFLINE=1` and the device's
-  variables, and no other, so no credential reaches the tool and no weights are downloaded by it.
+  OpenMP, vecLib, OpenBLAS and MKL, `HF_HUB_OFFLINE=1`, `TRANSFORMERS_OFFLINE=1`, the device's
+  variables, and `TORCHINDUCTOR_CACHE_DIR` and `TRITON_CACHE_DIR` under the fit's work directory
+  (`bko.baselines.bench.compile_caches`), and no other, so no credential reaches the tool, no
+  weights are downloaded by it, and each fit compiles cold into a directory no other fit shares.
   The child runs in its own process group; a timeout or any error kills the group, and the group
   is killed again once the child exits, so no grandchild outlives the fit.
 - **Provenance.** Each fit writes one line to the run folder's `fits.jsonl` role, from the
   provenance file the script writes and the parent's own readings: `kind, holdout, arm, fill,
   seed, tool, implementation, script_sha256, requirements_sha256, freeze_sha256,
   weights[{source, revision, file, sha256}], device, gpu, driver, cuda, torch, platform, machine,
-  cpu_count, threads, power, awake, started, ended, elapsed_seconds, fit_seconds, draw_seconds,
-  drawn_rows, kept_rows, short, error, log_bytes, log_tail, versions`. `script_sha256` is the
-  sha256 of the tool's `fit.py`; `platform`, `machine` and `cpu_count` are the host's, as Python's
+  cpu_count, threads, parameters, settings, power, awake, started, ended, elapsed_seconds,
+  fit_seconds, draw_seconds, drawn_rows, dropped_rows, kept_rows, short, error, log_bytes,
+  log_tail, versions`. `script_sha256` is the sha256 of the tool's `fit.py`; `parameters` are the
+  spec's; `settings`, from the provenance file, holds whether TF32 was on and what else the tool
+  ran under beyond its parameters; `dropped_rows` totals the draws' `dropped`, null when the tool
+  reports none; `platform`, `machine` and `cpu_count` are the host's, as Python's
   `platform` and `os.cpu_count` read them; `started` and `ended` are UTC. The line is written and
   synced as the fit ends, a failed fit's too: a fit that raises writes its `error`, its child
   fields null, and its log's size and last lines, so a fit that did not finish leaves the progress
@@ -110,8 +123,10 @@ in-lock runner, `bko.baselines.bench`, through one contract:
   `bench/common/fit_script.py`'s `upstream_commit`. Every weights file is a `bko.datasets.fetch`
   `Source` with its sha256, fetched by the parent and verified before the script receives its
   path, and loaded from that local path.
-- **Environments.** Each bench environment is Python 3.12, with its own `ruff.toml`
-  `per-file-target-version` entry; `requirements.in` names packages and `requirements.txt`, from
+- **Environments.** Each bench environment is uv's managed Python 3.12 (`uv venv
+  --managed-python`), with its own `ruff.toml` `per-file-target-version` entry; `make <tool>-env`
+  refuses an existing `.venv` on any other interpreter, which `--allow-existing` would keep.
+  `requirements.in` names packages and `requirements.txt`, from
   `uv pip compile --universal --generate-hashes --python-version 3.12`, is the hashed set.
 - **`rows` and `shared`.** `rows` and `shared` read a bench arm's fill from the run's kept fills
   and never fit one: a bench arm with no kept fill exits 3. `trace` names a baseline's method and
@@ -134,6 +149,17 @@ the protocol would be read as an event. `rows` and `shared` cannot refit a CUDA 
 bytes on another device, and a refit of a 7-day fit is not a re-read, so each reads the kept fill
 or refuses.
 
+TF32 sits in the shared `deterministic` so every torch tool runs float32 matrix products on the
+tensor cores under one rule; with deterministic algorithms on it is as fixed per seed as float32,
+and it shortens TabSyn's and GReaT's measured fits, as ADRs
+[`research/modern-comparators`](../research/modern-comparators.md) and
+[`research/language-model-comparators`](../research/language-model-comparators.md) record.
+Every environment is
+built on uv's managed Python because GReaT's `torch.compile` builds a C extension against
+Python's headers, which a distribution's interpreter may ship without; one rule for every
+comparator costs nothing where the managed 3.12 is already installed and a download where it is
+not.
+
 ## Consequences
 
 **Gained**: a comparator joins with a `bench/<tool>/` directory, a `BenchSpec`, a `Method` key and
@@ -151,6 +177,8 @@ it.
 |------|---------------|------|
 | Quota and rejection in each script | A second copy of the fill rules per tool, outside the gate; one shortfall path is tested once | 2026-12-14 |
 | One environment shared by every comparator | The tools pin conflicting torch, NumPy and boosting versions; one tool's pin would hold the others back | 2026-12-14 |
+| A host's own Python 3.12 for the environments | A distribution's interpreter may lack `Python.h`, and `torch.compile` then fails to build its driver | 2026-12-15 |
+| Strict float32, TF32 off, for every torch tool | TF32 is as fixed per seed under deterministic algorithms and shortens TabSyn's and GReaT's fits (Rationale) | 2026-12-15 |
 | A device flag on `score` | A flag that changes a value makes two runs of one name differ; the device is part of the arm (`BenchSpec`) | 2026-12-14 |
 | Joining the lock, ARF and ForestDiffusion included | `arfpy` 0.1.1 calls `np.in1d`, absent from the locked NumPy; ForestDiffusion seeds the global generator and adds three boosting libraries; a lock change during a running sweep invalidates its `.venv` | 2026-12-14 |
 | A fixed oversample per fill | Rows drawn blind of the shortfall either waste a draw or fall short; drawing on demand asks for what is missing | 2026-12-14 |
@@ -165,16 +193,19 @@ it.
 - Pinned by: `tests/test_baselines_bench.py` (no credential in the child's environment, the fit
   timeout, no retry of a `ToolError`, the shortfall with partial rows, the output contract, a row
   past the split's range rejected, equal draw commands for one request, a drawn file's sha256,
-  the CUDA probe, a weights file's sha256, the conditional arm's stratum check and `given_of`),
-  `tests/test_baselines_bench_given.py`
-  (each band's edges, a fractional field's included, and the draw limit),
+  the CUDA probe, a weights file's sha256, the conditional arm's stratum check and `given_of`,
+  and the `given` fields in `schema.json`), `tests/test_baselines_bench_given.py`
+  (each band's edges, a fractional field's included, the draw limit and `given_fields`),
   `tests/test_baselines_bench_files.py` (the provenance, drawn-file, event and environment
   checks), `tests/test_core_child.py` (the group killed at the timeout, on an interrupt and
   after a clean exit; an event after 1 MB of stderr; a signal's name), `tests/test_bench_session.py`
-  (the session's events, exit codes, malformed and blank lines, and a fit's prints kept off the
-  event stream), `tests/test_bench_contract.py` (a fake `fit.py` through the real session and
-  runner), `tests/test_baselines_bench_records.py` (a finished fit's host, script, times and log; a
-  failed fit's record with its error and log), `tests/test_evaluate_fit_log.py` (one line per
+  (the session's events, exit codes, malformed and blank lines, a draw's `dropped` count, and a
+  fit's prints kept off the event stream and line-buffered into its log),
+  `tests/test_bench_contract.py` (a fake `fit.py` through the real session and runner),
+  `tests/test_baselines_bench_records.py` (a finished fit's host, script, times and log; a failed
+  fit's record with its error and log; each draw's `dropped` refused unless a count within the
+  draw, logged and totalled; the spec's parameters and the tool's settings),
+  `tests/test_evaluate_fit_log.py` (one line per
   fit with every provenance field, written as it is added; a failed fit's line; `--fits`
   required and refused; refusal on battery), `tests/test_evaluate_launch.py` (`launch` passes
   `--fits` for a run with a bench arm and only then), `test_rows_never_fits_a_bench_arm` in

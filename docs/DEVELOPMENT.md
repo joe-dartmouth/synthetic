@@ -342,7 +342,7 @@ set from the training split `bko.datasets` computes (ADR
 command per method, inside `.venv`:
 
     uv run --no-sync python -m bko.baselines <none|class-weight> [--data-dir <dir>]
-    uv run --no-sync python -m bko.baselines <smote|adasyn|ctgan|tvae|tabddpm|gaussian-copula|cart|bayes-net|label-bootstrap|row-resample|marginals|eb-marginals|hb-marginals|arf|forest-diffusion|tabsyn|cuts> --rows <n> [--strata cell|label] [--seed <s>] [--data-dir <dir>]
+    uv run --no-sync python -m bko.baselines <smote|adasyn|ctgan|tvae|tabddpm|gaussian-copula|cart|bayes-net|label-bootstrap|row-resample|marginals|eb-marginals|hb-marginals|arf|forest-diffusion|tabsyn|cuts|great|realtabformer> --rows <n> [--strata cell|label] [--seed <s>] [--data-dir <dir>]
 
 - **What it does**: it fetches UCI Heart Disease if the data root lacks it, splits it with
   `SPLIT_SEED`, water-fills `--rows` over the strata (cells unless `--strata label`), runs the
@@ -381,7 +381,11 @@ command per method, inside `.venv`:
   [`research/tree-ensemble-comparators`](adr/research/tree-ensemble-comparators.md)). `tabsyn`
   and `cuts` run the same way on CUDA, so on a CUDA host only; `cuts` is asked per stratum and
   carries K's constraints on the Diabetes 130 frame, so its script refuses the UCI frame this
-  command reads (ADR [`research/modern-comparators`](adr/research/modern-comparators.md)). A
+  command reads (ADR [`research/modern-comparators`](adr/research/modern-comparators.md)).
+  `great` and `realtabformer` run on CUDA too, each asked per stratum through its own
+  conditioning; `great` fine-tunes GPT-2 medium, whose pinned files the runner fetches into
+  `data/` and verifies before the fit (ADR
+  [`research/language-model-comparators`](adr/research/language-model-comparators.md)). A
   tool's timeout, crash or malformed output is a `ToolError`, which is never retried.
 
 ## Evaluation
@@ -433,7 +437,10 @@ synced as the fit ends, a failed fit's too, with its `error` and its child's log
 `log_tail`, so a run that stops keeps the progress each fit's log showed. Logger
 `bko.baselines.bench` writes `bench fit holdout=%d fill=%s tool=%s seed=%d device=%s threads=%d`
 as a fit starts, `bench ready ... fit_seconds=%.1f` once it is fitted,
-`bench draw ... asked=%d returned=%d within=%d seconds=%.2f` per draw,
+`bench draw ... asked=%d returned=%d within=%d dropped=%s seconds=%.2f` per draw, `dropped`
+the rows the tool generated and discarded as unreadable (ADR
+[`tooling/out-of-lock-comparator-arms`](adr/tooling/out-of-lock-comparator-arms.md)) or `none`
+for a tool that reports no count,
 `bench exit ... status=%d elapsed=%.1f` as its child exits, and a WARNING
 `bench failed ... elapsed=%.1f error=%s` when the fit raises. A bench arm's `ToolError` logs
 `tool holdout=%d arm=%s attempt=%d error=%s` and stops the run, with no retry. Once the scores are
@@ -1488,7 +1495,12 @@ start or the supervisor cannot run.
   `none`, `real` and `bko-direct`, candidate `bko-direct` against `none`, on 100 holdouts in
   slices `<run>a` to `<run>j`, the runs `panel.EXTRA` names, by ADR
   [`research/modern-comparators`](adr/research/modern-comparators.md), Decision 7;
-  `docs/EVIDENCE.md`, B4, describes them. `RUNS` also holds P1's runs,
+  `docs/EVIDENCE.md`, B4, describes them. `RUNS` holds B5's runs the same way:
+  `b5-great-thin`, `b5-great-empty` and `b5-great-synthea`, and `b5-realtabformer-thin`,
+  `b5-realtabformer-empty` and `b5-realtabformer-synthea`, each on holdouts 0 to 9 in slices
+  `<run>a` to `<run>e`, by ADR
+  [`research/language-model-comparators`](adr/research/language-model-comparators.md), Decision 6;
+  `docs/EVIDENCE.md`, B5, describes them. `RUNS` also holds P1's runs,
   `p1-id` on `tableshift-id` and `p1-ood` on `tableshift-ood` (`bko.evaluate.runs_published.P1`: E1
   on ten holdouts with the comparison set, the classical synthesizers, the Bayesian network,
   TabDDPM, the label bootstrap and the candidate `bko-direct`, a replica for every row-adding arm
@@ -3191,9 +3203,18 @@ modules every comparator's script shares ([README](../bench/common/README.md)).
   names after checking its sha256; quota, the codebook check and the shortfall stay in
   `bko.baselines.synthesizers.fill`. The child's stdout goes to its log, its events to a private
   descriptor, and its environment holds `PATH`, `HOME`, the readings' time zone and locale,
-  thread caps, the offline switches and the device's variables, no credential (ADR
-  [`tooling/out-of-lock-comparator-arms`](adr/tooling/out-of-lock-comparator-arms.md)). Each
-  comparator environment is Python 3.12.
+  thread caps, the offline switches, the device's variables and torch's compile caches under the
+  fit's work directory, no credential (ADR
+  [`tooling/out-of-lock-comparator-arms`](adr/tooling/out-of-lock-comparator-arms.md)). Every fit
+  on torch runs float32 matrix products under TF32 (that ADR's Device), and GReaT also trains
+  under bf16 autocast with `torch.compile` (ADR
+  [`research/language-model-comparators`](adr/research/language-model-comparators.md), Decision
+  7); each fit's `settings` in `fits.jsonl` records what it ran under. Each
+  comparator environment is uv's managed Python 3.12 (`--managed-python`), which carries the C
+  headers GReaT's `torch.compile` builds against; uv downloads it on a host that lacks it, and
+  `make <tool>-env` refuses an existing `bench/<tool>/.venv` whose interpreter is not one of uv's
+  managed Pythons, which `uv venv --allow-existing` would otherwise keep, naming the directory to
+  delete before building again.
 - **ARF** ([README](../bench/arf/README.md)): `make arf-env` builds `bench/arf/.venv` from
   `bench/arf/requirements.txt`, with hashes and wheels only, then clones `bips-hb/arfpy` at the
   commit `bench/arf/upstream.lock` names; `make arf-test` runs `bench/arf/tests/` with the
@@ -3213,6 +3234,14 @@ modules every comparator's script shares ([README](../bench/common/README.md)).
   cut, on a CUDA host, the second machine, Linux on aarch64 with an NVIDIA GB10; each exits 2
   without its environment, and the runner refuses a host whose environment's torch sees no CUDA
   (ADR [`research/modern-comparators`](adr/research/modern-comparators.md)).
+- **GReaT** ([README](../bench/great/README.md)) and **REaLTabFormer**
+  ([README](../bench/realtabformer/README.md)): `make great-env` and `make realtabformer-env`
+  build each `bench/<tool>/.venv` from its `requirements.txt`, with hashes and wheels only; each
+  tool is its PyPI package, so there is no clone. Both arms run on CUDA, so `make great-test` and
+  `make realtabformer-test` run their real fits, epochs cut, on a CUDA host; `make great-test`
+  fetches GPT-2 medium's pinned files into `data/` if absent, and each exits 2 without its
+  environment (ADR
+  [`research/language-model-comparators`](adr/research/language-model-comparators.md)).
 - **TabPFN** ([README](../bench/tabpfn/README.md)): a classifier, not an arm. `make tabpfn-env`
   builds `bench/tabpfn/.venv` from `bench/tabpfn/requirements.txt`, with hashes and wheels only;
   its script is `predict.py`, which `bko.evaluate.bench_classifier` starts once per fit through
@@ -3228,7 +3257,8 @@ modules every comparator's script shares ([README](../bench/common/README.md)).
       uv pip compile bench/sdnist/requirements.in --universal --python-version 3.11 --generate-hashes -o bench/sdnist/requirements.txt
       uv pip compile bench/<tool>/requirements.in --universal --python-version 3.12 --generate-hashes -o bench/<tool>/requirements.txt
 
-  The last line is for each comparator, `arf`, `forest-diffusion`, `tabsyn`, `cuts` and `tabpfn`.
+  The last line is for each comparator, `arf`, `forest-diffusion`, `tabsyn`, `cuts`, `great`,
+  `realtabformer` and `tabpfn`.
 
 - **What the gate checks**: `make lint` and `make sizes` reach `bench/`; `make typecheck` and
   coverage do not. The gate never imports SynthEval: `tests/test_evaluate_syntheval.py` tests the
@@ -3282,22 +3312,26 @@ probe, so it passes only in its degraded form and never confirms the trunk is cu
 | `syntheval-test` | `pytest bench/syntheval/tests` | Not part of the gate; needs `make syntheval-env`; runs the SynthEval script's real test ([Benchmark environments](#benchmark-environments)) |
 | `sdnist-env` | `uv venv --allow-existing --python 3.11 bench/sdnist/.venv` then `uv pip sync --python bench/sdnist/.venv/bin/python --require-hashes --only-binary :all: bench/sdnist/requirements.txt` | Not part of the gate; installs outside the lock ([Benchmark environments](#benchmark-environments)) |
 | `sdnist-test` | `pytest bench/sdnist/tests` | Not part of the gate; needs `make sdnist-env`; runs the SDNist script's real test ([Benchmark environments](#benchmark-environments)) |
-| `arf-env` | `uv venv --allow-existing --python 3.12 bench/arf/.venv`, `uv pip sync --require-hashes --only-binary :all: bench/arf/requirements.txt`, then a clone of `bench/arf/upstream.lock`'s commit into `bench/arf/upstream/` | Not part of the gate; installs outside the lock ([Benchmark environments](#benchmark-environments)) |
+| `arf-env` | A refusal of an existing `bench/arf/.venv` off uv's managed Python, `uv venv --allow-existing --managed-python --python 3.12 bench/arf/.venv`, `uv pip sync --require-hashes --only-binary :all: bench/arf/requirements.txt`, then a clone of `bench/arf/upstream.lock`'s commit into `bench/arf/upstream/` | Not part of the gate; installs outside the lock ([Benchmark environments](#benchmark-environments)) |
 | `arf-test` | `python -m pytest bench/arf/tests` | Not part of the gate; needs `make arf-env`; runs a real ARF fit ([Benchmark environments](#benchmark-environments)) |
-| `forest-diffusion-env` | `uv venv --allow-existing --python 3.12 bench/forest-diffusion/.venv` then `uv pip sync --require-hashes --only-binary :all: bench/forest-diffusion/requirements.txt` | Not part of the gate; installs outside the lock ([Benchmark environments](#benchmark-environments)) |
+| `forest-diffusion-env` | A refusal of an existing `bench/forest-diffusion/.venv` off uv's managed Python, `uv venv --allow-existing --managed-python --python 3.12 bench/forest-diffusion/.venv` then `uv pip sync --require-hashes --only-binary :all: bench/forest-diffusion/requirements.txt` | Not part of the gate; installs outside the lock ([Benchmark environments](#benchmark-environments)) |
 | `forest-diffusion-test` | `python -m pytest bench/forest-diffusion/tests` | Not part of the gate; needs `make forest-diffusion-env`; runs a real ForestDiffusion fit ([Benchmark environments](#benchmark-environments)) |
-| `tabpfn-env` | `uv venv --allow-existing --python 3.12 bench/tabpfn/.venv` then `uv pip sync --require-hashes --only-binary :all: bench/tabpfn/requirements.txt` | Not part of the gate; installs outside the lock ([Benchmark environments](#benchmark-environments)) |
+| `tabpfn-env` | A refusal of an existing `bench/tabpfn/.venv` off uv's managed Python, `uv venv --allow-existing --managed-python --python 3.12 bench/tabpfn/.venv` then `uv pip sync --require-hashes --only-binary :all: bench/tabpfn/requirements.txt` | Not part of the gate; installs outside the lock ([Benchmark environments](#benchmark-environments)) |
 | `tabpfn-test` | `python -m pytest bench/tabpfn/tests` | Not part of the gate; needs `make tabpfn-env` and CUDA; fetches the pinned weights into `data/` if absent ([Benchmark environments](#benchmark-environments)) |
-| `tabsyn-env` | `uv venv --allow-existing --python 3.12 bench/tabsyn/.venv`, `uv pip sync --require-hashes --only-binary :all: bench/tabsyn/requirements.txt`, then a clone of `bench/tabsyn/upstream.lock`'s commit into `bench/tabsyn/upstream/` | Not part of the gate; installs outside the lock ([Benchmark environments](#benchmark-environments)) |
+| `tabsyn-env` | A refusal of an existing `bench/tabsyn/.venv` off uv's managed Python, `uv venv --allow-existing --managed-python --python 3.12 bench/tabsyn/.venv`, `uv pip sync --require-hashes --only-binary :all: bench/tabsyn/requirements.txt`, then a clone of `bench/tabsyn/upstream.lock`'s commit into `bench/tabsyn/upstream/` | Not part of the gate; installs outside the lock ([Benchmark environments](#benchmark-environments)) |
 | `tabsyn-test` | `python -m pytest bench/tabsyn/tests` | Not part of the gate; needs `make tabsyn-env` and CUDA; runs a real TabSyn fit, epochs cut ([Benchmark environments](#benchmark-environments)) |
-| `cuts-env` | `uv venv --allow-existing --python 3.12 bench/cuts/.venv`, `uv pip sync --require-hashes --only-binary :all: bench/cuts/requirements.txt`, then a clone of `bench/cuts/upstream.lock`'s commit into `bench/cuts/upstream/` | Not part of the gate; installs outside the lock ([Benchmark environments](#benchmark-environments)) |
+| `cuts-env` | A refusal of an existing `bench/cuts/.venv` off uv's managed Python, `uv venv --allow-existing --managed-python --python 3.12 bench/cuts/.venv`, `uv pip sync --require-hashes --only-binary :all: bench/cuts/requirements.txt`, then a clone of `bench/cuts/upstream.lock`'s commit into `bench/cuts/upstream/` | Not part of the gate; installs outside the lock ([Benchmark environments](#benchmark-environments)) |
 | `cuts-test` | `python -m pytest bench/cuts/tests` | Not part of the gate; needs `make cuts-env` and CUDA; runs a real CuTS fit, epochs cut ([Benchmark environments](#benchmark-environments)) |
+| `great-env` | A refusal of an existing `bench/great/.venv` off uv's managed Python, `uv venv --allow-existing --managed-python --python 3.12 bench/great/.venv` then `uv pip sync --require-hashes --only-binary :all: bench/great/requirements.txt` | Not part of the gate; installs outside the lock ([Benchmark environments](#benchmark-environments)) |
+| `great-test` | `python -m pytest bench/great/tests` | Not part of the gate; needs `make great-env` and CUDA; fetches GPT-2 medium's pinned files into `data/` if absent; runs a real GReaT fit, epochs cut ([Benchmark environments](#benchmark-environments)) |
+| `realtabformer-env` | A refusal of an existing `bench/realtabformer/.venv` off uv's managed Python, `uv venv --allow-existing --managed-python --python 3.12 bench/realtabformer/.venv` then `uv pip sync --require-hashes --only-binary :all: bench/realtabformer/requirements.txt` | Not part of the gate; installs outside the lock ([Benchmark environments](#benchmark-environments)) |
+| `realtabformer-test` | `python -m pytest bench/realtabformer/tests` | Not part of the gate; needs `make realtabformer-env` and CUDA; runs a real REaLTabFormer fit, epochs cut ([Benchmark environments](#benchmark-environments)) |
 
 Every step from `lint` down runs as `uv run --no-sync`, except `video-env` and `video`, which run
 in `video/.venv`, and `syntheval-env`, `sdnist-env`, `arf-env`, `forest-diffusion-env`,
-`tabpfn-env`, `tabsyn-env` and `cuts-env`, which build their `bench/<tool>/.venv`: the gate
-measures the
-environment `make setup` built and never re-locks or installs during a run.
+`tabpfn-env`, `tabsyn-env`, `cuts-env`, `great-env` and `realtabformer-env`, which build their
+`bench/<tool>/.venv`: the gate measures the environment `make setup` built and never re-locks or
+installs during a run.
 
 The `check` order puts what invalidates other steps first: a rebase can move `uv.lock`, which
 invalidates `synced`, and a drifted environment makes `lint` and `typecheck` report errors that

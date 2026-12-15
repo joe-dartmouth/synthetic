@@ -1,5 +1,5 @@
 .NOTPARALLEL:
-.PHONY: setup sync lint format typecheck test sizes rebased rebased-final synced check cells synthea reproduce app video-env video syntheval-env syntheval-test sdnist-env sdnist-test arf-env arf-test forest-diffusion-env forest-diffusion-test tabpfn-env tabpfn-test tabsyn-env tabsyn-test cuts-env cuts-test
+.PHONY: setup sync lint format typecheck test sizes rebased rebased-final synced check cells synthea reproduce app video-env video syntheval-env syntheval-test sdnist-env sdnist-test arf-env arf-test forest-diffusion-env forest-diffusion-test tabpfn-env tabpfn-test tabsyn-env tabsyn-test cuts-env cuts-test great-env great-test realtabformer-env realtabformer-test
 
 # Install the extras the gate needs from the lock (ADR tooling/uv-ruff-ty says when an extra joins
 # this line). `--locked` refuses a lock that disagrees with pyproject.toml rather than rewriting it;
@@ -117,6 +117,18 @@ sdnist-test:
 	@test -x bench/sdnist/.venv/bin/python || { echo "sdnist-test: no bench/sdnist/.venv; run make sdnist-env" >&2; exit 2; }
 	uv run --no-sync pytest bench/sdnist/tests -q -p no:cacheprovider --no-cov
 
+# Refuse an existing bench/<tool>/.venv whose interpreter is not one of uv's managed Pythons, which
+# `uv venv --allow-existing` would otherwise keep. Every comparator's environment is uv's managed
+# Python 3.12, which carries the headers GReaT's torch.compile builds against (ADR
+# tooling/out-of-lock-comparator-arms, Environments). $(1) is the tool.
+define require-managed
+	@cfg=bench/$(1)/.venv/pyvenv.cfg; managed="$$(uv python dir)"; \
+	if test -f $$cfg; then \
+	  home="$$(sed -n 's/^home = //p' $$cfg)"; \
+	  case "$$home" in "$$managed"/*) ;; *) echo "$(1)-env: bench/$(1)/.venv runs $$home, not uv's managed Python under $$managed; delete bench/$(1)/.venv, then run make $(1)-env" >&2; exit 1;; esac; \
+	fi
+endef
+
 # Clone the repository bench/<tool>/upstream.lock names into the gitignored bench/<tool>/upstream/
 # at its commit (ADR tooling/out-of-lock-comparator-arms). The lock's URL must be https://; an
 # existing clone must have it as its origin, and it fetches the commit when the clone lacks it.
@@ -137,10 +149,11 @@ endef
 
 # Build ARF's own environment in bench/arf/.venv from the hashed bench/arf/requirements.txt, then
 # clone arfpy at the commit bench/arf/upstream.lock names (ADR research/tree-ensemble-comparators).
-# Not part of the gate; it installs outside the lock and leaves uv.lock and .venv untouched. The
-# interpreter flag is the environment's, not one of the project pin's homes.
+# Not part of the gate; it installs outside the lock and leaves uv.lock and .venv untouched. It
+# builds on uv's managed Python (require-managed).
 arf-env:
-	uv venv --allow-existing --python 3.12 bench/arf/.venv
+	$(call require-managed,arf)
+	uv venv --allow-existing --managed-python --python 3.12 bench/arf/.venv
 	uv pip sync --python bench/arf/.venv/bin/python --require-hashes --only-binary :all: bench/arf/requirements.txt
 	$(call clone-upstream,arf)
 
@@ -154,10 +167,11 @@ arf-test:
 # Build ForestDiffusion's own environment in bench/forest-diffusion/.venv from the hashed
 # bench/forest-diffusion/requirements.txt (ADR research/tree-ensemble-comparators). Not part of the
 # gate; it installs outside the lock and leaves uv.lock and .venv untouched. On macOS LightGBM,
-# which ForestDiffusion imports, needs Homebrew's libomp. The interpreter flag is the
-# environment's, not one of the project pin's homes.
+# which ForestDiffusion imports, needs Homebrew's libomp. It builds on uv's managed Python
+# (require-managed).
 forest-diffusion-env:
-	uv venv --allow-existing --python 3.12 bench/forest-diffusion/.venv
+	$(call require-managed,forest-diffusion)
+	uv venv --allow-existing --managed-python --python 3.12 bench/forest-diffusion/.venv
 	uv pip sync --python bench/forest-diffusion/.venv/bin/python --require-hashes --only-binary :all: bench/forest-diffusion/requirements.txt
 
 # Fit ForestDiffusion for real on a small split through bench/forest-diffusion/fit.py
@@ -169,10 +183,11 @@ forest-diffusion-test:
 
 # Build TabPFN's own environment in bench/tabpfn/.venv from the hashed bench/tabpfn/requirements.txt
 # (ADR research/modern-comparators). Not part of the gate; it installs outside the lock and leaves
-# uv.lock and .venv untouched. Its weights are fetched by the parent, never by the tool. The
-# interpreter flag is the environment's, not one of the project pin's homes.
+# uv.lock and .venv untouched. Its weights are fetched by the parent, never by the tool. It builds
+# on uv's managed Python (require-managed).
 tabpfn-env:
-	uv venv --allow-existing --python 3.12 bench/tabpfn/.venv
+	$(call require-managed,tabpfn)
+	uv venv --allow-existing --managed-python --python 3.12 bench/tabpfn/.venv
 	uv pip sync --python bench/tabpfn/.venv/bin/python --require-hashes --only-binary :all: bench/tabpfn/requirements.txt
 
 # Score the common split with the real TabPFN through bench/tabpfn/predict.py on CUDA
@@ -184,9 +199,11 @@ tabpfn-test:
 
 # Build TabSyn's own environment in bench/tabsyn/.venv from the hashed bench/tabsyn/requirements.txt,
 # then clone TabSyn at the commit bench/tabsyn/upstream.lock names (ADR research/modern-comparators).
-# Not part of the gate; it installs outside the lock and leaves uv.lock and .venv untouched.
+# Not part of the gate; it installs outside the lock and leaves uv.lock and .venv untouched. It
+# builds on uv's managed Python (require-managed).
 tabsyn-env:
-	uv venv --allow-existing --python 3.12 bench/tabsyn/.venv
+	$(call require-managed,tabsyn)
+	uv venv --allow-existing --managed-python --python 3.12 bench/tabsyn/.venv
 	uv pip sync --python bench/tabsyn/.venv/bin/python --require-hashes --only-binary :all: bench/tabsyn/requirements.txt
 	$(call clone-upstream,tabsyn)
 
@@ -198,9 +215,11 @@ tabsyn-test:
 
 # Build CuTS's own environment in bench/cuts/.venv from the hashed bench/cuts/requirements.txt, then
 # clone CuTS at the commit bench/cuts/upstream.lock names (ADR research/modern-comparators). Not
-# part of the gate; it installs outside the lock and leaves uv.lock and .venv untouched.
+# part of the gate; it installs outside the lock and leaves uv.lock and .venv untouched. It builds
+# on uv's managed Python (require-managed).
 cuts-env:
-	uv venv --allow-existing --python 3.12 bench/cuts/.venv
+	$(call require-managed,cuts)
+	uv venv --allow-existing --managed-python --python 3.12 bench/cuts/.venv
 	uv pip sync --python bench/cuts/.venv/bin/python --require-hashes --only-binary :all: bench/cuts/requirements.txt
 	$(call clone-upstream,cuts)
 
@@ -209,6 +228,37 @@ cuts-env:
 cuts-test:
 	@test -x bench/cuts/.venv/bin/python || { echo "cuts-test: no bench/cuts/.venv; run make cuts-env" >&2; exit 2; }
 	uv run --no-sync python -m pytest bench/cuts/tests -q -p no:cacheprovider --no-cov
+
+# Build GReaT's own environment in bench/great/.venv from the hashed bench/great/requirements.txt
+# (ADR research/language-model-comparators). Not part of the gate; it installs outside the lock
+# and leaves uv.lock and .venv untouched. It builds on uv's managed Python (require-managed).
+great-env:
+	$(call require-managed,great)
+	uv venv --allow-existing --managed-python --python 3.12 bench/great/.venv
+	uv pip sync --python bench/great/.venv/bin/python --require-hashes --only-binary :all: bench/great/requirements.txt
+
+# Fine-tune GReaT for real, epochs cut, on a small split through bench/great/fit.py on CUDA
+# (docs/DEVELOPMENT.md, Benchmark environments). Not part of the gate; needs make great-env and
+# fetches GPT-2 medium's pinned files into data/.
+great-test:
+	@test -x bench/great/.venv/bin/python || { echo "great-test: no bench/great/.venv; run make great-env" >&2; exit 2; }
+	uv run --no-sync python -m pytest bench/great/tests -q -p no:cacheprovider --no-cov
+
+# Build REaLTabFormer's own environment in bench/realtabformer/.venv from the hashed
+# bench/realtabformer/requirements.txt (ADR research/language-model-comparators). Not part of the
+# gate; it installs outside the lock and leaves uv.lock and .venv untouched. It builds on uv's
+# managed Python (require-managed).
+realtabformer-env:
+	$(call require-managed,realtabformer)
+	uv venv --allow-existing --managed-python --python 3.12 bench/realtabformer/.venv
+	uv pip sync --python bench/realtabformer/.venv/bin/python --require-hashes --only-binary :all: bench/realtabformer/requirements.txt
+
+# Train REaLTabFormer for real, epochs cut, on a small split through bench/realtabformer/fit.py
+# on CUDA (docs/DEVELOPMENT.md, Benchmark environments). Not part of the gate; needs
+# make realtabformer-env.
+realtabformer-test:
+	@test -x bench/realtabformer/.venv/bin/python || { echo "realtabformer-test: no bench/realtabformer/.venv; run make realtabformer-env" >&2; exit 2; }
+	uv run --no-sync python -m pytest bench/realtabformer/tests -q -p no:cacheprovider --no-cov
 
 # The whole gate, ordered by what invalidates what and then by cost (docs/DEVELOPMENT.md).
 check: rebased synced lint sizes typecheck test rebased-final

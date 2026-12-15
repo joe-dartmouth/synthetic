@@ -128,17 +128,19 @@ gives both low confidence in its label and low aleatoric uncertainty: a conjunct
 almost as a confidence threshold (ADR
 [`research/cllm-arm-design`](adr/research/cllm-arm-design.md), Rationale). The brief cites its
 gains in the low-data regime (n<100) and for underrepresented subgroups, and its code is public.
-GReaT fine-tunes a language model on the table and is costly to train (~9h10m in its paper,
-against 0:46 for TVAE). REaLTabFormer [`solatorio-2023`][solatorio-2023] also trains a transformer
-on the table.
+GReaT fine-tunes a language model on the table and is costly to train
+([BACKGROUND.md](BACKGROUND.md#tabular-generator-families) gives its paper's times). REaLTabFormer [`solatorio-2023`][solatorio-2023] trains a
+GPT-2 of its own configuration from scratch on the table.
 
 **Status.** CLLM is built as two comparison arms, `cllm` with its curation and `cllm-uncurated`
 without it (ADR [`research/cllm-arm-design`](adr/research/cllm-arm-design.md)); their runs and
 measures are [EVIDENCE.md](EVIDENCE.md#b3-cllm-arms) B3. GReaT and
-REaLTabFormer run as comparison arms in unit
-[`paper-baselines-llm`](../tasks/paper-baselines-llm.md), because a comparison that omits the
-fine-tuned language-model family is incomplete; the unit measures their training time and compute
-instead of avoiding it.
+REaLTabFormer run as the comparison arms `great` and `realtabformer` (ADR
+[`research/language-model-comparators`](adr/research/language-model-comparators.md)), because a
+comparison that omits the fine-tuned language-model family is incomplete; each fit records its
+training time and compute instead of avoiding it, and their runs are
+[EVIDENCE.md](EVIDENCE.md#b5-language-model-generators-on-the-diabetes-130-and-synthea-removals)
+B5.
 
 A curated `bko` arm, `bko-curated`, keeps each cell's highest-scoring records by their likelihood
 under the fused BKB in place of a classifier's confidence. Its gate, fixed in ADR

@@ -200,3 +200,46 @@ def test_a_command_with_given_reaches_the_conditional_draw_and_none_without_it_e
         session.send({"draw": 2, "out": str(out), "given": {"a": {"in": [7]}}})
         with pytest.raises(ChildError, match="exit status 2"):
             session.event(60.0)
+
+
+DROPPING = TOOL.replace(
+    "sys.exit(session.serve(fit, draw))",
+    """
+def dropping(n, out):
+    Path(out).write_text("a\\n" + "".join(f"{i}\\n" for i in range(n - 1)), encoding="utf-8")
+    return 1
+
+
+sys.exit(session.serve(fit, dropping))
+""",
+)
+"""The tool, dropping one row of each draw and returning the count it dropped."""
+
+
+def test_a_draw_that_returns_its_dropped_count_reports_it_in_the_drawn_event(tmp_path):
+    argv = [sys.executable, "-c", DROPPING, str(SESSION)]
+    with Session(argv, env=child_environment({}), log=tmp_path / "dropping.log") as session:
+        session.event(60.0)
+        out = tmp_path / "dropping.csv"
+        session.send({"draw": 3, "out": str(out)})
+        drawn = session.event(60.0)
+        sha256 = hashlib.sha256(out.read_bytes()).hexdigest()
+        assert drawn == {"event": "drawn", "rows": 2, "sha256": sha256, "dropped": 1}
+
+
+def test_a_dropped_count_of_0_is_reported_as_0(tmp_path):
+    script = DROPPING.replace("range(n - 1)", "range(n)").replace("return 1", "return 0")
+    argv = [sys.executable, "-c", script, str(SESSION)]
+    with Session(argv, env=child_environment({}), log=tmp_path / "none.log") as session:
+        session.event(60.0)
+        session.send({"draw": 2, "out": str(tmp_path / "none.csv")})
+        assert session.event(60.0)["dropped"] == 0
+
+
+def test_a_line_the_tool_prints_reaches_its_log_before_the_next_event(tmp_path):
+    """The tool's draw prints with no flush of its own; the line is in the log at its event."""
+    with _tool(tmp_path) as session:
+        session.event(60.0)
+        session.send({"draw": 1, "out": str(tmp_path / "one.csv")})
+        session.event(60.0)
+        assert "drawing 1\n" in (tmp_path / "tool.log").read_text(encoding="utf-8")

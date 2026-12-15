@@ -9,8 +9,10 @@ stratum by stratum through `bko.baselines.bench_given.fill_given`, and each retu
 keyed in the lock. A timeout, crash, malformed event or a drawn file that differs from its event
 is a `ToolError`, which the harness never retries. Each fit's record goes to `FIT_SINK` once its
 fill ends, a failed fit's too, with its error and its log's last lines, and the fit's start, its
-`ready`, each draw and its end are logged (`bench fit`, `bench ready`, `bench draw`, `bench exit`,
-`bench failed`). ADR `tooling/out-of-lock-comparator-arms` records the contract.
+`ready`, each draw, with the rows its tool reports dropping as unreadable, and its end are logged
+(`bench fit`,
+`bench ready`, `bench draw`, `bench exit`, `bench failed`). ADR
+`tooling/out-of-lock-comparator-arms` records the contract.
 """
 
 from __future__ import annotations
@@ -30,7 +32,7 @@ import pandas as pd
 
 from bko.baselines import bench_files
 from bko.baselines.bench_files import CHILD_FIELDS, file_sha256, log_summary, log_tail
-from bko.baselines.bench_given import Given, fill_given, schema
+from bko.baselines.bench_given import Given, fill_given, given_fields, schema
 from bko.baselines.bench_spec import BENCH, BenchSpec
 from bko.baselines.bench_weights import present
 from bko.baselines.errors import ShortfallError, ToolError
@@ -59,6 +61,19 @@ CUDA: Final[Mapping[str, str]] = MappingProxyType(
 
 CPU: Final[Mapping[str, str]] = MappingProxyType({"CUDA_VISIBLE_DEVICES": ""})
 """A `cpu` arm sees no GPU."""
+
+
+def compile_caches(work: Path) -> dict[str, str]:
+    """Torch's inductor and Triton caches under a fit's `work` directory.
+
+    Each fit then compiles cold, and no compiled kernel is written to or read from a directory
+    other fits or other users share.
+    """
+    return {
+        "TORCHINDUCTOR_CACHE_DIR": str(work / "torchinductor"),
+        "TRITON_CACHE_DIR": str(work / "triton"),
+    }
+
 
 PROBE_SECONDS: Final = 600.0
 """The longest `fit.py --probe` may run."""
@@ -154,6 +169,7 @@ class _Fit:
     spawn: Spawn
     tool_dir: Path
     drawn_rows: int = 0
+    dropped_rows: int | None = None
     draw_seconds: float = 0.0
     draws: int = 0
     fit_seconds: float | None = None
@@ -182,6 +198,7 @@ class _Fit:
             "requirements_sha256": file_sha256(self.tool_dir / "requirements.txt", spec.tool),
             "script_sha256": file_sha256(self.tool_dir / "fit.py", spec.tool),
             "threads": spec.threads,
+            "parameters": dict(spec.parameters),
             **bench_files.host(),
         }
         weights = self._weights(data_dir, open_url)
@@ -227,6 +244,7 @@ class _Fit:
                     "fit_seconds": self.fit_seconds,
                     "draw_seconds": self.draw_seconds,
                     "drawn_rows": self.drawn_rows,
+                    "dropped_rows": self.dropped_rows,
                     "ended": bench_files.utc_now(),
                     "elapsed_seconds": time.perf_counter() - started,
                     "error": error,
@@ -249,7 +267,13 @@ class _Fit:
             provenance file's fields.
         """
         spec = self.spec
-        caps = {**CHILD_ENVIRONMENT, **thread_caps(spec.threads), **OFFLINE, **self._device()}
+        caps = {
+            **CHILD_ENVIRONMENT,
+            **thread_caps(spec.threads),
+            **OFFLINE,
+            **self._device(),
+            **compile_caches(work),
+        }
         env = child_environment(caps)
         if spec.device == "cuda":
             self._probe(env, work)
@@ -325,7 +349,8 @@ class _Fit:
         """Write the fit's inputs into `work` and return the script's command line."""
         frame = request.frame
         train.loc[:, list(frame.columns)].to_csv(work / "train.csv", index=False)
-        (work / "schema.json").write_text(json.dumps(schema(frame)), encoding="utf-8")
+        found = {**schema(frame), "given": list(given_fields(request))}
+        (work / "schema.json").write_text(json.dumps(found), encoding="utf-8")
         parameters = {"threads": self.spec.threads, "parameters": dict(self.spec.parameters)}
         (work / "parameters.json").write_text(json.dumps(parameters), encoding="utf-8")
         argv = [
@@ -369,9 +394,15 @@ class _Fit:
             self.drawn_rows += rows
             drawn = whole(bench_files.drawn_rows(out, event, rows, frame, spec.tool), frame)
             inside = drawn.loc[within_split(drawn, train, frame).all(axis="columns")]
+            dropped = event.get("dropped")
+            if isinstance(dropped, int):
+                self.dropped_rows = (self.dropped_rows or 0) + dropped
             logger.info(
-                "bench draw holdout=%d fill=%s tool=%s asked=%d returned=%d within=%d seconds=%.2f",
-                *(*self.names, spec.tool, rows, len(drawn), len(inside), seconds),
+                "bench draw holdout=%d fill=%s tool=%s asked=%d returned=%d within=%d dropped=%s "
+                "seconds=%.2f",
+                *(*self.names, spec.tool, rows, len(drawn), len(inside)),
+                "none" if dropped is None else dropped,
+                seconds,
             )
             return inside
 

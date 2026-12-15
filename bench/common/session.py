@@ -6,8 +6,11 @@ events go there one JSON object per line, and the process's stdout is pointed at
 nothing the tool prints reaches the event stream. Each command on stdin is one JSON object
 `{"draw": n, "out": path}`, with `"given": {column: {"in": [codes]} | {"range": [low, high]}}` for
 a tool that conditions; a blank line is skipped, and a command it cannot read ends the session
-with `MALFORMED` once its reason is written to stderr. ADR `tooling/out-of-lock-comparator-arms`
-records the contract.
+with `MALFORMED` once its reason is written to stderr. Each `drawn` event holds the rows written
+and their sha256, and `dropped` when the tool reports it: the rows it generated and discarded as
+unreadable, for a value that does not parse, a missing value or a code outside its column's codes.
+A row never asked of the tool is not dropped. Stdout is line-buffered, so what the tool prints
+reaches the log as it runs. ADR `tooling/out-of-lock-comparator-arms` records the contract.
 """
 
 from __future__ import annotations
@@ -29,11 +32,13 @@ EVENT_FD = "BKO_EVENT_FD"
 MALFORMED = 2
 """The exit status of a session given a command it cannot read."""
 
-type Draw = Callable[[int, Path], None]
-"""Writes `n` rows as a CSV with a header to the path."""
+type Draw = Callable[[int, Path], int | None]
+"""Writes at most `n` rows as a CSV with a header to the path; returns the count of rows it
+generated and dropped as unreadable, or None for a tool that drops none."""
 
-type DrawGiven = Callable[[int, Path, Mapping[str, Mapping[str, list[float]]]], None]
-"""Writes `n` rows drawn under the command's `given` as a CSV with a header to the path."""
+type DrawGiven = Callable[[int, Path, Mapping[str, Mapping[str, list[float]]]], int | None]
+"""Writes at most `n` rows drawn under the command's `given` as a CSV with a header to the path;
+returns the count it dropped, as `Draw` does."""
 
 
 class MalformedError(ValueError):
@@ -43,7 +48,8 @@ class MalformedError(ValueError):
 def serve(fit: Callable[[], None], draw: Draw, *, draw_given: DrawGiven | None = None) -> int:
     """Fit once, write `ready`, then answer each command on stdin with a `drawn` event.
 
-    A blank line between commands is skipped.
+    A blank line between commands is skipped. A draw that returns a count of dropped rows has it
+    written into its `drawn` event as `dropped`.
 
     Returns:
         0 at the end of stdin; `MALFORMED` at a command that is not a draw request, whose
@@ -53,6 +59,7 @@ def serve(fit: Callable[[], None], draw: Draw, *, draw_given: DrawGiven | None =
     events = os.fdopen(int(os.environ[EVENT_FD]), "w", encoding="utf-8")
     sys.stdout.flush()
     os.dup2(2, 1)
+    sys.stdout.reconfigure(line_buffering=True)
     started = time.perf_counter()
     fit()
     _emit(events, {"event": "ready", "fit_seconds": time.perf_counter() - started})
@@ -66,14 +73,16 @@ def serve(fit: Callable[[], None], draw: Draw, *, draw_given: DrawGiven | None =
             sys.stderr.flush()
             return MALFORMED
         if given is None or draw_given is None:
-            draw(rows, out)
+            dropped = draw(rows, out)
         else:
-            draw_given(rows, out, given)
+            dropped = draw_given(rows, out, given)
         data = out.read_bytes()
-        _emit(
-            events,
-            {"event": "drawn", "rows": _records(out), "sha256": hashlib.sha256(data).hexdigest()},
-        )
+        event = {
+            "event": "drawn",
+            "rows": _records(out),
+            "sha256": hashlib.sha256(data).hexdigest(),
+        }
+        _emit(events, event if dropped is None else {**event, "dropped": dropped})
     return 0
 
 

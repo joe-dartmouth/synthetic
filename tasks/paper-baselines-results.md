@@ -1,8 +1,8 @@
 ---
 id: paper-baselines-results
 title: Run the registered comparator runs and record B4, B5 and B6
-status: blocked
-depends_on: paper-baselines-llm
+status: ready
+depends_on: --
 blocks: evaluate-confirmatory-registration
 parallel_safe: true
 milestone: direct-method-research
@@ -33,7 +33,8 @@ comparators only after their development results are read.
   [`research/modern-comparators`](../docs/adr/research/modern-comparators.md), Decision 5).
 - The Runs, Result and Read against fields of
   [B4](../docs/EVIDENCE.md#b4-modern-synthesis-and-prediction-comparators-on-the-diabetes-130-and-synthea-removals),
-  B5 and
+  [B5](../docs/EVIDENCE.md#b5-language-model-generators-on-the-diabetes-130-and-synthea-removals)
+  and
   [B6](../docs/EVIDENCE.md#b6-tree-ensemble-generators-on-the-diabetes-130-and-synthea-removals)
   in [`docs/EVIDENCE.md`](../docs/EVIDENCE.md), with each fit's training time from its
   `fits.jsonl` line beside the training-time figure its paper reports.

@@ -28,10 +28,12 @@ TIERS = [
     ("b6", str(Method.FOREST_DIFFUSION), 10, "abcde", BASES),
     ("b4", str(Method.TABSYN), 10, "abcde", BASES),
     ("b4", str(Method.CUTS), 10, "abcde", BASES[:2]),
+    ("b5", str(Method.GREAT), 10, "abcde", BASES),
+    ("b5", str(Method.REALTABFORMER), 10, "abcde", BASES),
 ]
 """Each generator with its entry, holdout count, slice letters and frames, from its pilot on E6
-thin holdout 0 (ADRs `research/tree-ensemble-comparators` and `research/modern-comparators`, Pilot
-measurements)."""
+thin holdout 0 (ADRs `research/tree-ensemble-comparators`, `research/modern-comparators` and
+`research/language-model-comparators`, Pilot measurements)."""
 
 GENERATOR_RUNS = [
     (entry, tool, holdouts, letters, family, base)
@@ -124,7 +126,7 @@ def test_run_names_precede_p1_id():
     block = list(COMPARATOR_RUNS)
     start = keys.index("p1-id") - len(block)
     assert keys[start : keys.index("p1-id")] == block
-    assert all(key.startswith(("b6-", "b4-")) for key in block)
+    assert all(key.startswith(("b6-", "b4-", "b5-")) for key in block)
 
 
 def test_no_existing_run_changed():
@@ -138,5 +140,5 @@ def test_every_comparator_family_and_only_they_read_against_bko_direct():
         *(f"{entry}-{model}-{family}" for entry, model, *_, family, _ in CLASSIFIER_RUNS),
     )
     assert expected == FAMILIES
-    assert {name for name in REFERENCE if name.startswith(("b6-", "b4-"))} == set(FAMILIES)
+    assert {name for name in REFERENCE if name.startswith(("b6-", "b4-", "b5-"))} == set(FAMILIES)
     assert {REFERENCE[name] for name in FAMILIES} == {DIRECT_ARM}

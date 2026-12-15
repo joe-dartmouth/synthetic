@@ -12,6 +12,7 @@ import hashlib
 import json
 from collections import Counter
 from collections.abc import Mapping, Sequence
+from dataclasses import replace
 from pathlib import Path
 from types import MappingProxyType
 
@@ -188,6 +189,7 @@ class _FakeChild:
             "cuda": None,
             "torch": None,
             "versions": {},
+            "settings": {},
         }
         Path(self._flag("--provenance")).write_text(json.dumps(provenance), encoding="utf-8")
         return 0
@@ -224,6 +226,8 @@ def fake_bench(method: Method) -> Runner:
     """`method`'s bench runner, as `METHODS` holds it, with a fake child in place of its tool.
 
     The child's rows are training rows, so they hold only codebook values; the runner's quota,
-    rejection and contract checks run as they do for the real tool.
+    rejection and contract checks run as they do for the real tool. The spec's weights are left
+    out, so no test fetches a pinned weights file; `tests/test_baselines_bench.py` runs the weights
+    path on a fake pin.
     """
-    return bench_method(BENCH[method], spawn=fake_spawn)
+    return bench_method(replace(BENCH[method], weights=()), spawn=fake_spawn)
