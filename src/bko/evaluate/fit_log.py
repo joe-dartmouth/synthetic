@@ -23,7 +23,7 @@ from pathlib import Path
 from types import TracebackType
 from typing import IO, Final, Self
 
-from bko.baselines import bench
+from bko.baselines import bench, bench_files
 from bko.evaluate.errors import EvaluationError
 from bko.evaluate.launch import AWAKE, Power, on_battery
 
@@ -88,10 +88,24 @@ def require_environments(arms: Collection[str]) -> None:
     Raises:
         EvaluationError: Naming each problem `bko.baselines.bench.environment_problem` finds.
     """
+    require_tools([spec.tool for method, spec in bench.BENCH.items() if method.value in arms])
+
+
+def require_tools(tools: Collection[str]) -> None:
+    """Refuse a tool of `tools`, a directory under `bench/`, whose environment cannot run.
+
+    `panel` calls it for its models outside the lock, each named as its tool, and
+    `require_environments` for a run's bench arms, before either reads or fits anything.
+
+    Raises:
+        EvaluationError: Naming each problem `bko.baselines.bench_files.environment_problem`
+            finds.
+    """
+    root = bench.bench_root()
     problems = [
         problem
-        for method, spec in bench.BENCH.items()
-        if method.value in arms and (problem := bench.environment_problem(spec)) is not None
+        for tool in tools
+        if (problem := bench_files.environment_problem(root / tool, tool)) is not None
     ]
     if problems:
         raise EvaluationError("; ".join(problems))

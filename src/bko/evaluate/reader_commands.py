@@ -145,8 +145,9 @@ def _refuse_fits(args: argparse.Namespace, models: Mapping[Model, object]) -> No
 
     Raises:
         EvaluationError: If a model of `BENCH_MODELS` is scored without `--fits`, `--fits` is
-            given with none, it names the `--rows` store, or the machine is on battery or its
-            power cannot be read (`fit_log.require_mains`).
+            given with none, it names the `--rows` store, the model's environment cannot run
+            (`fit_log.require_tools`), or the machine is on battery or its power cannot be read
+            (`fit_log.require_mains`).
         FileExistsError, FileNotFoundError: As `bko.evaluate.rows.creatable`.
     """
     benches = [str(model) for model in models if model in BENCH_MODELS]
@@ -162,6 +163,7 @@ def _refuse_fits(args: argparse.Namespace, models: Mapping[Model, object]) -> No
         msg = f"--fits names the --rows store, {args.fits}"
         raise EvaluationError(msg)
     creatable(args.fits)
+    fit_log.require_tools(benches)
     fit_log.require_mains()
 
 
