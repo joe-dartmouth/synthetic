@@ -1,8 +1,10 @@
-"""The tree-ensemble comparators' runs: `arf` and `forest-diffusion` beside `bko-direct`.
+"""The comparators' runs: B6's tree ensembles and B5's language models beside `bko-direct`.
 
 `comparator_runs` builds one tool's runs on E12's and E13's frames, and `COMPARATOR_RUNS` holds
-B6's, each tool at the holdout tier its pilot set (ADR `research/tree-ensemble-comparators`,
-Decision 7). `bko.evaluate.named_runs.RUNS` names them (`docs/EVIDENCE.md`, B6).
+B6's `arf` and `forest-diffusion` runs, then B5's `great` and `realtabformer` runs, each tool at
+the holdout tier its pilot set (ADRs `research/tree-ensemble-comparators`, Decision 7, and
+`research/language-model-comparators`). `bko.evaluate.named_runs.RUNS` names them
+(`docs/EVIDENCE.md`, B5 and B6).
 """
 
 from __future__ import annotations
@@ -73,19 +75,32 @@ holdout 0 met `100*s <= 48 h`, and ForestDiffusion on holdouts 0 to 9 in five sl
 pilot fit passed its 2-hour cap (ADR `research/tree-ensemble-comparators`, Pilot measurements). A
 tool's tier holds on all three of its frames."""
 
-FAMILIES: Final = tuple(f"b6-{tool}-{frame}" for tool in TIERS for frame in FRAMES)
-"""B6's whole runs, each tool on each frame; `bko.evaluate.reference` reads them against
+LANGUAGE_MODELS: Final[Mapping[str, tuple[int, int]]] = MappingProxyType(
+    {str(Method.GREAT): (10, 5), str(Method.REALTABFORMER): (10, 5)}
+)
+"""B5's tools with their holdouts and slices: GReaT and REaLTabFormer each on holdouts 0 to 9 in
+five slices, as each pilot fit on E6 thin holdout 0 passed its 2-hour cap (ADR
+`research/language-model-comparators`, Pilot measurements). A tool's tier holds on all three of
+its frames."""
+
+FAMILIES: Final = (
+    *(f"b6-{tool}-{frame}" for tool in TIERS for frame in FRAMES),
+    *(f"b5-{tool}-{frame}" for tool in LANGUAGE_MODELS for frame in FRAMES),
+)
+"""B5's and B6's whole runs, each tool on each frame; `bko.evaluate.reference` reads them against
 `bko-direct`."""
 
 COMPARATOR_RUNS: Final[Mapping[str, NamedRun]] = MappingProxyType(
     {
         name: run
-        for tool, (holdouts, slices) in TIERS.items()
+        for entry, tiers in (("b6", TIERS), ("b5", LANGUAGE_MODELS))
+        for tool, (holdouts, slices) in tiers.items()
         for name, run in comparator_runs(
-            "b6", tool, holdouts=holdouts, slices=slices, frames=tuple(FRAMES)
+            entry, tool, holdouts=holdouts, slices=slices, frames=tuple(FRAMES)
         ).items()
     }
 )
-"""B6's runs, `FAMILIES` and their slices: `b6-arf-thin`, `b6-arf-empty` and `b6-arf-synthea`,
-then `b6-forest-diffusion-thin`, `-empty` and `-synthea`, each at its tool's `TIERS` entry. No
-arm calls the API, so the ceiling is inert."""
+"""The comparators' runs, `FAMILIES` and their slices: B6's `b6-arf-*` and
+`b6-forest-diffusion-*` at their `TIERS` entries, then B5's `b5-great-*` and
+`b5-realtabformer-*` at their `LANGUAGE_MODELS` entries, each on `thin`, `empty` and `synthea`.
+No arm calls the API, so the ceiling is inert."""

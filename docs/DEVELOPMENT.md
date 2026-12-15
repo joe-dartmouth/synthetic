@@ -1486,7 +1486,12 @@ start or the supervisor cannot run.
   `arf`'s on 100 holdouts in slices `<run>a` to `<run>j` and `forest-diffusion`'s on holdouts 0
   to 9 in slices `<run>a` to `<run>e`, by ADR
   [`research/tree-ensemble-comparators`](adr/research/tree-ensemble-comparators.md), Decision 7;
-  `docs/EVIDENCE.md`, B6, describes them. `RUNS` also holds P1's runs,
+  `docs/EVIDENCE.md`, B6, describes them. `RUNS` holds B5's runs the same way:
+  `b5-great-thin`, `b5-great-empty` and `b5-great-synthea`, and `b5-realtabformer-thin`,
+  `b5-realtabformer-empty` and `b5-realtabformer-synthea`, each on holdouts 0 to 9 in slices
+  `<run>a` to `<run>e`, by ADR
+  [`research/language-model-comparators`](adr/research/language-model-comparators.md), Decision 6;
+  `docs/EVIDENCE.md`, B5, describes them. `RUNS` also holds P1's runs,
   `p1-id` on `tableshift-id` and `p1-ood` on `tableshift-ood` (`bko.evaluate.runs_published.P1`: E1
   on ten holdouts with the comparison set, the classical synthesizers, the Bayesian network,
   TabDDPM, the label bootstrap and the candidate `bko-direct`, a replica for every row-adding arm

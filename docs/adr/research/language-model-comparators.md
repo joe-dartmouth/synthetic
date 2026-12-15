@@ -2,7 +2,7 @@
 status: accepted
 topic: research
 created: 2026-12-14
-updated: 2026-12-14
+updated: 2026-12-15
 ---
 # GReaT and REaLTabFormer are comparator arms outside the lock, each asked for a stratum through its own conditioning
 
@@ -51,8 +51,34 @@ NVIDIA GB10, runs them.
 
 **Pilot measurements.** The tier rule of ADR
 [`research/tree-ensemble-comparators`](tree-ensemble-comparators.md), Decision 7, reads each
-tool's seconds `s` on E6 thin holdout 0 (`e12-thin`). GReaT's and REaLTabFormer's pilots: not yet
-measured.
+tool's seconds `s`, the pilot's elapsed seconds, on E6 thin holdout 0 (`e12-thin`): each pilot
+started its `bench/<tool>/fit.py` through the runner on holdout 0's 54,177 retained rows, for a
+quota of 1,250 in `6-7/male/1`. The script that drove the pilots is not in the repository. They
+ran on 2026-12-15 on a second machine, Linux on aarch64 with an NVIDIA GB10 (driver 580.196.07,
+CUDA 13.0, 20 cores, 121 GB of memory), each environment's torch the build `2.14.1+cu130`, at the
+branch's commit `5913731`, one pilot at a time, each fit capped at 7200 s. The environments'
+builds and bench tests passed there first: `make great-test` 4 passed, once GReaT's model load
+set `use_kernels=False` (without it, transformers 5 asked the hub for a GELU kernel and the fit
+failed: "ValueError: Version 2 of 'kernels-community/activation' is not available in the local
+cache and Hugging Face Hub is in offline mode.") and its test fine-tuned for ten epochs (at one,
+GPT-2 medium wrote no row that parsed), and `make realtabformer-test` 3 passed. Each tool's
+`test_the_same_seed_gives_equal_rows_on_this_device` passed on the bench fixture. Peer load is the
+load average and another project's GPU process, with the GPU's utilisation, when each pilot
+started:
+
+| Tool | Frame | Peer load | Fit seconds | Elapsed seconds | Result | Paper's figure | Tier |
+|---|---|---|---|---|---|---|---|
+| `great` | `e12-thin` | 1.31, 1.81, 1.99; 22,409 MiB, 96 % | over 2 h | 7204.4 | capped at training step 1350 of 143,990, epoch 0.59 of 85 | 9:10 h (Table 6) | 10 holdouts, 5 slices |
+| `realtabformer` | `e12-thin` | 2.00, 2.02, 2.03; 22,409 MiB, 96 % | over 2 h | 7202.6 | capped after 10 epochs and the critic round at epoch 5, in the critic's draw at epoch 10 | none reported | 10 holdouts, 5 slices |
+
+GReaT's tool log's last training line reads step 1350 of 143,990 at 1:59:35; at that rate, about
+5.3 s a step, its 85 epochs would take about 765,000 s, past the 604,800 s fit ceiling, so a
+whole fit at this load is expected to stop there and be recorded did-not-finish (Decision 6).
+REaLTabFormer's critic round at epoch 5 read a validation sensitivity of 0.0036 against its
+threshold of 0.0021. Each capped fit's runner stopped it with a tool error (exit 3). Neither
+tool's `e13-controls` pilot ran, since its E6 thin fit did not finish. Each tool's tier holds on
+all of its frames, since the rule reads the E6 thin pilot alone. No frame is recorded
+unsupported for either.
 
 ## Decision Drivers
 
@@ -118,7 +144,11 @@ the retained rows of its cell removal alone:
    no test split read. Holdouts follow the tier rule of ADR
    [`research/tree-ensemble-comparators`](tree-ensemble-comparators.md), Decision 7, from each
    tool's pilot, with its 604800 s fit ceiling and `attempts=1`; a fit past the ceiling is
-   recorded did-not-finish at the authors' settings on that frame.
+   recorded did-not-finish at the authors' settings on that frame. By the pilots, both take
+   holdouts 0 to 9 in 5 slices, as `bko.evaluate.runs_comparators.COMPARATOR_RUNS` registers
+   them: `b5-great-thin`, `b5-great-empty` and `b5-great-synthea`, and `b5-realtabformer-thin`,
+   `b5-realtabformer-empty` and `b5-realtabformer-synthea`, each sliced, with `bko-direct` as
+   their privacy reference arm.
 7. **Environments and device.** Each is Python 3.12 from a hashed `requirements.txt` pinning
    `torch==2.14.1`. Each fit seeds torch, NumPy and `random`, turns deterministic algorithms on and
    cuDNN's benchmark off, and records the GPU, driver, CUDA and torch versions in its provenance;
