@@ -141,7 +141,13 @@ the retained rows of its cell removal alone:
    at the paper's Diabetes settings, written into the spec: `epochs` 85, `learning_rate` 5e-5
    and `temperature` 0.7, with `batch_size` 32, within the paper's range, which gives no batch
    size per dataset. It passes no `eval_data`. Device
-   `cuda`, draw timeout 14400 s, at most 200,000 rows asked per fill.
+   `cuda`, draw timeout 14400 s, at most 200,000 rows asked per fill. The timeout holds at the
+   measured draw rate: on the second machine with nothing else on the GPU, a fit of one epoch at
+   the spec's other settings (bf16, TF32, `torch.compile`) on `e12-thin` holdout 0 filled its
+   quota of 1,250 in `6-7/male/1` in two draws, 1,252 rows asked in 159.6 s, 0.1274 s an asked
+   row, 2 dropped, so 14,400 s holds about 113,000 rows. One draw asks for a stratum's remaining
+   quota, and the largest of B5's runs on holdouts 0 to 9 is 1,269 rows (`e12-empty`,
+   `6-7/male/1`; `e12-thin` 1,250, `e13-controls` 15), under 1.2 % of that.
 2. **REaLTabFormer** as `realtabformer==0.2.4`, trained from scratch, so it loads no weights, at
    its defaults written into the spec: `epochs` 1000, `batch_size` 8, `n_critic` 5 and
    `n_critic_stop` 2, with `train_size=1`, so the critic draws from the model and compares it with
