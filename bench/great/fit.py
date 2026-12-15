@@ -54,7 +54,7 @@ def main(argv: list[str] | None = None) -> int:
     args = fit_script.parser(__doc__).parse_args(argv)
     torch = importlib.import_module("torch")
     if args.probe:
-        return 0 if torch.cuda.is_available() else NO_CUDA
+        return 0 if fit_script.cuda_seen(torch, "great") else NO_CUDA
     session = importlib.import_module("session")
     pd = importlib.import_module("pandas")
     np = importlib.import_module("numpy")
@@ -62,7 +62,7 @@ def main(argv: list[str] | None = None) -> int:
     parameters = json.loads(Path(args.parameters).read_text(encoding="utf-8"))["parameters"]
     columns = [column["name"] for column in schema["columns"]]
     train = pd.read_csv(args.train).loc[:, columns]
-    fit_script.deterministic(torch, args.seed)
+    fit_script.deterministic(torch, np, args.seed)
     model = untrained(args.weights, Path(args.work).resolve(), parameters, args.seed)
     rng = np.random.default_rng(args.seed)
     state: dict[str, int] = {}
@@ -241,9 +241,8 @@ def scalar(value: Any) -> Any:
 
 
 def _progress(line: str) -> None:
-    """Write `line` to stderr at once, which the parent keeps in the fit's log."""
-    sys.stderr.write(f"great: {line}\n")
-    sys.stderr.flush()
+    """Write `line` to stderr through `fit_script.progress`; `main` puts it on `sys.path`."""
+    importlib.import_module("fit_script").progress("great", line)
 
 
 if __name__ == "__main__":

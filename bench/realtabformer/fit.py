@@ -45,7 +45,7 @@ def main(argv: list[str] | None = None) -> int:
     args = fit_script.parser(__doc__).parse_args(argv)
     torch = importlib.import_module("torch")
     if args.probe:
-        return 0 if torch.cuda.is_available() else NO_CUDA
+        return 0 if fit_script.cuda_seen(torch, "realtabformer") else NO_CUDA
     session = importlib.import_module("session")
     pd = importlib.import_module("pandas")
     np = importlib.import_module("numpy")
@@ -55,7 +55,7 @@ def main(argv: list[str] | None = None) -> int:
     train = pd.read_csv(args.train)
     frame = encoded(train, schema)
     widened(len(frame.columns))
-    fit_script.deterministic(torch, args.seed)
+    fit_script.deterministic(torch, np, args.seed)
     rng = np.random.default_rng(args.seed)
     state: dict[str, Any] = {}
 
@@ -235,9 +235,8 @@ def scalar(value: Any) -> Any:
 
 
 def _progress(line: str) -> None:
-    """Write `line` to stderr at once, which the parent keeps in the fit's log."""
-    sys.stderr.write(f"realtabformer: {line}\n")
-    sys.stderr.flush()
+    """Write `line` to stderr through `fit_script.progress`; `main` puts it on `sys.path`."""
+    importlib.import_module("fit_script").progress("realtabformer", line)
 
 
 if __name__ == "__main__":
