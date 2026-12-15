@@ -9,7 +9,8 @@ stratum by stratum through `bko.baselines.bench_given.fill_given`, and each retu
 keyed in the lock. A timeout, crash, malformed event or a drawn file that differs from its event
 is a `ToolError`, which the harness never retries. Each fit's record goes to `FIT_SINK` once its
 fill ends, a failed fit's too, with its error and its log's last lines, and the fit's start, its
-`ready`, each draw, with the rows its tool reports dropping, and its end are logged (`bench fit`,
+`ready`, each draw, with the rows its tool reports dropping as unreadable, and its end are logged
+(`bench fit`,
 `bench ready`, `bench draw`, `bench exit`, `bench failed`). ADR
 `tooling/out-of-lock-comparator-arms` records the contract.
 """
@@ -155,6 +156,7 @@ class _Fit:
     spawn: Spawn
     tool_dir: Path
     drawn_rows: int = 0
+    dropped_rows: int | None = None
     draw_seconds: float = 0.0
     draws: int = 0
     fit_seconds: float | None = None
@@ -183,6 +185,7 @@ class _Fit:
             "requirements_sha256": file_sha256(self.tool_dir / "requirements.txt", spec.tool),
             "script_sha256": file_sha256(self.tool_dir / "fit.py", spec.tool),
             "threads": spec.threads,
+            "parameters": dict(spec.parameters),
             **bench_files.host(),
         }
         weights = self._weights(data_dir, open_url)
@@ -228,6 +231,7 @@ class _Fit:
                     "fit_seconds": self.fit_seconds,
                     "draw_seconds": self.draw_seconds,
                     "drawn_rows": self.drawn_rows,
+                    "dropped_rows": self.dropped_rows,
                     "ended": bench_files.utc_now(),
                     "elapsed_seconds": time.perf_counter() - started,
                     "error": error,
@@ -372,11 +376,13 @@ class _Fit:
             drawn = whole(bench_files.drawn_rows(out, event, rows, frame, spec.tool), frame)
             inside = drawn.loc[within_split(drawn, train, frame).all(axis="columns")]
             dropped = event.get("dropped")
+            if isinstance(dropped, int):
+                self.dropped_rows = (self.dropped_rows or 0) + dropped
             logger.info(
                 "bench draw holdout=%d fill=%s tool=%s asked=%d returned=%d within=%d dropped=%s "
                 "seconds=%.2f",
                 *(*self.names, spec.tool, rows, len(drawn), len(inside)),
-                dropped if type(dropped) is int else "none",
+                "none" if dropped is None else dropped,
                 seconds,
             )
             return inside

@@ -110,6 +110,31 @@ def test_each_draw_logs_the_rows_its_tool_dropped(tmp_path, caplog, dropped, sho
     assert all(f" dropped={shown} seconds=" in line for line in lines)
 
 
+@pytest.mark.parametrize("dropped", [-1, SPEC.batch + 1, True, "2", 1.0])
+def test_a_drawn_event_whose_dropped_is_not_a_count_within_the_draw_is_a_tool_error(
+    tmp_path, dropped
+):
+    with pytest.raises(ToolError, match=f"its drawn event's dropped is {dropped!r} for a draw"):
+        runner(tmp_path, FakeTool(dropped=dropped))(TRAIN, REQUEST)
+
+
+@pytest.mark.parametrize(("dropped", "total"), [(None, None), (0, 0), (2, 2)])
+def test_the_record_totals_the_rows_each_draw_dropped(tmp_path, dropped, total):
+    tool = FakeTool(dropped=dropped)
+    with fits() as found:
+        runner(tmp_path, tool)(TRAIN, REQUEST)
+    [record] = found
+    assert record["dropped_rows"] == (None if total is None else total * len(tool.commands))
+
+
+def test_the_record_carries_the_specs_parameters_and_the_tools_settings(tmp_path):
+    with fits() as found:
+        runner(tmp_path, FakeTool())(TRAIN, REQUEST)
+    [record] = found
+    assert record["parameters"] == dict(SPEC.parameters)
+    assert record["settings"] == {}
+
+
 def test_a_failed_fit_logs_its_error_and_elapsed_seconds(tmp_path, caplog):
     tool = FakeTool(fit_error=ChildTimeoutError("no event within 50 s", seconds=50.0))
     with pytest.raises(ToolError):

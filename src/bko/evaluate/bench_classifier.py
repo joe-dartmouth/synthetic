@@ -178,10 +178,12 @@ class BenchClassifier(ClassifierMixin, BaseEstimator):
             "requirements_sha256": _sha256(tool_dir / "requirements.txt", self.tool),
             "weights": [],
             "threads": 1,
+            "parameters": None,
             **bench_files.host(),
             "started": bench_files.utc_now(),
             "draw_seconds": None,
             "drawn_rows": None,
+            "dropped_rows": None,
             "kept_rows": None,
             "short": None,
         }

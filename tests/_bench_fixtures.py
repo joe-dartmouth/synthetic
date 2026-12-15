@@ -39,6 +39,7 @@ CHILD_PROVENANCE: Mapping[str, object] = {
     "cuda": None,
     "torch": None,
     "versions": {"python": "3.12.0"},
+    "settings": {},
 }
 """What a tool's provenance file holds, less its device, which the fake copies from its argv."""
 
@@ -88,7 +89,7 @@ class FakeTool:
         wrong_sha256: bool = False,
         probe: int = 0,
         exit_code: int = 0,
-        dropped: int | None = None,
+        dropped: object = None,
     ) -> None:
         self.answer = answer or cycling()
         self.fit_error, self.draw_error = fit_error, draw_error

@@ -189,6 +189,7 @@ class _FakeChild:
             "cuda": None,
             "torch": None,
             "versions": {},
+            "settings": {},
         }
         Path(self._flag("--provenance")).write_text(json.dumps(provenance), encoding="utf-8")
         return 0

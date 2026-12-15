@@ -55,11 +55,13 @@ in-lock runner, `bko.baselines.bench`, through one contract:
   columns, the fields every stratum's `given` holds, in order (`given`), so a tool that
   conditions on a prefix of its columns can put them first. Events go to a private stream whose
   descriptor the parent passes in `BKO_EVENT_FD`: `ready` (with `fit_seconds`) once the fit
-  ends, and `drawn` (with `rows` and the CSV's `sha256`, and `dropped`, the rows the tool dropped
-  as unreadable, when it reports them) per command; the runner logs `dropped` on each
-  `bench draw` line. The session points the
-  script's stdout at its stderr, and the parent writes the child's stderr to a log file, so
-  nothing the tool prints reaches the event stream.
+  ends, and `drawn` (with `rows` and the CSV's `sha256`, and `dropped` when the tool reports it)
+  per command. `dropped` is the rows the tool generated and discarded as unreadable: a value that
+  does not parse, a missing value, or a code outside its column's codes; a row never asked of the
+  tool is not dropped. The runner refuses a `dropped` that is not a whole number from 0 to the
+  rows asked as a `ToolError`, logs it on each `bench draw` line and totals it in the fit's
+  record. The session points the script's stdout, line-buffered, at its stderr, and the parent
+  writes the child's stderr to a log file, so nothing the tool prints reaches the event stream.
 - **Quota stays in the lock.** The runner asks for rows and keeps them by
   `synthesizers.fill`: quota, the codebook check, rejection by each row's own values, `limit`
   drawn rows and `ShortfallError` with the partial rows. A drawn row whose rounded measured value
@@ -96,9 +98,12 @@ in-lock runner, `bko.baselines.bench`, through one contract:
   provenance file the script writes and the parent's own readings: `kind, holdout, arm, fill,
   seed, tool, implementation, script_sha256, requirements_sha256, freeze_sha256,
   weights[{source, revision, file, sha256}], device, gpu, driver, cuda, torch, platform, machine,
-  cpu_count, threads, power, awake, started, ended, elapsed_seconds, fit_seconds, draw_seconds,
-  drawn_rows, kept_rows, short, error, log_bytes, log_tail, versions`. `script_sha256` is the
-  sha256 of the tool's `fit.py`; `platform`, `machine` and `cpu_count` are the host's, as Python's
+  cpu_count, threads, parameters, settings, power, awake, started, ended, elapsed_seconds,
+  fit_seconds, draw_seconds, drawn_rows, dropped_rows, kept_rows, short, error, log_bytes,
+  log_tail, versions`. `script_sha256` is the sha256 of the tool's `fit.py`; `parameters` are the
+  spec's; `settings`, from the provenance file, holds whether TF32 was on and what else the tool
+  ran under beyond its parameters; `dropped_rows` totals the draws' `dropped`, null when the tool
+  reports none; `platform`, `machine` and `cpu_count` are the host's, as Python's
   `platform` and `os.cpu_count` read them; `started` and `ended` are UTC. The line is written and
   synced as the fit ends, a failed fit's too: a fit that raises writes its `error`, its child
   fields null, and its log's size and last lines, so a fit that did not finish leaves the progress
