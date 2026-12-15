@@ -49,8 +49,8 @@ PROBE_SECONDS: Final = 600.0
 """The longest `predict.py --probe` may run."""
 
 SCORED: Final[ContextVar[tuple[int, str] | None]] = ContextVar("scored", default=None)
-"""The holdout and arm whose training set is being scored; set around each classifier fit
-(`bko.evaluate.run_scores`), so a fit's record names them."""
+"""The holdout and arm whose training set is being scored; set around each arm's classifier fits
+(`bko.evaluate.run_scores`), so a fit's record names them. A fit with it unset is refused."""
 
 type Run = Callable[..., CompletedProcess[str]]
 """Runs a child as `bko.core.child.run` does: `run(argv, env=..., timeout=...)`."""
@@ -123,9 +123,9 @@ class BenchClassifier(ClassifierMixin, BaseEstimator):
         """Each row's P(label 0) and P(label 1), from one run of the tool.
 
         Raises:
-            EvaluationError: If the weights cannot be made present, the environment is absent or
-                sees no CUDA, the child fails or times out, or its output is not one probability
-                in [0, 1] per row.
+            EvaluationError: If `SCORED` is unset, the weights cannot be made present, the
+                environment is absent or sees no CUDA, the child fails or times out, or its output
+                is not one probability in [0, 1] per row.
         """
         test = np.asarray(x, dtype="float64")
         record: dict[str, object] = self._record()
@@ -146,8 +146,17 @@ class BenchClassifier(ClassifierMixin, BaseEstimator):
         return (bench_root() if self.root is None else self.root) / self.tool
 
     def _record(self) -> dict[str, object]:
-        """The record's fields known before the child runs; its child fields null."""
-        holdout, arm = SCORED.get() or (-1, "none")
+        """The record's fields known before the child runs; its child fields null.
+
+        Raises:
+            EvaluationError: If `SCORED` is unset, so the record could not name its holdout and
+                arm.
+        """
+        scored = SCORED.get()
+        if scored is None:
+            msg = f"{self.tool}: no holdout and arm are being scored; set SCORED around the fit"
+            raise EvaluationError(msg)
+        holdout, arm = scored
         tool_dir = self._tool_dir()
         return {
             **dict.fromkeys(bench_files.CHILD_FIELDS),

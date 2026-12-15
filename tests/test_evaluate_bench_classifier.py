@@ -11,7 +11,7 @@ import json
 import os
 import subprocess
 import sys
-from collections.abc import Mapping, Sequence
+from collections.abc import Generator, Mapping, Sequence
 from pathlib import Path
 
 import numpy as np
@@ -25,6 +25,7 @@ from bko.evaluate.bench_classifier import SCORED, BenchClassifier
 from bko.evaluate.classifier import BENCH_MODELS, PANEL, Model, build_tabpfn, probabilities
 from bko.evaluate.errors import EvaluationError
 from bko.evaluate.fit_log import FIELDS, FitsFile
+from bko.evaluate.run_scores import _fitted
 from bko.evaluate.scores import CALIBRATION_MEASURES, Measure, suffixed
 from tests._baselines_fixtures import full_records
 from tests._bench_fixtures import CHILD_PROVENANCE, WEIGHTS, fits, flag, opener, weights
@@ -87,6 +88,53 @@ def classifier(tmp_path: Path, run: FakeRun, data: bytes = WEIGHTS) -> BenchClas
 
 X = np.array([[50.0, 1.0, 0.0, 2.0], [61.0, 0.0, 1.0, 3.0], [47.0, 1.0, 1.0, 1.0]])
 Y = np.array([1, 0, 1])
+
+pytestmark = pytest.mark.usefixtures("scored")
+
+
+@pytest.fixture
+def scored() -> Generator[None]:
+    """Each test's fits score holdout 0's `none` arm, as `bko.evaluate.run_scores` sets it."""
+    token = SCORED.set((0, "none"))
+    try:
+        yield
+    finally:
+        SCORED.reset(token)
+
+
+def test_a_fit_outside_a_scored_arm_is_refused(tmp_path):
+    run = FakeRun()
+    token = SCORED.set(None)
+    try:
+        with fits() as found, pytest.raises(EvaluationError, match="no holdout and arm"):
+            classifier(tmp_path, run).fit(X, Y).predict_proba(X)
+    finally:
+        SCORED.reset(token)
+    assert (run.calls, found) == ([], [])
+
+
+def test_an_arms_fit_names_its_holdout_and_arm(tmp_path):
+    pipeline = build_tabpfn(UCI_FRAME)
+    pipeline.set_params(
+        model__weights=weights(),
+        model__data_dir=tmp_path / "data",
+        model__root=tool_root(tmp_path),
+        model__open_url=opener(WEIGHTS),
+        model__run=FakeRun(),
+    )
+    records = full_records().assign(**{SAMPLE_WEIGHT: 1.0})
+    with fits() as found:
+        _fitted(
+            4,
+            "bko-direct",
+            records,
+            records,
+            factory=lambda _: pipeline,
+            frame=UCI_FRAME,
+            model=Model.TABPFN,
+        )
+    assert [(record["holdout"], record["arm"]) for record in found] == [(4, "bko-direct")]
+    assert SCORED.get() == (0, "none")
 
 
 def test_tabpfn_is_not_in_the_default_panel():
