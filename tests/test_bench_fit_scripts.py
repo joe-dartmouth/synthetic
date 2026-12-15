@@ -21,6 +21,11 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from bko.baselines.bench_given import schema
+from bko.baselines.bench_spec import BENCH
+from bko.baselines.request import Method
+from bko.datasets.uci import UCI_FRAME
+from bko.ontology.frames import DIABETES_FRAME
 from tests._corpus import REPO_ROOT
 
 
@@ -281,3 +286,16 @@ def test_a_probe_without_cuda_says_what_torch_it_ran(capsys):
     assert capsys.readouterr().err == (
         "tabsyn: torch 2.14.1+cu130, built for CUDA 13.0, torch.cuda.is_available() is False\n"
     )
+
+
+@pytest.mark.parametrize(
+    ("frame", "refused"), [(DIABETES_FRAME, False), (UCI_FRAME, True)], ids=["diabetes", "uci"]
+)
+def test_cuts_refuses_its_spec_on_a_frame_other_than_its_constraints(frame, refused):
+    check = script("cuts")._check
+    parameters = dict(BENCH[Method.CUTS].parameters)
+    if refused:
+        with pytest.raises(SystemExit, match="the constraints are diabetes's, not uci's"):
+            check(parameters, schema(frame))
+    else:
+        check(parameters, schema(frame))

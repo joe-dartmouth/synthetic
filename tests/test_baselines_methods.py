@@ -4,20 +4,19 @@ from __future__ import annotations
 
 import json
 from collections import Counter
-from dataclasses import replace
 from functools import partial
 
 import pandas as pd
 import pytest
 
 from bko.baselines import bench as bench_module
-from bko.baselines.bench import BENCH, BenchSpec, bench_method
+from bko.baselines.bench import BENCH, BenchSpec
 from bko.baselines.bootstrap import label_bootstrap
 from bko.baselines.controls import no_augmentation
 from bko.baselines.cuts_constraints import DIABETES_PAIRS, constraints
 from bko.baselines.diffusion import tabddpm
 from bko.baselines.errors import BaselineError, OutputContractError
-from bko.baselines.methods import CUTS_SPEC, METHODS, augment
+from bko.baselines.methods import METHODS, augment
 from bko.baselines.multilevel import hb_marginals
 from bko.baselines.oversample import adasyn, smote
 from bko.baselines.pooling import eb_marginals, marginals, row_resample
@@ -35,7 +34,6 @@ from tests._baselines_fixtures import (
     cells_of,
     common_split,
     fake_bench,
-    fake_spawn,
     full_records,
 )
 from tests._bench_fixtures import fits
@@ -160,26 +158,21 @@ MODERN_SPECS = {
         batch=10_000,
         limit=MAX_DRAWN_ROWS,
         conditional=True,
-        parameters=(("base_model_epochs", 2000), ("finetuning_epochs", 200)),
+        parameters=(
+            ("base_model_epochs", 2000),
+            ("finetuning_epochs", 200),
+            *constraints(DIABETES_FIELD_ROWS, DIABETES_PAIRS, DIABETES_FRAME),
+        ),
     ),
 }
-"""TabSyn's and CuTS's specs (ADR `research/modern-comparators`, Decision)."""
+"""TabSyn's and CuTS's specs, CuTS's with K's constraints on the Diabetes frame (ADR
+`research/modern-comparators`, Decision)."""
 
 
 @pytest.mark.parametrize("method", list(MODERN_SPECS), ids=str)
 def test_each_modern_comparator_runs_its_own_bench_spec(method):
     assert BENCH[method] == MODERN_SPECS[method]
     assert BENCH[method].tool == method.value
-
-
-def test_cuts_runs_with_ks_constraints_on_the_diabetes_frame():
-    knowledge = constraints(DIABETES_FIELD_ROWS, DIABETES_PAIRS, DIABETES_FRAME)
-    expected = replace(BENCH[Method.CUTS], parameters=(*BENCH[Method.CUTS].parameters, *knowledge))
-    assert expected == CUTS_SPEC
-    assert dict(CUTS_SPEC.parameters)["frame"] == DIABETES_FRAME.name
-    train, request = common_split()
-    result = bench_method(CUTS_SPEC, spawn=fake_spawn)(train, request)
-    assert result.params["implications"] == dict(knowledge)["implications"]
 
 
 @pytest.mark.parametrize("method", list(TREE_SPECS), ids=str)
