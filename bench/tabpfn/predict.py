@@ -59,7 +59,7 @@ def main(argv: list[str] | None = None) -> int:
         raise SystemExit(msg)
     sys.path.insert(0, str(HERE.parent / "common"))
     fit_script = importlib.import_module("fit_script")
-    fit_script.deterministic(torch, args.seed)
+    fit_script.deterministic(torch, importlib.import_module("numpy"), args.seed)
     pd = importlib.import_module("pandas")
     tabpfn = importlib.import_module("tabpfn")
     train = pd.read_csv(args.train)

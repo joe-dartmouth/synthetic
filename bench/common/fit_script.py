@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import argparse
 import hashlib
-import importlib
 import json
 import platform
 import random
@@ -90,14 +89,14 @@ def driver() -> str | None:
     return found if done.returncode == 0 and found else None
 
 
-def deterministic(torch: Any, seed: int) -> None:
-    """Seed `torch`, NumPy's global generator and `random`, and fix torch's algorithms.
+def deterministic(torch: Any, np: Any, seed: int) -> None:
+    """Seed `torch`, NumPy's global generator `np.random` and `random`, and fix torch's algorithms.
 
     Deterministic algorithms on and cuDNN's benchmark off make one seed on one device, driver and
     wheel give one set of bytes (ADR `tooling/out-of-lock-comparator-arms`, Device).
     """
     random.seed(seed)
-    importlib.import_module("numpy").random.seed(seed)
+    np.random.seed(seed)
     torch.manual_seed(seed)
     torch.use_deterministic_algorithms(True)
     torch.backends.cudnn.benchmark = False

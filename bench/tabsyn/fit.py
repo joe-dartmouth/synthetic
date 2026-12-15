@@ -78,7 +78,7 @@ def main(argv: list[str] | None = None) -> int:
     parameters = json.loads(Path(args.parameters).read_text(encoding="utf-8"))["parameters"]
     train = pd.read_csv(args.train).loc[:, [column["name"] for column in schema["columns"]]]
     columns = _write_data(schema, train, args.seed, code / "data" / NAME, np)
-    fit_script.deterministic(torch, args.seed)
+    fit_script.deterministic(torch, np, args.seed)
     device = args.device
     model: dict[str, Any] = {}
 

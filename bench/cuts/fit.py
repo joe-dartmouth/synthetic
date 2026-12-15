@@ -56,13 +56,14 @@ def main(argv: list[str] | None = None) -> int:
     commit = _commit()
     sys.path.insert(1, str(UPSTREAM))
     session = importlib.import_module("session")
+    np = importlib.import_module("numpy")
     pd = importlib.import_module("pandas")
     schema = json.loads(Path(args.schema).read_text(encoding="utf-8"))
     parameters = json.loads(Path(args.parameters).read_text(encoding="utf-8"))["parameters"]
     _check(parameters, schema)
     features = _features(schema)
     train = pd.read_csv(args.train)
-    fit_script.deterministic(torch, args.seed)
+    fit_script.deterministic(torch, np, args.seed)
     dataset = _dataset_class()(schema["frame"], features, schema["label"], train, args.device)
     knowledge = _lines(parameters)
     synthesizer = _synthesizer_class()(
