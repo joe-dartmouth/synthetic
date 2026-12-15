@@ -51,9 +51,13 @@ in-lock runner, `bko.baselines.bench`, through one contract:
   `"given": {column: {"in": [codes]} | {"range": [low, high]}}`, which `serve` passes to the
   script's `draw_given`. A command the session cannot read, a `given` of
   another shape, or a `given` to a script with no `draw_given` ends the session with exit status
-  2, its reason on stderr; a blank line is skipped. Events go to a private stream whose
+  2, its reason on stderr; a blank line is skipped. `schema.json` names, beside the frame's
+  columns, the fields every stratum's `given` holds, in order (`given`), so a tool that
+  conditions on a prefix of its columns can put them first. Events go to a private stream whose
   descriptor the parent passes in `BKO_EVENT_FD`: `ready` (with `fit_seconds`) once the fit
-  ends, and `drawn` (with `rows` and the CSV's `sha256`) per command. The session points the
+  ends, and `drawn` (with `rows` and the CSV's `sha256`, and `dropped`, the rows the tool dropped
+  as unreadable, when it reports them) per command; the runner logs `dropped` on each
+  `bench draw` line. The session points the
   script's stdout at its stderr, and the parent writes the child's stderr to a log file, so
   nothing the tool prints reaches the event stream.
 - **Quota stays in the lock.** The runner asks for rows and keeps them by
@@ -161,16 +165,16 @@ it.
 - Pinned by: `tests/test_baselines_bench.py` (no credential in the child's environment, the fit
   timeout, no retry of a `ToolError`, the shortfall with partial rows, the output contract, a row
   past the split's range rejected, equal draw commands for one request, a drawn file's sha256,
-  the CUDA probe, a weights file's sha256, the conditional arm's stratum check and `given_of`),
-  `tests/test_baselines_bench_given.py`
-  (each band's edges, a fractional field's included, and the draw limit),
+  the CUDA probe, a weights file's sha256, the conditional arm's stratum check and `given_of`,
+  and the `given` fields in `schema.json`), `tests/test_baselines_bench_given.py`
+  (each band's edges, a fractional field's included, the draw limit and `given_fields`),
   `tests/test_baselines_bench_files.py` (the provenance, drawn-file, event and environment
   checks), `tests/test_core_child.py` (the group killed at the timeout, on an interrupt and
   after a clean exit; an event after 1 MB of stderr; a signal's name), `tests/test_bench_session.py`
-  (the session's events, exit codes, malformed and blank lines, and a fit's prints kept off the
-  event stream), `tests/test_bench_contract.py` (a fake `fit.py` through the real session and
+  (the session's events, exit codes, malformed and blank lines, a draw's `dropped` count, and a
+  fit's prints kept off the event stream), `tests/test_bench_contract.py` (a fake `fit.py` through the real session and
   runner), `tests/test_baselines_bench_records.py` (a finished fit's host, script, times and log; a
-  failed fit's record with its error and log), `tests/test_evaluate_fit_log.py` (one line per
+  failed fit's record with its error and log; each draw's `dropped` logged), `tests/test_evaluate_fit_log.py` (one line per
   fit with every provenance field, written as it is added; a failed fit's line; `--fits`
   required and refused; refusal on battery), `tests/test_evaluate_launch.py` (`launch` passes
   `--fits` for a run with a bench arm and only then), `test_rows_never_fits_a_bench_arm` in

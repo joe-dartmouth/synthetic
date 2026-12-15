@@ -2,7 +2,7 @@
 id: paper-scarcity
 title: Register a paired support-removal and knowledge-quality sweep
 status: blocked
-depends_on: evaluate-confirmatory-registration, paper-baselines-llm
+depends_on: evaluate-confirmatory-registration
 blocks: paper-scarcity-results
 parallel_safe: false
 milestone: direct-method-research
@@ -38,9 +38,10 @@ information and measure the amount retained.
 
 ## Acceptance
 
-Register the full-data reference, no augmentation, oversampling, matched controls, the
-comparators of unit [`paper-baselines-llm`](paper-baselines-llm.md), the arms `tabsyn` and
-`cuts` and the classifier `tabpfn` (ADR
+Register the full-data reference, no augmentation, oversampling, matched controls, the arms
+`great` and `realtabformer` (ADR
+[`research/language-model-comparators`](../docs/adr/research/language-model-comparators.md)), the
+arms `tabsyn` and `cuts` and the classifier `tabpfn` (ADR
 [`research/modern-comparators`](../docs/adr/research/modern-comparators.md)),
 the tree-ensemble arms `arf` and `forest-diffusion` (ADR
 [`research/tree-ensemble-comparators`](../docs/adr/research/tree-ensemble-comparators.md)), and

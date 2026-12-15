@@ -53,8 +53,9 @@ We will use:
   video's environment outside the lock, `syntheval-env` and `syntheval-test`, which build and
   test SynthEval's, `sdnist-env` and `sdnist-test`, which build and test SDNist's, and
   `arf-env` and `arf-test`, `forest-diffusion-env` and `forest-diffusion-test`, `tabsyn-env` and
-  `tabsyn-test`, `cuts-env` and `cuts-test`, and `tabpfn-env` and `tabpfn-test`, which build and
-  test the comparators' environments outside the lock.
+  `tabsyn-test`, `cuts-env` and `cuts-test`, `tabpfn-env` and `tabpfn-test`, `great-env` and
+  `great-test`, and `realtabformer-env` and `realtabformer-test`, which build and test the
+  comparators' environments outside the lock.
 
 ## Rationale
 

@@ -200,3 +200,28 @@ def test_a_command_with_given_reaches_the_conditional_draw_and_none_without_it_e
         session.send({"draw": 2, "out": str(out), "given": {"a": {"in": [7]}}})
         with pytest.raises(ChildError, match="exit status 2"):
             session.event(60.0)
+
+
+DROPPING = TOOL.replace(
+    "sys.exit(session.serve(fit, draw))",
+    """
+def dropping(n, out):
+    Path(out).write_text("a\\n" + "".join(f"{i}\\n" for i in range(n - 1)), encoding="utf-8")
+    return 1
+
+
+sys.exit(session.serve(fit, dropping))
+""",
+)
+"""The tool, dropping one row of each draw and returning the count it dropped."""
+
+
+def test_a_draw_that_returns_its_dropped_count_reports_it_in_the_drawn_event(tmp_path):
+    argv = [sys.executable, "-c", DROPPING, str(SESSION)]
+    with Session(argv, env=child_environment({}), log=tmp_path / "dropping.log") as session:
+        session.event(60.0)
+        out = tmp_path / "dropping.csv"
+        session.send({"draw": 3, "out": str(out)})
+        drawn = session.event(60.0)
+        sha256 = hashlib.sha256(out.read_bytes()).hexdigest()
+        assert drawn == {"event": "drawn", "rows": 2, "sha256": sha256, "dropped": 1}

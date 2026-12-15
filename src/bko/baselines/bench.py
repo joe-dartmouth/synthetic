@@ -9,8 +9,9 @@ stratum by stratum through `bko.baselines.bench_given.fill_given`, and each retu
 keyed in the lock. A timeout, crash, malformed event or a drawn file that differs from its event
 is a `ToolError`, which the harness never retries. Each fit's record goes to `FIT_SINK` once its
 fill ends, a failed fit's too, with its error and its log's last lines, and the fit's start, its
-`ready`, each draw and its end are logged (`bench fit`, `bench ready`, `bench draw`, `bench exit`,
-`bench failed`). ADR `tooling/out-of-lock-comparator-arms` records the contract.
+`ready`, each draw, with the rows its tool reports dropping, and its end are logged (`bench fit`,
+`bench ready`, `bench draw`, `bench exit`, `bench failed`). ADR
+`tooling/out-of-lock-comparator-arms` records the contract.
 """
 
 from __future__ import annotations
@@ -31,7 +32,7 @@ import pandas as pd
 
 from bko.baselines import bench_files
 from bko.baselines.bench_files import CHILD_FIELDS, file_sha256, log_summary, log_tail
-from bko.baselines.bench_given import Given, fill_given, schema
+from bko.baselines.bench_given import Given, fill_given, given_fields, schema
 from bko.baselines.bench_spec import BENCH, BenchSpec
 from bko.baselines.errors import ShortfallError, ToolError
 from bko.baselines.fills import fill_names
@@ -336,7 +337,8 @@ class _Fit:
         """Write the fit's inputs into `work` and return the script's command line."""
         frame = request.frame
         train.loc[:, list(frame.columns)].to_csv(work / "train.csv", index=False)
-        (work / "schema.json").write_text(json.dumps(schema(frame)), encoding="utf-8")
+        found = {**schema(frame), "given": list(given_fields(request))}
+        (work / "schema.json").write_text(json.dumps(found), encoding="utf-8")
         parameters = {"threads": self.spec.threads, "parameters": dict(self.spec.parameters)}
         (work / "parameters.json").write_text(json.dumps(parameters), encoding="utf-8")
         argv = [
@@ -380,9 +382,13 @@ class _Fit:
             self.drawn_rows += rows
             drawn = whole(bench_files.drawn_rows(out, event, rows, frame, spec.tool), frame)
             inside = drawn.loc[within_split(drawn, train, frame).all(axis="columns")]
+            dropped = event.get("dropped")
             logger.info(
-                "bench draw holdout=%d fill=%s tool=%s asked=%d returned=%d within=%d seconds=%.2f",
-                *(*self.names, spec.tool, rows, len(drawn), len(inside), seconds),
+                "bench draw holdout=%d fill=%s tool=%s asked=%d returned=%d within=%d dropped=%s "
+                "seconds=%.2f",
+                *(*self.names, spec.tool, rows, len(drawn), len(inside)),
+                dropped if type(dropped) is int else "none",
+                seconds,
             )
             return inside
 

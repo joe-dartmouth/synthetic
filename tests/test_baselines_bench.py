@@ -93,6 +93,7 @@ def test_the_arm_runs_its_script_with_no_credential(tmp_path, monkeypatch):
     )
     schema = json.loads(tool.files["--schema"])
     assert [column["name"] for column in schema["columns"]] == list(UCI_FRAME.columns)
+    assert schema["given"] == ["age", "sex", UCI_FRAME.label]
     assert json.loads(tool.files["--parameters"]) == {"threads": 1, "parameters": {}}
     assert not work.exists()
 

@@ -6,7 +6,8 @@ environment, so they use the standard library alone and import no `bko` (ADR
 [`tooling/out-of-lock-comparator-arms`](../../docs/adr/tooling/out-of-lock-comparator-arms.md)).
 
 - `session.py` serves draws after one fit: a `ready` event, then one `drawn` event per JSON-lines
-  command, on the private stream `BKO_EVENT_FD` names.
+  command, on the private stream `BKO_EVENT_FD` names. A draw that returns a count of rows it
+  discarded adds it to its `drawn` event as `dropped`, which the runner logs.
 - `fit_script.py` holds the command line every `fit.py` takes (`parser`, its `--device` `cpu` or
   `cuda`) and writes a fit's provenance file (`write_provenance`), with a CUDA fit's GPU, its
   driver as `nvidia-smi` reports it (`driver`), and the wheel's CUDA and torch versions. A fit on

@@ -60,6 +60,8 @@ ARGS = {
     Method.FOREST_DIFFUSION: ["--rows", "5"],
     Method.TABSYN: ["--rows", "5"],
     Method.CUTS: ["--rows", "5"],
+    Method.GREAT: ["--rows", "5"],
+    Method.REALTABFORMER: ["--rows", "5"],
 }
 """Each built method's arguments in these tests."""
 

@@ -38,8 +38,8 @@ class Method(enum.StrEnum):
     follow (ADR `research/baseline-augmentation-design`), then the Bayesian network (ADR
     `research/bayesian-network-baseline`), then TabDDPM, the label bootstrap and the pooled
     retained-data methods and the multilevel baseline (ADR `research/matched-knowledge-controls`),
-    then the comparators outside the lock (ADRs `research/tree-ensemble-comparators` and
-    `research/modern-comparators`).
+    then the comparators outside the lock (ADRs `research/tree-ensemble-comparators`,
+    `research/modern-comparators` and `research/language-model-comparators`).
     """
 
     NONE = "none"
@@ -61,6 +61,8 @@ class Method(enum.StrEnum):
     FOREST_DIFFUSION = "forest-diffusion"
     TABSYN = "tabsyn"
     CUTS = "cuts"
+    GREAT = "great"
+    REALTABFORMER = "realtabformer"
 
     @property
     def adds_rows(self) -> bool:

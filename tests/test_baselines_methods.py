@@ -12,6 +12,7 @@ import pytest
 
 from bko.baselines import bench as bench_module
 from bko.baselines.bench import BENCH, BenchSpec, bench_method
+from bko.baselines.bench_weights import GPT2_MEDIUM
 from bko.baselines.bootstrap import label_bootstrap
 from bko.baselines.controls import no_augmentation
 from bko.baselines.cuts_constraints import DIABETES_PAIRS, constraints
@@ -164,6 +165,48 @@ MODERN_SPECS = {
     ),
 }
 """TabSyn's and CuTS's specs (ADR `research/modern-comparators`, Decision)."""
+
+
+LLM_SPECS = {
+    Method.GREAT: BenchSpec(
+        "great",
+        "cuda",
+        fit_timeout=604800,
+        draw_timeout=14400,
+        batch=10_000,
+        limit=200_000,
+        conditional=True,
+        parameters=(
+            ("epochs", 85),
+            ("batch_size", 32),
+            ("learning_rate", 5e-5),
+            ("temperature", 0.7),
+        ),
+        weights=GPT2_MEDIUM,
+    ),
+    Method.REALTABFORMER: BenchSpec(
+        "realtabformer",
+        "cuda",
+        fit_timeout=604800,
+        draw_timeout=7200,
+        batch=10_000,
+        limit=MAX_DRAWN_ROWS,
+        conditional=True,
+        parameters=(("epochs", 1000), ("batch_size", 8), ("n_critic", 5), ("n_critic_stop", 2)),
+    ),
+}
+"""GReaT's and REaLTabFormer's specs (ADR `research/language-model-comparators`, Decision)."""
+
+
+@pytest.mark.parametrize("method", list(LLM_SPECS), ids=str)
+def test_each_language_model_comparator_runs_its_own_bench_spec(method):
+    assert BENCH[method] == LLM_SPECS[method]
+    assert BENCH[method].tool == method.value
+
+
+def test_great_loads_gpt2_medium_and_is_the_only_tool_with_weights():
+    assert BENCH[Method.GREAT].weights == GPT2_MEDIUM
+    assert [method for method, spec in BENCH.items() if spec.weights] == [Method.GREAT]
 
 
 @pytest.mark.parametrize("method", list(MODERN_SPECS), ids=str)

@@ -51,6 +51,11 @@ import it (ADR `tooling/agent-config-single-home`).
   fit, epochs cut, or TabPFN's scoring of the common split, on a CUDA host; `tabpfn-test` fetches
   the 876 MB pinned weights into `data/` if absent
   ([`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md#benchmark-environments)).
+- `make great-env`, then `make great-test`; `make realtabformer-env`, then
+  `make realtabformer-test`: build GReaT's and REaLTabFormer's own Python 3.12 environments
+  outside the lock, then run a real fit, epochs cut, on a CUDA host; `great-test` fetches GPT-2
+  medium's pinned files into `data/` if absent
+  ([`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md#benchmark-environments)).
 - `uv run --no-sync python -m bko.baselines <method> [--rows N]`: build one comparison method's
   training set from the UCI training split and print it as CSV
   ([`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md#baselines)).
@@ -284,16 +289,17 @@ synthetic/
   requirements need Python below 3.12. `bko` runs its script as a subprocess, the gate never
   imports it, and `make sdnist-test` runs the script's real test (ADR
   `research/crc-acs-comparison`).
-- **ARF, ForestDiffusion, TabSyn, CuTS and TabPFN are not dependencies.** Each lives in
+- **ARF, ForestDiffusion, TabSyn, CuTS, GReaT, REaLTabFormer and TabPFN are not dependencies.** Each lives in
   `bench/<tool>/.venv`, built by `make <tool>-env` from a hashed requirements file;
   `bko.baselines.bench` runs a generator's `fit.py` as a child process that fits once and draws on
   demand, `bko.evaluate.bench_classifier` runs TabPFN's `predict.py` once per fit, and the gate
   tests both with a fake child and never imports a tool (ADR
   `tooling/out-of-lock-comparator-arms`).
-- **TabSyn, CuTS and TabPFN run on CUDA only.** This project's Mac has none, so their runs and
-  `make <tool>-test` run on the second machine, Linux on aarch64 with an NVIDIA GB10. TabPFN's
-  pinned checkpoint is licensed for non-commercial use, personal to each user who accepts it, so
-  it stays out of the default panel and the app (ADR `research/modern-comparators`).
+- **TabSyn, CuTS, GReaT, REaLTabFormer and TabPFN run on CUDA only.** This project's Mac has
+  none, so their runs and `make <tool>-test` run on the second machine, Linux on aarch64 with an
+  NVIDIA GB10 (ADRs `research/modern-comparators` and `research/language-model-comparators`).
+  TabPFN's pinned checkpoint is licensed for non-commercial use, personal to each user who
+  accepts it, so it stays out of the default panel and the app (ADR `research/modern-comparators`).
 - **`make setup` installs every declared extra: `dev`, `data`, `synth`, `eval`, `ontology`, `llm`,
   `app` and `slm`.** ADR `tooling/uv-ruff-ty` says when a new extra joins `make setup`, and
   [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md#environment) says how to try one before it does. Never

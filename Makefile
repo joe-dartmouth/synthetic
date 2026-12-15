@@ -1,5 +1,5 @@
 .NOTPARALLEL:
-.PHONY: setup sync lint format typecheck test sizes rebased rebased-final synced check cells synthea reproduce app video-env video syntheval-env syntheval-test sdnist-env sdnist-test arf-env arf-test forest-diffusion-env forest-diffusion-test tabpfn-env tabpfn-test tabsyn-env tabsyn-test cuts-env cuts-test
+.PHONY: setup sync lint format typecheck test sizes rebased rebased-final synced check cells synthea reproduce app video-env video syntheval-env syntheval-test sdnist-env sdnist-test arf-env arf-test forest-diffusion-env forest-diffusion-test tabpfn-env tabpfn-test tabsyn-env tabsyn-test cuts-env cuts-test great-env great-test realtabformer-env realtabformer-test
 
 # Install the extras the gate needs from the lock (ADR tooling/uv-ruff-ty says when an extra joins
 # this line). `--locked` refuses a lock that disagrees with pyproject.toml rather than rewriting it;
@@ -209,6 +209,34 @@ cuts-env:
 cuts-test:
 	@test -x bench/cuts/.venv/bin/python || { echo "cuts-test: no bench/cuts/.venv; run make cuts-env" >&2; exit 2; }
 	uv run --no-sync python -m pytest bench/cuts/tests -q -p no:cacheprovider --no-cov
+
+# Build GReaT's own environment in bench/great/.venv from the hashed bench/great/requirements.txt
+# (ADR research/language-model-comparators). Not part of the gate; it installs outside the lock
+# and leaves uv.lock and .venv untouched.
+great-env:
+	uv venv --allow-existing --python 3.12 bench/great/.venv
+	uv pip sync --python bench/great/.venv/bin/python --require-hashes --only-binary :all: bench/great/requirements.txt
+
+# Fine-tune GReaT for real, epochs cut, on a small split through bench/great/fit.py on CUDA
+# (docs/DEVELOPMENT.md, Benchmark environments). Not part of the gate; needs make great-env and
+# fetches GPT-2 medium's pinned files into data/.
+great-test:
+	@test -x bench/great/.venv/bin/python || { echo "great-test: no bench/great/.venv; run make great-env" >&2; exit 2; }
+	uv run --no-sync python -m pytest bench/great/tests -q -p no:cacheprovider --no-cov
+
+# Build REaLTabFormer's own environment in bench/realtabformer/.venv from the hashed
+# bench/realtabformer/requirements.txt (ADR research/language-model-comparators). Not part of the
+# gate; it installs outside the lock and leaves uv.lock and .venv untouched.
+realtabformer-env:
+	uv venv --allow-existing --python 3.12 bench/realtabformer/.venv
+	uv pip sync --python bench/realtabformer/.venv/bin/python --require-hashes --only-binary :all: bench/realtabformer/requirements.txt
+
+# Train REaLTabFormer for real, epochs cut, on a small split through bench/realtabformer/fit.py
+# on CUDA (docs/DEVELOPMENT.md, Benchmark environments). Not part of the gate; needs
+# make realtabformer-env.
+realtabformer-test:
+	@test -x bench/realtabformer/.venv/bin/python || { echo "realtabformer-test: no bench/realtabformer/.venv; run make realtabformer-env" >&2; exit 2; }
+	uv run --no-sync python -m pytest bench/realtabformer/tests -q -p no:cacheprovider --no-cov
 
 # The whole gate, ordered by what invalidates what and then by cost (docs/DEVELOPMENT.md).
 check: rebased synced lint sizes typecheck test rebased-final

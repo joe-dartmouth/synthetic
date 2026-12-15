@@ -101,6 +101,15 @@ def test_a_fit_logs_its_start_its_ready_each_draw_and_its_exit(tmp_path, caplog)
     assert lines[-1].startswith("bench exit holdout=-1 fill=none tool=fake status=0 elapsed=")
 
 
+@pytest.mark.parametrize(("dropped", "shown"), [(None, "none"), (2, "2")])
+def test_each_draw_logs_the_rows_its_tool_dropped(tmp_path, caplog, dropped, shown):
+    caplog.set_level(logging.INFO, logger="bko.baselines.bench")
+    runner(tmp_path, FakeTool(dropped=dropped))(TRAIN, REQUEST)
+    lines = [r.getMessage() for r in caplog.records if r.getMessage().startswith("bench draw ")]
+    assert lines
+    assert all(f" dropped={shown} seconds=" in line for line in lines)
+
+
 def test_a_failed_fit_logs_its_error_and_elapsed_seconds(tmp_path, caplog):
     tool = FakeTool(fit_error=ChildTimeoutError("no event within 50 s", seconds=50.0))
     with pytest.raises(ToolError):

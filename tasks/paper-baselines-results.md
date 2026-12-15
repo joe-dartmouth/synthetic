@@ -1,8 +1,8 @@
 ---
 id: paper-baselines-results
 title: Run the registered comparator runs and record B4, B5 and B6
-status: blocked
-depends_on: paper-baselines-llm
+status: ready
+depends_on: --
 blocks: evaluate-confirmatory-registration
 parallel_safe: true
 milestone: direct-method-research
@@ -29,7 +29,9 @@ comparators only after their development results are read.
   arm's device names: a `cpu` arm on this project's Mac or the second machine, a `cuda` arm on the
   second machine, Linux on aarch64 with an NVIDIA GB10. Each run is `score` with `--fills` and
   `--fits`, then `rows`, `panel`, `privacy` and `truth` over its `rows` store.
-- The Runs, Result and Read against fields of B4, B5 and
+- The Runs, Result and Read against fields of B4,
+  [B5](../docs/EVIDENCE.md#b5-language-model-generators-on-the-diabetes-130-and-synthea-removals)
+  and
   [B6](../docs/EVIDENCE.md#b6-tree-ensemble-generators-on-the-diabetes-130-and-synthea-removals)
   in [`docs/EVIDENCE.md`](../docs/EVIDENCE.md), with each fit's training time from its
   `fits.jsonl` line beside the training-time figure its paper reports.

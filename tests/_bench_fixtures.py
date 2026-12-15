@@ -88,10 +88,12 @@ class FakeTool:
         wrong_sha256: bool = False,
         probe: int = 0,
         exit_code: int = 0,
+        dropped: int | None = None,
     ) -> None:
         self.answer = answer or cycling()
         self.fit_error, self.draw_error = fit_error, draw_error
         self.wrong_sha256, self.probe, self.exit_code = wrong_sha256, probe, exit_code
+        self.dropped = dropped
         self.spawned: list[tuple[list[str], dict[str, str], Path]] = []
         self.commands: list[dict[str, Any]] = []
         self.timeouts: list[float] = []
@@ -142,7 +144,10 @@ class FakeChild:
         text = rows.to_csv(index=False)
         Path(str(command["out"])).write_text(text, encoding="utf-8")
         sha256 = "0" * 64 if self.tool.wrong_sha256 else hashlib.sha256(text.encode()).hexdigest()
-        self.pending.append({"event": "drawn", "rows": len(rows), "sha256": sha256})
+        event: dict[str, object] = {"event": "drawn", "rows": len(rows), "sha256": sha256}
+        if self.tool.dropped is not None:
+            event["dropped"] = self.tool.dropped
+        self.pending.append(event)
 
     def close(self, timeout: float) -> int:
         if self.probing:
