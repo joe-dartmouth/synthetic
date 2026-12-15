@@ -28,7 +28,9 @@ from tests._baselines_fixtures import EVALUATION_COLUMNS, QUOTA, cells_of, commo
 
 HERE = Path(__file__).resolve().parents[1]
 PYTHON = HERE / ".venv" / "bin" / "python"
-CUT = (("epochs", 1), ("batch_size", 8), ("learning_rate", 5e-5), ("temperature", 0.7))
+CUT = (("epochs", 10), ("batch_size", 8), ("learning_rate", 5e-5), ("temperature", 0.7))
+"""The spec's settings with its epochs cut to 10, at which GPT-2 medium writes the common split's
+`column is value` rows; at one epoch it writes none that parse."""
 
 
 def _fit_module() -> ModuleType:
