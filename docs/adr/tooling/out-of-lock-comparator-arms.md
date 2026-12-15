@@ -2,7 +2,7 @@
 status: accepted
 topic: tooling
 created: 2026-12-14
-updated: 2026-12-14
+updated: 2026-12-15
 ---
 # Comparator arms outside the lock: one fit per child process, draws on demand, quota in the lock
 
@@ -76,8 +76,10 @@ in-lock runner, `bko.baselines.bench`, through one contract:
   7-day ceiling per fit.
 - **Device.** The device is fixed per arm in its `BenchSpec`, `cpu` or `cuda`; no flag sets it. A
   `cuda` arm first runs `fit.py --probe` and raises `ToolError` when CUDA is absent. A fit on
-  torch seeds torch, NumPy and `random` and sets deterministic algorithms with cuDNN's benchmark
-  off through `bench/common/fit_script.py`'s `deterministic`, and records the GPU's name, the
+  torch seeds torch, NumPy and `random`, sets deterministic algorithms with cuDNN's benchmark
+  off, and turns TF32 on for matrix products and cuDNN (`torch.backends.cuda.matmul.allow_tf32`
+  and `torch.backends.cudnn.allow_tf32`) through `bench/common/fit_script.py`'s `deterministic`,
+  and records the GPU's name, the
   driver `nvidia-smi` reports, the wheel's CUDA version and torch's in its provenance file; a
   CUDA fit runs under `CUBLAS_WORKSPACE_CONFIG=:4096:8` and
   `CUDA_VISIBLE_DEVICES=0`; its fill's sha256 holds only for the device, driver and torch wheel
@@ -114,7 +116,8 @@ in-lock runner, `bko.baselines.bench`, through one contract:
   `bench/common/fit_script.py`'s `upstream_commit`. Every weights file is a `bko.datasets.fetch`
   `Source` with its sha256, fetched by the parent and verified before the script receives its
   path, and loaded from that local path.
-- **Environments.** Each bench environment is Python 3.12, with its own `ruff.toml`
+- **Environments.** Each bench environment is uv's managed Python 3.12 (`uv venv
+  --managed-python`), with its own `ruff.toml`
   `per-file-target-version` entry; `requirements.in` names packages and `requirements.txt`, from
   `uv pip compile --universal --generate-hashes --python-version 3.12`, is the hashed set.
 - **`rows` and `shared`.** `rows` and `shared` read a bench arm's fill from the run's kept fills
@@ -138,6 +141,15 @@ the protocol would be read as an event. `rows` and `shared` cannot refit a CUDA 
 bytes on another device, and a refit of a 7-day fit is not a re-read, so each reads the kept fill
 or refuses.
 
+TF32 sits in the shared `deterministic` so every torch tool runs float32 matrix products on the
+tensor cores under one rule; with deterministic algorithms on it is as fixed per seed as float32,
+and on the second machine, Linux on aarch64 with an NVIDIA GB10, it cut TabSyn's measured fit
+from about 2.0 h to about 1.56 h and GReaT's step from 2.328 s to 1.660 s. Every environment is
+built on uv's managed Python because GReaT's `torch.compile` builds a C extension against
+Python's headers, which a distribution's interpreter may ship without; one rule for every
+comparator costs nothing where the managed 3.12 is already installed and a download where it is
+not.
+
 ## Consequences
 
 **Gained**: a comparator joins with a `bench/<tool>/` directory, a `BenchSpec`, a `Method` key and
@@ -155,6 +167,7 @@ it.
 |------|---------------|------|
 | Quota and rejection in each script | A second copy of the fill rules per tool, outside the gate; one shortfall path is tested once | 2026-12-14 |
 | One environment shared by every comparator | The tools pin conflicting torch, NumPy and boosting versions; one tool's pin would hold the others back | 2026-12-14 |
+| A host's own Python 3.12 for the environments | A distribution's interpreter may lack `Python.h`, and `torch.compile` then fails to build its driver | 2026-12-15 |
 | A device flag on `score` | A flag that changes a value makes two runs of one name differ; the device is part of the arm (`BenchSpec`) | 2026-12-14 |
 | Joining the lock, ARF and ForestDiffusion included | `arfpy` 0.1.1 calls `np.in1d`, absent from the locked NumPy; ForestDiffusion seeds the global generator and adds three boosting libraries; a lock change during a running sweep invalidates its `.venv` | 2026-12-14 |
 | A fixed oversample per fill | Rows drawn blind of the shortfall either waste a draw or fall short; drawing on demand asks for what is missing | 2026-12-14 |

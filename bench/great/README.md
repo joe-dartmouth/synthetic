@@ -1,8 +1,8 @@
 # `bench/great/`: GReaT outside the lock
 
 GReaT ([`borisov-2023`](../../docs/literature.md#tabular-generators)) runs here as the comparator
-arm `great`, from the wheel `be-great==0.0.14` (MIT), in its own hashed environment on Python
-3.12, on CUDA (ADR
+arm `great`, from the wheel `be-great==0.0.14` (MIT), in its own hashed environment on uv's
+managed Python 3.12, on CUDA (ADR
 [`research/language-model-comparators`](../../docs/adr/research/language-model-comparators.md)).
 Its base model is GPT-2 medium, the seven files `bko.baselines.bench_weights.GPT2_MEDIUM` pins at
 one revision of `openai-community/gpt2-medium`.
@@ -13,7 +13,9 @@ one revision of `openai-community/gpt2-medium`.
   tokenizer and model from it with `local_files_only=True` (the model with
   `use_safetensors=True` and `use_kernels=False`, so GPT-2 keeps its own layers rather than a
   hub kernel), and fine-tunes at the spec's epochs, batch size and learning rate with
-  no `eval_data`, the Trainer seeded with the arm's seed and saving no checkpoint. Each stratum's
+  no `eval_data`, the Trainer seeded with the arm's seed, saving no checkpoint, training under
+  bf16 autocast and TF32 and compiling the model with `torch.compile`, which builds against the
+  managed Python's headers. Each stratum's
   draw is one `great_sample` prompt per asked row, naming each given column as GReaT's training
   text does, a band's or code set's value drawn among the training values it admits by their
   training frequency; a row that does not parse, holds a missing value or a code outside its

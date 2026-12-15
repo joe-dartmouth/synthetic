@@ -81,12 +81,35 @@ tool's `e13-controls` pilot ran, since its E6 thin fit did not finish. Each tool
 all of its frames, since the rule reads the E6 thin pilot alone. No frame is recorded
 unsupported for either.
 
-The scripts the pilots ran differ from the branch's in what they write to stderr and where they
-keep shared code; no fit or draw of a valid input changes. Each script's `--probe` answers through
+The scripts the pilots ran differ from the branch's in what they write to stderr, where they keep
+shared code, and precision: the branch turns TF32 on for both tools and trains GReaT under bf16
+autocast and `torch.compile` (Decision 7), which changes the numbers each fit computes; nothing
+else of a fit or draw of a valid input changes. Each script's `--probe` answers through
 `bench/common/fit_script.py`'s `cuda_seen`, which writes why torch sees no CUDA device; each passes
 NumPy to `deterministic`, which seeds the same generators it seeded through its own import; each
 writes its progress lines through `progress`, as the same `<tool>: <line>` stderr line; and
 `driver` writes why `nvidia-smi` could not be read.
+
+**Idle-GPU measurements.** Each pilot shared the GPU with another project's process at 96 %
+utilisation, and that sharing was the main slowdown. On the same second machine with nothing
+else on the GPU, each fit started as the runner starts it on holdout 0's `e12-thin` training
+split, GReaT ran 2.328 s a step in float32 against the pilot's 5.3, and REaLTabFormer 0.075 s a
+training step against the pilot's 0.194, 2.3 and 2.6 times faster. GReaT's model trained on
+`cuda:0` in float32 with `sdpa` attention; every row is 255 tokens, so padding wastes none, and
+its 85 epochs are 143,990 steps. Its rates by setting, each a steady state over at least 60 steps:
+
+| Setting | s/step | Peak memory | 85 epochs |
+|---|---|---|---|
+| float32, deterministic algorithms | 2.328 | 30.4 GB | 93.1 h |
+| TF32 | 1.660 | 30.4 GB | 66.4 h |
+| TF32 and bf16 autocast | 1.489 | 25.7 GB | 59.6 h |
+| `torch.compile`, TF32 and bf16 autocast | 0.589 | 18.1 GB | 23.6 h |
+
+Eight threads in place of one gained under 2 % for either tool, and deterministic algorithms cost
+GReaT 3 % and REaLTabFormer 4 %. REaLTabFormer already trains under fp16 autocast on CUDA, the
+package's default there, so bf16 is not a separate setting for it. Neither tier changes: Decision
+6's rule reads the pilot, a capped pilot is in the 10-holdout tier, and GReaT's 23.6 h a fit is
+still past `100*s <= 48 h`.
 
 ## Decision Drivers
 
@@ -157,10 +180,16 @@ the retained rows of its cell removal alone:
    them: `b5-great-thin`, `b5-great-empty` and `b5-great-synthea`, and `b5-realtabformer-thin`,
    `b5-realtabformer-empty` and `b5-realtabformer-synthea`, each sliced, with `bko-direct` as
    their privacy reference arm.
-7. **Environments and device.** Each is Python 3.12 from a hashed `requirements.txt` pinning
-   `torch==2.14.1`. Each fit seeds torch, NumPy and `random`, turns deterministic algorithms on and
-   cuDNN's benchmark off, and records the GPU, driver, CUDA and torch versions in its provenance;
-   GReaT's record names each weights file's revision and sha256.
+7. **Environments, device and precision.** Each is uv's managed Python 3.12 from a hashed
+   `requirements.txt` pinning `torch==2.14.1`. Each fit seeds torch, NumPy and `random`, turns
+   deterministic algorithms on and cuDNN's benchmark off, turns TF32 on for matrix products and
+   cuDNN, and records the GPU, driver, CUDA and torch versions in its provenance; GReaT's record
+   names each weights file's revision and sha256. GReaT's Trainer also takes `bf16=True` and
+   `torch_compile=True`: it trains under bf16 autocast with float32 weights, and compiles the
+   model with inductor, which builds against Python's headers, so its environment is uv's managed
+   Python rather than a host's. This departs from the paper, which trained in float32; the model,
+   text, epochs, batch size and learning rate stay the paper's. REaLTabFormer keeps its package's
+   own fp16 autocast on CUDA.
 8. **Readings.** Removed-cell recall from `score` (prediction) and, read separately, `truth`'s
    fidelity measures over the removed cell (correlation fidelity), each contrast with its own n
    and interval, with `privacy`
@@ -176,7 +205,13 @@ costs, and is measured. Pinning each loaded file at a revision, safetensors only
 local paths keeps the weights' bytes fixed and runs no pickle. The Trainer's seed, its saving and
 REaLTabFormer's full saves change where bytes go and which seed the arm's holdout passes, not the
 training a fit runs; the three REaLTabFormer defects stop its published defaults from running at
-all here, and each fix makes the package do what its own documentation says. Conditioning through
+all here, and each fix makes the package do what its own documentation says. GReaT's bf16
+autocast, TF32 and compilation change precision and kernels, not the method: the base model, its
+text, epochs, batch size and learning rate stay the paper's, and the weights stay float32. In
+float32 a fit takes 93.1 h on an idle GB10, so 10 holdouts on each of three frames would hold the
+second machine's one GPU for about 116 days; compiled under bf16 and TF32, about 30. Compilation
+is kept only because one seed still gives one set of bytes under it (`make great-test`'s
+`test_the_same_seed_gives_equal_rows_on_this_device`). Conditioning through
 each tool's own call is the strongest form of each baseline: GReaT's paper samples by
 preconditioning on feature values, and REaLTabFormer's `seed_input` is its documented
 conditional call. A band is a range, while both tools take a value, so a value the training data
@@ -200,6 +235,8 @@ from the joint with the stratum's other fields.
 | Idea | Why ruled out | When |
 |------|---------------|------|
 | These tools in the lock | ADR `tooling/out-of-lock-comparator-arms`, Ruled Out | 2026-12-14 |
+| GReaT in float32, as the paper trained it | 93.1 h a fit on an idle GB10 against 23.6 h compiled under bf16 and TF32, for a precision change that leaves the method the paper's | 2026-12-15 |
+| GReaT under TF32 and bf16 without `torch.compile` | 59.6 h a fit, against 23.6 h compiled, and one seed gives one set of bytes under compilation (Rationale) | 2026-12-15 |
 | DistilGPT-2 as GReaT's base model, or fewer epochs | Distill-GReaT is the paper's smaller variant, not GReaT; a cut for cost compares against an unreported method | 2026-12-14 |
 | GReaT's guided `sample(conditions=...)` | It enumerates a column's valid values from its own statistics and constrains each token; `great_sample`'s prompt is the paper's preconditioning | 2026-12-14 |
 | Unconditioned draws kept by rejection | Weaker than each tool's own conditioning (Rationale) | 2026-12-14 |
@@ -217,7 +254,8 @@ from the joint with the stratum's other fields.
   each size and sha256), `tests/test_baselines_bench_given.py` (the `given` fields in order),
   `tests/test_bench_session.py` (a draw's `dropped` in its event),
   `tests/test_baselines_bench_records.py` (each draw's `dropped` logged),
-  `tests/test_repo_gate_bench.py` (each tool's files, Make pair and `ruff.toml` entry); outside
+  `tests/test_repo_gate_bench.py` (each tool's files, Make pair and `ruff.toml` entry),
+  `tests/test_bench_fit_scripts.py` (GReaT's Trainer arguments, TF32 in `deterministic`); outside
   the gate, `bench/great/tests/test_fit.py` and `bench/realtabformer/tests/test_fit.py` under
   `make great-test` and `make realtabformer-test` on a CUDA host
 
@@ -227,7 +265,8 @@ A release of REaLTabFormer runs under transformers 5 and encodes a seed under th
 frame's column names: its pin and `widened` go. Or a run's own `fits.jsonl` line for holdout 0 of
 `e12-thin` lands on the other side of `100*s <= 48 h`: the tool's tier changes. Or GReaT's fills
 fall short on most strata at the generation length chosen here: the length is revisited with the
-pilot's dropped counts.
+pilot's dropped counts. Or two fits of one seed under `torch.compile` give different bytes on
+one device: GReaT drops compilation and keeps bf16 and TF32.
 
 ## Related
 

@@ -2,7 +2,7 @@
 
 Adversarial random forests ([`watson-2023`](../../docs/literature.md#tabular-generators)) run here
 as the comparator arm `arf`, from the repository `bips-hb/arfpy` at the commit `upstream.lock`
-names, in its own hashed environment on Python 3.12 (ADR
+names, in its own hashed environment on uv's managed Python 3.12 (ADR
 [`research/tree-ensemble-comparators`](../../docs/adr/research/tree-ensemble-comparators.md)). The
 PyPI release calls `np.in1d`, which NumPy 2 lacks; the commit calls `np.isin`.
 

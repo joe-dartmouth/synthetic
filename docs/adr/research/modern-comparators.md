@@ -107,7 +107,9 @@ tool's tier holds on all of its frames, since the rule reads the E6 thin pilot a
 recorded unsupported for any of the three.
 
 The scripts the pilots ran differ from the branch's in what they write to stderr, where they keep
-shared code, and one refusal; no fit, draw or prediction of a valid input changes. `bench/common/fit_script.py`
+shared code, one refusal, and TF32, which the branch's `deterministic` turns on: it changes the
+numbers each fit and prediction computes, so the pilot's sha256 is not the branch's; nothing else
+of a fit, draw or prediction of a valid input changes. `bench/common/fit_script.py`
 holds the upstream commit check the three cloned tools' scripts held (`upstream_commit`), takes
 NumPy as a parameter of `deterministic`, writes why `nvidia-smi` or CUDA could not be read
 (`driver`, `cuda_seen`), and writes progress lines (`progress`). `bench/tabsyn/fit.py` reads its
@@ -119,6 +121,18 @@ the pilot's. `bench/cuts/fit.py` passes upstream's `verbose`, which only prints,
 each phase starts and on a short rejection draw, and refuses a categorical code that is not a
 whole number. `bench/tabpfn/predict.py` writes its provenance file before the fit rather than
 after it, and a line as it loads, fits and predicts.
+
+**Idle-GPU measurements.** The pilots shared the GPU with another project's process at 96 %
+utilisation. On the same second machine with nothing else on the GPU, each fit started as the
+runner starts it on holdout 0's `e12-thin` training split, TabSyn's VAE ran 0.889 s an epoch
+against the pilot's 2.29, and the GPU sharing was the main slowdown, 2.3 to 2.6 times across the
+tools measured. TabSyn's whole fit at its 4000 VAE epochs and 10,001 diffusion epochs, a ceiling
+since its diffusion stops after 500 epochs without improvement, projects to 2.0 h in float32 and
+1.56 h under TF32 (VAE 0.778 s and diffusion 0.251 s an epoch, against 0.889 s and 0.364 s). CuTS's
+base model ran 15.66 s an epoch, 8.7 h for its 2000 epochs, and TF32 gave no gain (15.75 s): its
+epoch runs one small query and loss per marginal in Python, so launches, not arithmetic, bound
+it. Every torch tool here runs under TF32 (Decision 8). Neither tier changes: Decision 7 reads the
+pilot, and a capped pilot is in the 10-holdout tier.
 
 ## Decision Drivers
 
@@ -200,9 +214,10 @@ as a classifier** for the run families `bko.evaluate.panel.EXTRA` names, and **n
    `b4-tabsyn-empty` and `b4-tabsyn-synthea`, `b4-cuts-thin` and `b4-cuts-empty`, and
    `b4-tabpfn-thin`, `b4-tabpfn-empty` and `b4-tabpfn-synthea` (`classifier_runs`), each
    sliced, with `bko-direct` as their privacy reference arm.
-8. **Environments and device.** Each is Python 3.12 from a hashed `requirements.txt` pinning
-   `torch==2.14.1`, whose Linux wheels are CUDA 13 builds. Each fit seeds torch, NumPy and
-   `random`, turns deterministic algorithms on and cuDNN's benchmark off, and records the GPU,
+8. **Environments and device.** Each is uv's managed Python 3.12 from a hashed
+   `requirements.txt` pinning `torch==2.14.1`, whose Linux wheels are CUDA 13 builds. Each fit
+   seeds torch, NumPy and `random`, turns deterministic algorithms on and cuDNN's benchmark off,
+   turns TF32 on for matrix products and cuDNN, and records the GPU,
    driver, CUDA and torch versions in its provenance.
 9. **Readings.** Removed-cell recall and, read separately, `truth`'s fidelity measures over the
    removed cell for `tabsyn` and `cuts`, with `privacy`; `tabpfn`'s measures from `panel`
@@ -223,7 +238,9 @@ hold by construction of CuTS's domains, so the implications are the constraints 
 Conditioning through each tool's own sampler, where one exists, is the strongest form its public
 API offers. TabPFN predicts rather than synthesizes, so it reads the arms' training sets as a
 classifier would; a family table keeps a GPU-only model and its licence off every reading that
-does not name it, as `reference.REFERENCE` keeps a run family's reference arm.
+does not name it, as `reference.REFERENCE` keeps a run family's reference arm. TF32 changes
+precision, not the method: it keeps every model, epoch and setting, and cut TabSyn's measured fit
+by about a fifth.
 
 ## Consequences
 

@@ -2,7 +2,7 @@
 
 ForestDiffusion ([`jolicoeur-martineau-2023`](../../docs/literature.md#tabular-generators)) runs
 here as the comparator arm `forest-diffusion`, from the wheel `ForestDiffusion==1.0.6`, in its own
-hashed environment on Python 3.12 (ADR
+hashed environment on uv's managed Python 3.12 (ADR
 [`research/tree-ensemble-comparators`](../../docs/adr/research/tree-ensemble-comparators.md)).
 The wheel's `LICENSE.txt` is MIT; its archived source repository has no licence file at its root.
 

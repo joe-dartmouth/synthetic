@@ -2,7 +2,7 @@
 
 REaLTabFormer ([`solatorio-2023`](../../docs/literature.md#tabular-generators)) runs here as the
 comparator arm `realtabformer`, from the wheel `realtabformer==0.2.4` (MIT), in its own hashed
-environment on Python 3.12, on CUDA (ADR
+environment on uv's managed Python 3.12, on CUDA (ADR
 [`research/language-model-comparators`](../../docs/adr/research/language-model-comparators.md)).
 Its tabular model is a GPT-2 of the package's own configuration trained from scratch, so it loads
 no weights.
@@ -13,7 +13,8 @@ no weights.
 - `fit.py` puts the fields `schema.json`'s `given` names first, since the package conditions on a
   prefix of its columns, passes each coded column as its codes as strings, and trains at the
   spec's parameters, the package's defaults written out, with `train_size=1`, the Trainer seeded
-  with the arm's seed and the periodic full saves off. Each stratum's draw draws one value per
+  with the arm's seed and the periodic full saves off; on CUDA it trains under the package's own
+  fp16 autocast, with TF32 on. Each stratum's draw draws one value per
   given field for each asked row, among the training values its condition admits by their
   training frequency, and asks `sample(seed_input=...)` once per distinct prefix. It replaces the
   sampler's `process_data` with one that encodes a seed under the training frame's column names
