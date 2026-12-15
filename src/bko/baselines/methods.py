@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
+from dataclasses import replace
 from types import MappingProxyType
 from typing import Final
 
@@ -13,6 +14,7 @@ from bko.baselines.bench import BENCH, bench_method
 from bko.baselines.bootstrap import label_bootstrap
 from bko.baselines.classical import cart, gaussian_copula
 from bko.baselines.controls import class_weighting, no_augmentation
+from bko.baselines.cuts_constraints import DIABETES_PAIRS, constraints
 from bko.baselines.diffusion import tabddpm
 from bko.baselines.errors import BaselineError
 from bko.baselines.multilevel import hb_marginals
@@ -21,7 +23,18 @@ from bko.baselines.pooling import eb_marginals, marginals, row_resample
 from bko.baselines.records import Baseline, check
 from bko.baselines.request import Method, Request
 from bko.baselines.synthesizers import ctgan, tvae
+from bko.ontology.frames import DIABETES_FIELD_ROWS, DIABETES_FRAME
 
+
+CUTS_SPEC: Final = replace(
+    BENCH[Method.CUTS],
+    parameters=(
+        *BENCH[Method.CUTS].parameters,
+        *constraints(DIABETES_FIELD_ROWS, DIABETES_PAIRS, DIABETES_FRAME),
+    ),
+)
+"""CuTS's spec with K's constraints on the Diabetes frame, the frame its arm runs on
+(`bko.baselines.cuts_constraints`); `bench/cuts/fit.py` refuses another frame."""
 
 type Runner = Callable[[pd.DataFrame, Request], Baseline]
 """Builds one method's `Baseline` from a training split and a request."""
@@ -45,6 +58,8 @@ METHODS: Final[Mapping[Method, Runner]] = MappingProxyType(
         Method.HB_MARGINALS: hb_marginals,
         Method.ARF: bench_method(BENCH[Method.ARF]),
         Method.FOREST_DIFFUSION: bench_method(BENCH[Method.FOREST_DIFFUSION]),
+        Method.TABSYN: bench_method(BENCH[Method.TABSYN]),
+        Method.CUTS: bench_method(CUTS_SPEC),
     }
 )
 """Each built method's runner; the command offers exactly these."""

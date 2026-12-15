@@ -58,6 +58,8 @@ ARGS = {
     Method.HB_MARGINALS: ["--rows", "5"],
     Method.ARF: ["--rows", "5"],
     Method.FOREST_DIFFUSION: ["--rows", "5"],
+    Method.TABSYN: ["--rows", "5"],
+    Method.CUTS: ["--rows", "5"],
 }
 """Each built method's arguments in these tests."""
 
