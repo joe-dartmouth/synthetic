@@ -79,7 +79,7 @@ Synthea. No frame is recorded unsupported or short for either tool.
 We will run **`arf` and `forest-diffusion` as comparator arms outside the lock**, each a
 `bench/<tool>/` script under ADR
 [`tooling/out-of-lock-comparator-arms`](../tooling/out-of-lock-comparator-arms.md), with
-`Method.ARF` and `Method.FOREST_DIFFUSION` and their `BenchSpec` in `bko.baselines.bench`:
+`Method.ARF` and `Method.FOREST_DIFFUSION` and their `BenchSpec` in `bko.baselines.bench_spec`:
 
 1. **ARF** from `bips-hb/arfpy` at `8b63c1b3999981125b4af2828ff52cba8e29169d`, cloned by
    `make arf-env` at the commit `bench/arf/upstream.lock` names, at its constructor's and
@@ -162,7 +162,7 @@ repository of ForestDiffusion carries no licence file of its own, so the wheel's
 
 ## Enforcement
 
-- Owner: `src/bko/baselines/bench.py` (`BENCH`), `bench/arf/fit.py`, `bench/arf/upstream.lock`,
+- Owner: `src/bko/baselines/bench_spec.py` (`BENCH`), `bench/arf/fit.py`, `bench/arf/upstream.lock`,
   `bench/forest-diffusion/fit.py`, `bench/forest-diffusion/requirements.in`,
   `src/bko/evaluate/runs_comparators.py` (`COMPARATOR_RUNS`)
 - Pinned by: `tests/test_baselines_methods.py` (each tool's runner fills the common split's

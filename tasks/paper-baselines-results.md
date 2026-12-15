@@ -2,7 +2,7 @@
 id: paper-baselines-results
 title: Run the registered comparator runs and record B4, B5 and B6
 status: blocked
-depends_on: paper-baselines, paper-baselines-llm
+depends_on: paper-baselines-llm
 blocks: evaluate-confirmatory-registration
 parallel_safe: true
 milestone: direct-method-research

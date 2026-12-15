@@ -6,7 +6,8 @@ the folder's candidates file; `none`, `class-weight` and `prior-shift`, which ad
 regenerated; every other arm is a `StoredBaseline`, answered from the `rows` store. After a
 holdout passes identity checks 3 and 4, `bko.evaluate.rows.compare_holdout` holds it to the strict
 check 7 against the folder's `scores.csv`, admitting what `rows` admits and the panel models'
-and the calibration measures (`admitted`), so any moved regression or boosting value exits 3.
+and the calibration measures (`admitted`), so any moved regression or boosting value exits 3. A
+run family `EXTRA` names adds its models outside the lock, TabPFN's, to the panel (`models_of`).
 Check 2 lets the panel's `models=` list extend the folder's. The whole reading runs inside
 `threadpool_limits(limits=1)`, which bounds every thread-pool API threadpoolctl detects; the
 documented command's `VECLIB_MAXIMUM_THREADS=1 OMP_NUM_THREADS=1` bounds Accelerate and OpenMP from
@@ -20,17 +21,19 @@ import hashlib
 import logging
 from collections.abc import Mapping, Sequence
 from pathlib import Path
+from types import MappingProxyType
 from typing import Final
 
 from threadpoolctl import threadpool_limits
 
 from bko.baselines.methods import Runner
-from bko.evaluate.classifier import MODELS, PANEL, Factory, Model
+from bko.evaluate.classifier import BENCH_MODELS, MODELS, PANEL, Factory, Model
 from bko.evaluate.data import Data
 from bko.evaluate.experiment import Experiment
 from bko.evaluate.fill_store import REGENERATED, StoredBaseline, kept_arm
 from bko.evaluate.filling import Logged
-from bko.evaluate.named_runs import DEFAULT_RUN
+from bko.evaluate.named_run import NamedRun
+from bko.evaluate.named_runs import DEFAULT_RUN, wholes_of
 from bko.evaluate.rows import ScoreKey, compare_holdout, folder_scores, held_out, subsampled
 from bko.evaluate.rows_read import Rows, bind
 from bko.evaluate.run_folder import Folder
@@ -40,19 +43,46 @@ from bko.evaluate.shared import rescore
 
 logger = logging.getLogger("bko.evaluate")
 
+EXTRA: Final[Mapping[str, tuple[Model, ...]]] = MappingProxyType(
+    dict.fromkeys(("b4-tabpfn-thin", "b4-tabpfn-empty", "b4-tabpfn-synthea"), (Model.TABPFN,))
+)
+"""The models outside the lock (`BENCH_MODELS`) each whole run's family adds to the panel: TabPFN
+for its own runs, which run whole on the second machine (ADR `research/modern-comparators`)."""
+
 ADMITTED: Final = frozenset(
     {
         *(
             suffixed(measure, model)
-            for model in PANEL
+            for model in (*PANEL, *BENCH_MODELS)
             if model not in MODELS
             for measure in (Measure.RECALL, Measure.PRECISION, Measure.AUC_PR, Measure.AUC_ROC)
         ),
-        *(suffixed(measure, model) for model in PANEL for measure in CALIBRATION_MEASURES),
+        *(
+            suffixed(measure, model)
+            for model in (*PANEL, *BENCH_MODELS)
+            for measure in CALIBRATION_MEASURES
+        ),
     }
 )
 """The augmented measures `panel` writes beyond a folder scored at `MODELS`; a panel model's ROC
 AUC only for a run that flags a cell by name."""
+
+
+def models_of(
+    run: str, runs: Mapping[str, NamedRun], base: Mapping[Model, Factory]
+) -> Mapping[Model, Factory]:
+    """The models `panel` scores `run` under: `base` less `BENCH_MODELS`, then its family's own.
+
+    The family is `run`'s own `EXTRA` entry, or else the entries of the runs it slices, as
+    `bko.evaluate.reference.reference_of` finds a run's family. Each model the family names comes
+    from `base` when `base` holds it, so a test can stand in for it, else from `BENCH_MODELS`.
+    """
+    families = {run} if run in EXTRA else wholes_of(run, runs) & EXTRA.keys()
+    extra = [model for family in sorted(families) for model in EXTRA[family]]
+    found = {model: factory for model, factory in base.items() if model not in BENCH_MODELS}
+    for model in dict.fromkeys(extra):
+        found[model] = base.get(model, BENCH_MODELS[model])
+    return found
 
 
 def admitted(key: ScoreKey) -> bool:
@@ -153,4 +183,11 @@ def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
     )
     reading.add_argument(
         "--data-dir", type=Path, default=None, help="the data root; default: the repository's"
+    )
+    reading.add_argument(
+        "--fits",
+        type=Path,
+        default=None,
+        help="the file each fit of a classifier outside the lock is recorded in; required by a"
+        " run whose family scores one, refused otherwise",
     )

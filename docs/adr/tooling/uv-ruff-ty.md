@@ -52,8 +52,9 @@ We will use:
   the Streamlit interface outside it, `video-env` and `video`, which build and run the demo
   video's environment outside the lock, `syntheval-env` and `syntheval-test`, which build and
   test SynthEval's, `sdnist-env` and `sdnist-test`, which build and test SDNist's, and
-  `arf-env` and `arf-test` and `forest-diffusion-env` and `forest-diffusion-test`, which build
-  and test the comparator arms' environments outside the lock.
+  `arf-env` and `arf-test`, `forest-diffusion-env` and `forest-diffusion-test`, `tabsyn-env` and
+  `tabsyn-test`, `cuts-env` and `cuts-test`, and `tabpfn-env` and `tabpfn-test`, which build and
+  test the comparators' environments outside the lock.
 
 ## Rationale
 

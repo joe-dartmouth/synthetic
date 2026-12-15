@@ -8,7 +8,8 @@ import io
 import json
 import logging
 import re
-from collections.abc import Mapping
+from collections.abc import Generator, Mapping
+from contextlib import contextmanager
 from pathlib import Path
 
 import pandas as pd
@@ -20,6 +21,7 @@ from bko.baselines.methods import Runner
 from bko.baselines.records import Baseline, number
 from bko.baselines.request import Request
 from bko.datasets.uci import UCI_FRAME
+from bko.evaluate import fit_log
 from bko.evaluate import panel as panel_module
 from bko.evaluate import rows as rows_module
 from bko.evaluate.__main__ import main
@@ -32,12 +34,14 @@ from bko.evaluate.classifier import (
     build_et,
     build_hgb,
     build_rf,
+    build_tabpfn,
 )
 from bko.evaluate.context import Context
 from bko.evaluate.errors import EvaluationError, IdentityError
 from bko.evaluate.experiment import Experiment, Removal
 from bko.evaluate.fill_store import StoredBaseline
-from bko.evaluate.panel import admitted
+from bko.evaluate.named_run import NamedRun
+from bko.evaluate.panel import admitted, models_of
 from bko.evaluate.rows import compare_holdout
 from bko.evaluate.rows_read import read_rows
 from bko.evaluate.run_folder import _extends, read_folder
@@ -570,3 +574,95 @@ def test_a_flagged_cell_run_passes_rows_shared_and_panel_with_its_auc_roc_rows(t
     augmented = {line.split(",")[3] for line in text.splitlines()[1:] if ",augmented," in line}
     assert {"auc-roc", "auc-roc-hgb", "auc-roc-rf", "auc-roc-et", "auc-roc-mlp"} < augmented
     assert "auc-roc-nb" in augmented
+
+
+TABPFN_PANEL: Mapping[Model, Factory] = {**FAST_PANEL, Model.TABPFN: build_hgb}
+"""`FAST_PANEL` with the boosting model standing in for TabPFN, so no tool runs."""
+
+
+@contextmanager
+def not_held(platform: str | None = None) -> Generator[str]:
+    """`fit_log.held_awake` on a host that holds nothing awake."""
+    yield "none"
+
+
+def tabpfn_family(monkeypatch) -> None:
+    """Make the run named `e1` a TabPFN family, on mains power, held awake by nothing."""
+    monkeypatch.setattr(panel_module, "EXTRA", {"e1": (Model.TABPFN,)})
+    monkeypatch.setattr(fit_log, "power", lambda: "mains")
+    monkeypatch.setattr(fit_log, "held_awake", not_held)
+
+
+def test_a_tabpfn_familys_run_is_scored_under_tabpfn(tmp_path, caplog, monkeypatch):
+    folder, store = folder_and_store(tmp_path, caplog, MIXED, MIXED_ARMS)
+    tabpfn_family(monkeypatch)
+    fits = tmp_path / "fits.jsonl"
+    argv = ["panel", "--folder", str(folder), "--rows", str(store), "--fits", str(fits)]
+    argv += ["--data-dir", str(tmp_path / "data")]
+    ctx = dataclasses.replace(rescorer(experiment=MIXED, arms=MIXED_ARMS), panel=TABPFN_PANEL)
+    out = io.StringIO()
+    with caplog.at_level(logging.INFO):
+        assert main(argv, context=ctx, out=out) == 0
+    assert " models=lr,hgb,rf,et,mlp,nb,tabpfn" in caplog.text
+    augmented = {line.split(",")[3] for line in out.getvalue().splitlines()[1:]}
+    assert {"recall-tabpfn", "auc-pr-tabpfn", "brier-tabpfn"} <= augmented
+    assert f"fits path={fits} lines=0 sha256=" in caplog.text
+
+
+def test_a_tabpfn_familys_slice_is_scored_under_tabpfn():
+    whole = NamedRun(dataclasses.replace(MIXED, holdout_seeds=(0, 1, 2, 3)))
+    part = NamedRun(dataclasses.replace(MIXED, holdout_seeds=(2, 3)))
+    runs = {"b4-tabpfn-thin": whole, "b4-tabpfn-thinb": part, "other": part}
+    stand_in = {**FAST_PANEL, Model.TABPFN: build_hgb}
+    assert list(models_of("b4-tabpfn-thinb", runs, stand_in)) == [*FAST_PANEL, Model.TABPFN]
+    assert models_of("b4-tabpfn-thinb", runs, stand_in)[Model.TABPFN] is build_hgb
+    assert models_of("b4-tabpfn-thin", runs, FAST_PANEL)[Model.TABPFN] is build_tabpfn
+    assert Model.TABPFN not in models_of("e1", runs, stand_in)
+
+
+def test_a_tabpfn_familys_run_without_fits_is_refused(tmp_path, caplog, monkeypatch):
+    folder, store = folder_and_store(tmp_path, caplog, MIXED, MIXED_ARMS)
+    tabpfn_family(monkeypatch)
+    code, _ = paneled(
+        tmp_path, folder, store, experiment=MIXED, arms=MIXED_ARMS, models=TABPFN_PANEL
+    )
+    assert code == 2
+    assert error(caplog) == "--fits is required: the models ['tabpfn'] run outside the lock"
+
+
+def test_fits_for_a_run_without_a_classifier_outside_the_lock_is_refused(tmp_path, caplog):
+    folder, store = folder_and_store(tmp_path, caplog, MIXED, MIXED_ARMS)
+    argv = ["panel", "--folder", str(folder), "--rows", str(store)]
+    argv += ["--fits", str(tmp_path / "fits.jsonl"), "--data-dir", str(tmp_path / "data")]
+    ctx = dataclasses.replace(rescorer(experiment=MIXED, arms=MIXED_ARMS), panel=TABPFN_PANEL)
+    assert main(argv, context=ctx, out=io.StringIO()) == 2
+    assert error(caplog).startswith("--fits needs a model outside the lock")
+    assert not (tmp_path / "fits.jsonl").exists()
+
+
+def test_a_tabpfn_familys_run_on_battery_is_refused(tmp_path, caplog, monkeypatch):
+    folder, store = folder_and_store(tmp_path, caplog, MIXED, MIXED_ARMS)
+    tabpfn_family(monkeypatch)
+    monkeypatch.setattr(fit_log, "power", lambda: "battery")
+    argv = ["panel", "--folder", str(folder), "--rows", str(store)]
+    argv += ["--fits", str(tmp_path / "fits.jsonl"), "--data-dir", str(tmp_path / "data")]
+    ctx = dataclasses.replace(rescorer(experiment=MIXED, arms=MIXED_ARMS), panel=TABPFN_PANEL)
+    assert main(argv, context=ctx, out=io.StringIO()) == 2
+    assert "battery" in error(caplog)
+    assert not (tmp_path / "fits.jsonl").exists()
+
+
+def test_panel_admits_tabpfns_measures_under_check_7():
+    def key(measure: Measure) -> tuple[int, str, str, str, str]:
+        return (0, "none", Source.AUGMENTED.value, measure.value, "all")
+
+    for measure in (
+        Measure.RECALL_TABPFN,
+        Measure.PRECISION_TABPFN,
+        Measure.AUC_PR_TABPFN,
+        Measure.AUC_ROC_TABPFN,
+        Measure.BRIER_TABPFN,
+        Measure.CALIBRATION_TABPFN,
+    ):
+        assert admitted(key(measure))
+    assert set(panel_module.EXTRA.values()) == {(Model.TABPFN,)}

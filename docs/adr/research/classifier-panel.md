@@ -2,7 +2,7 @@
 status: accepted
 topic: research
 created: 2026-11-05
-updated: 2026-11-22
+updated: 2026-12-14
 ---
 # A classifier panel reads recorded runs under four more models, with calibration, and no verdict
 
@@ -85,11 +85,19 @@ command, reported with no verdict.
   harness retries as the run did and logs the same `arm` line. A partial fill, at its last attempt
   or a structural one, returns its stored rows as a whole fill. `panel` also refuses a store whose
   header names another folder or `log_sha256` than `--folder`'s (`bko.evaluate.rows_read.bind`).
+- **Models outside the lock, per run family**: `bko.evaluate.classifier.BENCH_MODELS` holds
+  `tabpfn`, which `bko.evaluate.bench_classifier.BenchClassifier` scores in a child process in its
+  own environment on CUDA (ADR [`research/modern-comparators`](modern-comparators.md)). It is in
+  no default panel: `panel` adds it only for a run whose whole name `bko.evaluate.panel.EXTRA`
+  lists, a slice through its whole run's name, as `reference.REFERENCE` finds a run's reference
+  arm. Such a run's `panel` needs `--fits PATH`, a new file other than `--rows`, refused on battery
+  power and held awake as `score --fits` is, and writes one fits line per `tabpfn` fit; `--fits`
+  is refused for a run without a bench model.
 - **Strict check 7**: `panel` applies the check `rows` does (ADR
   [`research/shared-test-split-reading`](shared-test-split-reading.md)), admitting as keys the
-  folder lacks what `rows` admits, held-out keys, and the panel models' suffixed measures and the
-  calibration measures, so a folder `rows` passes also passes `panel`; any other difference exits
-  3.
+  folder lacks what `rows` admits, held-out keys, and the panel's and the bench models' suffixed
+  measures and the calibration measures, so a folder `rows` passes also passes `panel`; any other
+  difference exits 3.
 - **Threads**: `panel` runs under `threadpool_limits(limits=1)`, which bounds every thread-pool API
   threadpoolctl detects. `VECLIB_MAXIMUM_THREADS=1 OMP_NUM_THREADS=1` in the command's
   environment bound macOS Accelerate's BLAS and OpenMP from process start, which a limit set at
@@ -155,17 +163,20 @@ rescore no longer reproduces it, cannot be read.
 | A support vector classifier | Its probabilities need an internal cross-validated Platt fit, and its kernel fit grows faster than linearly in 54,177 training rows | 2026-11-05 |
 | Judging a criterion on any panel model | E1's criteria judge the regression; a seeded model's verdict would depend on its seed | 2026-11-05 |
 | Adding the panel to `score`'s default models | Every recorded run's scores would change | 2026-11-05 |
+| `tabpfn` in the default panel | A GPU-only model fails every `panel` reading on this project's Mac, and its checkpoint's licence is personal to its licensee | 2026-12-14 |
 
 ## Enforcement
 
-- Owner: `src/bko/evaluate/classifier.py` (the models, `PANEL`, `FIXED_EPOCHS`),
-  `src/bko/evaluate/utility.py` (the calibration measures), `src/bko/evaluate/panel.py` (the
-  command, `StoredBaseline` and the keys it admits), `src/bko/evaluate/run_folder.py` (check 2's
-  `models=` prefix rule, `extend_models` and `_extends`), `src/bko/evaluate/run_scores.py` (the
-  `fit` line), and `src/bko/evaluate/compare.py` with
-  `src/bko/evaluate/unjudged.py` (each model's means and contrasts)
+- Owner: `src/bko/evaluate/classifier.py` (the models, `PANEL`, `BENCH_MODELS`, `FIXED_EPOCHS`),
+  `src/bko/evaluate/bench_classifier.py` (`tabpfn`'s child process), `src/bko/evaluate/utility.py`
+  (the calibration measures), `src/bko/evaluate/panel.py` (the command, `StoredBaseline`, the keys
+  it admits and `EXTRA`), `src/bko/evaluate/run_folder.py` (check 2's `models=` prefix rule,
+  `extend_models` and `_extends`), `src/bko/evaluate/run_scores.py` (the `fit` line), and
+  `src/bko/evaluate/compare.py` with `src/bko/evaluate/unjudged.py` (each model's means and
+  contrasts)
 - Pinned by: `tests/test_evaluate_classifier.py`, `tests/test_evaluate_utility.py`,
-  `tests/test_evaluate_panel.py`, `tests/test_evaluate_compare.py`
+  `tests/test_evaluate_panel.py`, `tests/test_evaluate_compare.py`,
+  `tests/test_evaluate_bench_classifier.py`
 
 ## Reversal Conditions
 
@@ -187,3 +198,4 @@ again.
 - [A run is read beside another on the test split neither copies](shared-test-split-reading.md)
 - [A recorded run's rows are rebuilt once](rebuilt-rows-store.md)
 - [Diabetes 130 subgroup removal](diabetes-subgroup-removal-design.md)
+- [Modern comparators](modern-comparators.md)

@@ -1,10 +1,11 @@
-"""`score --fits`: one provenance line per comparator fit, and the power a bench run needs.
+"""`score --fits` and `panel --fits`: one provenance line per comparator fit, and its power.
 
 `bko.baselines.bench` passes each fit's record to `FIT_SINK` as its fill ends, a failed fit's
 too; `FitsFile` writes and syncs it at once, one JSON line per fit with `FIELDS` in order, the
 run's power reading and what holds the machine awake beside them, so a run that stops keeps every
 fit it began. `log_fits` logs the closed file's lines and sha256. A bench run refuses on battery
-power, and on macOS holds `caffeinate` for its whole length (`held_awake`). ADR
+power, and on macOS holds `caffeinate` for its whole length (`held_awake`); `recorded` does all of
+this around a reading whose classifier runs outside the lock. ADR
 `tooling/out-of-lock-comparator-arms` holds the fields.
 """
 
@@ -223,3 +224,24 @@ def log_fits(path: Path) -> None:
         return
     digest = hashlib.sha256(data).hexdigest()
     logger.info("fits path=%s lines=%d sha256=%s", path, data.count(b"\n"), digest)
+
+
+@contextmanager
+def recorded(path: Path) -> Generator[None]:
+    """Write each fit's record to a new fits file at `path` while the body runs, held awake.
+
+    The machine must be on mains power; the file's lines and sha256 are logged once it closes.
+
+    Raises:
+        EvaluationError: As `require_mains` and `held_awake`.
+        FileExistsError: If `path` exists.
+        FileNotFoundError: If its directory does not.
+    """
+    found = require_mains()
+    with held_awake() as awake, FitsFile(path, power=found, awake=awake) as fits:
+        token = bench.FIT_SINK.set(fits.add)
+        try:
+            yield
+        finally:
+            bench.FIT_SINK.reset(token)
+    log_fits(path)

@@ -38,11 +38,10 @@ functional. Derive an uncertainty interval or sensitivity bound and give a failu
 
 - Where the definition, the example and the bound are written, a `docs/` document or an ADR, is
   this unit's own first decision.
-- The works it must register in [`docs/literature.md`](../docs/literature.md), where
-  [`paper-baselines`](paper-baselines.md) has not already registered CuTS or ReTabSyn: CuTS (Vero
-  et al. 2024, [PMLR v235 vero24a](https://proceedings.mlr.press/v235/vero24a.html)) and ReTabSyn
-  (Lin 2026), each checked from its primary source. It uses the registered entries for AugMask
-  (`kim-2026`), Cai and Ye on temporal shift (`cai-2025`) and Hasny et al. on missing values
+- It uses the registered entries for CuTS (`vero-2024`) and ReTabSyn (`lin-2026`), each checked
+  from its primary source (ADR
+  [`research/modern-comparators`](../docs/adr/research/modern-comparators.md)), and those for
+  AugMask (`kim-2026`), Cai and Ye on temporal shift (`cai-2025`) and Hasny et al. on missing values
   (`hasny-2026`), and ADR
   [`research/recent-method-applicability`](../docs/adr/research/recent-method-applicability.md)
   for why none runs as an arm. CLLM is

@@ -21,6 +21,7 @@ from bko.baselines.records import Baseline, training_set
 from bko.baselines.request import Stratum
 from bko.datasets.frames import SAMPLE_WEIGHT, FrameSpec
 from bko.datasets.split import Split
+from bko.evaluate.bench_classifier import SCORED
 from bko.evaluate.classifier import MODELS, Factory, Model, probabilities
 from bko.evaluate.copies import copies
 from bko.evaluate.errors import EvaluationError
@@ -167,7 +168,8 @@ def _fitted(
 ) -> pd.Series:
     """`probabilities` of `arm`'s fit at holdout `seed`, logging a fixed-epoch model's fit.
 
-    The log line is `fit holdout=%d arm=%s model=%s n_iter=%d converged=true|false`. A model
+    The holdout and arm are `SCORED` while it fits, so a fit outside the lock names them in its
+    record. The log line is `fit holdout=%d arm=%s model=%s n_iter=%d converged=true|false`. A model
     outside `MODELS` that does not converge is refused naming the holdout and the arm; a `MODELS`
     model's refusal keeps its message.
 
@@ -185,6 +187,7 @@ def _fitted(
             "true" if converged else "false",
         )
 
+    token = SCORED.set((seed, arm))
     try:
         return probabilities(
             training, clean, factory=factory, frame=frame, model=model, on_fit=on_fit
@@ -194,6 +197,8 @@ def _fitted(
             raise
         msg = f"holdout {seed}'s {arm} arm: {exc}"
         raise EvaluationError(msg) from exc
+    finally:
+        SCORED.reset(token)
 
 
 def _replica_scores(

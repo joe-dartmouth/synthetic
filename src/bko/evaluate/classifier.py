@@ -8,7 +8,8 @@ rows hold; the regression and the perceptron also standardise measured predictor
 split on as they are. Naive Bayes bins measured predictors and reads coded ones as ordinals over
 their codebook. The fields and codebook are the frame's, which every builder requires. The weights
 reach the model only, as `class_weight="balanced"` would. Every fit runs on one OpenMP thread;
-`bko.evaluate.panel` bounds every other thread pool too.
+`bko.evaluate.panel` bounds every other thread pool too. `BENCH_MODELS` holds TabPFN, which runs
+outside the lock and joins `panel` only for the run families that name it.
 ADRs `research/e1-evaluation-protocol` and `research/classifier-panel` record why.
 """
 
@@ -36,6 +37,7 @@ from sklearn.preprocessing import KBinsDiscretizer, OneHotEncoder, OrdinalEncode
 from threadpoolctl import threadpool_limits
 
 from bko.datasets.frames import SAMPLE_WEIGHT, FrameSpec
+from bko.evaluate.bench_classifier import BenchClassifier
 from bko.evaluate.errors import EvaluationError
 
 
@@ -61,6 +63,9 @@ class Model(enum.StrEnum):
     """The multilayer perceptron, fit for exactly `MLP_EPOCHS` epochs, reported with no verdict."""
     NB = "nb"
     """The categorical naive Bayes, reported with no verdict."""
+    TABPFN = "tabpfn"
+    """TabPFN v3.5, outside the lock, scored only for the run families `bko.evaluate.panel.EXTRA`
+    names, with no verdict."""
 
 
 TREES: Final = 500
@@ -176,6 +181,24 @@ def build_nb(frame: FrameSpec) -> Pipeline:
     return Pipeline([("features", features), ("model", model)])
 
 
+def build_tabpfn(frame: FrameSpec) -> Pipeline:
+    """The unfitted TabPFN classifier: `frame`'s raw features, measured then coded, then the model.
+
+    The model runs outside the lock (`bko.evaluate.bench_classifier`), told which features are
+    coded; it reads the values as they are, with no encoding or scaling of ours.
+    """
+    features = ColumnTransformer(
+        [
+            ("measured", "passthrough", list(frame.numeric)),
+            ("coded", "passthrough", list(frame.categorical)),
+        ],
+        sparse_threshold=0.0,
+    )
+    start = len(frame.numeric)
+    coded = tuple(range(start, start + len(frame.categorical)))
+    return Pipeline([("features", features), ("model", BenchClassifier(categorical=coded))])
+
+
 def _features(frame: FrameSpec, *, scaled: bool) -> ColumnTransformer:
     """Measured predictors, standardised when `scaled`, then coded ones one-hot over their codes."""
     codes = [sorted(frame.codebook[name]) for name in frame.categorical]
@@ -203,6 +226,10 @@ PANEL: Final[Mapping[Model, Factory]] = MappingProxyType(
     }
 )
 """Every model's factory, in panel order; pass it as `models` to score the whole panel."""
+
+BENCH_MODELS: Final[Mapping[Model, Factory]] = MappingProxyType({Model.TABPFN: build_tabpfn})
+"""The models outside the lock, by model; none is in `PANEL`, and `bko.evaluate.panel.models_of`
+adds each for the run families that name it."""
 
 FIXED_EPOCHS: Final = frozenset({Model.MLP})
 """Models fit for a fixed iteration count, whose `ConvergenceWarning` is recorded, not raised."""

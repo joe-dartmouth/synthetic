@@ -16,8 +16,10 @@ The set's graph is [direct-index.md](direct-index.md).
 
 ## Why this unit exists
 
-The paper compares BKO against old and new methods, and the comparator set is split across
-[`paper-baselines`](paper-baselines.md) and its siblings. GReaT (Borisov et al. 2023) and
+The paper compares BKO against old and new methods, and the comparator set is split across this
+unit and the arms ADR [`research/modern-comparators`](../docs/adr/research/modern-comparators.md)
+and ADR [`research/tree-ensemble-comparators`](../docs/adr/research/tree-ensemble-comparators.md)
+hold. GReaT (Borisov et al. 2023) and
 REaLTabFormer (Solatorio and Dupriez 2023) fine-tune a language model on the table: the nearest
 learned counterparts of the CLLM arms, which prompt a model without fine-tuning it.
 Both run as arms because a comparison that omits the fine-tuned language-model family is
@@ -29,11 +31,13 @@ Every fit follows the comparator provenance of
 [`direct-index.md`](direct-index.md#what-every-unit-relies-on).
 
 Run GReaT (`borisov-2023`) and REaLTabFormer (`solatorio-2023`) as comparison arms on the
-development frames of [`paper-baselines`](paper-baselines.md): E6's Diabetes 130 frame at both
-removal fractions and E3's Synthea frame at 0.9, each fine-tuned only on the retained real rows of
-its cell removal. Pin implementations, base models and weights. Record training time and compute
-per fit, beside any training-time figure the primary source reports. Document the tuning budget,
-unsupported frames and short fills. Keep test outcomes out of model selection and preprocessing.
+development frames of TabSyn (ADR
+[`research/modern-comparators`](../docs/adr/research/modern-comparators.md)): E6's Diabetes 130
+frame at both removal fractions and E3's Synthea frame at 0.9, each fine-tuned only on the retained
+real rows of its cell removal. Pin implementations, base models and weights. Record training time
+and compute per fit, beside any training-time figure the primary source reports. Document the tuning
+budget, unsupported frames and short fills. Keep test outcomes out of model selection and
+preprocessing.
 
 **Findings from planning.**
 

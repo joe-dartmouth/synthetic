@@ -1,5 +1,5 @@
 .NOTPARALLEL:
-.PHONY: setup sync lint format typecheck test sizes rebased rebased-final synced check cells synthea reproduce app video-env video syntheval-env syntheval-test sdnist-env sdnist-test arf-env arf-test forest-diffusion-env forest-diffusion-test
+.PHONY: setup sync lint format typecheck test sizes rebased rebased-final synced check cells synthea reproduce app video-env video syntheval-env syntheval-test sdnist-env sdnist-test arf-env arf-test forest-diffusion-env forest-diffusion-test tabpfn-env tabpfn-test tabsyn-env tabsyn-test cuts-env cuts-test
 
 # Install the extras the gate needs from the lock (ADR tooling/uv-ruff-ty says when an extra joins
 # this line). `--locked` refuses a lock that disagrees with pyproject.toml rather than rewriting it;
@@ -166,6 +166,49 @@ forest-diffusion-env:
 forest-diffusion-test:
 	@test -x bench/forest-diffusion/.venv/bin/python || { echo "forest-diffusion-test: no bench/forest-diffusion/.venv; run make forest-diffusion-env" >&2; exit 2; }
 	uv run --no-sync python -m pytest bench/forest-diffusion/tests -q -p no:cacheprovider --no-cov
+
+# Build TabPFN's own environment in bench/tabpfn/.venv from the hashed bench/tabpfn/requirements.txt
+# (ADR research/modern-comparators). Not part of the gate; it installs outside the lock and leaves
+# uv.lock and .venv untouched. Its weights are fetched by the parent, never by the tool. The
+# interpreter flag is the environment's, not one of the project pin's homes.
+tabpfn-env:
+	uv venv --allow-existing --python 3.12 bench/tabpfn/.venv
+	uv pip sync --python bench/tabpfn/.venv/bin/python --require-hashes --only-binary :all: bench/tabpfn/requirements.txt
+
+# Score the common split with the real TabPFN through bench/tabpfn/predict.py on CUDA
+# (docs/DEVELOPMENT.md, Benchmark environments). Not part of the gate; needs make tabpfn-env, a
+# CUDA device and the pinned weights, which the test fetches into data/ if absent.
+tabpfn-test:
+	@test -x bench/tabpfn/.venv/bin/python || { echo "tabpfn-test: no bench/tabpfn/.venv; run make tabpfn-env" >&2; exit 2; }
+	uv run --no-sync python -m pytest bench/tabpfn/tests -q -p no:cacheprovider --no-cov
+
+# Build TabSyn's own environment in bench/tabsyn/.venv from the hashed bench/tabsyn/requirements.txt,
+# then clone TabSyn at the commit bench/tabsyn/upstream.lock names (ADR research/modern-comparators).
+# Not part of the gate; it installs outside the lock and leaves uv.lock and .venv untouched.
+tabsyn-env:
+	uv venv --allow-existing --python 3.12 bench/tabsyn/.venv
+	uv pip sync --python bench/tabsyn/.venv/bin/python --require-hashes --only-binary :all: bench/tabsyn/requirements.txt
+	$(call clone-upstream,tabsyn)
+
+# Fit TabSyn for real, epochs cut, on a small split through bench/tabsyn/fit.py on CUDA
+# (docs/DEVELOPMENT.md, Benchmark environments). Not part of the gate; needs make tabsyn-env.
+tabsyn-test:
+	@test -x bench/tabsyn/.venv/bin/python || { echo "tabsyn-test: no bench/tabsyn/.venv; run make tabsyn-env" >&2; exit 2; }
+	uv run --no-sync python -m pytest bench/tabsyn/tests -q -p no:cacheprovider --no-cov
+
+# Build CuTS's own environment in bench/cuts/.venv from the hashed bench/cuts/requirements.txt, then
+# clone CuTS at the commit bench/cuts/upstream.lock names (ADR research/modern-comparators). Not
+# part of the gate; it installs outside the lock and leaves uv.lock and .venv untouched.
+cuts-env:
+	uv venv --allow-existing --python 3.12 bench/cuts/.venv
+	uv pip sync --python bench/cuts/.venv/bin/python --require-hashes --only-binary :all: bench/cuts/requirements.txt
+	$(call clone-upstream,cuts)
+
+# Fit CuTS for real, epochs cut, on a small split through bench/cuts/fit.py on CUDA
+# (docs/DEVELOPMENT.md, Benchmark environments). Not part of the gate; needs make cuts-env.
+cuts-test:
+	@test -x bench/cuts/.venv/bin/python || { echo "cuts-test: no bench/cuts/.venv; run make cuts-env" >&2; exit 2; }
+	uv run --no-sync python -m pytest bench/cuts/tests -q -p no:cacheprovider --no-cov
 
 # The whole gate, ordered by what invalidates what and then by cost (docs/DEVELOPMENT.md).
 check: rebased synced lint sizes typecheck test rebased-final

@@ -26,7 +26,9 @@ less every record a `--with` folder's arms copy, to stdout (`bko.evaluate.shared
 and stores every fill of each holdout its checks pass in PATH, which must not exist
 (`bko.evaluate.rows`).
 `panel RUN --folder FOLDER --rows PATH` rescores the run in FOLDER under the classifier panel,
-with calibration, from the store at PATH that `rows` wrote, to stdout (`bko.evaluate.panel`).
+with calibration, from the store at PATH that `rows` wrote, to stdout (`bko.evaluate.panel`); a
+run whose family adds a classifier outside the lock (`bko.evaluate.panel.EXTRA`) requires
+`--fits FILE`, refused for any other run, as `score`'s is.
 `privacy RUN --rows PATH...` reads the membership attack, NNDR and DCR of RUN's stores, one per
 slice, whose folders sit under the runs root, to stdout, and logs the reading rule
 (`bko.evaluate.membership`).
@@ -94,7 +96,8 @@ including an existing call log or candidates file, a `--fills` file that exists,
 does not or that another flag names, a run with a comparator arm outside the lock and no `--fits`
 or `--fits` for a run with none, a `--fits` file that exists, whose directory does not or that
 another flag names, a `--fits` run on battery power or whose power cannot be read or that
-`caffeinate` cannot hold awake, a comparator whose child times out, crashes or breaks its event
+`caffeinate` cannot hold awake, the same of `panel --fits` for a classifier outside the lock, a
+comparator whose child times out, crashes or breaks its event
 protocol (`ToolError`), a `rows` store path that exists or whose directory does not,
 paid arms with no `--log` or `--candidates`, a direct arm with no `--candidates` or over field rows
 that nest in a chain, `--log`, `--replay`, `--resume` or `--rehearse` with no paid arm to build,

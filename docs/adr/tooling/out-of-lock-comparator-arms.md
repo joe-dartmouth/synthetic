@@ -71,8 +71,11 @@ in-lock runner, `bko.baselines.bench`, through one contract:
   has its own fit and draw timeouts in its `BenchSpec`; every tool's fit timeout is 604800 s, one
   7-day ceiling per fit.
 - **Device.** The device is fixed per arm in its `BenchSpec`, `cpu` or `cuda`; no flag sets it. A
-  `cuda` arm first runs `fit.py --probe` and raises `ToolError` when CUDA is absent. A CUDA fit
-  sets deterministic algorithms and runs under `CUBLAS_WORKSPACE_CONFIG=:4096:8` and
+  `cuda` arm first runs `fit.py --probe` and raises `ToolError` when CUDA is absent. A fit on
+  torch seeds torch, NumPy and `random` and sets deterministic algorithms with cuDNN's benchmark
+  off through `bench/common/fit_script.py`'s `deterministic`, and records the GPU's name, the
+  driver `nvidia-smi` reports, the wheel's CUDA version and torch's in its provenance file; a
+  CUDA fit runs under `CUBLAS_WORKSPACE_CONFIG=:4096:8` and
   `CUDA_VISIBLE_DEVICES=0`; its fill's sha256 holds only for the device, driver and torch wheel
   its provenance line records. A `cpu` arm runs under `CUDA_VISIBLE_DEVICES=` and its spec's
   thread caps.
@@ -152,9 +155,9 @@ it.
 
 ## Enforcement
 
-- Owner: `src/bko/baselines/bench.py`, `src/bko/baselines/bench_given.py`,
-  `src/bko/baselines/bench_files.py`, `src/bko/core/child.py`, `bench/common/session.py`,
-  `src/bko/evaluate/fit_log.py`, `src/bko/evaluate/fill_store.py`
+- Owner: `src/bko/baselines/bench.py`, `src/bko/baselines/bench_spec.py`,
+  `src/bko/baselines/bench_given.py`, `src/bko/baselines/bench_files.py`, `src/bko/core/child.py`,
+  `bench/common/session.py`, `src/bko/evaluate/fit_log.py`, `src/bko/evaluate/fill_store.py`
 - Pinned by: `tests/test_baselines_bench.py` (no credential in the child's environment, the fit
   timeout, no retry of a `ToolError`, the shortfall with partial rows, the output contract, a row
   past the split's range rejected, equal draw commands for one request, a drawn file's sha256,

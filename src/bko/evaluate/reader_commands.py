@@ -10,8 +10,11 @@ from __future__ import annotations
 import argparse
 import logging
 from collections.abc import Mapping
+from contextlib import nullcontext
 
+from bko.evaluate import fit_log
 from bko.evaluate.added_contradictions import run_added
+from bko.evaluate.classifier import BENCH_MODELS, Model
 from bko.evaluate.context import Context
 from bko.evaluate.contradictions import run as census
 from bko.evaluate.data import Data, Dataset, dataset_releases, load
@@ -20,7 +23,7 @@ from bko.evaluate.errors import EvaluationError
 from bko.evaluate.fill_store import Sources, kept_runners, read_fills
 from bko.evaluate.membership import privacy
 from bko.evaluate.named_runs import DEFAULT_RUN
-from bko.evaluate.panel import panel
+from bko.evaluate.panel import models_of, panel
 from bko.evaluate.provenance import log_versions
 from bko.evaluate.representativeness import representativeness
 from bko.evaluate.rows import creatable, store
@@ -113,21 +116,53 @@ def _rows(args: argparse.Namespace, context: Context) -> str:
 
 
 def _panel(args: argparse.Namespace, context: Context) -> str:
-    """Score the folder's run under the context's panel from its `--rows` store."""
+    """Score the folder's run under its panel from its `--rows` store, recording bench fits.
+
+    The panel is the context's, with the models outside the lock the run's family adds
+    (`models_of`); such a run records each of their fits in its `--fits` file.
+    """
     named = named_run(args.run, context)
+    models = models_of(args.run, context.runs, named.panel)
+    _refuse_fits(args, models)
     folder, rows = read_folder(args.folder), read_rows(args.rows)
     data = load(named.dataset, data_dir(args), named)
-    return panel(
-        folder,
-        rows,
-        store=args.rows,
-        run=args.run,
-        experiment=named.experiment,
-        data=data,
-        arms=named.arms,
-        models=named.panel,
-        uci=named.dataset is Dataset.UCI,
-    )
+    with nullcontext() if args.fits is None else fit_log.recorded(args.fits):
+        return panel(
+            folder,
+            rows,
+            store=args.rows,
+            run=args.run,
+            experiment=named.experiment,
+            data=data,
+            arms=named.arms,
+            models=models,
+            uci=named.dataset is Dataset.UCI,
+        )
+
+
+def _refuse_fits(args: argparse.Namespace, models: Mapping[Model, object]) -> None:
+    """Refuse `--fits` where the panel's models outside the lock do not match it, before reading.
+
+    Raises:
+        EvaluationError: If a model of `BENCH_MODELS` is scored without `--fits`, `--fits` is
+            given with none, it names the `--rows` store, or the machine is on battery or its
+            power cannot be read (`fit_log.require_mains`).
+        FileExistsError, FileNotFoundError: As `bko.evaluate.rows.creatable`.
+    """
+    benches = [str(model) for model in models if model in BENCH_MODELS]
+    if benches and args.fits is None:
+        msg = f"--fits is required: the models {benches} run outside the lock"
+        raise EvaluationError(msg)
+    if args.fits is None:
+        return
+    if not benches:
+        msg = "--fits needs a model outside the lock, which this run's family does not score"
+        raise EvaluationError(msg)
+    if args.fits.resolve() == args.rows.resolve():
+        msg = f"--fits names the --rows store, {args.fits}"
+        raise EvaluationError(msg)
+    creatable(args.fits)
+    fit_log.require_mains()
 
 
 def _privacy(args: argparse.Namespace, context: Context) -> str:
