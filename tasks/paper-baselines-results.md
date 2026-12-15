@@ -27,9 +27,12 @@ comparators only after their development results are read.
 
 - Every registered `b4-*`, `b5-*` and `b6-*` run, at one tag, each whole run on the machine its
   arm's device names: a `cpu` arm on this project's Mac or the second machine, a `cuda` arm on the
-  second machine, Linux on aarch64 with an NVIDIA GB10. Each run is `score` with `--fills` and
-  `--fits`, then `rows`, `panel`, `privacy` and `truth` over its `rows` store.
-- The Runs, Result and Read against fields of B4,
+  second machine, Linux on aarch64 with an NVIDIA GB10. Each run is `score` with `--fills`, and
+  `--fits` when it has a bench arm, then `rows`, `panel`, `privacy` and `truth` over its `rows`
+  store; a `b4-tabpfn-*` run's `panel` takes `--fits` and runs on the second machine (ADR
+  [`research/modern-comparators`](../docs/adr/research/modern-comparators.md), Decision 5).
+- The Runs, Result and Read against fields of
+  [B4](../docs/EVIDENCE.md#b4-modern-synthesis-and-prediction-comparators-on-the-diabetes-130-and-synthea-removals),
   [B5](../docs/EVIDENCE.md#b5-language-model-generators-on-the-diabetes-130-and-synthea-removals)
   and
   [B6](../docs/EVIDENCE.md#b6-tree-ensemble-generators-on-the-diabetes-130-and-synthea-removals)

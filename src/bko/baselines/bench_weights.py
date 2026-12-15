@@ -2,16 +2,26 @@
 
 Each URL is a Hugging Face file at a 40-hex revision, so the bytes behind it cannot move, and each
 sha256 is the file's: an LFS file's object id at that revision, a small file's computed from the
-revision's bytes. The parent fetches and verifies a file
-(`bko.datasets.fetch.ensure`) before the tool receives its local path, and the tool loads that path
+revision's bytes. The parent fetches and verifies a file (`present`, through
+`bko.datasets.fetch.ensure`) before the tool receives its local path, and the tool loads that path
 offline (ADR `tooling/out-of-lock-comparator-arms`).
 """
 
 from __future__ import annotations
 
+import logging
+import re
+from pathlib import Path
 from typing import Final
 
+from bko.datasets.fetch import UrlOpener, ensure
 from bko.datasets.sources import Agreement, Source
+
+
+logger = logging.getLogger(__name__)
+
+REVISION: Final = re.compile(r"/resolve/([^/]+)/")
+"""A Hugging Face file URL's revision."""
 
 
 TABPFN_3_5: Final = Source(
@@ -85,3 +95,30 @@ gives its licence as MIT (ADR `research/language-model-comparators`)."""
 
 WEIGHTS: Final[tuple[Source, ...]] = (TABPFN_3_5, *GPT2_MEDIUM)
 """Every weights pin, in the order the comparators were added."""
+
+
+def present(source: Source, root: Path, open_url: UrlOpener) -> tuple[Path, dict[str, object]]:
+    """`source` made present under `root` and verified, with its fit record's `weights` entry.
+
+    A file held under an agreement logs one INFO line naming it each time it is made present, so
+    a run's log shows the licence its weights carry.
+
+    Raises:
+        DatasetError, OSError: As `bko.datasets.fetch.ensure`.
+    """
+    if source.agreement is not None:
+        logger.info(
+            "weights source=%s file=%s licence=%r",
+            source.name,
+            source.filename,
+            source.agreement.name,
+        )
+    path = ensure(source, root, open_url=open_url)
+    revision = REVISION.search(source.url)
+    entry: dict[str, object] = {
+        "source": source.name,
+        "revision": None if revision is None else revision.group(1),
+        "file": source.filename,
+        "sha256": source.sha256,
+    }
+    return path, entry

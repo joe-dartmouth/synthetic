@@ -11,7 +11,7 @@ import json
 import os
 import subprocess
 import sys
-from collections.abc import Mapping, Sequence
+from collections.abc import Generator, Mapping, Sequence
 from pathlib import Path
 
 import numpy as np
@@ -19,12 +19,14 @@ import pandas as pd
 import pytest
 
 from bko.baselines.bench import FIT_SINK
+from bko.core.child import ChildError, ChildTimeoutError
 from bko.datasets.frames import SAMPLE_WEIGHT
 from bko.datasets.uci import UCI_FRAME
-from bko.evaluate.bench_classifier import SCORED, BenchClassifier
+from bko.evaluate.bench_classifier import SCORED, TIMEOUT_SECONDS, BenchClassifier
 from bko.evaluate.classifier import BENCH_MODELS, PANEL, Model, build_tabpfn, probabilities
 from bko.evaluate.errors import EvaluationError
 from bko.evaluate.fit_log import FIELDS, FitsFile
+from bko.evaluate.run_scores import _fitted
 from bko.evaluate.scores import CALIBRATION_MEASURES, Measure, suffixed
 from tests._baselines_fixtures import full_records
 from tests._bench_fixtures import CHILD_PROVENANCE, WEIGHTS, fits, flag, opener, weights
@@ -34,9 +36,18 @@ from tests._corpus import REPO_ROOT
 class FakeRun:
     """Stands in for `bko.core.child.run`: answers the probe, then writes P = `value` per row."""
 
-    def __init__(self, *, probe: int = 0, code: int = 0, value: float = 0.25, extra: int = 0):
+    def __init__(
+        self,
+        *,
+        probe: int = 0,
+        code: int = 0,
+        value: float = 0.25,
+        extra: int = 0,
+        provenance: bool = True,
+    ) -> None:
         self.calls: list[tuple[list[str], dict[str, str], float]] = []
         self.probe, self.code, self.value, self.extra = probe, code, value, extra
+        self.provenance = provenance
 
     def __call__(
         self, argv: Sequence[str], *, env: Mapping[str, str], timeout: float
@@ -49,7 +60,9 @@ class FakeRun:
             out = pd.DataFrame({"probability": [self.value] * rows})
             out.to_csv(flag(argv, "--out"), index=False)
             provenance = {**CHILD_PROVENANCE, "device": flag(argv, "--device")}
-            Path(flag(argv, "--provenance")).write_text(json.dumps(provenance), encoding="utf-8")
+            if self.provenance:
+                path = Path(flag(argv, "--provenance"))
+                path.write_text(json.dumps(provenance), encoding="utf-8")
         return subprocess.CompletedProcess(list(argv), self.code, "", "conditioning\n")
 
 
@@ -77,6 +90,53 @@ def classifier(tmp_path: Path, run: FakeRun, data: bytes = WEIGHTS) -> BenchClas
 X = np.array([[50.0, 1.0, 0.0, 2.0], [61.0, 0.0, 1.0, 3.0], [47.0, 1.0, 1.0, 1.0]])
 Y = np.array([1, 0, 1])
 
+pytestmark = pytest.mark.usefixtures("scored")
+
+
+@pytest.fixture
+def scored() -> Generator[None]:
+    """Each test's fits score holdout 0's `none` arm, as `bko.evaluate.run_scores` sets it."""
+    token = SCORED.set((0, "none"))
+    try:
+        yield
+    finally:
+        SCORED.reset(token)
+
+
+def test_a_fit_outside_a_scored_arm_is_refused(tmp_path):
+    run = FakeRun()
+    token = SCORED.set(None)
+    try:
+        with fits() as found, pytest.raises(EvaluationError, match="no holdout and arm"):
+            classifier(tmp_path, run).fit(X, Y).predict_proba(X)
+    finally:
+        SCORED.reset(token)
+    assert (run.calls, found) == ([], [])
+
+
+def test_an_arms_fit_names_its_holdout_and_arm(tmp_path):
+    pipeline = build_tabpfn(UCI_FRAME)
+    pipeline.set_params(
+        model__weights=weights(),
+        model__data_dir=tmp_path / "data",
+        model__root=tool_root(tmp_path),
+        model__open_url=opener(WEIGHTS),
+        model__run=FakeRun(),
+    )
+    records = full_records().assign(**{SAMPLE_WEIGHT: 1.0})
+    with fits() as found:
+        _fitted(
+            4,
+            "bko-direct",
+            records,
+            records,
+            factory=lambda _: pipeline,
+            frame=UCI_FRAME,
+            model=Model.TABPFN,
+        )
+    assert [(record["holdout"], record["arm"]) for record in found] == [(4, "bko-direct")]
+    assert SCORED.get() == (0, "none")
+
 
 def test_tabpfn_is_not_in_the_default_panel():
     assert Model.TABPFN not in PANEL
@@ -93,7 +153,7 @@ def test_importing_classifier_never_imports_tabpfn():
         [
             sys.executable,
             "-c",
-            "import sys, bko.evaluate.classifier; print('tabpfn' in sys.modules)",
+            "import sys; sys.modules['tabpfn'] = None; import bko.evaluate.classifier; print('ok')",
         ],
         cwd=REPO_ROOT,
         env=env,
@@ -103,7 +163,7 @@ def test_importing_classifier_never_imports_tabpfn():
         timeout=60,
     )
     assert result.returncode == 0, result.stderr
-    assert result.stdout.strip() == "False"
+    assert result.stdout.strip() == "ok"
 
 
 def test_unequal_sample_weights_are_refused(tmp_path):
@@ -138,7 +198,7 @@ def test_the_child_gets_no_credential_and_the_pinned_weights_path(tmp_path, monk
     assert env["HF_HUB_OFFLINE"] == "1"
     assert env["CUDA_VISIBLE_DEVICES"] == "0"
     assert env["OMP_NUM_THREADS"] == "1"
-    assert timeout == pytest.approx(604800.0)
+    assert timeout == TIMEOUT_SECONDS
 
 
 def test_a_weights_file_with_another_sha256_is_never_passed(tmp_path):
@@ -167,6 +227,64 @@ def test_a_host_without_cuda_is_refused(tmp_path):
 def test_a_broken_output_is_refused(tmp_path, run, message):
     with pytest.raises(EvaluationError, match=message):
         classifier(tmp_path, run).fit(X, Y).predict_proba(X)
+
+
+@pytest.mark.parametrize("labels", [[1, 0.5, 1], [1, 2, 0], ["1", "0", "1"]], ids=str)
+def test_labels_other_than_0_and_1_are_refused_before_any_cast(tmp_path, labels):
+    with pytest.raises(EvaluationError, match="scores a binary label"):
+        classifier(tmp_path, FakeRun()).fit(X, np.array(labels, dtype=object))
+
+
+def test_a_float_or_boolean_0_1_label_is_kept_as_integers(tmp_path):
+    model = classifier(tmp_path, FakeRun()).fit(X, np.array([1.0, 0.0, True], dtype=object))
+    assert model.y_.tolist() == [1, 0, 1]
+    assert model.y_.dtype == np.int64
+
+
+class Failing(FakeRun):
+    """A `run` whose fit raises `error` after answering the probe."""
+
+    def __init__(self, error: ChildError) -> None:
+        super().__init__()
+        self.error = error
+
+    def __call__(
+        self, argv: Sequence[str], *, env: Mapping[str, str], timeout: float
+    ) -> subprocess.CompletedProcess[str]:
+        if "--probe" in argv:
+            return super().__call__(argv, env=env, timeout=timeout)
+        raise self.error
+
+
+@pytest.mark.parametrize(
+    ("error", "tail"),
+    [
+        (ChildError("the child broke"), ""),
+        (ChildTimeoutError("ran past 1 s", seconds=1.0, stderr="epoch 3\n"), "epoch 3"),
+    ],
+    ids=["child", "timeout"],
+)
+def test_a_child_error_or_timeout_is_refused_with_its_line(tmp_path, error, tail):
+    with fits() as found, pytest.raises(EvaluationError, match=f"tabpfn: {error}"):
+        classifier(tmp_path, Failing(error)).fit(X, Y).predict_proba(X)
+    [record] = found
+    assert str(record["error"]).startswith("EvaluationError: tabpfn: ")
+    assert record["log_tail"] == tail
+
+
+def test_a_missing_environment_is_refused_before_any_child(tmp_path):
+    run = FakeRun()
+    model = classifier(tmp_path, run).fit(X, Y)
+    (tmp_path / "bench" / "tabpfn" / ".venv" / "bin" / "python").unlink()
+    with fits() as found, pytest.raises(EvaluationError, match="run make tabpfn-env"):
+        model.predict_proba(X)
+    assert run.calls == []
+    assert str(found[0]["error"]).startswith("EvaluationError: tabpfn: no ")
+
+
+def test_an_unreadable_provenance_file_is_refused(tmp_path):
+    with pytest.raises(EvaluationError, match="provenance"):
+        classifier(tmp_path, FakeRun(provenance=False)).fit(X, Y).predict_proba(X)
 
 
 def test_each_tabpfn_fit_writes_a_fits_line(tmp_path):
@@ -198,6 +316,24 @@ def test_a_failed_tabpfn_fit_writes_its_line_with_the_error(tmp_path):
     assert str(record["error"]).startswith("EvaluationError: tabpfn: its child exited")
     assert record["implementation"] is None
     assert set(FIELDS) - {"kind", "power", "awake"} <= set(record)
+
+
+@pytest.mark.parametrize(
+    ("run", "tail"),
+    [
+        (FakeRun(code=1), "conditioning"),
+        (FakeRun(probe=1), "no cuda here"),
+        (FakeRun(extra=1), "conditioning"),
+        (FakeRun(provenance=False), "conditioning"),
+    ],
+    ids=["exit", "probe", "probabilities", "provenance"],
+)
+def test_a_failed_tabpfn_fits_line_keeps_the_childs_log(tmp_path, run, tail):
+    with fits() as found, pytest.raises(EvaluationError):
+        classifier(tmp_path, run).fit(X, Y).predict_proba(X)
+    [record] = found
+    assert record["log_tail"] == tail
+    assert record["log_bytes"] == len(tail) + 1
 
 
 def test_the_pipeline_passes_raw_features_measured_then_coded(tmp_path):

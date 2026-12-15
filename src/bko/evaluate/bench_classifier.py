@@ -28,12 +28,12 @@ from sklearn.base import BaseEstimator, ClassifierMixin
 
 from bko.baselines import bench_files
 from bko.baselines.bench import CPU, CUDA, FIT_SINK, OFFLINE, bench_root
-from bko.baselines.bench_weights import TABPFN_3_5
+from bko.baselines.bench_weights import TABPFN_3_5, present
 from bko.baselines.errors import ToolError
 from bko.core.child import ChildError, child_environment, exit_status, tail, thread_caps
 from bko.core.child import run as run_child
 from bko.datasets.errors import DatasetError
-from bko.datasets.fetch import UrlOpener, default_data_dir, ensure, open_https
+from bko.datasets.fetch import UrlOpener, default_data_dir, open_https
 from bko.datasets.sources import Source
 from bko.datasets.synthea_run import CHILD_ENVIRONMENT
 from bko.evaluate.errors import EvaluationError
@@ -49,8 +49,8 @@ PROBE_SECONDS: Final = 600.0
 """The longest `predict.py --probe` may run."""
 
 SCORED: Final[ContextVar[tuple[int, str] | None]] = ContextVar("scored", default=None)
-"""The holdout and arm whose training set is being scored; set around each classifier fit
-(`bko.evaluate.run_scores`), so a fit's record names them."""
+"""The holdout and arm whose training set is being scored; set around each arm's classifier fits
+(`bko.evaluate.run_scores`), so a fit's record names them. A fit with it unset is refused."""
 
 type Run = Callable[..., CompletedProcess[str]]
 """Runs a child as `bko.core.child.run` does: `run(argv, env=..., timeout=...)`."""
@@ -69,7 +69,14 @@ class BenchClassifier(ClassifierMixin, BaseEstimator):
         root: The `bench/` directory; the checkout's when None.
         open_url: The HTTPS opener a missing weights file is fetched through.
         run: Runs the child.
+        x_: The training features `fit` kept.
+        y_: The training labels `fit` kept, each 0 or 1.
+        classes_: The labels the probabilities' columns stand for, 0 then 1.
     """
+
+    x_: npt.NDArray[np.float64]
+    y_: npt.NDArray[np.int64]
+    classes_: npt.NDArray[np.int64]
 
     def __init__(
         self,
@@ -111,42 +118,54 @@ class BenchClassifier(ClassifierMixin, BaseEstimator):
             if weights.size and not np.all(weights == weights[0]):
                 msg = f"{self.tool} is conditioned with unit weights; these weights differ"
                 raise EvaluationError(msg)
-        self.x_ = np.asarray(x, dtype="float64")
-        self.y_ = np.asarray(y).astype("int64")
-        if set(np.unique(self.y_)) - {0, 1}:
-            msg = f"{self.tool} scores a binary label; the labels are {sorted(set(self.y_))}"
+        labels = np.asarray(y)
+        found = np.unique(labels).tolist()
+        if set(found) - {0, 1}:
+            msg = f"{self.tool} scores a binary label; the labels are {found}"
             raise EvaluationError(msg)
-        self.classes_ = np.array([0, 1])
+        self.x_ = np.asarray(x, dtype="float64")
+        self.y_ = labels.astype("int64")
+        self.classes_ = np.array([0, 1], dtype="int64")
         return self
 
     def predict_proba(self, x: npt.ArrayLike) -> npt.NDArray[np.float64]:
         """Each row's P(label 0) and P(label 1), from one run of the tool.
 
         Raises:
-            EvaluationError: If the weights cannot be made present, the environment is absent or
-                sees no CUDA, the child fails or times out, or its output is not one probability
-                in [0, 1] per row.
+            EvaluationError: If `SCORED` is unset, the weights cannot be made present, the
+                environment is absent or sees no CUDA, the child fails or times out, or its output
+                is not one probability in [0, 1] per row.
         """
         test = np.asarray(x, dtype="float64")
         record: dict[str, object] = self._record()
         started = time.perf_counter()
+        logs: list[str] = []
         with tempfile.TemporaryDirectory(prefix=f"bko-{self.tool}-") as name:
             work = Path(name)
-            log = ""
             try:
-                positive, provenance, log = self._predict(test, work, record)
+                positive, provenance = self._predict(test, work, record, logs)
             except BaseException as exc:
-                _sink(record, started, log or _stderr(exc), f"{type(exc).__name__}: {exc}")
+                log = "".join([*logs, _stderr(exc)])
+                _sink(record, started, log, f"{type(exc).__name__}: {exc}")
                 raise
-            _sink({**record, **provenance}, started, log, None)
+            _sink({**record, **provenance}, started, "".join(logs), None)
         return np.column_stack([1.0 - positive, positive])
 
     def _tool_dir(self) -> Path:
         return (bench_root() if self.root is None else self.root) / self.tool
 
     def _record(self) -> dict[str, object]:
-        """The record's fields known before the child runs; its child fields null."""
-        holdout, arm = SCORED.get() or (-1, "none")
+        """The record's fields known before the child runs; its child fields null.
+
+        Raises:
+            EvaluationError: If `SCORED` is unset, so the record could not name its holdout and
+                arm.
+        """
+        scored = SCORED.get()
+        if scored is None:
+            msg = f"{self.tool}: no holdout and arm are being scored; set SCORED around the fit"
+            raise EvaluationError(msg)
+        holdout, arm = scored
         tool_dir = self._tool_dir()
         return {
             **dict.fromkeys(bench_files.CHILD_FIELDS),
@@ -168,9 +187,18 @@ class BenchClassifier(ClassifierMixin, BaseEstimator):
         }
 
     def _predict(
-        self, test: npt.NDArray[np.float64], work: Path, record: dict[str, object]
-    ) -> tuple[npt.NDArray[np.float64], dict[str, object], str]:
-        """Run the tool on the kept training arrays and `test`; its probabilities and record."""
+        self,
+        test: npt.NDArray[np.float64],
+        work: Path,
+        record: dict[str, object],
+        logs: list[str],
+    ) -> tuple[npt.NDArray[np.float64], dict[str, object]]:
+        """Run the tool on the kept training arrays and `test`; its probabilities and record.
+
+        The run's stderr, or a failed probe's, is appended to `logs` before anything else is
+        checked, so a failed fit's record keeps it; a timed-out child's is on its error
+        (`_stderr`).
+        """
         tool_dir = self._tool_dir()
         problem = bench_files.environment_problem(tool_dir, self.tool)
         if problem is not None:
@@ -182,12 +210,14 @@ class BenchClassifier(ClassifierMixin, BaseEstimator):
         if self.device == "cuda":
             probe = self._child([*python, "--probe"], env, PROBE_SECONDS)
             if probe.returncode != 0:
+                logs.append(probe.stderr)
                 msg = f"{self.tool}: the environment's torch sees no CUDA (probe "
                 msg += f"{exit_status(probe.returncode)})\n{tail(probe.stderr)}"
                 raise EvaluationError(msg)
         argv = self._argv(python, test, work, weights)
         started = time.perf_counter()
         done = self._child(argv, env, TIMEOUT_SECONDS)
+        logs.append(done.stderr)
         seconds = time.perf_counter() - started
         if done.returncode != 0:
             msg = f"{self.tool}: its child exited, {exit_status(done.returncode)}\n"
@@ -197,7 +227,7 @@ class BenchClassifier(ClassifierMixin, BaseEstimator):
             found = bench_files.provenance(work / "provenance.json", self.device, self.tool)
         except ToolError as exc:
             raise EvaluationError(str(exc)) from exc
-        return positive, {**found, "fit_seconds": seconds}, done.stderr
+        return positive, {**found, "fit_seconds": seconds}
 
     def _argv(
         self, python: list[str], test: npt.NDArray[np.float64], work: Path, weights: Path
@@ -242,13 +272,11 @@ class BenchClassifier(ClassifierMixin, BaseEstimator):
         source = self.weights
         try:
             root = default_data_dir() if self.data_dir is None else self.data_dir
-            path = ensure(source, root, open_url=self.open_url)
+            path, entry = present(source, root, self.open_url)
         except (DatasetError, OSError) as exc:
             msg = f"{self.tool}: weights {source.name} unavailable: {exc}"
             raise EvaluationError(msg) from exc
-        revision = source.url.split("/resolve/")[1].split("/")[0]
-        entry = {"source": source.name, "revision": revision, "file": source.filename}
-        record["weights"] = [{**entry, "sha256": source.sha256}]
+        record["weights"] = [entry]
         return path
 
 
@@ -260,7 +288,7 @@ def _sha256(path: Path, tool: str) -> str:
 
 
 def _stderr(error: BaseException) -> str:
-    """A timed-out child's stderr so far; empty for any other error."""
+    """A timed-out child's stderr so far; empty for any other error, whose log `logs` holds."""
     found = getattr(error.__cause__, "stderr", None)
     return found if isinstance(found, str) else ""
 

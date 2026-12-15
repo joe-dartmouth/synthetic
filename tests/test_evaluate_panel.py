@@ -14,14 +14,17 @@ from pathlib import Path
 
 import pandas as pd
 import pytest
+from sklearn.pipeline import Pipeline
 
+from bko.baselines import bench as bench_module
 from bko.baselines.errors import BaselineError, ShortfallError
 from bko.baselines.fills import CURRENT_FILL
 from bko.baselines.methods import Runner
 from bko.baselines.records import Baseline, number
 from bko.baselines.request import Request
+from bko.datasets.frames import FrameSpec
 from bko.datasets.uci import UCI_FRAME
-from bko.evaluate import fit_log
+from bko.evaluate import fit_log, reader_commands
 from bko.evaluate import panel as panel_module
 from bko.evaluate import rows as rows_module
 from bko.evaluate.__main__ import main
@@ -47,8 +50,10 @@ from bko.evaluate.rows_read import read_rows
 from bko.evaluate.run_folder import _extends, read_folder
 from bko.evaluate.scores import Measure, Scope, Score, Source
 from tests._baselines_fixtures import cell_list
+from tests._bench_fixtures import WEIGHTS, opener, weights
 from tests._evaluate_bko_fixtures import NARROW
 from tests._evaluate_fixtures import FAST_ARMS
+from tests.test_evaluate_bench_classifier import FakeRun
 from tests.test_evaluate_rows import drop_score, edit_scores
 from tests.test_evaluate_shared import edit_log, rescorer, run_folder
 
@@ -586,16 +591,23 @@ def not_held(platform: str | None = None) -> Generator[str]:
     yield "none"
 
 
-def tabpfn_family(monkeypatch) -> None:
-    """Make the run named `e1` a TabPFN family, on mains power, held awake by nothing."""
+def tabpfn_family(monkeypatch, tmp_path: Path) -> None:
+    """Make the run named `e1` a TabPFN family, on mains power, held awake by nothing.
+
+    The checkout's `bench/` is `tmp_path`'s, holding TabPFN's environment's interpreter.
+    """
     monkeypatch.setattr(panel_module, "EXTRA", {"e1": (Model.TABPFN,)})
     monkeypatch.setattr(fit_log, "power", lambda: "mains")
     monkeypatch.setattr(fit_log, "held_awake", not_held)
+    python = tmp_path / "bench" / "tabpfn" / ".venv" / "bin" / "python"
+    python.parent.mkdir(parents=True)
+    python.write_text("", encoding="utf-8")
+    monkeypatch.setattr(bench_module, "bench_root", lambda: tmp_path / "bench")
 
 
 def test_a_tabpfn_familys_run_is_scored_under_tabpfn(tmp_path, caplog, monkeypatch):
     folder, store = folder_and_store(tmp_path, caplog, MIXED, MIXED_ARMS)
-    tabpfn_family(monkeypatch)
+    tabpfn_family(monkeypatch, tmp_path)
     fits = tmp_path / "fits.jsonl"
     argv = ["panel", "--folder", str(folder), "--rows", str(store), "--fits", str(fits)]
     argv += ["--data-dir", str(tmp_path / "data")]
@@ -607,6 +619,45 @@ def test_a_tabpfn_familys_run_is_scored_under_tabpfn(tmp_path, caplog, monkeypat
     augmented = {line.split(",")[3] for line in out.getvalue().splitlines()[1:]}
     assert {"recall-tabpfn", "auc-pr-tabpfn", "brier-tabpfn"} <= augmented
     assert f"fits path={fits} lines=0 sha256=" in caplog.text
+
+
+UNIT = dataclasses.replace(MIXED, arms=("none", "smote", "bko"), comparators=("none", "smote"))
+"""`MIXED` less `class-weight`, whose weights TabPFN refuses: every arm trains on unit weights."""
+
+
+def test_a_tabpfn_familys_fits_each_write_a_fits_line(tmp_path, caplog, monkeypatch):
+    arms = {name: FAST_ARMS[name] for name in ("none", "smote")}
+    folder, store = folder_and_store(tmp_path, caplog, UNIT, arms)
+    tabpfn_family(monkeypatch, tmp_path)
+    root = tmp_path / "bench"
+    (root / "tabpfn" / "predict.py").write_text("# a fake predict.py\n", encoding="utf-8")
+    (root / "tabpfn" / "requirements.txt").write_text("tabpfn==10.3.0\n", encoding="utf-8")
+    run = FakeRun()
+
+    def tabpfn(frame: FrameSpec) -> Pipeline:
+        pipeline = build_tabpfn(frame)
+        pipeline.set_params(
+            model__weights=weights(),
+            model__data_dir=tmp_path / "data",
+            model__root=root,
+            model__open_url=opener(WEIGHTS),
+            model__run=run,
+        )
+        return pipeline
+
+    fits = tmp_path / "fits.jsonl"
+    argv = ["panel", "--folder", str(folder), "--rows", str(store), "--fits", str(fits)]
+    argv += ["--data-dir", str(tmp_path / "data")]
+    panel = {**FAST_PANEL, Model.TABPFN: tabpfn}
+    ctx = dataclasses.replace(rescorer(experiment=UNIT, arms=arms), panel=panel)
+    with caplog.at_level(logging.INFO):
+        assert main(argv, context=ctx, out=io.StringIO()) == 0
+    lines = [json.loads(text) for text in fits.read_text(encoding="utf-8").splitlines()]
+    expected = [(seed, arm) for seed in UNIT.holdout_seeds for arm in UNIT.arms]
+    assert sorted((line["holdout"], line["arm"]) for line in lines) == sorted(expected)
+    assert {line["tool"] for line in lines} == {"tabpfn"}
+    assert all(line["error"] is None for line in lines)
+    assert len(run.calls) == 2 * len(lines)
 
 
 def test_a_tabpfn_familys_slice_is_scored_under_tabpfn():
@@ -622,7 +673,7 @@ def test_a_tabpfn_familys_slice_is_scored_under_tabpfn():
 
 def test_a_tabpfn_familys_run_without_fits_is_refused(tmp_path, caplog, monkeypatch):
     folder, store = folder_and_store(tmp_path, caplog, MIXED, MIXED_ARMS)
-    tabpfn_family(monkeypatch)
+    tabpfn_family(monkeypatch, tmp_path)
     code, _ = paneled(
         tmp_path, folder, store, experiment=MIXED, arms=MIXED_ARMS, models=TABPFN_PANEL
     )
@@ -642,7 +693,7 @@ def test_fits_for_a_run_without_a_classifier_outside_the_lock_is_refused(tmp_pat
 
 def test_a_tabpfn_familys_run_on_battery_is_refused(tmp_path, caplog, monkeypatch):
     folder, store = folder_and_store(tmp_path, caplog, MIXED, MIXED_ARMS)
-    tabpfn_family(monkeypatch)
+    tabpfn_family(monkeypatch, tmp_path)
     monkeypatch.setattr(fit_log, "power", lambda: "battery")
     argv = ["panel", "--folder", str(folder), "--rows", str(store)]
     argv += ["--fits", str(tmp_path / "fits.jsonl"), "--data-dir", str(tmp_path / "data")]
@@ -650,6 +701,44 @@ def test_a_tabpfn_familys_run_on_battery_is_refused(tmp_path, caplog, monkeypatc
     assert main(argv, context=ctx, out=io.StringIO()) == 2
     assert "battery" in error(caplog)
     assert not (tmp_path / "fits.jsonl").exists()
+
+
+def fits_refusal(tmp_path: Path, caplog, folder: Path, store: Path, fits: Path) -> str:
+    """The ERROR line `panel` logs for `--fits fits` of a TabPFN family's run, which exits 2."""
+    argv = ["panel", "--folder", str(folder), "--rows", str(store)]
+    argv += ["--fits", str(fits), "--data-dir", str(tmp_path / "data")]
+    ctx = dataclasses.replace(rescorer(experiment=MIXED, arms=MIXED_ARMS), panel=TABPFN_PANEL)
+    assert main(argv, context=ctx, out=io.StringIO()) == 2
+    return error(caplog)
+
+
+def test_a_tabpfn_familys_run_without_its_environment_is_refused_before_reading(
+    tmp_path, caplog, monkeypatch
+):
+    folder, store = folder_and_store(tmp_path, caplog, MIXED, MIXED_ARMS)
+    tabpfn_family(monkeypatch, tmp_path)
+    (tmp_path / "bench" / "tabpfn" / ".venv" / "bin" / "python").unlink()
+    monkeypatch.setattr(reader_commands, "read_folder", lambda _: pytest.fail("read the folder"))
+    found = fits_refusal(tmp_path, caplog, folder, store, tmp_path / "fits.jsonl")
+    assert found.startswith("tabpfn: no ")
+    assert found.endswith("; run make tabpfn-env")
+    assert not (tmp_path / "fits.jsonl").exists()
+
+
+def test_fits_naming_the_rows_store_is_refused(tmp_path, caplog, monkeypatch):
+    folder, store = folder_and_store(tmp_path, caplog, MIXED, MIXED_ARMS)
+    tabpfn_family(monkeypatch, tmp_path)
+    found = fits_refusal(tmp_path, caplog, folder, store, store)
+    assert found == f"--fits names the --rows store, {store}"
+
+
+def test_an_existing_fits_file_is_refused(tmp_path, caplog, monkeypatch):
+    folder, store = folder_and_store(tmp_path, caplog, MIXED, MIXED_ARMS)
+    tabpfn_family(monkeypatch, tmp_path)
+    fits = tmp_path / "fits.jsonl"
+    fits.write_text("kept\n", encoding="utf-8")
+    assert "fits.jsonl" in fits_refusal(tmp_path, caplog, folder, store, fits)
+    assert fits.read_text(encoding="utf-8") == "kept\n"
 
 
 def test_panel_admits_tabpfns_measures_under_check_7():

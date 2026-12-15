@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import NoReturn
 
 import pytest
@@ -12,7 +13,7 @@ from bko.gaps.contradictions import is_a_pairs
 from bko.gaps.scope import load_scope
 from bko.ontology.frames import DIABETES_FIELD_ROWS, DIABETES_FRAME
 from bko.ontology.mapping import RELEASES
-from bko.ontology.schema import AtLeast, Codes, FieldMapping
+from bko.ontology.schema import AtLeast, Clause, Codes, FieldMapping
 
 
 def _lines(found: dict[str, object], key: str) -> tuple[str, ...]:
@@ -38,7 +39,7 @@ def test_constraints_name_only_mapped_fields_and_pinned_pairs():
     assert "A1Cresult in {0, 1, 2, 3}" in _lines(found, "row_constraints")
 
 
-def test_no_constraint_reads_a_record_or_the_label_rate():
+def test_a_measured_field_takes_its_range_and_a_concepts_rows_join_by_or():
     rows = (
         FieldMapping(
             when=(Codes("sex", frozenset({1})), AtLeast("age", 60.0)),
@@ -68,9 +69,30 @@ def test_no_constraint_reads_a_record_or_the_label_rate():
     assert _lines(found, "implications") == (
         "((sex == 1 AND age >= 60.0) OR (A1Cresult in {2, 3})) IMPLIES max_glu_serum == 3",
     )
-    text = repr(found)
-    assert "target" not in text
-    assert "rate" not in text
+
+
+def _row(*when: Clause, concept: str = "MONDO:1") -> FieldMapping:
+    return FieldMapping(when=when, concept=concept, label="t", source="test", limits="none")
+
+
+def test_a_mapped_label_is_held_to_its_codes():
+    label = DIABETES_FRAME.label
+    found = dict(constraints((_row(Codes(label, frozenset({1}))),), (), DIABETES_FRAME))
+    codes = ", ".join(map(str, DIABETES_FRAME.label_codes))
+    assert _lines(found, "row_constraints") == (f"{label} in {{{codes}}}",)
+
+
+@dataclass(frozen=True)
+class Unspoken:
+    """A clause kind CuTS's syntax has no form for."""
+
+    field: str
+
+
+def test_a_clause_without_cuts_syntax_is_refused():
+    rows = (_row(Codes("sex", frozenset({1}))), _row(Unspoken("sex"), concept="MONDO:2"))  # ty: ignore[invalid-argument-type]
+    with pytest.raises(TypeError, match="no CuTS syntax"):
+        constraints(rows, (("MONDO:1", "MONDO:2"),), DIABETES_FRAME)
 
 
 def test_an_unmapped_pair_or_a_foreign_field_is_refused():

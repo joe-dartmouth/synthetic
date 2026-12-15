@@ -2,11 +2,16 @@
 
 from __future__ import annotations
 
+import logging
 import re
+from dataclasses import replace
 
 import pytest
 
-from bko.baselines.bench_weights import GPT2_MEDIUM, TABPFN_3_5, WEIGHTS
+from bko.baselines.bench_weights import GPT2_MEDIUM, TABPFN_3_5, WEIGHTS, present
+from bko.datasets.sources import Agreement
+from tests._bench_fixtures import WEIGHTS as DATA
+from tests._bench_fixtures import opener, weights
 
 
 URL = re.compile(r"https://huggingface\.co/[\w.-]+/[\w.-]+/resolve/([0-9a-f]{40})/(.+)")
@@ -42,6 +47,33 @@ def test_tabpfn_keeps_its_published_file_name_and_its_licence():
 
 def test_pins_are_unique():
     assert len({source.name for source in WEIGHTS}) == len(WEIGHTS)
+
+
+def test_a_present_file_carries_its_record_entry(tmp_path):
+    path, entry = present(weights(), tmp_path, opener(DATA))
+    assert path.read_bytes() == DATA
+    assert entry == {
+        "source": "fake-weights",
+        "revision": "0123abcd",
+        "file": "model.bin",
+        "sha256": weights().sha256,
+    }
+
+
+def test_a_url_without_a_revision_records_none(tmp_path):
+    source = replace(weights(), url="https://example.org/model.bin")
+    _, entry = present(source, tmp_path, opener(DATA))
+    assert entry["revision"] is None
+
+
+def test_a_licensed_file_logs_its_licence(tmp_path, caplog):
+    source = replace(weights(), agreement=Agreement("A Licence v1"))
+    with caplog.at_level(logging.INFO, logger="bko.baselines.bench_weights"):
+        present(source, tmp_path, opener(DATA))
+        present(weights(), tmp_path / "other", opener(DATA))
+    assert [record.getMessage() for record in caplog.records] == [
+        "weights source=fake-weights file=model.bin licence='A Licence v1'"
+    ]
 
 
 GPT2_MEDIUM_FILES = {

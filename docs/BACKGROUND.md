@@ -318,7 +318,16 @@ The plan's arms differ in what decides a new record's content.
   CART and the Bayesian network draw rows and keep those that land in a stratum still short of its
   quota (ADR
   [`research/baseline-augmentation-design`](adr/research/baseline-augmentation-design.md)). CART and
-  the Bayesian network copy each value from a donor row in a leaf or bin.
+  the Bayesian network copy each value from a donor row in a leaf or bin. ARF and ForestDiffusion,
+  tree ensembles run outside the lock at their authors' defaults, fill the same way (ADR
+  [`research/tree-ensemble-comparators`](adr/research/tree-ensemble-comparators.md)), as does
+  TabSyn, a diffusion model trained in a VAE's latent space (ADR
+  [`research/modern-comparators`](adr/research/modern-comparators.md)).
+- **A joint model fine-tuned on constraints.** CuTS fits a joint model on the training split, then
+  fine-tunes it toward K's constraints: each mapped field's codes or plausible range, and each
+  `is_a` pair of mapped concepts as an implication. It samples each stratum by rejection under the
+  stratum's conditions, so what K states binds and the rest of a record comes from the model (ADR
+  [`research/modern-comparators`](adr/research/modern-comparators.md)).
 - **Whole-record resampling.** The label bootstrap copies a training record of the stratum's label
   and age band into the cell with its sex set, so every within-record association survives; only
   the cell's sex is rewritten (ADR

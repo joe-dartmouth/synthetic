@@ -105,9 +105,13 @@ def _arm_scores(  # ruff: ignore[too-many-arguments]  (the share error beside th
             seed, name, training, clean, factory=models[model], frame=frame, model=model
         )
         if shift_counts is not None:
-            held, folds = out_of_fold(
-                training, factory=models[model], frame=frame, model=model, seed=seed
-            )
+            token = SCORED.set((seed, name))
+            try:
+                held, folds = out_of_fold(
+                    training, factory=models[model], frame=frame, model=model, seed=seed
+                )
+            finally:
+                SCORED.reset(token)
             fitted = shifted(
                 fitted,
                 held,

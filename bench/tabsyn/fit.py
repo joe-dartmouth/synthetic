@@ -3,29 +3,31 @@
 TabSyn comes from `amazon-science/tabsyn` at the commit `upstream.lock` names, cloned into
 `upstream/` by `make tabsyn-env`. Its scripts read `data/<name>/` and write their checkpoints
 beside their own sources, so `fit.py` copies `tabsyn/`, `src/` and `utils_train.py` into the work
-directory and runs there; the checkout stays clean. As upstream's `process_dataset.py` does, the
-training split gives a selection split, a seeded tenth carved from it and drawn again until the
-rest holds every category; the VAE keeps its best model on that tenth, and both models train on
-the rest. The VAE runs, then the diffusion model, at the spec's epochs, the authors' own
-(`vae_epochs`, `diffusion_epochs`), and each draw takes the spec's `steps`.
+directory and runs there, its inputs read and its paths resolved first; the checkout stays clean.
+As upstream's `process_dataset.py` does, the training split gives a selection split, a seeded
+tenth carved from it and drawn again until the rest holds every category; the VAE keeps its best
+model on that tenth, and both models train on the rest. The VAE runs, then the diffusion model,
+at the spec's epochs, the authors' own (`vae_epochs`, `diffusion_epochs`), and each draw takes
+the spec's `steps`.
 
 What `fit.py` changes of the run, each named in the provenance file's `implementation`:
 `zero/` stands in for `libzero`, which needs Python below 3.12, for the four calls upstream's
 `src` imports it for; `ReduceLROnPlateau` drops `verbose`, which torch no longer takes; each
-`DataLoader` runs with no worker processes; `tqdm`'s bars are silent, the per-epoch lines kept;
-and the epoch loops stop at the spec's epochs. Categorical values and the label are passed as
-strings, as upstream's datasets hold them. It imports no `bko` (ADR
-`tooling/out-of-lock-comparator-arms`; ADR `research/modern-comparators`).
+`DataLoader` runs with no worker processes; `tqdm`'s bars are silent, the VAE's per-epoch lines
+kept and the diffusion's loss written every `EVERY` epochs; the epoch loops stop at the spec's
+epochs; and the selection split above stands in for upstream's test split (`CHANGES`).
+Categorical values and the label are passed as strings, as upstream's datasets hold them. It
+imports no `bko` (ADR `tooling/out-of-lock-comparator-arms`; ADR `research/modern-comparators`).
 """
 
 from __future__ import annotations
 
 import builtins
 import importlib
+import itertools
 import json
 import os
 import shutil
-import subprocess  # ruff: ignore[suspicious-subprocess-import]
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -36,9 +38,6 @@ HERE = Path(__file__).resolve().parent
 UPSTREAM = HERE / "upstream"
 NO_CUDA = 1
 """`--probe`'s exit status when torch sees no CUDA device."""
-
-DERIVED = ":(exclude,glob)**/__pycache__/**"
-"""The bytecode Python writes beside the upstream sources it imports, which `_commit` ignores."""
 
 SOURCES = ("tabsyn", "src", "utils_train.py")
 """What `fit.py` copies of the checkout into the work directory and imports from there."""
@@ -52,10 +51,15 @@ ATTEMPTS = 1000
 NAME = "frame"
 """The dataset name upstream's scripts read `data/<name>/` and write `ckpt/<name>/` under."""
 
+EVERY = 100
+"""How many diffusion epochs pass between two progress lines; the first and last are written too."""
+
 CHANGES = (
-    "zero shim, ReduceLROnPlateau without verbose, DataLoader num_workers=0, tqdm silent, "
-    "epochs from parameters"
+    "zero shim, ReduceLROnPlateau without verbose, DataLoader num_workers=0, "
+    "tqdm bars silent with diffusion progress lines, epochs from parameters, "
+    "seeded selection split from the training rows"
 )
+"""Each departure from the published run, as the provenance file's `implementation` names it."""
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -65,38 +69,40 @@ def main(argv: list[str] | None = None) -> int:
     args = fit_script.parser(__doc__).parse_args(argv)
     torch = importlib.import_module("torch")
     if args.probe:
-        return 0 if torch.cuda.is_available() else NO_CUDA
-    commit = _commit()
-    code = Path(args.work).resolve() / "tabsyn"
-    _copy(code)
-    sys.path[:0] = [str(HERE), str(code)]
-    os.chdir(code)
-    session = importlib.import_module("session")
+        return 0 if fit_script.cuda_seen(torch, "tabsyn") else NO_CUDA
+    commit = fit_script.upstream_commit(HERE, "tabsyn")
     np = importlib.import_module("numpy")
     pd = importlib.import_module("pandas")
     schema = json.loads(Path(args.schema).read_text(encoding="utf-8"))
     parameters = json.loads(Path(args.parameters).read_text(encoding="utf-8"))["parameters"]
     train = pd.read_csv(args.train).loc[:, [column["name"] for column in schema["columns"]]]
+    provenance = Path(args.provenance).resolve()
+    code = Path(args.work).resolve() / "tabsyn"
+    _copy(code)
+    sys.path[:0] = [str(HERE), str(code)]
+    os.chdir(code)
+    session = importlib.import_module("session")
     columns = _write_data(schema, train, args.seed, code / "data" / NAME, np)
-    fit_script.deterministic(torch, args.seed)
+    fit_script.deterministic(torch, np, args.seed)
     device = args.device
     model: dict[str, Any] = {}
 
     def fit() -> None:
-        vae = _patched("tabsyn.vae.main", parameters["vae_epochs"], torch)
+        vae = _patched("tabsyn.vae.main", parameters["vae_epochs"], torch, 0)
         vae.main(
             SimpleNamespace(dataname=NAME, max_beta=1e-2, min_beta=1e-5, lambd=0.7, device=device)
         )
-        diffusion = _patched("tabsyn.main", parameters["diffusion_epochs"], torch)
+        diffusion = _patched("tabsyn.main", parameters["diffusion_epochs"], torch, EVERY)
         diffusion.main(SimpleNamespace(dataname=NAME, device=device))
         model.update(_loaded(device, torch))
+        _progress("fitted")
 
     def draw(rows: int, out: Path) -> None:
         frame = _drawn(model, rows, parameters["steps"], device, torch) if rows else None
         _written(frame, schema, columns, out, pd)
 
     fit_script.write_provenance(
-        Path(args.provenance),
+        provenance,
         device=device,
         implementation=f"TabSyn {commit}, {CHANGES}",
         packages=("torch", "numpy", "pandas", "scikit-learn", "scipy", "category-encoders"),
@@ -161,23 +167,28 @@ def _write_data(schema: dict[str, Any], train: Any, seed: int, folder: Path, np:
 
 
 def _selection(train: Any, coded: list[str], seed: int, np: Any) -> tuple[Any, Any]:
-    """The selection rows and the rest, the rest holding every value of each `coded` column."""
+    """The selection rows and the rest, the rest holding every value of each `coded` column.
+
+    A missing value is not a value here, so a column with one compares by the values it holds.
+    """
     size = max(1, round(SELECTION * len(train)))
     for attempt in range(ATTEMPTS):
         order = np.random.default_rng([seed, attempt]).permutation(len(train))
         selection, kept = train.iloc[order[:size]], train.iloc[order[size:]]
-        if all(set(kept[name]) == set(train[name]) for name in coded):
+        if all(set(kept[name].dropna()) == set(train[name].dropna()) for name in coded):
             return selection, kept
     msg = f"no selection split of {ATTEMPTS} leaves every code in the training rows"
     raise SystemExit(msg)
 
 
-def _patched(name: str, epochs: int, torch: Any) -> Any:
+def _patched(name: str, epochs: int, torch: Any, every: int) -> Any:
     """Upstream's module `name`, its loop, scheduler, loader and bars changed as the docstring says.
 
     The module's own `range` is replaced by one that stops at `epochs`, so the epoch loop, its
-    only call of `range`, runs at most `epochs` times.
+    only call of `range`, runs at most `epochs` times; a stderr line says so. Its bar writes the
+    last loss every `every` epochs, or never when `every` is 0 (`_quiet`).
     """
+    _progress(f"{name}: training, at most {epochs} epochs")
     module = importlib.import_module(name)
     loader = torch.utils.data.DataLoader
     plateau = torch.optim.lr_scheduler.ReduceLROnPlateau
@@ -196,24 +207,37 @@ def _patched(name: str, epochs: int, torch: Any) -> Any:
     module.range = capped
     module.ReduceLROnPlateau = scheduler
     module.DataLoader = data_loader
-    module.tqdm = _Quiet
+    module.tqdm = _quiet(name, epochs, every)
     return module
 
 
-class _Quiet:
-    """`tqdm` without its bar: iterates its iterable and ignores the descriptions it is given."""
+def _quiet(name: str, epochs: int, every: int) -> type:
+    """`tqdm` without its bar, one bar per epoch, writing the last postfix every `every` epochs.
 
-    def __init__(self, iterable: Any, **_: Any) -> None:
-        self.iterable = iterable
+    The first epoch's and the `epochs`th's are written too; `every` 0 writes none.
+    """
+    passes = itertools.count(1)
 
-    def __iter__(self) -> Any:
-        return iter(self.iterable)
+    class Quiet:
+        def __init__(self, iterable: Any, **_: Any) -> None:
+            self.iterable = iterable
+            self.postfix: dict[str, Any] = {}
 
-    def set_description(self, *_: Any, **__: Any) -> None:
-        """Ignore the bar's description."""
+        def __iter__(self) -> Any:
+            yield from self.iterable
+            done = next(passes)
+            if every and (done == 1 or done % every == 0 or done == epochs):
+                shown = ", ".join(f"{key} {value}" for key, value in self.postfix.items())
+                _progress(f"{name}: epoch {done} of at most {epochs}, {shown}")
 
-    def set_postfix(self, *_: Any, **__: Any) -> None:
-        """Ignore the bar's postfix."""
+        def set_description(self, *_: Any, **__: Any) -> None:
+            """Ignore the bar's description."""
+
+        def set_postfix(self, values: dict[str, Any] | None = None, **more: Any) -> None:
+            """Keep the bar's postfix for the next progress line."""
+            self.postfix = {**(values or {}), **more}
+
+    return Quiet
 
 
 def _loaded(device: str, torch: Any) -> dict[str, Any]:
@@ -272,32 +296,9 @@ def _written(frame: Any, schema: dict[str, Any], columns: list[str], out: Path, 
     frame.to_csv(out, index=False)
 
 
-def _commit() -> str:
-    """The upstream checkout's commit, refused unless it is `upstream.lock`'s and the tree clean."""
-    url, commit = (HERE / "upstream.lock").read_text(encoding="utf-8").split()
-    head = _git("rev-parse", "HEAD")
-    if head != commit:
-        msg = f"{UPSTREAM} is at {head}, not {commit}; run make tabsyn-env"
-        raise SystemExit(msg)
-    changed = _git("status", "--porcelain", "--untracked-files=all", "--", ".", DERIVED)
-    if changed:
-        msg = f"{UPSTREAM} holds files its commit does not:\n{changed}\nrun make tabsyn-env"
-        raise SystemExit(msg)
-    return f"{url}@{commit}"
-
-
-def _git(*argv: str) -> str:
-    """`git -C upstream <argv>`'s stripped stdout; its failure ends the script."""
-    done = subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true]
-        ["git", "-C", str(UPSTREAM), *argv],  # ruff: ignore[start-process-with-partial-path]
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if done.returncode != 0:
-        msg = f"git -C {UPSTREAM} {' '.join(argv)} exited {done.returncode}: {done.stderr}"
-        raise SystemExit(msg)
-    return done.stdout.strip()
+def _progress(line: str) -> None:
+    """Write `line` to stderr through `fit_script.progress`; `main` puts it on `sys.path`."""
+    importlib.import_module("fit_script").progress("tabsyn", line)
 
 
 if __name__ == "__main__":

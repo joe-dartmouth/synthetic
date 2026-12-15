@@ -2,7 +2,7 @@
 status: accepted
 topic: research
 created: 2026-12-14
-updated: 2026-12-14
+updated: 2026-12-15
 ---
 # TabSyn and CuTS are comparator arms outside the lock, TabPFN a classifier for its run families, and ReTabSyn does not run
 
@@ -71,8 +71,54 @@ NVIDIA GB10, runs them.
 
 **Pilot measurements.** The tier rule of ADR
 [`research/tree-ensemble-comparators`](tree-ensemble-comparators.md), Decision 7, reads each
-tool's seconds `s` on E6 thin holdout 0 (`e12-thin`). TabSyn's, CuTS's and TabPFN's pilots: not
-yet measured.
+tool's seconds `s`, the pilot's elapsed seconds, on E6 thin holdout 0 (`e12-thin`). A generator's
+pilot started its `bench/<tool>/fit.py` through the runner on holdout 0's retained rows and drew
+that holdout's fill; TabPFN's was one `bench/tabpfn/predict.py` run conditioned on holdout 0's
+`none` training set, the kept rows with unit weights, scoring its test split. The script that
+drove the pilots is not in the repository. They ran on 2026-12-15 (UTC) on a second machine,
+Linux on aarch64 with an NVIDIA GB10, one pilot at a time, each fit capped at 7200 s. The
+preflight read the machine's driver 580.196.07, CUDA 13.0, 20 cores and 121 GB of memory, the
+device facts this paragraph gives TabSyn's and CuTS's pilots, whose capped fits' records hold no
+torch, GPU or driver; TabPFN's fit records name its torch build, `2.14.1+cu130`. TabSyn's pilot
+ran at the branch's commit `3571140`, the rest at `f3d9a85`, each kept at `refs/pull/181/head`
+after its squash merge; the two differ only in TabPFN's environment. The environments' builds
+and their bench tests, `make tabsyn-test`, `make cuts-test` and `make tabpfn-test`, each passed
+there first. Peer load is the load average and another project's GPU process, with the GPU's
+utilisation, when each pilot started:
+
+| Tool | Frame | Peer load | Fit seconds | Elapsed seconds | Result | Tier |
+|---|---|---|---|---|---|---|
+| `tabsyn` | `e12-thin` | 1.72, 1.94, 1.77; 18,307 MiB, 96 % | over 2 h | 7202.1 | capped in the VAE at epoch 3142 of 4000 | 10 holdouts, 5 slices |
+| `cuts` | `e12-thin` | 1.59, 1.92, 1.97; 18,655 MiB, 96 % | over 2 h | 7202.5 | capped during the fit; no phase is recorded | 10 holdouts, 5 slices |
+| `tabpfn` | `e12-thin` | 2.08, 2.04, 2.01; 18,655 MiB, 96 % | 165.93 | 169.1 | 13,856 probabilities, AUC-ROC 0.5649 | 100 holdouts, 10 slices |
+| `tabpfn` | `e13-controls` | 2.09, 2.04, 2.01; 18,655 MiB, 96 % | 11.01 | 13.4 | 197 probabilities, AUC-ROC 0.8599 | TabPFN's |
+
+TabSyn trained on 54,177 rows for a quota of 1,250 in `6-7/male/1`; its tool log's last line is
+VAE epoch 3142, so its diffusion had not started at the cap. CuTS's tool log holds one line,
+"cuts: fitting the base model, then fine-tuning on K's program", so no step count is recorded.
+Each capped fit's runner stopped it with a tool error (exit 3). Neither generator's
+`e13-controls` pilot ran, since its E6 thin fit did not finish. Each holdout fits TabPFN three
+times, on `none`'s, `real`'s and `bko-direct`'s training sets, so its `s` is about three times
+the pilot's 169.1 s and `100*s` about 14 h, within 48 h; two more runs on the same training set at
+seed 0, at 167.9 s and 168.6 s, wrote probabilities with the same sha256,
+`e872235c374ecb808c127ca23a967cdaadc02869e65d43031a6be3446293822d`; TabSyn's and CuTS's same-seed
+tests (`test_the_same_seed_gives_equal_rows_on_this_device`) passed on the bench fixture. Each
+tool's tier holds on all of its frames, since the rule reads the E6 thin pilot alone. No frame is
+recorded unsupported for any of the three.
+
+The scripts the pilots ran differ from the branch's in what they write to stderr, where they keep
+shared code, and one refusal; no fit, draw or prediction of a valid input changes. `bench/common/fit_script.py`
+holds the upstream commit check the three cloned tools' scripts held (`upstream_commit`), takes
+NumPy as a parameter of `deterministic`, writes why `nvidia-smi` or CUDA could not be read
+(`driver`, `cuda_seen`), and writes progress lines (`progress`). `bench/tabsyn/fit.py` reads its
+inputs and resolves its provenance path before it changes directory, writes a line as each model
+starts and the diffusion's loss every 100 epochs, compares a selection split's codes without
+missing values, which a loaded frame's coded columns never hold (its codebook check refuses them),
+and names every departure in `CHANGES`, so its provenance's `implementation` reads longer than
+the pilot's. `bench/cuts/fit.py` passes upstream's `verbose`, which only prints, writes a line as
+each phase starts and on a short rejection draw, and refuses a categorical code that is not a
+whole number. `bench/tabpfn/predict.py` writes its provenance file before the fit rather than
+after it, and a line as it loads, fits and predicts.
 
 ## Decision Drivers
 
@@ -100,7 +146,8 @@ as a classifier** for the run families `bko.evaluate.panel.EXTRA` names, and **n
    `bench/tabsyn/fit.py` departs from the published code in these ways, each named in the
    provenance file's `implementation`: the four `libzero` calls come from `bench/tabsyn/zero/`;
    both `ReduceLROnPlateau` calls lose `verbose`; each `DataLoader` runs with no worker
-   processes; the progress bars are silent; and the selection split the VAE reads as its test
+   processes; the progress bars are silent, the diffusion's loss written every 100 epochs; the
+   epoch loops stop at the spec's epochs; and the selection split the VAE reads as its test
    arrays is a seeded tenth carved from the retained training rows, drawn again until the rest
    holds every category, as upstream's `process_dataset.py` draws again, so no test row is read.
    It copies upstream's sources into the fit's work directory, so the checkout stays clean.
@@ -109,7 +156,10 @@ as a classifier** for the run families `bko.evaluate.panel.EXTRA` names, and **n
    `base_model_epochs` 2000 and `finetuning_epochs` 200. `bench/cuts/fit.py` builds the frame as
    a dataset of upstream's `BaseDataset` from `schema.json`, as the built-in ones are built, and
    sets what `CuTS.__init__` sets but for the table look-up. Device `cuda`, draw timeout 3600 s,
-   on E6's Diabetes 130 frame alone.
+   on E6's Diabetes 130 frame alone. A draw for `b4-cuts-empty`'s removed cell, which the fit saw
+   no row of, may run its rejection sampler past the draw timeout; no pilot measured one. Under
+   `attempts=1` such a draw stops the run with a tool error, its fit's line in the run's
+   `fits.jsonl` holding the error, and the results unit records it.
 3. **CuTS's program is K.** `bko.baselines.cuts_constraints.constraints` writes, into the spec's
    parameters, one row constraint per field a mapping row names, holding it to its codebook or
    plausible range, and one implication per `is_a` pair of mapped concepts in the pinned releases,
@@ -127,20 +177,29 @@ as a classifier** for the run families `bko.evaluate.panel.EXTRA` names, and **n
    stratum.
 5. **TabPFN** as `tabpfn==10.3.0` with `bko.baselines.bench_weights.TABPFN_3_5`, fetched from the
    public pinned revision into `data/` under its published file name and verified by size and
-   sha256, then passed to `bench/tabpfn/predict.py` as a local path. It is conditioned on every
+   sha256, then passed to `bench/tabpfn/predict.py` as a local path; each time the file is made
+   present, an INFO line names its licence (`bench_weights.present`). It is conditioned on every
    row of each arm's training set with unit weights, with no subsample, and refuses unequal
-   weights. It is the `Model` `tabpfn` behind `bko.evaluate.bench_classifier.BenchClassifier`,
-   never in the default `PANEL` and never in the app: `panel` adds it for the runs `panel.EXTRA`
-   names, `b4-tabpfn-thin`, `b4-tabpfn-empty` and `b4-tabpfn-synthea`, with arms `none`, `real`
-   and `bko-direct`, and each of those runs whole (`score`, `rows`, `panel --fits`) on the second
-   machine.
+   weights. One configuration departs from the package's defaults: `--categorical` passes the
+   coded features' positions, from the frame's codebook, as `categorical_features_indices`, in
+   place of the package's own type inference. It is the `Model` `tabpfn` behind
+   `bko.evaluate.bench_classifier.BenchClassifier`, never in the default `PANEL` and never in the
+   app: `panel` adds it for the runs `panel.EXTRA` names, `b4-tabpfn-thin`, `b4-tabpfn-empty`
+   and `b4-tabpfn-synthea` (`runs_comparators.CLASSIFIER_FAMILIES`), with arms `none`, `real`
+   and `bko-direct`, and their slices; each run, whole or a slice, runs `score`, `rows` and
+   `panel --fits` on the second machine.
 6. **ReTabSyn does not run.** Its repository grants no licence, and its pre-training script imports
    a module the repository lacks; a reimplementation would be this project's reading of the
    method.
 7. **No tuning, and the tier rule.** Each tool runs at the configuration above, with no search and
    no test split read. Holdouts follow the tier rule of ADR
    [`research/tree-ensemble-comparators`](tree-ensemble-comparators.md), Decision 7, from each
-   tool's pilot, with its 604800 s fit ceiling and `attempts=1`.
+   tool's pilot, with its 604800 s fit ceiling and `attempts=1`. By the pilots, `tabsyn` and
+   `cuts` take holdouts 0 to 9 in 5 slices and `tabpfn` 100 holdouts in 10, as
+   `bko.evaluate.runs_comparators.COMPARATOR_RUNS` registers them: `b4-tabsyn-thin`,
+   `b4-tabsyn-empty` and `b4-tabsyn-synthea`, `b4-cuts-thin` and `b4-cuts-empty`, and
+   `b4-tabpfn-thin`, `b4-tabpfn-empty` and `b4-tabpfn-synthea` (`classifier_runs`), each
+   sliced, with `bko-direct` as their privacy reference arm.
 8. **Environments and device.** Each is Python 3.12 from a hashed `requirements.txt` pinning
    `torch==2.14.1`, whose Linux wheels are CUDA 13 builds. Each fit seeds torch, NumPy and
    `random`, turns deterministic algorithms on and cuDNN's benchmark off, and records the GPU,
@@ -195,16 +254,20 @@ The ReTabSyn row of the comparator set is a record, not a result.
 
 - Owner: `src/bko/baselines/bench_spec.py` (`BENCH`), `src/bko/baselines/cuts_constraints.py`,
   `src/bko/baselines/bench_weights.py`, `src/bko/evaluate/bench_classifier.py`,
-  `src/bko/evaluate/panel.py` (`EXTRA`), `bench/tabsyn/fit.py`, `bench/cuts/fit.py`,
-  `bench/tabpfn/predict.py`
+  `src/bko/evaluate/panel.py` (`EXTRA`), `bench/tabsyn/fit.py`, `bench/tabsyn/upstream.lock`,
+  `bench/cuts/fit.py`, `bench/cuts/upstream.lock`, `bench/tabpfn/predict.py`,
+  `src/bko/evaluate/runs_comparators.py` (`COMPARATOR_RUNS`)
 - Pinned by: `tests/test_baselines_methods.py` (each tool's spec, and CuTS's spec carrying K's
   constraints on the Diabetes frame), `tests/test_baselines_cuts_constraints.py` (the constraints
   name only mapped fields and the pinned pairs, read no record, and match the releases under
-  `--releases`), `tests/test_baselines_bench_weights.py` (each weights pin's revision URL, size and
+  `--releases`), `tests/test_bench_fit_scripts.py` (the clean-checkout check TabSyn's and
+  CuTS's scripts call, and CuTS's script refusing its spec on another frame), `tests/test_baselines_bench_weights.py` (each weights pin's revision URL, size and
   sha256), `tests/test_evaluate_bench_classifier.py` (TabPFN outside the default panel, unit
   weights, the child's environment and the fits line), `tests/test_evaluate_panel.py` (a family's
   slice scored under `tabpfn`, `--fits` required), `tests/test_repo_gate_bench.py` (each tool's
-  files, Make pair and `ruff.toml` entry); outside the gate, `bench/tabsyn/tests/test_fit.py`,
+  files, Make pair and `ruff.toml` entry), `tests/test_evaluate_comparator_runs.py` (each run's
+  arms, attempts, holdouts, slices and reference arm, and `panel.EXTRA`'s keys the `tabpfn`
+  runs); outside the gate, `bench/tabsyn/tests/test_fit.py`,
   `bench/cuts/tests/test_fit.py` and `bench/tabpfn/tests/test_predict.py` under
   `make tabsyn-test`, `make cuts-test` and `make tabpfn-test` on a CUDA host
 

@@ -18,7 +18,6 @@ from __future__ import annotations
 
 import json
 import logging
-import re
 import tempfile
 import time
 from collections.abc import Callable, Mapping, Sequence
@@ -34,6 +33,7 @@ from bko.baselines import bench_files
 from bko.baselines.bench_files import CHILD_FIELDS, file_sha256, log_summary, log_tail
 from bko.baselines.bench_given import Given, fill_given, given_fields, schema
 from bko.baselines.bench_spec import BENCH, BenchSpec
+from bko.baselines.bench_weights import present
 from bko.baselines.errors import ShortfallError, ToolError
 from bko.baselines.fills import fill_names
 from bko.baselines.records import Baseline, unit_weights, whole, within_split
@@ -41,7 +41,7 @@ from bko.baselines.request import Request
 from bko.baselines.synthesizers import fill, holding
 from bko.core.child import ChildError, Session, child_environment, exit_status, thread_caps
 from bko.datasets.errors import DatasetError
-from bko.datasets.fetch import UrlOpener, default_data_dir, ensure, open_https
+from bko.datasets.fetch import UrlOpener, default_data_dir, open_https
 from bko.datasets.synthea_run import CHILD_ENVIRONMENT
 
 
@@ -63,9 +63,6 @@ CPU: Final[Mapping[str, str]] = MappingProxyType({"CUDA_VISIBLE_DEVICES": ""})
 
 PROBE_SECONDS: Final = 600.0
 """The longest `fit.py --probe` may run."""
-
-REVISION: Final = re.compile(r"/resolve/([^/]+)/")
-"""A Hugging Face file URL's revision."""
 
 
 FIT_SINK: Final[ContextVar[Callable[[Mapping[str, object]], None] | None]] = ContextVar(
@@ -299,18 +296,10 @@ class _Fit:
         for source in self.spec.weights:
             try:
                 root = default_data_dir() if data_dir is None else data_dir
-                path = ensure(source, root, open_url=open_url)
+                found.append(present(source, root, open_url))
             except (DatasetError, OSError) as exc:
                 msg = f"{self.spec.tool}: weights {source.name} unavailable: {exc}"
                 raise ToolError(msg) from exc
-            revision = REVISION.search(source.url)
-            entry: dict[str, object] = {
-                "source": source.name,
-                "revision": None if revision is None else revision.group(1),
-                "file": source.filename,
-                "sha256": source.sha256,
-            }
-            found.append((path, entry))
         return found
 
     def _device(self) -> Mapping[str, str]:

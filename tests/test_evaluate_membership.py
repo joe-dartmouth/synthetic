@@ -862,6 +862,15 @@ def test_each_run_family_reads_against_its_reference_arm():
             for frame in ("thin", "empty", "synthea")
         },
         **{
+            f"b4-{tool}-{frame}": DIRECT_ARM
+            for tool, frames in (
+                ("tabsyn", ("thin", "empty", "synthea")),
+                ("cuts", ("thin", "empty")),
+                ("tabpfn", ("thin", "empty", "synthea")),
+            )
+            for frame in frames
+        },
+        **{
             f"b5-{tool}-{frame}": DIRECT_ARM
             for tool in ("great", "realtabformer")
             for frame in ("thin", "empty", "synthea")

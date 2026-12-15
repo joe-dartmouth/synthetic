@@ -13,14 +13,15 @@ its own hashed environment on Python 3.12, on CUDA (ADR
   `src` makes of it.
 - `fit.py` copies upstream's sources into the work directory, writes the training split as
   upstream's arrays and `info.json` with a seeded selection split carved from it, trains the VAE,
-  then the diffusion model, at the spec's epochs, and samples at the spec's steps through
-  `bench/common/session.py`. Its docstring lists each change it makes to the run, which the
+  then the diffusion model, at the spec's epochs, writing the diffusion's loss to stderr every 100
+  epochs, and samples at the spec's steps through `bench/common/session.py`. Its docstring lists each change it makes to the run, which the
   provenance file's `implementation` names. It seeds torch, NumPy and `random`, turns
   deterministic algorithms on, refuses an `upstream/` at another commit or with a file its commit
   does not hold, and imports no `bko`; `bko.baselines.bench` runs it as a child process (ADR
   [`tooling/out-of-lock-comparator-arms`](../../docs/adr/tooling/out-of-lock-comparator-arms.md)).
-- `tests/test_fit.py` checks that `zero` resolves here and that the selection split is carved
-  from the training rows, then fills the common split's quota (`tests/_baselines_fixtures.py`,
+- `tests/test_fit.py` checks that `zero` resolves here and stands in for `libzero`'s four calls,
+  that each capped module calls `range` once, the data folder `fit.py` writes, its refusals and
+  its written draw, and that the selection split is carved from the training rows, then fills the common split's quota (`tests/_baselines_fixtures.py`,
   `common_split`) through the in-lock runner on CUDA with the epochs cut, twice, and checks the
   frame's columns, the quota per cell, equal rows at one seed and the record's `implementation`.
 

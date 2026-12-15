@@ -6,9 +6,9 @@ package reads the model version from it and never downloads; `device`, the spec'
 the seed; and `categorical_features_indices`, the frame's coded columns. The training rows are
 every row of `--train`, each weighted equally, with no subsample. Before the fit the script seeds
 torch, NumPy and `random`, turns deterministic algorithms on and cuDNN's benchmark off
-(`bench/common/fit_script.py`, `deterministic`). It imports no `bko`;
-`bko.evaluate.bench_classifier` runs it as a child process and reads `--out` and `--provenance`
-(ADR `research/modern-comparators`).
+(`bench/common/fit_script.py`, `deterministic`), and writes the provenance file. It imports no
+`bko`; `bko.evaluate.bench_classifier` runs it as a child process and reads `--out` and
+`--provenance` (ADR `research/modern-comparators`).
 """
 
 from __future__ import annotations
@@ -48,19 +48,31 @@ def parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Fit on `--train`, write `--test`'s probabilities to `--out` and the provenance file."""
+    """Write the provenance file, fit on `--train`, and write `--test`'s probabilities to `--out`.
+
+    The provenance file is written before the fit, so a fit that fails still leaves its device,
+    hardware and versions; each stage writes a stderr line, which the parent keeps in the log.
+    """
     args = parser().parse_args(argv)
+    sys.path.insert(0, str(HERE.parent / "common"))
+    fit_script = importlib.import_module("fit_script")
     torch = importlib.import_module("torch")
     if args.probe:
-        return 0 if torch.cuda.is_available() else NO_CUDA
+        return 0 if fit_script.cuda_seen(torch, "tabpfn") else NO_CUDA
     weights = Path(args.weights)
     if not weights.is_file():
         msg = f"no weights file at {weights}; the parent fetches and verifies it"
         raise SystemExit(msg)
-    sys.path.insert(0, str(HERE.parent / "common"))
-    fit_script = importlib.import_module("fit_script")
-    fit_script.deterministic(torch, args.seed)
+    fit_script.deterministic(torch, importlib.import_module("numpy"), args.seed)
+    fit_script.write_provenance(
+        Path(args.provenance),
+        device=args.device,
+        implementation=f"tabpfn {metadata.version('tabpfn')}, weights {weights.name}",
+        packages=("tabpfn", "torch", "numpy", "pandas", "scikit-learn"),
+        torch=torch,
+    )
     pd = importlib.import_module("pandas")
+    fit_script.progress("tabpfn", "loading the package and the inputs")
     tabpfn = importlib.import_module("tabpfn")
     train = pd.read_csv(args.train)
     test = pd.read_csv(args.test)
@@ -75,21 +87,16 @@ def main(argv: list[str] | None = None) -> int:
         random_state=args.seed,
         categorical_features_indices=categorical or None,
     )
+    fit_script.progress("tabpfn", f"fitting on {len(train)} rows")
     model.fit(train.to_numpy(), labels.to_numpy())
+    fit_script.progress("tabpfn", f"predicting {len(test)} rows")
     positive = model.predict_proba(test.to_numpy())[:, list(model.classes_).index(1)]
     values = [float(p) for p in positive]
     if len(values) != len(test) or not all(math.isfinite(p) and 0 <= p <= 1 for p in values):
         msg = f"{len(values)} probabilities for {len(test)} rows, or one outside [0, 1]"
         raise SystemExit(msg)
     pd.DataFrame({"probability": positive}).to_csv(args.out, index=False, float_format="%.17g")
-    version = metadata.version("tabpfn")
-    fit_script.write_provenance(
-        Path(args.provenance),
-        device=args.device,
-        implementation=f"tabpfn {version}, weights {weights.name}",
-        packages=("tabpfn", "torch", "numpy", "pandas", "scikit-learn"),
-        torch=torch,
-    )
+    fit_script.progress("tabpfn", "predicted")
     return 0
 
 

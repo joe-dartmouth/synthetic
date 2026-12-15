@@ -15,6 +15,7 @@ import numpy as np
 
 from bko.baselines.bench import FIT_SINK
 from bko.datasets.frames import SAMPLE_WEIGHT
+from bko.evaluate.bench_classifier import SCORED
 from bko.evaluate.classifier import Model, build_tabpfn, probabilities
 from tests._baselines_fixtures import common_split
 
@@ -26,7 +27,10 @@ def test_one_probability_in_0_1_per_test_row_and_one_record():
     assert PYTHON.is_file(), "no bench/tabpfn/.venv; run make tabpfn-env"
     train, request = common_split()
     records: list[dict[str, object]] = []
-    token = FIT_SINK.set(lambda record: records.append(dict(record)))
+    token, scored = (
+        FIT_SINK.set(lambda record: records.append(dict(record))),
+        SCORED.set((0, "none")),
+    )
     try:
         found = probabilities(
             train.assign(**{SAMPLE_WEIGHT: 1.0}),
@@ -36,10 +40,12 @@ def test_one_probability_in_0_1_per_test_row_and_one_record():
             model=Model.TABPFN,
         )
     finally:
+        SCORED.reset(scored)
         FIT_SINK.reset(token)
     assert len(found) == len(train)
     assert np.all((found >= 0) & (found <= 1))
     [record] = records
     assert record["error"] is None
     assert record["device"] == "cuda"
+    assert (record["holdout"], record["arm"]) == (0, "none")
     assert str(record["implementation"]).startswith("tabpfn 10.3.0, weights tabpfn-v3.5")

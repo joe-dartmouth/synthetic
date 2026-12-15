@@ -1486,7 +1486,14 @@ start or the supervisor cannot run.
   `arf`'s on 100 holdouts in slices `<run>a` to `<run>j` and `forest-diffusion`'s on holdouts 0
   to 9 in slices `<run>a` to `<run>e`, by ADR
   [`research/tree-ensemble-comparators`](adr/research/tree-ensemble-comparators.md), Decision 7;
-  `docs/EVIDENCE.md`, B6, describes them. `RUNS` holds B5's runs the same way:
+  `docs/EVIDENCE.md`, B6, describes them. `RUNS` holds B4's runs the same way:
+  `b4-tabsyn-thin`, `b4-tabsyn-empty` and `b4-tabsyn-synthea`, and `b4-cuts-thin` and
+  `b4-cuts-empty`, each on holdouts 0 to 9 in slices `<run>a` to `<run>e`, and, through
+  `classifier_runs`, `b4-tabpfn-thin`, `b4-tabpfn-empty` and `b4-tabpfn-synthea` with the arms
+  `none`, `real` and `bko-direct`, candidate `bko-direct` against `none`, on 100 holdouts in
+  slices `<run>a` to `<run>j`, the runs `panel.EXTRA` names, by ADR
+  [`research/modern-comparators`](adr/research/modern-comparators.md), Decision 7;
+  `docs/EVIDENCE.md`, B4, describes them. `RUNS` holds B5's runs the same way:
   `b5-great-thin`, `b5-great-empty` and `b5-great-synthea`, and `b5-realtabformer-thin`,
   `b5-realtabformer-empty` and `b5-realtabformer-synthea`, each on holdouts 0 to 9 in slices
   `<run>a` to `<run>e`, by ADR
@@ -3159,8 +3166,10 @@ A benchmark tool that needs a system library, another Python, or packages the ga
 use for runs in its own hashed environment under `bench/<tool>/`, outside the lock (ADR
 [`tooling/benchmark-tools-outside-the-lock`](adr/tooling/benchmark-tools-outside-the-lock.md)).
 `bench/<tool>/` holds `requirements.in`, the hashed `requirements.txt` compiled from it, one script
-that imports no `bko`, the script's own test under `tests/` and a README. `bko` runs the script as a
-subprocess and never imports the tool. `bench/common/` is no tool: it holds the standard-library
+that imports no `bko`, the script's own test under `tests/` and a README, and may hold a local
+stand-in package the script imports in place of one its environment cannot hold, such as
+TabSyn's `zero/`, which imports no `bko` either. `bko` runs the script as a subprocess and never
+imports the tool. `bench/common/` is no tool: it holds the standard-library
 modules every comparator's script shares ([README](../bench/common/README.md)).
 
 - **SynthEval** ([README](../bench/syntheval/README.md)): `make syntheval-env` builds
@@ -3252,8 +3261,8 @@ modules every comparator's script shares ([README](../bench/common/README.md)).
   `tests/test_bench_session.py` loads `bench/common/session.py`, which imports the standard
   library alone, `tests/test_bench_contract.py` runs a fake `fit.py` on `bench/common/` through
   the real runner and session, `tests/test_repo_gate_bench.py` checks each `bench/<tool>/` holds
-  its files, a Make pair and a `ruff.toml` entry, that `fit.py` imports no `bko` and that the
-  shared parser takes the runner's flags, and that `bench/tabpfn/predict.py` imports no `bko` and
+  its files, a Make pair and a `ruff.toml` entry, that no module of a tool but its tests imports
+  `bko` and that the shared parser takes the runner's flags, and that `bench/tabpfn/predict.py`
   takes the flags `bko.evaluate.bench_classifier` writes; `tests/test_evaluate_bench_classifier.py`
   drives the estimator through a fake child. A PR that changes a `fit.py`, `predict.py` or
   `bench/common/` runs each `make <tool>-test`, a `cuda` tool's on the second machine.

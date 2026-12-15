@@ -13,7 +13,8 @@ default epochs written out (`base_model_epochs`, `finetuning_epochs`).
 The constraint program is K's: one `ROW CONSTRAINT` per mapped field and one `IMPLICATION` per
 `is_a` pair of mapped concepts, as `bko.baselines.cuts_constraints` writes them into the spec's
 parameters, each at CuTS's default weight. The fit trains the base model, then fine-tunes it on
-the program. A draw given a stratum asks upstream's `generate_data_with_rejection_sampling` for
+the program, with upstream's per-epoch lines (`verbose`) and a stderr line as each phase starts.
+A draw given a stratum asks upstream's `generate_data_with_rejection_sampling` for
 its rows under the stratum's conditions as row constraints beside K's; a frame other than the
 program's is refused. It imports no `bko` (ADR `tooling/out-of-lock-comparator-arms`; ADR
 `research/modern-comparators`).
@@ -23,7 +24,6 @@ from __future__ import annotations
 
 import importlib
 import json
-import subprocess  # ruff: ignore[suspicious-subprocess-import]
 import sys
 from collections.abc import Mapping, Sequence
 from pathlib import Path
@@ -34,9 +34,6 @@ HERE = Path(__file__).resolve().parent
 UPSTREAM = HERE / "upstream"
 NO_CUDA = 1
 """`--probe`'s exit status when torch sees no CUDA device."""
-
-DERIVED = ":(exclude,glob)**/__pycache__/**"
-"""The bytecode Python writes beside the upstream sources it imports, which `_commit` ignores."""
 
 MAX_TRIALS = 1000
 """Rejection sampling's rounds per draw, upstream's default."""
@@ -52,17 +49,18 @@ def main(argv: list[str] | None = None) -> int:
     args = fit_script.parser(__doc__).parse_args(argv)
     torch = importlib.import_module("torch")
     if args.probe:
-        return 0 if torch.cuda.is_available() else NO_CUDA
-    commit = _commit()
+        return 0 if fit_script.cuda_seen(torch, "cuts") else NO_CUDA
+    commit = fit_script.upstream_commit(HERE, "cuts")
     sys.path.insert(1, str(UPSTREAM))
     session = importlib.import_module("session")
+    np = importlib.import_module("numpy")
     pd = importlib.import_module("pandas")
     schema = json.loads(Path(args.schema).read_text(encoding="utf-8"))
     parameters = json.loads(Path(args.parameters).read_text(encoding="utf-8"))["parameters"]
     _check(parameters, schema)
     features = _features(schema)
     train = pd.read_csv(args.train)
-    fit_script.deterministic(torch, args.seed)
+    fit_script.deterministic(torch, np, args.seed)
     dataset = _dataset_class()(schema["frame"], features, schema["label"], train, args.device)
     knowledge = _lines(parameters)
     synthesizer = _synthesizer_class()(
@@ -75,8 +73,8 @@ def main(argv: list[str] | None = None) -> int:
     )
 
     def fit() -> None:
-        _progress("fitting the base model, then fine-tuning on K's program")
-        synthesizer.fit(verbose=False, save=False)
+        _progress("fitting the base model")
+        synthesizer.fit(verbose=True, save=False)
         _progress("fitted")
 
     def draw_given(rows: int, out: Path, given: Mapping[str, Mapping[str, list[float]]]) -> None:
@@ -161,7 +159,14 @@ def _condition(
 
 
 def _code(value: float) -> str:
-    """A categorical code as its domain string: the integer it is."""
+    """A categorical code as its domain string: the integer it is.
+
+    Raises:
+        SystemExit: If `value` is not a whole number, which no code is.
+    """
+    if value != int(value):
+        msg = f"a categorical code is a whole number, not {value}"
+        raise SystemExit(msg)
     return str(int(value))
 
 
@@ -169,7 +174,8 @@ def _drawn(synthesizer: Any, rows: int, program: str, out: Path, schema: Mapping
     """Write `rows` records sampled under `program` to `out` in the schema's columns and codes.
 
     At least two rows are sampled, as the denoiser's batch normalization needs, and the first
-    `rows` kept; rejection sampling may return fewer, once its trials are spent.
+    `rows` kept; rejection sampling may return fewer, once its trials are spent, which a stderr
+    line notes.
     """
     pd = importlib.import_module("pandas")
     columns = [column["name"] for column in schema["columns"]]
@@ -180,6 +186,8 @@ def _drawn(synthesizer: Any, rows: int, program: str, out: Path, schema: Mapping
     batch = synthesizer.generate_data_with_rejection_sampling(
         max(rows, 2), program, max_trials=MAX_TRIALS
     )[:rows]
+    if len(batch) < rows:
+        _progress(f"rejection sampling asked {rows} rows, got {len(batch)}")
     values = dataset.decode_full_one_hot_batch(batch, with_label=True, input_torch=True)
     frame = pd.DataFrame(values, columns=list(dataset.features)).loc[:, columns]
     for column in schema["columns"]:
@@ -265,41 +273,18 @@ def _synthesizer_class() -> type:
             self.finetuned_model = None
             self.non_dp_constraints_present = False
 
+        def _prepare_base_model_and_marginals(self, *args: Any, **kwargs: Any) -> Any:
+            """Fit the base model as `CuTS` does, then say the fine-tuning on K's program starts."""
+            found = super()._prepare_base_model_and_marginals(*args, **kwargs)
+            _progress("base model fitted; fine-tuning on K's program")
+            return found
+
     return Synthesizer
 
 
 def _progress(line: str) -> None:
-    """Write `line` to stderr at once, which the parent keeps in the fit's log."""
-    sys.stderr.write(f"cuts: {line}\n")
-    sys.stderr.flush()
-
-
-def _commit() -> str:
-    """The upstream checkout's commit, refused unless it is `upstream.lock`'s and the tree clean."""
-    url, commit = (HERE / "upstream.lock").read_text(encoding="utf-8").split()
-    head = _git("rev-parse", "HEAD")
-    if head != commit:
-        msg = f"{UPSTREAM} is at {head}, not {commit}; run make cuts-env"
-        raise SystemExit(msg)
-    changed = _git("status", "--porcelain", "--untracked-files=all", "--", ".", DERIVED)
-    if changed:
-        msg = f"{UPSTREAM} holds files its commit does not:\n{changed}\nrun make cuts-env"
-        raise SystemExit(msg)
-    return f"{url}@{commit}"
-
-
-def _git(*argv: str) -> str:
-    """`git -C upstream <argv>`'s stripped stdout; its failure ends the script."""
-    done = subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true]
-        ["git", "-C", str(UPSTREAM), *argv],  # ruff: ignore[start-process-with-partial-path]
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if done.returncode != 0:
-        msg = f"git -C {UPSTREAM} {' '.join(argv)} exited {done.returncode}: {done.stderr}"
-        raise SystemExit(msg)
-    return done.stdout.strip()
+    """Write `line` to stderr through `fit_script.progress`; `main` puts it on `sys.path`."""
+    importlib.import_module("fit_script").progress("cuts", line)
 
 
 if __name__ == "__main__":

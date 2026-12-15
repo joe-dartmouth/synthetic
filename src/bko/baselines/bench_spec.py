@@ -15,9 +15,11 @@ from types import MappingProxyType
 from typing import Final, Literal
 
 from bko.baselines.bench_weights import GPT2_MEDIUM
+from bko.baselines.cuts_constraints import DIABETES_PAIRS, constraints
 from bko.baselines.request import Method
 from bko.baselines.synthesizers import MAX_DRAWN_ROWS
 from bko.datasets.sources import Source
+from bko.ontology.frames import DIABETES_FIELD_ROWS, DIABETES_FRAME
 
 
 @dataclass(frozen=True, slots=True)
@@ -105,7 +107,11 @@ BENCH: Final[Mapping[Method, BenchSpec]] = MappingProxyType(
             batch=10_000,
             limit=MAX_DRAWN_ROWS,
             conditional=True,
-            parameters=(("base_model_epochs", 2000), ("finetuning_epochs", 200)),
+            parameters=(
+                ("base_model_epochs", 2000),
+                ("finetuning_epochs", 200),
+                *constraints(DIABETES_FIELD_ROWS, DIABETES_PAIRS, DIABETES_FRAME),
+            ),
         ),
         Method.GREAT: BenchSpec(
             "great",
@@ -138,7 +144,8 @@ BENCH: Final[Mapping[Method, BenchSpec]] = MappingProxyType(
 """Each comparator outside the lock, by method; its `tool` is the method's value. The tree
 ensembles run at their authors' defaults (ADR `research/tree-ensemble-comparators`); TabSyn at
 its published epochs and sampling steps, written out, and CuTS at its class's default epochs,
-asked per stratum, its constraints added by `bko.baselines.methods` (ADR
+asked per stratum, with K's constraints on the Diabetes frame, the frame its arm runs on
+(`bko.baselines.cuts_constraints`; `bench/cuts/fit.py` refuses another frame; ADR
 `research/modern-comparators`); GReaT fine-tunes GPT-2 medium at the paper's Diabetes settings and
 REaLTabFormer trains at its defaults, both written out and asked per stratum (ADR
 `research/language-model-comparators`)."""
