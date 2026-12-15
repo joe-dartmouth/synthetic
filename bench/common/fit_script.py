@@ -127,13 +127,17 @@ def deterministic(torch: Any, np: Any, seed: int) -> None:
     """Seed `torch`, NumPy's global generator `np.random` and `random`, and fix torch's algorithms.
 
     Deterministic algorithms on and cuDNN's benchmark off make one seed on one device, driver and
-    wheel give one set of bytes (ADR `tooling/out-of-lock-comparator-arms`, Device).
+    wheel give one set of bytes. TF32 is on for matrix products and cuDNN's convolutions: it runs
+    float32 work on the tensor cores at a 10-bit mantissa, as fixed per seed as float32 is (ADR
+    `tooling/out-of-lock-comparator-arms`, Device).
     """
     random.seed(seed)
     np.random.seed(seed)
     torch.manual_seed(seed)
     torch.use_deterministic_algorithms(True)
     torch.backends.cudnn.benchmark = False
+    torch.backends.cuda.matmul.allow_tf32 = True
+    torch.backends.cudnn.allow_tf32 = True
 
 
 def upstream_commit(here: Path, tool: str) -> str:

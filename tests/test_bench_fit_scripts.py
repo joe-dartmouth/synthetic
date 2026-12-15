@@ -188,7 +188,10 @@ class FakeTorch:
         self.cuda = SimpleNamespace(
             get_device_name=lambda index: f"GPU {index}", is_available=lambda: available
         )
-        self.backends = SimpleNamespace(cudnn=SimpleNamespace(benchmark=True))
+        self.backends = SimpleNamespace(
+            cuda=SimpleNamespace(matmul=SimpleNamespace(allow_tf32=False)),
+            cudnn=SimpleNamespace(benchmark=True, allow_tf32=False),
+        )
         self.seeds: list[int] = []
         self.deterministic: list[bool] = []
 
@@ -265,7 +268,7 @@ def test_an_unread_driver_is_none_with_a_stderr_line(monkeypatch, capsys, run, r
     assert reason in err
 
 
-def test_deterministic_seeds_torch_numpy_and_random_and_fixes_the_algorithms():
+def test_deterministic_seeds_torch_numpy_and_random_and_fixes_the_algorithms_with_tf32():
     fit_script = common()
     torch = FakeTorch()
     fit_script.deterministic(torch, np, 7)
@@ -276,6 +279,8 @@ def test_deterministic_seeds_torch_numpy_and_random_and_fixes_the_algorithms():
     assert torch.seeds == [7, 7]
     assert torch.deterministic == [True, True]
     assert torch.backends.cudnn.benchmark is False
+    assert torch.backends.cuda.matmul.allow_tf32 is True
+    assert torch.backends.cudnn.allow_tf32 is True
 
 
 def test_a_probe_without_cuda_says_what_torch_it_ran(capsys):
@@ -299,3 +304,4 @@ def test_cuts_refuses_its_spec_on_a_frame_other_than_its_constraints(frame, refu
             check(parameters, schema(frame))
     else:
         check(parameters, schema(frame))
+
