@@ -16,19 +16,25 @@ one revision of `openai-community/gpt2-medium`.
   no `eval_data`, the Trainer seeded with the arm's seed, saving no checkpoint, training under
   bf16 autocast and TF32 and compiling the model with `torch.compile`, which builds against the
   managed Python's headers. Each stratum's
-  draw is one `great_sample` prompt per asked row, naming each given column as GReaT's training
-  text does, a band's or code set's value drawn among the training values it admits by their
-  training frequency; a row that does not parse, holds a missing value or a code outside its
-  column's codes is dropped, and the rows asked and not written go into the `drawn` event as
-  `dropped`. It reads its command line and writes its provenance file through
+  draw asks one prompt per asked row, as `great_sample` does, naming each given column as GReaT's
+  training text does, a band's or code set's value drawn among the training values it admits by
+  their training frequency; each distinct prompt's rows are generated together, 100 at a time
+  (`BATCH`, GReaT's own `sample` batch), where `great_sample` generates one row per call. A row
+  that does not parse, holds a missing value or a code outside its column's codes is dropped, and
+  the count goes into the `drawn` event as `dropped`, with one stderr line per draw giving its
+  counts. Its provenance file, written once the fit ends, records TF32, bf16, compilation, the
+  graphs torch compiled and the generation length under `settings`. It reads its command line,
+  draws its prompts' values and writes its rows and provenance file through
   `bench/common/fit_script.py`, and imports no `bko`; `bko.baselines.bench` runs it as a child
   process (ADR
   [`tooling/out-of-lock-comparator-arms`](../../docs/adr/tooling/out-of-lock-comparator-arms.md)).
-- `tests/test_fit.py` checks the row parser and the prompts in the lock's interpreter, loads
-  GReaT from the pinned files with every socket connection refused, then fills the common split's
-  quota (`tests/_baselines_fixtures.py`, `common_split`) through the in-lock runner on CUDA with
-  the epochs cut, twice, and checks the frame's columns, the quota per cell, equal rows at one
-  seed, the weights in the record and its `implementation`.
+- `tests/test_fit.py` loads GReaT from the pinned files with every socket connection and name
+  lookup refused, then fills the common split's quota (`tests/_baselines_fixtures.py`,
+  `common_split`) through the in-lock runner on CUDA with the epochs cut, twice, and checks the
+  frame's columns, the quota per cell, equal rows at one seed, the weights in the record, its
+  `implementation`, and that torch compiled at least one graph. The gate runs the script's own
+  logic, its prompts, load flags, model directory and batched generation, on stand-ins in
+  `tests/test_bench_fit_scripts.py`.
 
 `make great-env` builds `.venv` here; `make great-test` runs the test on a CUDA host and fetches
 the pinned files into `data/` once; neither is part of the gate

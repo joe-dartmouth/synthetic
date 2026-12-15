@@ -2,10 +2,12 @@
 
 Each script imports its tool inside `main`, so loading it by path imports the standard library
 alone: ForestDiffusion's encoding and its decoding fix run here on pandas and NumPy from the lock,
-with a stand-in for the package's class, GReaT's Trainer arguments are read through a stand-in
-`be_great`, the shared upstream check runs on a real git repository, and
-`bench/common/fit_script.py`'s provenance, driver, determinism and probe run on a stand-in torch
-(ADR `tooling/out-of-lock-comparator-arms`; the real fits run under `make <tool>-test`).
+with a stand-in for the package's class; GReaT's Trainer arguments, load flags, model directory,
+prompts and batched generation, and REaLTabFormer's column order, seed encoding and empty-sample
+fallback, run through stand-ins for their packages; the shared upstream check runs on a real git
+repository; and `bench/common/fit_script.py`'s provenance, driver, determinism and probe run on a
+stand-in torch, its draw helpers on the lock's pandas (ADR `tooling/out-of-lock-comparator-arms`;
+the real fits run under `make <tool>-test`).
 """
 
 from __future__ import annotations
@@ -18,16 +20,18 @@ import sys
 from collections.abc import Callable
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
+from typing import Any
 
 import numpy as np
 import pandas as pd
 import pytest
 
-from bko.baselines.bench_given import schema
+from bko.baselines.bench_given import given_fields, given_of, schema
 from bko.baselines.bench_spec import BENCH
 from bko.baselines.request import Method
 from bko.datasets.uci import UCI_FRAME
 from bko.ontology.frames import DIABETES_FRAME
+from tests._baselines_fixtures import common_split
 from tests._corpus import REPO_ROOT
 
 
@@ -244,6 +248,19 @@ def test_a_cpu_fit_on_torch_records_torch_alone(tmp_path):
     assert found["torch"] == "2.14.1+cu130"
 
 
+def test_a_fits_settings_hold_its_tf32_flags_then_the_tools_own(tmp_path):
+    path = tmp_path / "provenance.json"
+    torch = FakeTorch()
+    torch.backends.cuda.matmul.allow_tf32 = True
+    common().write_provenance(
+        path, device="cpu", implementation="t", packages=(), torch=torch, settings={"bf16": True}
+    )
+    found = json.loads(path.read_text(encoding="utf-8"))
+    assert found["settings"] == {"tf32_matmul": True, "tf32_cudnn": False, "bf16": True}
+    common().write_provenance(path, device="cpu", implementation="t", packages=())
+    assert json.loads(path.read_text(encoding="utf-8"))["settings"] == {}
+
+
 def _raises(error: BaseException) -> Callable[..., subprocess.CompletedProcess[str]]:
     def run(*_: object, **__: object) -> subprocess.CompletedProcess[str]:
         raise error
@@ -315,17 +332,33 @@ class FakeGReaT:
         self.llm, self.kwargs = llm, kwargs
 
 
+class Auto:
+    """Stands in for a transformers `Auto*` class: records each `from_pretrained` call."""
+
+    def __init__(self) -> None:
+        self.loads: list[tuple[str, dict[str, object]]] = []
+
+    def from_pretrained(self, name: str, **kwargs: object) -> str:
+        self.loads.append((name, kwargs))
+        return name
+
+
+def gpt2_files(directory: Path) -> list[str]:
+    """An empty file under each of GReaT's `FILES` names in `directory`, as `--weights` paths."""
+    directory.mkdir(parents=True, exist_ok=True)
+    for name in script("great").FILES:
+        (directory / name).write_text("", encoding="utf-8")
+    return [str(directory / name) for name in script("great").FILES]
+
+
 def test_greats_trainer_takes_bf16_compile_the_seed_and_no_checkpoint(tmp_path, monkeypatch):
     fit = script("great")
-    great = SimpleNamespace(GReaT=FakeGReaT, AutoTokenizer=object(), AutoModelForCausalLM=object())
+    great = SimpleNamespace(GReaT=FakeGReaT, AutoTokenizer=Auto(), AutoModelForCausalLM=Auto())
     monkeypatch.setitem(sys.modules, "be_great.great", great)
-    weights = []
-    for name in fit.FILES:
-        (tmp_path / name).write_text("", encoding="utf-8")
-        weights.append(str(tmp_path / name))
     parameters = {"epochs": 85, "batch_size": 32, "learning_rate": 5e-5}
-    model = fit.untrained(weights, tmp_path / "work", parameters, 3)
-    assert model.llm == str(tmp_path / "work" / "gpt2-medium")
+    model = fit._untrained(gpt2_files(tmp_path / "files"), tmp_path / "work", parameters, 3)
+    assert Path(model.llm).name == "gpt2-medium"
+    assert sorted(path.name for path in Path(model.llm).iterdir()) == sorted(fit.FILES)
     assert model.kwargs == {
         "experiment_dir": str(tmp_path / "work" / "great"),
         "epochs": 85,
@@ -337,3 +370,315 @@ def test_greats_trainer_takes_bf16_compile_the_seed_and_no_checkpoint(tmp_path, 
         "bf16": True,
         "torch_compile": True,
     }
+
+
+def test_greats_loads_read_local_files_and_the_model_safetensors_without_hub_kernels():
+    fit = script("great")
+    tokenizer, model = Auto(), Auto()
+    great = SimpleNamespace(AutoTokenizer=tokenizer, AutoModelForCausalLM=model)
+    fit._offline(great)
+    great.AutoTokenizer.from_pretrained("here")
+    great.AutoModelForCausalLM.from_pretrained("here", dtype="x")
+    assert tokenizer.loads == [("here", {"local_files_only": True})]
+    assert model.loads == [
+        (
+            "here",
+            {"local_files_only": True, "use_safetensors": True, "use_kernels": False, "dtype": "x"},
+        )
+    ]
+
+
+@pytest.mark.parametrize(
+    "weights",
+    [
+        lambda files: [*files[:-1]],
+        lambda files: [*files[:-1], files[0]],
+        lambda files: [*files, files[0]],
+    ],
+    ids=["missing", "a-file-twice-in-place-of-one", "duplicate"],
+)
+def test_greats_model_directory_refuses_any_set_but_its_files(tmp_path, weights):
+    fit = script("great")
+    with pytest.raises(SystemExit, match="great needs GPT-2 medium's files"):
+        fit._model_directory(weights(gpt2_files(tmp_path / "files")), tmp_path / "model")
+
+
+def test_greats_model_directory_refuses_a_reused_work_directory(tmp_path):
+    fit = script("great")
+    files = gpt2_files(tmp_path / "files")
+    fit._model_directory(files, tmp_path / "model")
+    with pytest.raises(SystemExit, match="exists; each fit needs a work directory of its own"):
+        fit._model_directory(files, tmp_path / "model")
+
+
+def test_greats_text_and_generation_length_follow_its_training_text():
+    fit = script("great")
+    assert fit._text({"age": 54, "sex": " 1 "}) == "age is 54, sex is 1"
+
+    def tokenizer(text: str) -> dict[str, list[int]]:
+        return {"input_ids": list(range(len(text.split())))}
+
+    train = pd.DataFrame({"age": [54, 7], "sex": [1, 0]})
+    words = ["age", "is", "54,", "sex", "is", "1"]
+    assert fit._max_length(tokenizer, train) == len(words) + 2
+
+
+def test_greats_compiled_graph_count_is_dynamos_unique_graphs():
+    counters = {"stats": {"unique_graphs": 4}}
+    assert script("great")._compiled_graphs(SimpleNamespace(counters=counters)) == 4
+
+
+class Ids:
+    """Stands in for a token tensor: its rows, each a list of token ids."""
+
+    def __init__(self, rows: list[list[int]]) -> None:
+        self.rows = rows
+
+    def to(self, device: object) -> Ids:
+        return self
+
+    def unsqueeze(self, dim: int) -> Ids:
+        return Ids([self.rows[0]])
+
+    def repeat(self, times: int, _: int) -> Ids:
+        return Ids(self.rows * times)
+
+    def __ne__(self, other: object) -> Ids:  # ty: ignore[invalid-method-override]
+        return self
+
+    def long(self) -> Ids:
+        return self
+
+
+class Tokenizer:
+    """Stands in for GPT-2's tokenizer: one id per character, padding at 0."""
+
+    pad_token_id = 0
+
+    def __call__(self, text: str) -> dict[str, list[int]]:
+        return {"input_ids": [ord(c) for c in text]}
+
+
+class Generating:
+    """Stands in for GReaT after its fit: a tokenizer, a model recording each `generate` batch."""
+
+    def __init__(self) -> None:
+        self.columns = ["text"]
+        self.device = "cpu"
+        self.tokenizer = Tokenizer()
+        self.batches: list[tuple[str, int]] = []
+        self.model = SimpleNamespace(generate=self.generate)
+
+    def _resolve_device(self, device: str) -> None:
+        self.device = device
+
+    def generate(self, *, input_ids: Ids, **kwargs: object) -> list[list[int]]:
+        assert kwargs["do_sample"] is True
+        assert (kwargs["max_length"], kwargs["temperature"]) == (40, 0.7)
+        prompt = "".join(chr(c) for c in input_ids.rows[0])
+        self.batches.append((prompt, len(input_ids.rows)))
+        return input_ids.rows
+
+
+def test_greats_draw_generates_each_distinct_prompts_rows_in_batches(monkeypatch):
+    fit = script("great")
+    torch = SimpleNamespace(tensor=lambda ids: Ids([list(ids)]))
+    utils = SimpleNamespace(
+        _convert_tokens_to_text=lambda tokens, _: ["".join(chr(c) for c in t) for t in tokens],
+        _convert_text_to_tabular_data=lambda texts, columns: pd.DataFrame({columns[0]: texts}),
+    )
+    monkeypatch.setitem(sys.modules, "torch", torch)
+    monkeypatch.setitem(sys.modules, "be_great.great_utils", utils)
+    model = Generating()
+    prompts = ["a is 1,"] * (fit.BATCH * 2 + 5) + ["a is 2,"] * 3
+    found = fit._generated(model, prompts, {"max_length": 40, "temperature": 0.7}, "cuda", common())
+    assert model.device == "cuda"
+    assert model.batches == [
+        ("a is 1,", fit.BATCH),
+        ("a is 1,", fit.BATCH),
+        ("a is 1,", 5),
+        ("a is 2,", 3),
+    ]
+    assert found["text"].tolist() == sorted(prompts)
+
+
+def test_readable_keeps_the_rows_that_parse_into_the_codes_and_counts_the_rest():
+    frame = pd.DataFrame(
+        {
+            "age": ["54", "placeholder", "61", "47", "58"],
+            "sex": ["1", "0", "7", "1", None],
+            "target": ["0", "1", "1", "x", "1"],
+        }
+    )
+    kept, unparsed, outside = common().readable(frame, TINY, pd)
+    assert (unparsed, outside) == (3, 1)
+    assert kept.to_dict(orient="records") == [{"age": 54.0, "sex": 1, "target": 0}]
+    assert str(kept["sex"].dtype) == "int64"
+
+
+TINY = {
+    "columns": [
+        {"name": "age", "kind": "whole", "range": [18, 100]},
+        {"name": "sex", "kind": "categorical", "codes": [0, 1]},
+        {"name": "target", "kind": "label", "codes": [0, 1]},
+    ]
+}
+"""A frame of one measured column, one coded column and the label."""
+
+
+def test_readable_counts_a_missing_column_as_unparsed_and_reads_no_rows_as_none():
+    readable = common().readable
+    kept, unparsed, outside = readable(pd.DataFrame({"age": ["54"], "sex": ["1"]}), TINY, pd)
+    assert (len(kept), unparsed, outside) == (0, 1, 0)
+    kept, unparsed, outside = readable(pd.DataFrame(columns=["age", "sex", "target"]), TINY, pd)
+    assert (list(kept.columns), len(kept), unparsed, outside) == (["age", "sex", "target"], 0, 0, 0)
+
+
+@pytest.mark.parametrize(
+    ("rows", "written", "clipped"), [(2, 2, 1), (5, 3, 0)], ids=["surplus", "under"]
+)
+def test_written_writes_at_most_the_rows_asked_returns_the_dropped_and_logs_the_counts(
+    tmp_path, capsys, rows, written, clipped
+):
+    frame = pd.DataFrame(
+        {
+            "age": ["54", "61", "47", "x"],
+            "sex": ["1", "0", "1", "1"],
+            "target": ["0", "1", "1", "1"],
+        }
+    )
+    out = tmp_path / "out.csv"
+    dropped = common().written(frame, rows=rows, out=out, schema=TINY, pd=pd, tool="t", unasked=1)
+    assert dropped == 1
+    assert len(pd.read_csv(out)) == written
+    assert capsys.readouterr().err == (
+        f"t: drew asked={rows} unasked=1 generated=4 parsed=3 outside_codes=0 "
+        f"written={written} clipped={clipped}\n"
+    )
+
+
+@pytest.mark.parametrize(
+    ("values", "condition", "kept"),
+    [
+        (pd.Series([30, 45, 60]), {"range": [40, 60]}, [45, 60]),
+        (pd.Series([1, 2, 3]), {"in": [1, 3]}, [1, 3]),
+        (pd.Series(["1", "2", "3"]), {"in": [2]}, ["2"]),
+        (pd.Series(["1", "2", "3"]), {"range": [2, 3]}, ["2", "3"]),
+    ],
+    ids=["range", "codes", "string-codes", "string-range"],
+)
+def test_admitted_compares_each_value_as_a_number_and_keeps_its_own_form(values, condition, kept):
+    assert common().admitted(values, condition).tolist() == kept
+
+
+def test_given_values_draw_each_field_by_its_training_frequency_from_the_seeded_generator():
+    fit_script = common()
+    train = pd.DataFrame({"a": [1, 1, 1, 2, 9], "b": ["5", "5", "5", "5", "6"]})
+    given = {"a": {"in": [1, 2]}, "b": {"range": [5, 6]}}
+    drawn = fit_script.given_values(given, train, 4000, np.random.default_rng(0), "t")
+    assert [list(row) for row in drawn[:1]] == [["a", "b"]]
+    assert all(type(row["a"]) is int and type(row["b"]) is str for row in drawn)
+    shares = pd.DataFrame(drawn).value_counts(normalize=True, subset="a")
+    assert shares[1] == pytest.approx(0.75, abs=0.03)
+    assert fit_script.given_values(given, train, 4000, np.random.default_rng(0), "t") == drawn
+
+
+def test_given_values_draw_no_row_when_a_condition_admits_no_training_value(capsys):
+    train = pd.DataFrame({"a": [1, 2]})
+    drawn = common().given_values({"a": {"in": [7]}}, train, 3, np.random.default_rng(0), "t")
+    assert drawn == []
+    assert (
+        capsys.readouterr().err == "t: no training value of a is in {'in': [7]}; no row is asked\n"
+    )
+
+
+def test_each_greats_prompt_names_the_given_columns_with_values_they_admit():
+    fit, fit_script = script("great"), common()
+    train, request = common_split()
+    given = given_of(next(iter(request.quota)), request)
+    rows = fit_script.given_values(given, train, 5, np.random.default_rng(0), "great")
+    for prompt in (f"{fit._text(row)}," for row in rows):
+        pairs = [part.split(" is ") for part in prompt[:-1].split(", ")]
+        assert [name for name, _ in pairs] == list(given)
+        for name, value in pairs:
+            [(kind, bounds)] = given[name].items()
+            number = float(value)
+            assert bounds[0] <= number <= bounds[1] if kind == "range" else number in bounds
+
+
+def test_the_ticker_writes_at_most_one_line_per_interval(capsys):
+    now = [0.0]
+    ticker = common().Ticker("t", 60.0, clock=lambda: now[0])
+    for at in (10.0, 61.0, 100.0, 125.0):
+        now[0] = at
+        ticker.tick(f"at {at:.0f}")
+    assert capsys.readouterr().err == "t: at 61\nt: at 125\n"
+
+
+def test_scalar_reads_numpys_scalars_as_pythons():
+    scalar = common().scalar
+    assert type(scalar(np.int64(3))) is int
+    assert type(scalar(np.str_("3"))) is str
+    assert scalar("3") == "3"
+
+
+def test_realtabformers_seed_input_columns_are_the_frames_first():
+    fit = script("realtabformer")
+    train, request = common_split()
+    found: dict[str, Any] = {**schema(request.frame), "given": list(given_fields(request))}
+    encoded = fit._encoded(train, found)
+    given = list(given_fields(request))
+    assert list(encoded.columns[: len(given)]) == given
+    assert sorted(encoded.columns) == sorted(request.frame.columns)
+    coded = [c["name"] for c in found["columns"] if "codes" in c]
+    assert all(encoded[name].map(type).eq(str).all() for name in coded)
+
+
+def package_process_data(calls: list[list[str]]) -> Callable[..., tuple[pd.DataFrame, dict]]:
+    """REaLTabFormer's `process_data` naming: each column's index zero-filled to the digits of
+    the frame's own column count, its kind and name, joined by `___`; each call's columns kept."""
+
+    def process_data(df: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
+        calls.append(list(df.columns))
+        digits = len(str(len(df.columns)))
+        names = [f"{str(i).zfill(digits)}___CATEGORICAL___{c}" for i, c in enumerate(df.columns)]
+        return pd.DataFrame([list(df.iloc[0])], columns=names), {}
+
+    return process_data
+
+
+def test_realtabformers_seed_is_encoded_at_the_frames_width_once_however_often_it_is_fixed(
+    monkeypatch,
+):
+    fit = script("realtabformer")
+    calls: list[list[str]] = []
+    sampler = SimpleNamespace(process_data=package_process_data(calls))
+    monkeypatch.setitem(sys.modules, "realtabformer.rtf_sampler", sampler)
+    monkeypatch.setitem(
+        sys.modules, "realtabformer.data_utils", SimpleNamespace(SPECIAL_COL_SEP="___")
+    )
+    fit._widened(12)
+    fit._widened(12)
+    processed, _ = sampler.process_data(pd.DataFrame({"sex": ["1"], "age": ["5"]}))
+    assert list(processed.columns) == ["00___CATEGORICAL___sex", "01___CATEGORICAL___age"]
+    assert processed.iloc[0].tolist() == ["1", "5"]
+    assert calls == [["sex", "age", *(f"{fit.PAD}{i}" for i in range(2, 12))]]
+
+
+class SampleEmptyLimitError(Exception):
+    """Stands in for `realtabformer.rtf_exceptions.SampleEmptyLimitError`."""
+
+
+def test_a_realtabformer_prefix_with_no_valid_batch_gives_no_row_and_a_line(monkeypatch, capsys):
+    fit = script("realtabformer")
+    errors = SimpleNamespace(SampleEmptyLimitError=SampleEmptyLimitError)
+    monkeypatch.setitem(sys.modules, "realtabformer.rtf_exceptions", errors)
+    monkeypatch.syspath_prepend(str(REPO_ROOT / "bench" / "common"))
+
+    def sample(**_: object) -> pd.DataFrame:
+        raise SampleEmptyLimitError("limit")
+
+    model = SimpleNamespace(columns=["sex", "age"], sample=sample)
+    found = fit._sampled(model, 3, {"sex": "1"}, "cuda")
+    assert (list(found.columns), len(found)) == (["sex", "age"], 0)
+    assert capsys.readouterr().err == "realtabformer: no valid row after {'sex': '1'}: limit\n"

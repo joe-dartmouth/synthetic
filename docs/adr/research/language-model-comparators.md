@@ -168,9 +168,12 @@ the retained rows of its cell removal alone:
    is in the stratum.
 5. **Unreadable rows are dropped and counted.** A row that does not parse, holds a missing value,
    or holds a code outside its column's codes is dropped before the drawn file is written, and the
-   rows asked and not written go into the `drawn` event as `dropped`, which the runner logs on each
-   `bench draw` line. GReaT generates up to the longest training record's tokens plus one per
-   column. A REaLTabFormer prefix whose batches all come back invalid gives no row.
+   count goes into the `drawn` event as `dropped`, as ADR
+   [`tooling/out-of-lock-comparator-arms`](../tooling/out-of-lock-comparator-arms.md) defines it;
+   each script writes one stderr line per draw with the rows asked, never asked for want of a
+   prompt or prefix, generated, parsed, outside the codes, written and clipped. GReaT generates up
+   to the longest training record's tokens plus one per column. A REaLTabFormer prefix whose
+   batches all come back invalid gives no row.
 6. **No tuning, and the tier rule.** Each tool runs at the configuration above, with no search and
    no test split read. Holdouts follow the tier rule of ADR
    [`research/tree-ensemble-comparators`](tree-ensemble-comparators.md), Decision 7, from each

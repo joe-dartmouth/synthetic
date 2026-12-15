@@ -7,8 +7,10 @@ nothing the tool prints reaches the event stream. Each command on stdin is one J
 `{"draw": n, "out": path}`, with `"given": {column: {"in": [codes]} | {"range": [low, high]}}` for
 a tool that conditions; a blank line is skipped, and a command it cannot read ends the session
 with `MALFORMED` once its reason is written to stderr. Each `drawn` event holds the rows written
-and their sha256, and `dropped`, the rows the tool dropped as unreadable, when it reports them.
-ADR `tooling/out-of-lock-comparator-arms` records the contract.
+and their sha256, and `dropped` when the tool reports it: the rows it generated and discarded as
+unreadable, for a value that does not parse, a missing value or a code outside its column's codes.
+A row never asked of the tool is not dropped. Stdout is line-buffered, so what the tool prints
+reaches the log as it runs. ADR `tooling/out-of-lock-comparator-arms` records the contract.
 """
 
 from __future__ import annotations
@@ -32,7 +34,7 @@ MALFORMED = 2
 
 type Draw = Callable[[int, Path], int | None]
 """Writes at most `n` rows as a CSV with a header to the path; returns the count of rows it
-dropped as unreadable, or None for a tool that drops none."""
+generated and dropped as unreadable, or None for a tool that drops none."""
 
 type DrawGiven = Callable[[int, Path, Mapping[str, Mapping[str, list[float]]]], int | None]
 """Writes at most `n` rows drawn under the command's `given` as a CSV with a header to the path;
@@ -57,6 +59,7 @@ def serve(fit: Callable[[], None], draw: Draw, *, draw_given: DrawGiven | None =
     events = os.fdopen(int(os.environ[EVENT_FD]), "w", encoding="utf-8")
     sys.stdout.flush()
     os.dup2(2, 1)
+    sys.stdout.reconfigure(line_buffering=True)
     started = time.perf_counter()
     fit()
     _emit(events, {"event": "ready", "fit_seconds": time.perf_counter() - started})

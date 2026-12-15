@@ -1,7 +1,7 @@
 """`bench/realtabformer/fit.py` under the real REaLTabFormer on CUDA, by `make realtabformer-test`.
 
-Not part of the gate, which never imports torch: the column-order test loads `fit.py` in the lock's
-interpreter, whose pandas it passes in; the others run the package in the interpreter of
+Not part of the gate, which runs the script's own logic on stand-ins
+(`tests/test_bench_fit_scripts.py`): these run the package in the interpreter of
 `bench/realtabformer/.venv` (`make realtabformer-env`), on the common split every comparator is
 tested on, at the spec's device with its epochs cut and the critic every epoch (ADR
 `research/language-model-comparators`).
@@ -9,12 +9,10 @@ tested on, at the spec's device with its epochs cut and the critic every epoch (
 
 from __future__ import annotations
 
-import importlib.util
 import json
 import subprocess
 from dataclasses import replace
 from pathlib import Path
-from types import ModuleType
 
 import pandas as pd
 
@@ -27,16 +25,6 @@ from tests._baselines_fixtures import EVALUATION_COLUMNS, QUOTA, cells_of, commo
 HERE = Path(__file__).resolve().parents[1]
 PYTHON = HERE / ".venv" / "bin" / "python"
 CUT = (("epochs", 2), ("batch_size", 8), ("n_critic", 1), ("n_critic_stop", 2))
-
-
-def _fit_module() -> ModuleType:
-    """`fit.py` loaded in the lock's interpreter; it imports only the standard library at load."""
-    spec = importlib.util.spec_from_file_location("realtabformer_fit", HERE / "fit.py")
-    assert spec is not None
-    assert spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
 
 
 def fill() -> tuple[pd.DataFrame, list[dict[str, object]]]:
@@ -63,7 +51,7 @@ spec = importlib.util.spec_from_file_location("realtabformer_fit", sys.argv[1])
 fit = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(fit)
 schema = json.loads(Path(sys.argv[2]).read_text(encoding="utf-8"))
-frame = fit.encoded(pd.read_csv(sys.argv[3]), schema)
+frame = fit._encoded(pd.read_csv(sys.argv[3]), schema)
 bench = __import__("realtabformer.rtf_analyze", fromlist=["SyntheticDataBench"]).SyntheticDataBench
 read = []
 for name in ("compute_sensitivity_metric", "compute_sensitivity_threshold"):
@@ -77,7 +65,7 @@ for name in ("compute_sensitivity_metric", "compute_sensitivity_threshold"):
 
     setattr(bench, name, staticmethod(recorded))
 parameters = json.loads(sys.argv[4])
-fit.trained(frame, parameters, 0, sys.argv[5], Path(sys.argv[6]))
+fit._trained(frame, parameters, 0, sys.argv[5], Path(sys.argv[6]))
 rows = {tuple(row) for row in frame.astype(str).itertuples(index=False)}
 seen = [
     tuple(row)
@@ -116,18 +104,6 @@ def test_the_critic_reads_only_training_rows(tmp_path):
     assert frames > 0
     assert rows > 0
     assert outside == 0
-
-
-def test_the_seed_input_columns_are_the_frames_first():
-    fit = _fit_module()
-    train, request = common_split()
-    found = {**schema(request.frame), "given": list(given_fields(request))}
-    encoded = fit.encoded(train, found)
-    given = list(given_fields(request))
-    assert list(encoded.columns[: len(given)]) == given
-    assert sorted(encoded.columns) == sorted(request.frame.columns)
-    coded = [c["name"] for c in found["columns"] if "codes" in c]
-    assert all(encoded[name].map(type).eq(str).all() for name in coded)
 
 
 def test_the_same_seed_gives_equal_rows_on_this_device():

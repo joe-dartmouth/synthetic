@@ -10,16 +10,18 @@ checkpoint, which changes no weight the fit ends with. It trains under bf16 auto
 `torch.compile`, which needs a Python with its headers: `make great-env` builds on uv's managed
 Python.
 
-Each draw is asked for a stratum through `great_sample`: one prompt per asked row, naming each
-given column as GReaT's training text does (`column is value`, joined by `, `, ending in `,` so
-the last value is whole). A coded condition's value is its code; a band's value, or a code set's,
-is drawn among the training values it admits by their training frequency, from one generator
-seeded with the arm's seed. A row that does not parse, holds a missing value, or holds a code
-outside its column's codes is dropped before the file is written, and the count is returned for
-the `drawn` event, with any asked row no prompt was built for. A draw with no `given` takes GReaT's
-own `sample`. Generation runs to the longest training record's tokens plus one per column. It
-imports no `bko` (ADR `tooling/out-of-lock-comparator-arms`; ADR
-`research/language-model-comparators`).
+Each draw is asked for a stratum by prompts, as `great_sample` asks: one prompt per asked row,
+naming each given column as GReaT's training text does (`column is value`, joined by `, `, ending
+in `,` so the last value is whole). A coded condition's value is its code; a band's value, or a
+code set's, is drawn among the training values it admits by their training frequency, from one
+generator seeded with the arm's seed. Where `great_sample` runs one `generate` per prompt, each
+distinct prompt's rows are generated together, `BATCH` at a time, by the same sampling call. A
+row that does not parse, holds a missing value, or holds a code outside its column's codes is
+dropped before the file is written, and the count is returned for the `drawn` event. A draw with
+no `given` takes GReaT's own `sample`. Generation runs to the longest training record's tokens
+plus one per column. The provenance file, written once the fit ends, records the precision and
+compilation the fit ran under, the generation length and the graphs torch compiled. It imports no
+`bko` (ADR `tooling/out-of-lock-comparator-arms`; ADR `research/language-model-comparators`).
 """
 
 from __future__ import annotations
@@ -27,6 +29,7 @@ from __future__ import annotations
 import importlib
 import json
 import sys
+from collections import Counter
 from collections.abc import Mapping, Sequence
 from importlib import metadata
 from pathlib import Path
@@ -48,6 +51,9 @@ FILES = (
 )
 """The files GReaT's load reads from GPT-2 medium, each passed as one `--weights` path."""
 
+BATCH = 100
+"""Rows generated at once for one prompt: GReaT's own `sample` batch, its `k`, by default."""
+
 
 def main(argv: list[str] | None = None) -> int:
     """Probe for CUDA, or fine-tune on `--train`, write the provenance file, and serve draws."""
@@ -65,69 +71,68 @@ def main(argv: list[str] | None = None) -> int:
     columns = [column["name"] for column in schema["columns"]]
     train = pd.read_csv(args.train).loc[:, columns]
     fit_script.deterministic(torch, np, args.seed)
-    model = untrained(args.weights, Path(args.work).resolve(), parameters, args.seed)
+    model = _untrained(args.weights, Path(args.work).resolve(), parameters, args.seed)
+    length = _max_length(model.tokenizer, train)
     rng = np.random.default_rng(args.seed)
-    state: dict[str, int] = {}
 
     def fit() -> None:
         _progress(f"fine-tuning GPT-2 medium for {parameters['epochs']} epochs")
         model.fit(train)
-        state["max_length"] = max_length(model.tokenizer, train)
-        _progress(f"fitted; generating up to {state['max_length']} tokens per row")
+        graphs = _compiled_graphs(importlib.import_module("torch._dynamo.utils"))
+        _progress(f"fitted; torch compiled {graphs} graphs; generating up to {length} tokens a row")
+        fit_script.write_provenance(
+            Path(args.provenance),
+            device=args.device,
+            implementation=(
+                f"GReaT be-great {metadata.version('be-great')}, GPT-2 medium from local files, "
+                "strata asked by prompts built by fit.py, each prompt's rows generated in batches"
+            ),
+            packages=("be-great", "transformers", "torch", "numpy", "pandas"),
+            torch=torch,
+            settings={
+                "bf16": True,
+                "torch_compile": True,
+                "compiled_graphs": graphs,
+                "max_length": length,
+            },
+        )
 
-    def written(frame: Any, rows: int, out: Path) -> int:
-        """Write `frame`'s rows, less the dropped, to `out`; return the rows asked and not kept."""
-        kept, _ = clean(frame, schema, pd)
-        kept = kept.head(rows)
-        kept.to_csv(out, index=False)
-        return rows - len(kept)
+    def written(frame: Any, rows: int, out: Path, unasked: int = 0) -> int:
+        return fit_script.written(
+            frame, rows=rows, out=out, schema=schema, pd=pd, tool="great", unasked=unasked
+        )
 
     def draw_given(rows: int, out: Path, given: Mapping[str, Mapping[str, list[float]]]) -> int:
-        prompts = prompts_for(given, train, rows, rng)
+        prompts = [
+            f"{_text(row)}," for row in fit_script.given_values(given, train, rows, rng, "great")
+        ]
         if not prompts:
-            return written(pd.DataFrame(columns=columns), rows, out)
-        frame = model.great_sample(
-            prompts,
-            temperature=parameters["temperature"],
-            max_length=state["max_length"],
-            device=args.device,
-        )
+            return written(pd.DataFrame(columns=columns), rows, out, unasked=rows)
+        settings = {"temperature": parameters["temperature"], "max_length": length}
+        frame = _generated(model, prompts, settings, args.device, fit_script)
         return written(frame, rows, out)
 
     def draw(rows: int, out: Path) -> int:
         if not rows:
             return written(pd.DataFrame(columns=columns), rows, out)
         frame = model.sample(
-            rows,
-            temperature=parameters["temperature"],
-            max_length=state["max_length"],
-            device=args.device,
+            rows, temperature=parameters["temperature"], max_length=length, device=args.device
         )
         return written(frame, rows, out)
 
-    fit_script.write_provenance(
-        Path(args.provenance),
-        device=args.device,
-        implementation=(
-            f"GReaT be-great {metadata.version('be-great')}, GPT-2 medium from local files, "
-            "strata asked by great_sample prompts built by fit.py"
-        ),
-        packages=("be-great", "transformers", "torch", "numpy", "pandas"),
-        torch=torch,
-    )
     return session.serve(fit, draw, draw_given=draw_given)
 
 
-def untrained(weights: Sequence[str], work: Path, parameters: Mapping[str, Any], seed: int) -> Any:
+def _untrained(weights: Sequence[str], work: Path, parameters: Mapping[str, Any], seed: int) -> Any:
     """GReaT over GPT-2 medium's local files, set to fine-tune at `parameters` under `work`.
 
     Its Trainer takes the arm's seed, saves no checkpoint, trains under bf16 autocast and compiles
     the model with `torch.compile` (ADR `research/language-model-comparators`).
     """
     great = importlib.import_module("be_great.great")
-    offline(great)
+    _offline(great)
     return great.GReaT(
-        str(model_directory(weights, work / "gpt2-medium")),
+        str(_model_directory(weights, work / "gpt2-medium")),
         experiment_dir=str(work / "great"),
         epochs=parameters["epochs"],
         batch_size=parameters["batch_size"],
@@ -140,17 +145,22 @@ def untrained(weights: Sequence[str], work: Path, parameters: Mapping[str, Any],
     )
 
 
-def model_directory(weights: Sequence[str], directory: Path) -> Path:
+def _model_directory(weights: Sequence[str], directory: Path) -> Path:
     """Link each weights file into `directory` under its own name, and return the directory.
 
     Raises:
-        SystemExit: If the files are not exactly `FILES`.
+        SystemExit: If the files are not exactly `FILES`, or `directory` already exists, as it
+            does when a fit's work directory is reused.
     """
     paths = {Path(path).name: Path(path).resolve() for path in weights}
     if sorted(paths) != sorted(FILES) or len(weights) != len(FILES):
         msg = f"great needs GPT-2 medium's files {list(FILES)}; given {sorted(paths)}"
         raise SystemExit(msg)
-    directory.mkdir(parents=True)
+    try:
+        directory.mkdir(parents=True)
+    except FileExistsError:
+        msg = f"great: {directory} exists; each fit needs a work directory of its own"
+        raise SystemExit(msg) from None
     for name, path in paths.items():
         (directory / name).symlink_to(path)
     return directory
@@ -167,11 +177,11 @@ class _Local:
         return self.auto.from_pretrained(name, local_files_only=True, **self.flags, **kwargs)
 
 
-def offline(great: Any) -> None:
+def _offline(great: Any) -> None:
     """Point GReaT's tokenizer and model loads at local files; the model's at safetensors.
 
-    The model keeps GPT-2's own layers: transformers 5 otherwise swaps its activation for a kernel
-    fetched from the hub.
+    `be_great.great` is the one module of the package that loads either; the model keeps GPT-2's
+    own layers: transformers 5 otherwise swaps its activation for a kernel fetched from the hub.
     """
     great.AutoTokenizer = _Local(great.AutoTokenizer)
     great.AutoModelForCausalLM = _Local(
@@ -179,70 +189,55 @@ def offline(great: Any) -> None:
     )
 
 
-def text(row: Mapping[str, Any]) -> str:
+def _text(row: Mapping[str, Any]) -> str:
     """`row` as GReaT's training text writes it: `column is value`, joined by `, `."""
     return ", ".join(f"{name} is {str(value).strip()}" for name, value in row.items())
 
 
-def max_length(tokenizer: Any, train: Any) -> int:
+def _max_length(tokenizer: Any, train: Any) -> int:
     """The longest training record's tokens, plus one per column for another column order."""
     rows = train.to_dict(orient="records")
-    return max(len(tokenizer(text(row))["input_ids"]) for row in rows) + len(train.columns)
+    return max(len(tokenizer(_text(row))["input_ids"]) for row in rows) + len(train.columns)
 
 
-def admitted(values: Any, condition: Mapping[str, list[float]]) -> Any:
-    """The training `values` a condition admits: those in its codes, or within its range."""
-    [(kind, bounds)] = condition.items()
-    if kind == "range":
-        low, high = bounds
-        return values[(values >= low) & (values <= high)]
-    return values[values.isin(bounds)]
+def _compiled_graphs(utils: Any) -> int:
+    """The graphs torch's compiler has captured in this process, from `torch._dynamo.utils`."""
+    return int(utils.counters["stats"]["unique_graphs"])
 
 
-def prompts_for(
-    given: Mapping[str, Mapping[str, list[float]]], train: Any, rows: int, rng: Any
-) -> list[str]:
-    """One prompt per asked row, naming each given column with a value it admits.
+def _generated(
+    model: Any, prompts: Sequence[str], settings: Mapping[str, Any], device: str, fit_script: Any
+) -> Any:
+    """GReaT's rows continuing `prompts`, as `great_sample` writes them, each prompt's together.
 
-    Each value is drawn among the training values the condition admits, by their training
-    frequency, as written in the training text. No prompt is built when a condition admits no
-    training value, since GReaT has never read one there.
+    `great_sample` runs one `generate` per prompt; here each distinct prompt's rows are generated
+    `BATCH` at a time, every one sampled as `great_sample` samples it, then decoded and parsed by
+    GReaT's own `great_utils`. Rows come back grouped by prompt, in each prompt's first-asked order.
     """
-    choices: dict[str, Any] = {}
-    for name, condition in given.items():
-        values = admitted(train[name], condition)
-        if values.empty:
-            return []
-        choices[name] = values.to_numpy()
-    prompts = []
-    for _ in range(rows):
-        row = {name: scalar(values[rng.integers(len(values))]) for name, values in choices.items()}
-        prompts.append(f"{text(row)},")
-    return prompts
-
-
-def clean(frame: Any, schema: Mapping[str, Any], pd: Any) -> tuple[Any, int]:
-    """`frame`'s rows that parse into the schema's columns and codes, and the count dropped.
-
-    A row is dropped when a value is not a number, is missing, or is outside its column's codes.
-    """
-    columns = [column["name"] for column in schema["columns"]]
-    found = frame.reindex(columns=columns)
-    values = found.apply(lambda column: pd.to_numeric(column, errors="coerce"))
-    keep = values.notna().all(axis="columns")
-    for column in schema["columns"]:
-        if "codes" in column:
-            keep &= values[column["name"]].isin(column["codes"])
-    kept = values.loc[keep].reset_index(drop=True)
-    for column in schema["columns"]:
-        if "codes" in column:
-            kept[column["name"]] = kept[column["name"]].astype("int64")
-    return kept, int((~keep).sum())
-
-
-def scalar(value: Any) -> Any:
-    """`value` as the Python scalar its training text writes: NumPy's as `item()` gives it."""
-    return value.item() if hasattr(value, "item") else value
+    torch = importlib.import_module("torch")
+    utils = importlib.import_module("be_great.great_utils")
+    model._resolve_device(device)
+    pad = model.tokenizer.pad_token_id
+    texts: list[str] = []
+    counts = Counter(prompts)
+    ticker = fit_script.Ticker("great")
+    for done, (prompt, count) in enumerate(counts.items(), start=1):
+        start = torch.tensor(model.tokenizer(prompt)["input_ids"]).to(model.device)
+        for first in range(0, count, BATCH):
+            ids = start.unsqueeze(0).repeat(min(BATCH, count - first), 1)
+            tokens = model.model.generate(
+                input_ids=ids,
+                attention_mask=(ids != pad).long(),
+                max_length=settings["max_length"],
+                do_sample=True,
+                temperature=settings["temperature"],
+                pad_token_id=pad,
+            )
+            texts.extend(utils._convert_tokens_to_text(list(tokens), model.tokenizer))
+        ticker.tick(
+            f"generated {len(texts)} of {len(prompts)} rows, {done} of {len(counts)} prompts"
+        )
+    return utils._convert_text_to_tabular_data(texts, model.columns)
 
 
 def _progress(line: str) -> None:

@@ -438,7 +438,9 @@ synced as the fit ends, a failed fit's too, with its `error` and its child's log
 `bko.baselines.bench` writes `bench fit holdout=%d fill=%s tool=%s seed=%d device=%s threads=%d`
 as a fit starts, `bench ready ... fit_seconds=%.1f` once it is fitted,
 `bench draw ... asked=%d returned=%d within=%d dropped=%s seconds=%.2f` per draw, `dropped`
-the rows the tool itself discarded or `none` for a tool that reports no count,
+the rows the tool generated and discarded as unreadable (ADR
+[`tooling/out-of-lock-comparator-arms`](adr/tooling/out-of-lock-comparator-arms.md)) or `none`
+for a tool that reports no count,
 `bench exit ... status=%d elapsed=%.1f` as its child exits, and a WARNING
 `bench failed ... elapsed=%.1f error=%s` when the fit raises. A bench arm's `ToolError` logs
 `tool holdout=%d arm=%s attempt=%d error=%s` and stops the run, with no retry. Once the scores are

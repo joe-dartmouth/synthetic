@@ -16,9 +16,9 @@ mapped back to codes after each draw. A draw given a stratum draws one value per
 each asked row, among the training values the condition admits by their training frequency, from
 one generator seeded with the arm's seed, and asks `sample(n_samples=k, seed_input=...)` once per
 distinct prefix. A prefix whose batches all come back invalid gives no row. A row holding a
-missing value or a code outside its column's codes is dropped, and the rows asked and not written
-are returned for the `drawn` event. It imports no `bko` (ADR `tooling/out-of-lock-comparator-arms`;
-ADR `research/language-model-comparators`).
+missing value or a code outside its column's codes is dropped, and the count is returned for the
+`drawn` event. It imports no `bko` (ADR `tooling/out-of-lock-comparator-arms`; ADR
+`research/language-model-comparators`).
 """
 
 from __future__ import annotations
@@ -27,7 +27,7 @@ import importlib
 import json
 import sys
 from collections import Counter
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from importlib import metadata
 from pathlib import Path
 from typing import Any
@@ -53,8 +53,8 @@ def main(argv: list[str] | None = None) -> int:
     parameters = json.loads(Path(args.parameters).read_text(encoding="utf-8"))["parameters"]
     work = Path(args.work).resolve()
     train = pd.read_csv(args.train)
-    frame = encoded(train, schema)
-    widened(len(frame.columns))
+    frame = _encoded(train, schema)
+    _widened(len(frame.columns))
     fit_script.deterministic(torch, np, args.seed)
     rng = np.random.default_rng(args.seed)
     state: dict[str, Any] = {}
@@ -62,24 +62,27 @@ def main(argv: list[str] | None = None) -> int:
     def fit() -> None:
         epochs, every = parameters["epochs"], parameters["n_critic"]
         _progress(f"training up to {epochs} epochs, the critic every {every}")
-        state["model"] = trained(frame, parameters, args.seed, args.device, work)
+        state["model"] = _trained(frame, parameters, args.seed, args.device, work)
         _progress("fitted")
 
-    def written(drawn: Any, rows: int, out: Path) -> int:
-        """Write `drawn`'s readable rows, at most `rows`, to `out`; return the rows not written."""
-        kept = decoded(drawn, schema, pd).head(rows)
-        kept.to_csv(out, index=False)
-        return rows - len(kept)
+    def written(drawn: Any, rows: int, out: Path, unasked: int = 0) -> int:
+        return fit_script.written(
+            drawn, rows=rows, out=out, schema=schema, pd=pd, tool="realtabformer", unasked=unasked
+        )
 
     def draw_given(rows: int, out: Path, given: Mapping[str, Mapping[str, list[float]]]) -> int:
+        drawn = fit_script.given_values(given, frame, rows, rng, "realtabformer")
+        prefixes = Counter(tuple(row.items()) for row in drawn)
         parts = []
-        for prefix, count in prefixes(given, frame, rows, rng).items():
-            parts.append(sampled(state["model"], count, dict(prefix), args.device))
-        drawn = pd.concat(parts) if parts else pd.DataFrame(columns=frame.columns)
-        return written(drawn, rows, out)
+        ticker = fit_script.Ticker("realtabformer")
+        for done, (prefix, count) in enumerate(prefixes.items(), start=1):
+            parts.append(_sampled(state["model"], count, dict(prefix), args.device))
+            ticker.tick(f"sampled {done} of {len(prefixes)} prefixes")
+        found = pd.concat(parts) if parts else pd.DataFrame(columns=frame.columns)
+        return written(found, rows, out, unasked=rows - len(drawn))
 
     def draw(rows: int, out: Path) -> int:
-        drawn = sampled(state["model"], rows, None, args.device) if rows else frame.head(0)
+        drawn = _sampled(state["model"], rows, None, args.device) if rows else frame.head(0)
         return written(drawn, rows, out)
 
     fit_script.write_provenance(
@@ -92,26 +95,27 @@ def main(argv: list[str] | None = None) -> int:
         ),
         packages=("realtabformer", "transformers", "torch", "numpy", "pandas"),
         torch=torch,
+        settings={"fp16": args.device == "cuda"},
     )
     return session.serve(fit, draw, draw_given=draw_given)
 
 
-def order(schema: Mapping[str, Any]) -> list[str]:
+def _order(schema: Mapping[str, Any]) -> list[str]:
     """The training frame's columns: the `given` fields first, in order, then the frame's others."""
     given = list(schema["given"])
     return [*given, *(c["name"] for c in schema["columns"] if c["name"] not in given)]
 
 
-def encoded(train: Any, schema: Mapping[str, Any]) -> Any:
-    """`train` in `order`'s columns, each coded column's codes as strings."""
-    frame = train.loc[:, order(schema)].copy()
+def _encoded(train: Any, schema: Mapping[str, Any]) -> Any:
+    """`train` in `_order`'s columns, each coded column's codes as strings."""
+    frame = train.loc[:, _order(schema)].copy()
     for column in schema["columns"]:
         if "codes" in column:
             frame[column["name"]] = frame[column["name"]].astype("int64").astype(str)
     return frame
 
 
-def trained(frame: Any, parameters: Mapping[str, Any], seed: int, device: str, work: Path) -> Any:
+def _trained(frame: Any, parameters: Mapping[str, Any], seed: int, device: str, work: Path) -> Any:
     """REaLTabFormer trained on `frame` alone at the spec's parameters, its files under `work`."""
     package = importlib.import_module("realtabformer")
     model = package.REaLTabFormer(
@@ -138,10 +142,10 @@ def trained(frame: Any, parameters: Mapping[str, Any], seed: int, device: str, w
 
 
 PAD = "bko_pad_"
-"""The name prefix of the empty columns `widened` adds to a seed, which no frame column holds."""
+"""The name prefix of the empty columns `_widened` adds to a seed, which no frame column holds."""
 
 
-def widened(width: int) -> None:
+def _widened(width: int) -> None:
     """Fix the package's seed encoding for a frame of `width` columns.
 
     `process_data` zero-fills each column's index to the digits of the frame's own column count,
@@ -149,10 +153,12 @@ def widened(width: int) -> None:
     column names, every one an unknown token. The sampler's `process_data` is replaced by one that
     pads the seed with empty categorical columns to `width`, encodes it with the package's own
     function and drops the padding, so each seed column is encoded as the training frame encodes it.
+    The package's function is kept as the replacement's `__wrapped__`, so a second call wraps it,
+    not the first call's replacement.
     """
     sampler = importlib.import_module("realtabformer.rtf_sampler")
     separator = importlib.import_module("realtabformer.data_utils").SPECIAL_COL_SEP
-    package = sampler.process_data
+    package = getattr(sampler.process_data, "__wrapped__", sampler.process_data)
 
     def process_data(df: Any, *args: Any, **kwargs: Any) -> tuple[Any, Any]:
         pads = {f"{PAD}{i}": "" for i in range(len(df.columns), width)}
@@ -160,42 +166,11 @@ def widened(width: int) -> None:
         keep = [c for c in processed.columns if c.split(separator)[-1] not in pads]
         return processed.loc[:, keep], data
 
+    process_data.__wrapped__ = package  # type: ignore[attr-defined]
     sampler.process_data = process_data
 
 
-def admitted(values: Any, condition: Mapping[str, list[float]]) -> Any:
-    """The training `values` a condition admits: those in its codes, or within its range."""
-    [(kind, bounds)] = condition.items()
-    if kind == "range":
-        numbers = values.astype("float64")
-        low, high = bounds
-        return values[(numbers >= low) & (numbers <= high)]
-    return values[values.astype("float64").isin(bounds)]
-
-
-def prefixes(
-    given: Mapping[str, Mapping[str, list[float]]], frame: Any, rows: int, rng: Any
-) -> Counter[tuple[tuple[str, Any], ...]]:
-    """How many asked rows each drawn prefix of given values takes.
-
-    Each row's value of each given field is drawn among the training values its condition
-    admits, by their training frequency. No prefix is drawn when a condition admits no training
-    value, since the model has never read one there.
-    """
-    choices: dict[str, Any] = {}
-    for name, condition in given.items():
-        values = admitted(frame[name], condition)
-        if values.empty:
-            return Counter()
-        choices[name] = values.to_numpy()
-    drawn = (
-        tuple((name, scalar(values[rng.integers(len(values))])) for name, values in choices.items())
-        for _ in range(rows)
-    )
-    return Counter(drawn)
-
-
-def sampled(model: Any, rows: int, seed_input: Mapping[str, Any] | None, device: str) -> Any:
+def _sampled(model: Any, rows: int, seed_input: Mapping[str, Any] | None, device: str) -> Any:
     """`rows` rows sampled after `seed_input`; none when every batch comes back invalid."""
     errors = importlib.import_module("realtabformer.rtf_exceptions")
     pd = importlib.import_module("pandas")
@@ -204,34 +179,7 @@ def sampled(model: Any, rows: int, seed_input: Mapping[str, Any] | None, device:
         return model.sample(n_samples=rows, seed_input=seed, device=device)
     except errors.SampleEmptyLimitError as exc:
         _progress(f"no valid row after {dict(seed_input or {})}: {exc}")
-        return _empty(model)
-
-
-def _empty(model: Any) -> Any:
-    """An empty frame in the model's columns."""
-    pd = importlib.import_module("pandas")
-    return pd.DataFrame(columns=list(model.columns))
-
-
-def decoded(drawn: Any, schema: Mapping[str, Any], pd: Any) -> Any:
-    """`drawn`'s rows in the schema's columns and codes, less any missing or outside its codes."""
-    columns: Sequence[str] = [column["name"] for column in schema["columns"]]
-    found = drawn.reindex(columns=columns)
-    values = found.apply(lambda column: pd.to_numeric(column, errors="coerce"))
-    keep = values.notna().all(axis="columns")
-    for column in schema["columns"]:
-        if "codes" in column:
-            keep &= values[column["name"]].isin(column["codes"])
-    kept = values.loc[keep].reset_index(drop=True)
-    for column in schema["columns"]:
-        if "codes" in column:
-            kept[column["name"]] = kept[column["name"]].astype("int64")
-    return kept
-
-
-def scalar(value: Any) -> Any:
-    """`value` as the Python scalar its training text writes: NumPy's as `item()` gives it."""
-    return value.item() if hasattr(value, "item") else value
+        return pd.DataFrame(columns=list(model.columns))
 
 
 def _progress(line: str) -> None:
