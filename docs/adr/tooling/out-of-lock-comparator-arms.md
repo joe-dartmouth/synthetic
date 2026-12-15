@@ -46,7 +46,7 @@ in-lock runner, `bko.baselines.bench`, through one contract:
 - **The session.** The script fits once, then serves draws over JSON lines through
   `bench/common/session.py`'s `serve(fit, draw, draw_given=None)`, which uses the standard library
   alone, as does `bench/common/fit_script.py`, which holds the command line every script parses
-  and writes a CPU fit's provenance file. Each command on stdin is `{"draw": n, "out": path}`;
+  and writes a fit's provenance file. Each command on stdin is `{"draw": n, "out": path}`;
   a tool that conditions on column values also receives
   `"given": {column: {"in": [codes]} | {"range": [low, high]}}`, which `serve` passes to the
   script's `draw_given`. A command the session cannot read, a `given` of
@@ -98,7 +98,9 @@ in-lock runner, `bko.baselines.bench`, through one contract:
   fields null, and its log's size and last lines, so a fit that did not finish leaves the progress
   its log shows; a finished fit's `error` is null. The child's log itself lives in a temporary
   directory and is not kept. `score --fits PATH` names the file; it is required when an arm of
-  the run is a bench arm and refused otherwise. `power` is `mains`, `battery` or `none-present`,
+  the run is a bench arm and refused otherwise. `panel --fits PATH` names it for a classifier
+  outside the lock (`bko.evaluate.bench_classifier`), whose fits `fit_log.recorded` writes the
+  same way; it is required when the run's family adds such a model and refused otherwise. `power` is `mains`, `battery` or `none-present`,
   the last on a host with no `BAT*` under `/sys/class/power_supply`.
 - **Sources.** A tool whose code is not a released package is cloned at the commit its
   `bench/<tool>/upstream.lock` names, an https:// URL. `make <tool>-env` refuses an existing clone
@@ -158,8 +160,8 @@ it.
 
 - Owner: `src/bko/baselines/bench.py`, `src/bko/baselines/bench_spec.py`,
   `src/bko/baselines/bench_given.py`, `src/bko/baselines/bench_files.py`, `src/bko/core/child.py`,
-  `bench/common/session.py`, `bench/common/fit_script.py`, `src/bko/evaluate/fit_log.py`,
-  `src/bko/evaluate/fill_store.py`
+  `bench/common/session.py`, `bench/common/fit_script.py`, `src/bko/evaluate/fit_log.py`
+  (`recorded`), `src/bko/evaluate/bench_classifier.py`, `src/bko/evaluate/fill_store.py`
 - Pinned by: `tests/test_baselines_bench.py` (no credential in the child's environment, the fit
   timeout, no retry of a `ToolError`, the shortfall with partial rows, the output contract, a row
   past the split's range rejected, equal draw commands for one request, a drawn file's sha256,
