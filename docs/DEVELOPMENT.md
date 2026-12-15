@@ -3156,8 +3156,10 @@ A benchmark tool that needs a system library, another Python, or packages the ga
 use for runs in its own hashed environment under `bench/<tool>/`, outside the lock (ADR
 [`tooling/benchmark-tools-outside-the-lock`](adr/tooling/benchmark-tools-outside-the-lock.md)).
 `bench/<tool>/` holds `requirements.in`, the hashed `requirements.txt` compiled from it, one script
-that imports no `bko`, the script's own test under `tests/` and a README. `bko` runs the script as a
-subprocess and never imports the tool. `bench/common/` is no tool: it holds the standard-library
+that imports no `bko`, the script's own test under `tests/` and a README, and may hold a local
+stand-in package the script imports in place of one its environment cannot hold, such as
+TabSyn's `zero/`, which imports no `bko` either. `bko` runs the script as a subprocess and never
+imports the tool. `bench/common/` is no tool: it holds the standard-library
 modules every comparator's script shares ([README](../bench/common/README.md)).
 
 - **SynthEval** ([README](../bench/syntheval/README.md)): `make syntheval-env` builds
@@ -3240,8 +3242,8 @@ modules every comparator's script shares ([README](../bench/common/README.md)).
   `tests/test_bench_session.py` loads `bench/common/session.py`, which imports the standard
   library alone, `tests/test_bench_contract.py` runs a fake `fit.py` on `bench/common/` through
   the real runner and session, `tests/test_repo_gate_bench.py` checks each `bench/<tool>/` holds
-  its files, a Make pair and a `ruff.toml` entry, that `fit.py` imports no `bko` and that the
-  shared parser takes the runner's flags, and that `bench/tabpfn/predict.py` imports no `bko` and
+  its files, a Make pair and a `ruff.toml` entry, that no module of a tool but its tests imports
+  `bko` and that the shared parser takes the runner's flags, and that `bench/tabpfn/predict.py`
   takes the flags `bko.evaluate.bench_classifier` writes; `tests/test_evaluate_bench_classifier.py`
   drives the estimator through a fake child. A PR that changes a `fit.py`, `predict.py` or
   `bench/common/` runs each `make <tool>-test`, a `cuda` tool's on the second machine.

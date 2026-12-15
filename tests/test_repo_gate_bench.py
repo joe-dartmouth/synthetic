@@ -175,10 +175,21 @@ def test_each_tool_is_linted_at_python_312(tool):
     assert config["per-file-target-version"][f"bench/{tool}/**"] == "py312"
 
 
-@pytest.mark.parametrize("tool", TOOLS)
-def test_each_fit_script_parses_and_imports_no_bko(tool):
-    source = (REPO_ROOT / "bench" / tool / "fit.py").read_text(encoding="utf-8")
-    assert not _bko_imports(ast.parse(source, feature_version=(3, 12)))
+@pytest.mark.parametrize("tool", [*TOOLS, *CLASSIFIERS])
+def test_each_tools_own_modules_parse_and_import_no_bko(tool):
+    """Every tracked module of `bench/<tool>/` but its tests, which run in the lock: the script
+    and any tool-local package beside it, such as TabSyn's `zero/`."""
+    owned = [
+        path
+        for path in tracked_files()
+        if path.startswith(f"bench/{tool}/")
+        and path.endswith(".py")
+        and not path.startswith(f"bench/{tool}/tests/")
+    ]
+    assert owned
+    for path in owned:
+        source = (REPO_ROOT / path).read_text(encoding="utf-8")
+        assert not _bko_imports(ast.parse(source, feature_version=(3, 12))), path
 
 
 def _bko_imports(tree: ast.Module) -> set[str]:
@@ -198,11 +209,14 @@ def _bko_imports(tree: ast.Module) -> set[str]:
     return {name for name in imported if name == "bko" or name.startswith("bko.")}
 
 
-def _flags(path: Path, function: str | None) -> set[str]:
-    """The `--flag` string constants in `path`'s source, or in its function `function` only."""
-    tree = ast.parse(path.read_text(encoding="utf-8"), feature_version=(3, 12))
-    if function is not None:
-        [tree] = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == function]
+def _flags(path: Path, function: str) -> set[str]:
+    """The `--flag` string constants in `path`'s function `function`, or `Class.method`."""
+    tree: ast.AST = ast.parse(path.read_text(encoding="utf-8"), feature_version=(3, 12))
+    for name in function.split("."):
+        assert isinstance(tree, ast.Module | ast.ClassDef)
+        [tree] = [
+            n for n in tree.body if isinstance(n, ast.FunctionDef | ast.ClassDef) and n.name == name
+        ]
     return {
         node.value
         for node in ast.walk(tree)
@@ -217,4 +231,6 @@ def test_each_classifier_parses_imports_no_bko_and_takes_the_flags_the_estimator
     script = REPO_ROOT / "bench" / tool / "predict.py"
     assert not _bko_imports(ast.parse(script.read_text(encoding="utf-8"), feature_version=(3, 12)))
     estimator = REPO_ROOT / "src" / "bko" / "evaluate" / "bench_classifier.py"
-    assert _flags(script, "parser") == _flags(estimator, None)
+    written = _flags(estimator, "BenchClassifier._predict")
+    written |= _flags(estimator, "BenchClassifier._argv")
+    assert _flags(script, "parser") == written

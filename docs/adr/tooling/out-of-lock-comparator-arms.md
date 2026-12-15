@@ -177,10 +177,10 @@ it.
   required and refused; refusal on battery), `tests/test_evaluate_launch.py` (`launch` passes
   `--fits` for a run with a bench arm and only then), `test_rows_never_fits_a_bench_arm` in
   `tests/test_evaluate_fill_store.py`, `tests/test_evaluate_shared_kept.py` (`shared` reads kept
-  fills and never fits a bench arm),
-  `tests/test_repo_gate_bench.py` (each `bench/<tool>/` holds its files, a Make pair and a
-  `ruff.toml` entry; `fit.py` imports no `bko` and parses the flags the runner passes; the
-  clone checks), `tests/test_bench_fit_scripts.py` (the shared clean-checkout check each cloned
+  fills and never fits a bench arm), `tests/test_repo_gate_bench.py` (each `bench/<tool>/` holds
+  its files, a Make pair and a `ruff.toml` entry; no module of a tool but its tests imports `bko`,
+  and `fit.py` parses the flags the runner passes; the clone checks),
+  `tests/test_bench_fit_scripts.py` (the shared clean-checkout check each cloned
   tool calls); outside the gate, each `bench/<tool>/tests/test_fit.py` under `make <tool>-test`
 
 ## Reversal Conditions
