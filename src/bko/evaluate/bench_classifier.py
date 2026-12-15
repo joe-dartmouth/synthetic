@@ -69,7 +69,14 @@ class BenchClassifier(ClassifierMixin, BaseEstimator):
         root: The `bench/` directory; the checkout's when None.
         open_url: The HTTPS opener a missing weights file is fetched through.
         run: Runs the child.
+        x_: The training features `fit` kept.
+        y_: The training labels `fit` kept, each 0 or 1.
+        classes_: The labels the probabilities' columns stand for, 0 then 1.
     """
+
+    x_: npt.NDArray[np.float64]
+    y_: npt.NDArray[np.int64]
+    classes_: npt.NDArray[np.int64]
 
     def __init__(
         self,
@@ -111,12 +118,14 @@ class BenchClassifier(ClassifierMixin, BaseEstimator):
             if weights.size and not np.all(weights == weights[0]):
                 msg = f"{self.tool} is conditioned with unit weights; these weights differ"
                 raise EvaluationError(msg)
-        self.x_ = np.asarray(x, dtype="float64")
-        self.y_ = np.asarray(y).astype("int64")
-        if set(np.unique(self.y_)) - {0, 1}:
-            msg = f"{self.tool} scores a binary label; the labels are {sorted(set(self.y_))}"
+        labels = np.asarray(y)
+        found = np.unique(labels).tolist()
+        if set(found) - {0, 1}:
+            msg = f"{self.tool} scores a binary label; the labels are {found}"
             raise EvaluationError(msg)
-        self.classes_ = np.array([0, 1])
+        self.x_ = np.asarray(x, dtype="float64")
+        self.y_ = labels.astype("int64")
+        self.classes_ = np.array([0, 1], dtype="int64")
         return self
 
     def predict_proba(self, x: npt.ArrayLike) -> npt.NDArray[np.float64]:

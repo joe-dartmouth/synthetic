@@ -19,9 +19,10 @@ import pandas as pd
 import pytest
 
 from bko.baselines.bench import FIT_SINK
+from bko.core.child import ChildError, ChildTimeoutError
 from bko.datasets.frames import SAMPLE_WEIGHT
 from bko.datasets.uci import UCI_FRAME
-from bko.evaluate.bench_classifier import SCORED, BenchClassifier
+from bko.evaluate.bench_classifier import SCORED, TIMEOUT_SECONDS, BenchClassifier
 from bko.evaluate.classifier import BENCH_MODELS, PANEL, Model, build_tabpfn, probabilities
 from bko.evaluate.errors import EvaluationError
 from bko.evaluate.fit_log import FIELDS, FitsFile
@@ -152,7 +153,7 @@ def test_importing_classifier_never_imports_tabpfn():
         [
             sys.executable,
             "-c",
-            "import sys, bko.evaluate.classifier; print('tabpfn' in sys.modules)",
+            "import sys; sys.modules['tabpfn'] = None; import bko.evaluate.classifier; print('ok')",
         ],
         cwd=REPO_ROOT,
         env=env,
@@ -162,7 +163,7 @@ def test_importing_classifier_never_imports_tabpfn():
         timeout=60,
     )
     assert result.returncode == 0, result.stderr
-    assert result.stdout.strip() == "False"
+    assert result.stdout.strip() == "ok"
 
 
 def test_unequal_sample_weights_are_refused(tmp_path):
@@ -197,7 +198,7 @@ def test_the_child_gets_no_credential_and_the_pinned_weights_path(tmp_path, monk
     assert env["HF_HUB_OFFLINE"] == "1"
     assert env["CUDA_VISIBLE_DEVICES"] == "0"
     assert env["OMP_NUM_THREADS"] == "1"
-    assert timeout == pytest.approx(604800.0)
+    assert timeout == TIMEOUT_SECONDS
 
 
 def test_a_weights_file_with_another_sha256_is_never_passed(tmp_path):
@@ -226,6 +227,64 @@ def test_a_host_without_cuda_is_refused(tmp_path):
 def test_a_broken_output_is_refused(tmp_path, run, message):
     with pytest.raises(EvaluationError, match=message):
         classifier(tmp_path, run).fit(X, Y).predict_proba(X)
+
+
+@pytest.mark.parametrize("labels", [[1, 0.5, 1], [1, 2, 0], ["1", "0", "1"]], ids=str)
+def test_labels_other_than_0_and_1_are_refused_before_any_cast(tmp_path, labels):
+    with pytest.raises(EvaluationError, match="scores a binary label"):
+        classifier(tmp_path, FakeRun()).fit(X, np.array(labels, dtype=object))
+
+
+def test_a_float_or_boolean_0_1_label_is_kept_as_integers(tmp_path):
+    model = classifier(tmp_path, FakeRun()).fit(X, np.array([1.0, 0.0, True], dtype=object))
+    assert model.y_.tolist() == [1, 0, 1]
+    assert model.y_.dtype == np.int64
+
+
+class Failing(FakeRun):
+    """A `run` whose fit raises `error` after answering the probe."""
+
+    def __init__(self, error: ChildError) -> None:
+        super().__init__()
+        self.error = error
+
+    def __call__(
+        self, argv: Sequence[str], *, env: Mapping[str, str], timeout: float
+    ) -> subprocess.CompletedProcess[str]:
+        if "--probe" in argv:
+            return super().__call__(argv, env=env, timeout=timeout)
+        raise self.error
+
+
+@pytest.mark.parametrize(
+    ("error", "tail"),
+    [
+        (ChildError("the child broke"), ""),
+        (ChildTimeoutError("ran past 1 s", seconds=1.0, stderr="epoch 3\n"), "epoch 3"),
+    ],
+    ids=["child", "timeout"],
+)
+def test_a_child_error_or_timeout_is_refused_with_its_line(tmp_path, error, tail):
+    with fits() as found, pytest.raises(EvaluationError, match=f"tabpfn: {error}"):
+        classifier(tmp_path, Failing(error)).fit(X, Y).predict_proba(X)
+    [record] = found
+    assert str(record["error"]).startswith("EvaluationError: tabpfn: ")
+    assert record["log_tail"] == tail
+
+
+def test_a_missing_environment_is_refused_before_any_child(tmp_path):
+    run = FakeRun()
+    model = classifier(tmp_path, run).fit(X, Y)
+    (tmp_path / "bench" / "tabpfn" / ".venv" / "bin" / "python").unlink()
+    with fits() as found, pytest.raises(EvaluationError, match="run make tabpfn-env"):
+        model.predict_proba(X)
+    assert run.calls == []
+    assert str(found[0]["error"]).startswith("EvaluationError: tabpfn: no ")
+
+
+def test_an_unreadable_provenance_file_is_refused(tmp_path):
+    with pytest.raises(EvaluationError, match="provenance"):
+        classifier(tmp_path, FakeRun(provenance=False)).fit(X, Y).predict_proba(X)
 
 
 def test_each_tabpfn_fit_writes_a_fits_line(tmp_path):
