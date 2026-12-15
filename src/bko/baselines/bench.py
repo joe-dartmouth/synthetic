@@ -62,6 +62,19 @@ CUDA: Final[Mapping[str, str]] = MappingProxyType(
 CPU: Final[Mapping[str, str]] = MappingProxyType({"CUDA_VISIBLE_DEVICES": ""})
 """A `cpu` arm sees no GPU."""
 
+
+def compile_caches(work: Path) -> dict[str, str]:
+    """Torch's inductor and Triton caches under a fit's `work` directory.
+
+    Each fit then compiles cold, and no compiled kernel is written to or read from a directory
+    other fits or other users share.
+    """
+    return {
+        "TORCHINDUCTOR_CACHE_DIR": str(work / "torchinductor"),
+        "TRITON_CACHE_DIR": str(work / "triton"),
+    }
+
+
 PROBE_SECONDS: Final = 600.0
 """The longest `fit.py --probe` may run."""
 
@@ -254,7 +267,13 @@ class _Fit:
             provenance file's fields.
         """
         spec = self.spec
-        caps = {**CHILD_ENVIRONMENT, **thread_caps(spec.threads), **OFFLINE, **self._device()}
+        caps = {
+            **CHILD_ENVIRONMENT,
+            **thread_caps(spec.threads),
+            **OFFLINE,
+            **self._device(),
+            **compile_caches(work),
+        }
         env = child_environment(caps)
         if spec.device == "cuda":
             self._probe(env, work)

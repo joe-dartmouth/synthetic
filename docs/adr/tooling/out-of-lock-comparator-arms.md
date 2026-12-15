@@ -90,8 +90,10 @@ in-lock runner, `bko.baselines.bench`, through one contract:
 - **The child's environment.** The runner passes `bko.core.child.child_environment` the
   readings' set of ADR [`tooling/benchmark-tools-outside-the-lock`](benchmark-tools-outside-the-lock.md)
   (`PATH`, `HOME`, `TZ=UTC`, `LANG=C.UTF-8`, `LC_ALL=C.UTF-8`), its spec's thread caps for
-  OpenMP, vecLib, OpenBLAS and MKL, `HF_HUB_OFFLINE=1`, `TRANSFORMERS_OFFLINE=1` and the device's
-  variables, and no other, so no credential reaches the tool and no weights are downloaded by it.
+  OpenMP, vecLib, OpenBLAS and MKL, `HF_HUB_OFFLINE=1`, `TRANSFORMERS_OFFLINE=1`, the device's
+  variables, and `TORCHINDUCTOR_CACHE_DIR` and `TRITON_CACHE_DIR` under the fit's work directory
+  (`bko.baselines.bench.compile_caches`), and no other, so no credential reaches the tool, no
+  weights are downloaded by it, and each fit compiles cold into a directory no other fit shares.
   The child runs in its own process group; a timeout or any error kills the group, and the group
   is killed again once the child exits, so no grandchild outlives the fit.
 - **Provenance.** Each fit writes one line to the run folder's `fits.jsonl` role, from the

@@ -87,6 +87,8 @@ def test_the_arm_runs_its_script_with_no_credential(tmp_path, monkeypatch):
         "HF_HUB_OFFLINE": "1",
         "TRANSFORMERS_OFFLINE": "1",
         "CUDA_VISIBLE_DEVICES": "",
+        "TORCHINDUCTOR_CACHE_DIR": str(work / "torchinductor"),
+        "TRITON_CACHE_DIR": str(work / "triton"),
     }
     assert pd.read_csv(io.StringIO(tool.files["--train"])).equals(
         TRAIN.loc[:, list(UCI_FRAME.columns)].reset_index(drop=True)
