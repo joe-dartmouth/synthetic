@@ -28,12 +28,12 @@ from sklearn.base import BaseEstimator, ClassifierMixin
 
 from bko.baselines import bench_files
 from bko.baselines.bench import CPU, CUDA, FIT_SINK, OFFLINE, bench_root
-from bko.baselines.bench_weights import TABPFN_3_5
+from bko.baselines.bench_weights import TABPFN_3_5, present
 from bko.baselines.errors import ToolError
 from bko.core.child import ChildError, child_environment, exit_status, tail, thread_caps
 from bko.core.child import run as run_child
 from bko.datasets.errors import DatasetError
-from bko.datasets.fetch import UrlOpener, default_data_dir, ensure, open_https
+from bko.datasets.fetch import UrlOpener, default_data_dir, open_https
 from bko.datasets.sources import Source
 from bko.datasets.synthea_run import CHILD_ENVIRONMENT
 from bko.evaluate.errors import EvaluationError
@@ -254,13 +254,11 @@ class BenchClassifier(ClassifierMixin, BaseEstimator):
         source = self.weights
         try:
             root = default_data_dir() if self.data_dir is None else self.data_dir
-            path = ensure(source, root, open_url=self.open_url)
+            path, entry = present(source, root, self.open_url)
         except (DatasetError, OSError) as exc:
             msg = f"{self.tool}: weights {source.name} unavailable: {exc}"
             raise EvaluationError(msg) from exc
-        revision = source.url.split("/resolve/")[1].split("/")[0]
-        entry = {"source": source.name, "revision": revision, "file": source.filename}
-        record["weights"] = [{**entry, "sha256": source.sha256}]
+        record["weights"] = [entry]
         return path
 
 

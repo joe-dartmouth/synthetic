@@ -159,7 +159,8 @@ as a classifier** for the run families `bko.evaluate.panel.EXTRA` names, and **n
    stratum.
 5. **TabPFN** as `tabpfn==10.3.0` with `bko.baselines.bench_weights.TABPFN_3_5`, fetched from the
    public pinned revision into `data/` under its published file name and verified by size and
-   sha256, then passed to `bench/tabpfn/predict.py` as a local path. It is conditioned on every
+   sha256, then passed to `bench/tabpfn/predict.py` as a local path; each time the file is made
+   present, an INFO line names its licence (`bench_weights.present`). It is conditioned on every
    row of each arm's training set with unit weights, with no subsample, and refuses unequal
    weights. It is the `Model` `tabpfn` behind `bko.evaluate.bench_classifier.BenchClassifier`,
    never in the default `PANEL` and never in the app: `panel` adds it for the runs `panel.EXTRA`
