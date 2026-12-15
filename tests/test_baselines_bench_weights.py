@@ -66,13 +66,15 @@ def test_a_url_without_a_revision_records_none(tmp_path):
     assert entry["revision"] is None
 
 
-def test_a_licensed_file_logs_its_licence(tmp_path, caplog):
+def test_each_file_logs_its_sha256_and_any_licence_once_present(tmp_path, caplog):
     source = replace(weights(), agreement=Agreement("A Licence v1"))
     with caplog.at_level(logging.INFO, logger="bko.baselines.bench_weights"):
         present(source, tmp_path, opener(DATA))
         present(weights(), tmp_path / "other", opener(DATA))
+    sha256 = weights().sha256
     assert [record.getMessage() for record in caplog.records] == [
-        "weights source=fake-weights file=model.bin licence='A Licence v1'"
+        f"weights source=fake-weights file=model.bin sha256={sha256} licence='A Licence v1'",
+        f"weights source=fake-weights file=model.bin sha256={sha256} licence=None",
     ]
 
 

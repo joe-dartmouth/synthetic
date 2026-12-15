@@ -100,20 +100,21 @@ WEIGHTS: Final[tuple[Source, ...]] = (TABPFN_3_5, *GPT2_MEDIUM)
 def present(source: Source, root: Path, open_url: UrlOpener) -> tuple[Path, dict[str, object]]:
     """`source` made present under `root` and verified, with its fit record's `weights` entry.
 
-    A file held under an agreement logs one INFO line naming it each time it is made present, so
-    a run's log shows the licence its weights carry.
+    Each file logs one INFO line once it is present and verified, naming its sha256 and, for a
+    file held under an agreement, its licence, so a run's log shows every weights file it loaded
+    and the licence each carries.
 
     Raises:
         DatasetError, OSError: As `bko.datasets.fetch.ensure`.
     """
-    if source.agreement is not None:
-        logger.info(
-            "weights source=%s file=%s licence=%r",
-            source.name,
-            source.filename,
-            source.agreement.name,
-        )
     path = ensure(source, root, open_url=open_url)
+    logger.info(
+        "weights source=%s file=%s sha256=%s licence=%r",
+        source.name,
+        source.filename,
+        source.sha256,
+        None if source.agreement is None else source.agreement.name,
+    )
     revision = REVISION.search(source.url)
     entry: dict[str, object] = {
         "source": source.name,
