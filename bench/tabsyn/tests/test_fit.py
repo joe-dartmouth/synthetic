@@ -8,6 +8,7 @@ sampling steps cut (ADR `research/modern-comparators`).
 
 from __future__ import annotations
 
+import ast
 import importlib.util
 import subprocess
 from dataclasses import replace
@@ -75,6 +76,27 @@ def test_the_selection_split_is_carved_from_train():
         assert set(kept[name]) == set(train[name])
     again, _ = fit._selection(train, ["sex", "cp", "target"], 7, np)
     assert list(again.index) == list(selection.index)
+
+
+def test_a_missing_value_is_not_a_code_the_selection_split_must_keep():
+    train = pd.DataFrame({"x": [1.0, 2.0] * 10, "c": [*[1.0, 2.0] * 9, np.nan, 1.0]})
+    selection, kept = _fit_module()._selection(train, ["c"], 7, np)
+    assert len(selection) + len(kept) == len(train)
+    assert set(kept["c"].dropna()) == {1.0, 2.0}
+
+
+def test_each_capped_module_calls_range_once_with_one_argument():
+    """`_patched` caps every one-argument `range` of the module, which must be its epoch loop."""
+    for module in ("tabsyn/main.py", "tabsyn/vae/main.py"):
+        tree = ast.parse((HERE / "upstream" / module).read_text(encoding="utf-8"))
+        calls = [
+            len(node.args)
+            for node in ast.walk(tree)
+            if isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id == "range"
+        ]
+        assert calls == [1], module
 
 
 def test_the_same_seed_gives_equal_rows_on_this_device():

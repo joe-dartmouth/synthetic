@@ -3,11 +3,12 @@
 TabSyn comes from `amazon-science/tabsyn` at the commit `upstream.lock` names, cloned into
 `upstream/` by `make tabsyn-env`. Its scripts read `data/<name>/` and write their checkpoints
 beside their own sources, so `fit.py` copies `tabsyn/`, `src/` and `utils_train.py` into the work
-directory and runs there; the checkout stays clean. As upstream's `process_dataset.py` does, the
-training split gives a selection split, a seeded tenth carved from it and drawn again until the
-rest holds every category; the VAE keeps its best model on that tenth, and both models train on
-the rest. The VAE runs, then the diffusion model, at the spec's epochs, the authors' own
-(`vae_epochs`, `diffusion_epochs`), and each draw takes the spec's `steps`.
+directory and runs there, its inputs read and its paths resolved first; the checkout stays clean.
+As upstream's `process_dataset.py` does, the training split gives a selection split, a seeded
+tenth carved from it and drawn again until the rest holds every category; the VAE keeps its best
+model on that tenth, and both models train on the rest. The VAE runs, then the diffusion model,
+at the spec's epochs, the authors' own (`vae_epochs`, `diffusion_epochs`), and each draw takes
+the spec's `steps`.
 
 What `fit.py` changes of the run, each named in the provenance file's `implementation`:
 `zero/` stands in for `libzero`, which needs Python below 3.12, for the four calls upstream's
@@ -68,16 +69,17 @@ def main(argv: list[str] | None = None) -> int:
     if args.probe:
         return 0 if fit_script.cuda_seen(torch, "tabsyn") else NO_CUDA
     commit = fit_script.upstream_commit(HERE, "tabsyn")
-    code = Path(args.work).resolve() / "tabsyn"
-    _copy(code)
-    sys.path[:0] = [str(HERE), str(code)]
-    os.chdir(code)
-    session = importlib.import_module("session")
     np = importlib.import_module("numpy")
     pd = importlib.import_module("pandas")
     schema = json.loads(Path(args.schema).read_text(encoding="utf-8"))
     parameters = json.loads(Path(args.parameters).read_text(encoding="utf-8"))["parameters"]
     train = pd.read_csv(args.train).loc[:, [column["name"] for column in schema["columns"]]]
+    provenance = Path(args.provenance).resolve()
+    code = Path(args.work).resolve() / "tabsyn"
+    _copy(code)
+    sys.path[:0] = [str(HERE), str(code)]
+    os.chdir(code)
+    session = importlib.import_module("session")
     columns = _write_data(schema, train, args.seed, code / "data" / NAME, np)
     fit_script.deterministic(torch, np, args.seed)
     device = args.device
@@ -98,7 +100,7 @@ def main(argv: list[str] | None = None) -> int:
         _written(frame, schema, columns, out, pd)
 
     fit_script.write_provenance(
-        Path(args.provenance),
+        provenance,
         device=device,
         implementation=f"TabSyn {commit}, {CHANGES}",
         packages=("torch", "numpy", "pandas", "scikit-learn", "scipy", "category-encoders"),
@@ -163,12 +165,15 @@ def _write_data(schema: dict[str, Any], train: Any, seed: int, folder: Path, np:
 
 
 def _selection(train: Any, coded: list[str], seed: int, np: Any) -> tuple[Any, Any]:
-    """The selection rows and the rest, the rest holding every value of each `coded` column."""
+    """The selection rows and the rest, the rest holding every value of each `coded` column.
+
+    A missing value is not a value here, so a column with one compares by the values it holds.
+    """
     size = max(1, round(SELECTION * len(train)))
     for attempt in range(ATTEMPTS):
         order = np.random.default_rng([seed, attempt]).permutation(len(train))
         selection, kept = train.iloc[order[:size]], train.iloc[order[size:]]
-        if all(set(kept[name]) == set(train[name]) for name in coded):
+        if all(set(kept[name].dropna()) == set(train[name].dropna()) for name in coded):
             return selection, kept
     msg = f"no selection split of {ATTEMPTS} leaves every code in the training rows"
     raise SystemExit(msg)
