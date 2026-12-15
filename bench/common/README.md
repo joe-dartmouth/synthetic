@@ -21,4 +21,4 @@ environment, so they use the standard library alone and import no `bko` (ADR
 The gate tests them without a tool: `tests/test_bench_session.py` runs the session in a real
 child, `tests/test_repo_gate_bench.py` checks the parser's flags against the ones
 `bko.baselines.bench` writes, and `tests/test_bench_fit_scripts.py` runs `upstream_commit` on a
-real git repository.
+real git repository and the rest of `fit_script.py` on a stand-in torch.

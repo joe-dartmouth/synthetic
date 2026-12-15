@@ -112,9 +112,8 @@ def cuda_seen(torch: Any, tool: str) -> bool:
     """
     if torch.cuda.is_available():
         return True
-    progress(
-        tool, f"torch {torch.__version__}, built for CUDA {torch.version.cuda}, sees no device"
-    )
+    built = f"torch {torch.__version__}, built for CUDA {torch.version.cuda}"
+    progress(tool, f"{built}, torch.cuda.is_available() is False")
     return False
 
 
