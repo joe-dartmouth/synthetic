@@ -14,6 +14,7 @@ import json
 import platform
 import random
 import subprocess  # ruff: ignore[suspicious-subprocess-import]
+import sys
 from collections.abc import Sequence
 from importlib import metadata
 from pathlib import Path
@@ -79,7 +80,10 @@ def write_provenance(
 
 
 def driver() -> str | None:
-    """GPU 0's driver version as `nvidia-smi` reports it; None when it cannot be read."""
+    """GPU 0's driver version as `nvidia-smi` reports it; None when it cannot be read.
+
+    When it cannot, one stderr line says why, which the parent keeps in the fit's log.
+    """
     try:
         done = subprocess.run(
             ["nvidia-smi", "--query-gpu=driver_version", "--format=csv,noheader", "-i", "0"],  # ruff: ignore[start-process-with-partial-path]
@@ -88,10 +92,36 @@ def driver() -> str | None:
             check=False,
             timeout=60,
         )
-    except (OSError, subprocess.SubprocessError):
+    except (OSError, subprocess.SubprocessError) as exc:
+        progress("driver", f"nvidia-smi did not run: {exc}")
         return None
     found = done.stdout.strip()
-    return found if done.returncode == 0 and found else None
+    if done.returncode != 0 or not found:
+        progress(
+            "driver", f"nvidia-smi exited {done.returncode} with {found!r}: {done.stderr.strip()}"
+        )
+        return None
+    return found
+
+
+def cuda_seen(torch: Any, tool: str) -> bool:
+    """Whether `torch` sees a CUDA device; when it does not, one stderr line says what it is.
+
+    The line names torch's version, the CUDA version its wheel was built for and
+    `torch.cuda.is_available()`, which `--probe`'s parent shows in its refusal.
+    """
+    if torch.cuda.is_available():
+        return True
+    progress(
+        tool, f"torch {torch.__version__}, built for CUDA {torch.version.cuda}, sees no device"
+    )
+    return False
+
+
+def progress(tool: str, line: str) -> None:
+    """Write `<tool>: <line>` to stderr at once, which the parent keeps in the fit's log."""
+    sys.stderr.write(f"{tool}: {line}\n")
+    sys.stderr.flush()
 
 
 def deterministic(torch: Any, np: Any, seed: int) -> None:

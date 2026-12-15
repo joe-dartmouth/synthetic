@@ -13,7 +13,10 @@ environment, so they use the standard library alone and import no `bko` (ADR
   torch calls `deterministic`, which seeds torch, NumPy and `random`, turns deterministic
   algorithms on and cuDNN's benchmark off. A tool cloned at its `upstream.lock` commit checks its
   checkout through `upstream_commit`, which refuses another commit or a file the commit does not
-  hold. `bench/tabpfn/predict.py` imports it too.
+  hold. `progress` writes one `<tool>: <line>` stderr line, which the parent keeps in the fit's
+  log; `cuda_seen` answers `--probe` and, when torch sees no CUDA, writes torch's version and CUDA
+  build, as `driver` writes why `nvidia-smi` could not be read. `bench/tabpfn/predict.py` imports
+  it too.
 
 The gate tests them without a tool: `tests/test_bench_session.py` runs the session in a real
 child, `tests/test_repo_gate_bench.py` checks the parser's flags against the ones

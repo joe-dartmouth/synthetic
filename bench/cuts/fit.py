@@ -13,7 +13,8 @@ default epochs written out (`base_model_epochs`, `finetuning_epochs`).
 The constraint program is K's: one `ROW CONSTRAINT` per mapped field and one `IMPLICATION` per
 `is_a` pair of mapped concepts, as `bko.baselines.cuts_constraints` writes them into the spec's
 parameters, each at CuTS's default weight. The fit trains the base model, then fine-tunes it on
-the program. A draw given a stratum asks upstream's `generate_data_with_rejection_sampling` for
+the program, with upstream's per-epoch lines (`verbose`) and a stderr line as each phase starts.
+A draw given a stratum asks upstream's `generate_data_with_rejection_sampling` for
 its rows under the stratum's conditions as row constraints beside K's; a frame other than the
 program's is refused. It imports no `bko` (ADR `tooling/out-of-lock-comparator-arms`; ADR
 `research/modern-comparators`).
@@ -48,7 +49,7 @@ def main(argv: list[str] | None = None) -> int:
     args = fit_script.parser(__doc__).parse_args(argv)
     torch = importlib.import_module("torch")
     if args.probe:
-        return 0 if torch.cuda.is_available() else NO_CUDA
+        return 0 if fit_script.cuda_seen(torch, "cuts") else NO_CUDA
     commit = fit_script.upstream_commit(HERE, "cuts")
     sys.path.insert(1, str(UPSTREAM))
     session = importlib.import_module("session")
@@ -72,8 +73,8 @@ def main(argv: list[str] | None = None) -> int:
     )
 
     def fit() -> None:
-        _progress("fitting the base model, then fine-tuning on K's program")
-        synthesizer.fit(verbose=False, save=False)
+        _progress("fitting the base model")
+        synthesizer.fit(verbose=True, save=False)
         _progress("fitted")
 
     def draw_given(rows: int, out: Path, given: Mapping[str, Mapping[str, list[float]]]) -> None:
@@ -166,7 +167,8 @@ def _drawn(synthesizer: Any, rows: int, program: str, out: Path, schema: Mapping
     """Write `rows` records sampled under `program` to `out` in the schema's columns and codes.
 
     At least two rows are sampled, as the denoiser's batch normalization needs, and the first
-    `rows` kept; rejection sampling may return fewer, once its trials are spent.
+    `rows` kept; rejection sampling may return fewer, once its trials are spent, which a stderr
+    line notes.
     """
     pd = importlib.import_module("pandas")
     columns = [column["name"] for column in schema["columns"]]
@@ -177,6 +179,8 @@ def _drawn(synthesizer: Any, rows: int, program: str, out: Path, schema: Mapping
     batch = synthesizer.generate_data_with_rejection_sampling(
         max(rows, 2), program, max_trials=MAX_TRIALS
     )[:rows]
+    if len(batch) < rows:
+        _progress(f"rejection sampling asked {rows} rows, got {len(batch)}")
     values = dataset.decode_full_one_hot_batch(batch, with_label=True, input_torch=True)
     frame = pd.DataFrame(values, columns=list(dataset.features)).loc[:, columns]
     for column in schema["columns"]:
@@ -262,13 +266,18 @@ def _synthesizer_class() -> type:
             self.finetuned_model = None
             self.non_dp_constraints_present = False
 
+        def _prepare_base_model_and_marginals(self, *args: Any, **kwargs: Any) -> Any:
+            """Fit the base model as `CuTS` does, then say the fine-tuning on K's program starts."""
+            found = super()._prepare_base_model_and_marginals(*args, **kwargs)
+            _progress("base model fitted; fine-tuning on K's program")
+            return found
+
     return Synthesizer
 
 
 def _progress(line: str) -> None:
-    """Write `line` to stderr at once, which the parent keeps in the fit's log."""
-    sys.stderr.write(f"cuts: {line}\n")
-    sys.stderr.flush()
+    """Write `line` to stderr through `fit_script.progress`; `main` puts it on `sys.path`."""
+    importlib.import_module("fit_script").progress("cuts", line)
 
 
 if __name__ == "__main__":

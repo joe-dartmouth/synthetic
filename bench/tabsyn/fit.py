@@ -12,8 +12,9 @@ the rest. The VAE runs, then the diffusion model, at the spec's epochs, the auth
 What `fit.py` changes of the run, each named in the provenance file's `implementation`:
 `zero/` stands in for `libzero`, which needs Python below 3.12, for the four calls upstream's
 `src` imports it for; `ReduceLROnPlateau` drops `verbose`, which torch no longer takes; each
-`DataLoader` runs with no worker processes; `tqdm`'s bars are silent, the per-epoch lines kept;
-and the epoch loops stop at the spec's epochs. Categorical values and the label are passed as
+`DataLoader` runs with no worker processes; `tqdm`'s bars are silent, the VAE's per-epoch lines
+kept and the diffusion's loss written every `EVERY` epochs; and the epoch loops stop at the
+spec's epochs. Categorical values and the label are passed as
 strings, as upstream's datasets hold them. It imports no `bko` (ADR
 `tooling/out-of-lock-comparator-arms`; ADR `research/modern-comparators`).
 """
@@ -22,6 +23,7 @@ from __future__ import annotations
 
 import builtins
 import importlib
+import itertools
 import json
 import os
 import shutil
@@ -48,6 +50,9 @@ ATTEMPTS = 1000
 NAME = "frame"
 """The dataset name upstream's scripts read `data/<name>/` and write `ckpt/<name>/` under."""
 
+EVERY = 100
+"""How many diffusion epochs pass between two progress lines; the first and last are written too."""
+
 CHANGES = (
     "zero shim, ReduceLROnPlateau without verbose, DataLoader num_workers=0, tqdm silent, "
     "epochs from parameters"
@@ -61,7 +66,7 @@ def main(argv: list[str] | None = None) -> int:
     args = fit_script.parser(__doc__).parse_args(argv)
     torch = importlib.import_module("torch")
     if args.probe:
-        return 0 if torch.cuda.is_available() else NO_CUDA
+        return 0 if fit_script.cuda_seen(torch, "tabsyn") else NO_CUDA
     commit = fit_script.upstream_commit(HERE, "tabsyn")
     code = Path(args.work).resolve() / "tabsyn"
     _copy(code)
@@ -79,13 +84,14 @@ def main(argv: list[str] | None = None) -> int:
     model: dict[str, Any] = {}
 
     def fit() -> None:
-        vae = _patched("tabsyn.vae.main", parameters["vae_epochs"], torch)
+        vae = _patched("tabsyn.vae.main", parameters["vae_epochs"], torch, 0)
         vae.main(
             SimpleNamespace(dataname=NAME, max_beta=1e-2, min_beta=1e-5, lambd=0.7, device=device)
         )
-        diffusion = _patched("tabsyn.main", parameters["diffusion_epochs"], torch)
+        diffusion = _patched("tabsyn.main", parameters["diffusion_epochs"], torch, EVERY)
         diffusion.main(SimpleNamespace(dataname=NAME, device=device))
         model.update(_loaded(device, torch))
+        _progress("fitted")
 
     def draw(rows: int, out: Path) -> None:
         frame = _drawn(model, rows, parameters["steps"], device, torch) if rows else None
@@ -168,12 +174,14 @@ def _selection(train: Any, coded: list[str], seed: int, np: Any) -> tuple[Any, A
     raise SystemExit(msg)
 
 
-def _patched(name: str, epochs: int, torch: Any) -> Any:
+def _patched(name: str, epochs: int, torch: Any, every: int) -> Any:
     """Upstream's module `name`, its loop, scheduler, loader and bars changed as the docstring says.
 
     The module's own `range` is replaced by one that stops at `epochs`, so the epoch loop, its
-    only call of `range`, runs at most `epochs` times.
+    only call of `range`, runs at most `epochs` times; a stderr line says so. Its bar writes the
+    last loss every `every` epochs, or never when `every` is 0 (`_quiet`).
     """
+    _progress(f"{name}: training, at most {epochs} epochs")
     module = importlib.import_module(name)
     loader = torch.utils.data.DataLoader
     plateau = torch.optim.lr_scheduler.ReduceLROnPlateau
@@ -192,24 +200,37 @@ def _patched(name: str, epochs: int, torch: Any) -> Any:
     module.range = capped
     module.ReduceLROnPlateau = scheduler
     module.DataLoader = data_loader
-    module.tqdm = _Quiet
+    module.tqdm = _quiet(name, epochs, every)
     return module
 
 
-class _Quiet:
-    """`tqdm` without its bar: iterates its iterable and ignores the descriptions it is given."""
+def _quiet(name: str, epochs: int, every: int) -> type:
+    """`tqdm` without its bar, one bar per epoch, writing the last postfix every `every` epochs.
 
-    def __init__(self, iterable: Any, **_: Any) -> None:
-        self.iterable = iterable
+    The first epoch's and the `epochs`th's are written too; `every` 0 writes none.
+    """
+    passes = itertools.count(1)
 
-    def __iter__(self) -> Any:
-        return iter(self.iterable)
+    class Quiet:
+        def __init__(self, iterable: Any, **_: Any) -> None:
+            self.iterable = iterable
+            self.postfix: dict[str, Any] = {}
 
-    def set_description(self, *_: Any, **__: Any) -> None:
-        """Ignore the bar's description."""
+        def __iter__(self) -> Any:
+            yield from self.iterable
+            done = next(passes)
+            if every and (done == 1 or done % every == 0 or done == epochs):
+                shown = ", ".join(f"{key} {value}" for key, value in self.postfix.items())
+                _progress(f"{name}: epoch {done} of at most {epochs}, {shown}")
 
-    def set_postfix(self, *_: Any, **__: Any) -> None:
-        """Ignore the bar's postfix."""
+        def set_description(self, *_: Any, **__: Any) -> None:
+            """Ignore the bar's description."""
+
+        def set_postfix(self, values: dict[str, Any] | None = None, **more: Any) -> None:
+            """Keep the bar's postfix for the next progress line."""
+            self.postfix = {**(values or {}), **more}
+
+    return Quiet
 
 
 def _loaded(device: str, torch: Any) -> dict[str, Any]:
@@ -266,6 +287,11 @@ def _written(frame: Any, schema: dict[str, Any], columns: list[str], out: Path, 
         else:
             frame[column["name"]] = frame[column["name"]].astype("float64")
     frame.to_csv(out, index=False)
+
+
+def _progress(line: str) -> None:
+    """Write `line` to stderr through `fit_script.progress`; `main` puts it on `sys.path`."""
+    importlib.import_module("fit_script").progress("tabsyn", line)
 
 
 if __name__ == "__main__":
