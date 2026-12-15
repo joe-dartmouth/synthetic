@@ -34,9 +34,18 @@ from tests._corpus import REPO_ROOT
 class FakeRun:
     """Stands in for `bko.core.child.run`: answers the probe, then writes P = `value` per row."""
 
-    def __init__(self, *, probe: int = 0, code: int = 0, value: float = 0.25, extra: int = 0):
+    def __init__(
+        self,
+        *,
+        probe: int = 0,
+        code: int = 0,
+        value: float = 0.25,
+        extra: int = 0,
+        provenance: bool = True,
+    ) -> None:
         self.calls: list[tuple[list[str], dict[str, str], float]] = []
         self.probe, self.code, self.value, self.extra = probe, code, value, extra
+        self.provenance = provenance
 
     def __call__(
         self, argv: Sequence[str], *, env: Mapping[str, str], timeout: float
@@ -49,7 +58,9 @@ class FakeRun:
             out = pd.DataFrame({"probability": [self.value] * rows})
             out.to_csv(flag(argv, "--out"), index=False)
             provenance = {**CHILD_PROVENANCE, "device": flag(argv, "--device")}
-            Path(flag(argv, "--provenance")).write_text(json.dumps(provenance), encoding="utf-8")
+            if self.provenance:
+                path = Path(flag(argv, "--provenance"))
+                path.write_text(json.dumps(provenance), encoding="utf-8")
         return subprocess.CompletedProcess(list(argv), self.code, "", "conditioning\n")
 
 
@@ -198,6 +209,24 @@ def test_a_failed_tabpfn_fit_writes_its_line_with_the_error(tmp_path):
     assert str(record["error"]).startswith("EvaluationError: tabpfn: its child exited")
     assert record["implementation"] is None
     assert set(FIELDS) - {"kind", "power", "awake"} <= set(record)
+
+
+@pytest.mark.parametrize(
+    ("run", "tail"),
+    [
+        (FakeRun(code=1), "conditioning"),
+        (FakeRun(probe=1), "no cuda here"),
+        (FakeRun(extra=1), "conditioning"),
+        (FakeRun(provenance=False), "conditioning"),
+    ],
+    ids=["exit", "probe", "probabilities", "provenance"],
+)
+def test_a_failed_tabpfn_fits_line_keeps_the_childs_log(tmp_path, run, tail):
+    with fits() as found, pytest.raises(EvaluationError):
+        classifier(tmp_path, run).fit(X, Y).predict_proba(X)
+    [record] = found
+    assert record["log_tail"] == tail
+    assert record["log_bytes"] == len(tail) + 1
 
 
 def test_the_pipeline_passes_raw_features_measured_then_coded(tmp_path):

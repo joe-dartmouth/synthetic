@@ -130,15 +130,16 @@ class BenchClassifier(ClassifierMixin, BaseEstimator):
         test = np.asarray(x, dtype="float64")
         record: dict[str, object] = self._record()
         started = time.perf_counter()
+        logs: list[str] = []
         with tempfile.TemporaryDirectory(prefix=f"bko-{self.tool}-") as name:
             work = Path(name)
-            log = ""
             try:
-                positive, provenance, log = self._predict(test, work, record)
+                positive, provenance = self._predict(test, work, record, logs)
             except BaseException as exc:
-                _sink(record, started, log or _stderr(exc), f"{type(exc).__name__}: {exc}")
+                log = "".join([*logs, _stderr(exc)])
+                _sink(record, started, log, f"{type(exc).__name__}: {exc}")
                 raise
-            _sink({**record, **provenance}, started, log, None)
+            _sink({**record, **provenance}, started, "".join(logs), None)
         return np.column_stack([1.0 - positive, positive])
 
     def _tool_dir(self) -> Path:
@@ -168,9 +169,18 @@ class BenchClassifier(ClassifierMixin, BaseEstimator):
         }
 
     def _predict(
-        self, test: npt.NDArray[np.float64], work: Path, record: dict[str, object]
-    ) -> tuple[npt.NDArray[np.float64], dict[str, object], str]:
-        """Run the tool on the kept training arrays and `test`; its probabilities and record."""
+        self,
+        test: npt.NDArray[np.float64],
+        work: Path,
+        record: dict[str, object],
+        logs: list[str],
+    ) -> tuple[npt.NDArray[np.float64], dict[str, object]]:
+        """Run the tool on the kept training arrays and `test`; its probabilities and record.
+
+        The run's stderr, or a failed probe's, is appended to `logs` before anything else is
+        checked, so a failed fit's record keeps it; a timed-out child's is on its error
+        (`_stderr`).
+        """
         tool_dir = self._tool_dir()
         problem = bench_files.environment_problem(tool_dir, self.tool)
         if problem is not None:
@@ -182,12 +192,14 @@ class BenchClassifier(ClassifierMixin, BaseEstimator):
         if self.device == "cuda":
             probe = self._child([*python, "--probe"], env, PROBE_SECONDS)
             if probe.returncode != 0:
+                logs.append(probe.stderr)
                 msg = f"{self.tool}: the environment's torch sees no CUDA (probe "
                 msg += f"{exit_status(probe.returncode)})\n{tail(probe.stderr)}"
                 raise EvaluationError(msg)
         argv = self._argv(python, test, work, weights)
         started = time.perf_counter()
         done = self._child(argv, env, TIMEOUT_SECONDS)
+        logs.append(done.stderr)
         seconds = time.perf_counter() - started
         if done.returncode != 0:
             msg = f"{self.tool}: its child exited, {exit_status(done.returncode)}\n"
@@ -197,7 +209,7 @@ class BenchClassifier(ClassifierMixin, BaseEstimator):
             found = bench_files.provenance(work / "provenance.json", self.device, self.tool)
         except ToolError as exc:
             raise EvaluationError(str(exc)) from exc
-        return positive, {**found, "fit_seconds": seconds}, done.stderr
+        return positive, {**found, "fit_seconds": seconds}
 
     def _argv(
         self, python: list[str], test: npt.NDArray[np.float64], work: Path, weights: Path
@@ -260,7 +272,7 @@ def _sha256(path: Path, tool: str) -> str:
 
 
 def _stderr(error: BaseException) -> str:
-    """A timed-out child's stderr so far; empty for any other error."""
+    """A timed-out child's stderr so far; empty for any other error, whose log `logs` holds."""
     found = getattr(error.__cause__, "stderr", None)
     return found if isinstance(found, str) else ""
 
