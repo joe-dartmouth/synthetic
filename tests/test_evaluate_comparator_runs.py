@@ -1,4 +1,4 @@
-"""The tree-ensemble comparators' runs: each tool beside `bko-direct` on E12's and E13's frames."""
+"""The comparators' runs: each tool beside `bko-direct` on E12's and E13's frames."""
 
 from __future__ import annotations
 
@@ -7,18 +7,40 @@ import hashlib
 import pytest
 
 from bko.baselines.request import Method
+from bko.evaluate.classifier import Model
 from bko.evaluate.data import Dataset
 from bko.evaluate.experiment import DIRECT_ARM
 from bko.evaluate.named_runs import RUNS, wholes_of
+from bko.evaluate.panel import EXTRA
 from bko.evaluate.reference import REFERENCE
-from bko.evaluate.runs_comparators import COMPARATOR_RUNS, FAMILIES, comparator_runs
+from bko.evaluate.runs_comparators import (
+    COMPARATOR_RUNS,
+    FAMILIES,
+    classifier_runs,
+    comparator_runs,
+)
 
-
-TIERS = [(str(Method.ARF), 100, "abcdefghij"), (str(Method.FOREST_DIFFUSION), 10, "abcde")]
-"""Each tool with its holdout count and slice letters, from its pilot on E6 thin holdout 0 (ADR
-`research/tree-ensemble-comparators`, Pilot measurements)."""
 
 BASES = [("thin", "e12-thin"), ("empty", "e12-empty"), ("synthea", "e13-controls")]
+
+TIERS = [
+    ("b6", str(Method.ARF), 100, "abcdefghij", BASES),
+    ("b6", str(Method.FOREST_DIFFUSION), 10, "abcde", BASES),
+    ("b4", str(Method.TABSYN), 10, "abcde", BASES),
+    ("b4", str(Method.CUTS), 10, "abcde", BASES[:2]),
+]
+"""Each generator with its entry, holdout count, slice letters and frames, from its pilot on E6
+thin holdout 0 (ADRs `research/tree-ensemble-comparators` and `research/modern-comparators`, Pilot
+measurements)."""
+
+GENERATOR_RUNS = [
+    (entry, tool, holdouts, letters, family, base)
+    for entry, tool, holdouts, letters, bases in TIERS
+    for family, base in bases
+]
+
+CLASSIFIER_RUNS = [("b4", Model.TABPFN, 100, "abcdefghij", family, base) for family, base in BASES]
+"""Each classifier run with its entry, holdout count, slice letters, frame and base run."""
 
 DATASETS = {"thin": Dataset.DIABETES, "empty": Dataset.DIABETES, "synthea": Dataset.SYNTHEA}
 """Each comparator family's dataset."""
@@ -29,17 +51,36 @@ MAIN_DIGEST = "8c184ff67c540022c4db022a1f3c864b9c6b62bdf1fb89ecfbf32e937115c369"
 the comparators' runs, in `RUNS`' order."""
 
 
-@pytest.mark.parametrize(("tool", "holdouts", "letters"), TIERS)
-@pytest.mark.parametrize(("family", "base"), BASES)
+@pytest.mark.parametrize(("entry", "tool", "holdouts", "letters", "family", "base"), GENERATOR_RUNS)
 def test_every_comparator_run_scores_none_real_bko_direct_and_one_tool_at_one_attempt(
-    tool, holdouts, letters, family, base
+    entry, tool, holdouts, letters, family, base
 ):
-    name = f"b6-{tool}-{family}"
+    name = f"{entry}-{tool}-{family}"
+    experiment = RUNS[name].experiment
+    assert experiment.arms == ("none", "real", "bko-direct", tool)
+    assert experiment.comparators == (tool, "none")
+    _check_family(name, base, holdouts, letters, family)
+
+
+@pytest.mark.parametrize(
+    ("entry", "model", "holdouts", "letters", "family", "base"), CLASSIFIER_RUNS
+)
+def test_every_classifier_run_scores_none_real_and_bko_direct_at_one_attempt(
+    entry, model, holdouts, letters, family, base
+):
+    name = f"{entry}-{model}-{family}"
+    experiment = RUNS[name].experiment
+    assert experiment.arms == ("none", "real", "bko-direct")
+    assert experiment.comparators == ("none",)
+    assert EXTRA[name] == (model,)
+    _check_family(name, base, holdouts, letters, family)
+
+
+def _check_family(name: str, base: str, holdouts: int, letters: str, family: str) -> None:
+    """`name` keeps `base`'s frame and settings at one attempt; its slices cover its holdouts."""
     run, whole = RUNS[name], RUNS[base]
     experiment = run.experiment
-    assert experiment.arms == ("none", "real", "bko-direct", tool)
     assert experiment.candidate == "bko-direct"
-    assert experiment.comparators == (tool, "none")
     assert experiment.replica_arms == ()
     assert experiment.attempts == 1
     assert experiment.holdout_seeds == tuple(range(holdouts))
@@ -63,6 +104,16 @@ def test_comparator_runs_cut_each_frame_into_its_slices():
     assert runs["b6-arf-syntheaa"].experiment.holdout_seeds == (0, 1)
 
 
+def test_classifier_runs_cut_each_frame_into_its_slices():
+    runs = classifier_runs("b4", Model.TABPFN, holdouts=10, slices=5, frames=("thin",))
+    assert list(runs) == ["b4-tabpfn-thin", *(f"b4-tabpfn-thin{letter}" for letter in "abcde")]
+    assert runs["b4-tabpfn-thina"].experiment.holdout_seeds == (0, 1)
+
+
+def test_every_classifier_family_and_only_they_add_a_model_to_the_panel():
+    assert set(EXTRA) == {f"b4-{model}-{family}" for _, model, *_, family, _ in CLASSIFIER_RUNS}
+
+
 def test_comparator_runs_refuse_an_unknown_frame():
     with pytest.raises(KeyError):
         comparator_runs("b6", "arf", holdouts=10, slices=5, frames=("crc",))
@@ -73,7 +124,7 @@ def test_run_names_precede_p1_id():
     block = list(COMPARATOR_RUNS)
     start = keys.index("p1-id") - len(block)
     assert keys[start : keys.index("p1-id")] == block
-    assert all(key.startswith("b6-") for key in block)
+    assert all(key.startswith(("b6-", "b4-")) for key in block)
 
 
 def test_no_existing_run_changed():
@@ -82,7 +133,10 @@ def test_no_existing_run_changed():
 
 
 def test_every_comparator_family_and_only_they_read_against_bko_direct():
-    expected = tuple(f"b6-{tool}-{family}" for tool, _, _ in TIERS for family, _ in BASES)
+    expected = (
+        *(f"{entry}-{tool}-{family}" for entry, tool, *_, family, _ in GENERATOR_RUNS),
+        *(f"{entry}-{model}-{family}" for entry, model, *_, family, _ in CLASSIFIER_RUNS),
+    )
     assert expected == FAMILIES
-    assert {name for name in REFERENCE if name.startswith("b6-")} == set(FAMILIES)
+    assert {name for name in REFERENCE if name.startswith(("b6-", "b4-"))} == set(FAMILIES)
     assert {REFERENCE[name] for name in FAMILIES} == {DIRECT_ARM}

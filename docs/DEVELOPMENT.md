@@ -1481,7 +1481,14 @@ start or the supervisor cannot run.
   `arf`'s on 100 holdouts in slices `<run>a` to `<run>j` and `forest-diffusion`'s on holdouts 0
   to 9 in slices `<run>a` to `<run>e`, by ADR
   [`research/tree-ensemble-comparators`](adr/research/tree-ensemble-comparators.md), Decision 7;
-  `docs/EVIDENCE.md`, B6, describes them. `RUNS` also holds P1's runs,
+  `docs/EVIDENCE.md`, B6, describes them. `RUNS` holds B4's runs the same way:
+  `b4-tabsyn-thin`, `b4-tabsyn-empty` and `b4-tabsyn-synthea`, and `b4-cuts-thin` and
+  `b4-cuts-empty`, each on holdouts 0 to 9 in slices `<run>a` to `<run>e`, and, through
+  `classifier_runs`, `b4-tabpfn-thin`, `b4-tabpfn-empty` and `b4-tabpfn-synthea` with the arms
+  `none`, `real` and `bko-direct`, candidate `bko-direct` against `none`, on 100 holdouts in
+  slices `<run>a` to `<run>j`, the runs `panel.EXTRA` names, by ADR
+  [`research/modern-comparators`](adr/research/modern-comparators.md), Decision 7;
+  `docs/EVIDENCE.md`, B4, describes them. `RUNS` also holds P1's runs,
   `p1-id` on `tableshift-id` and `p1-ood` on `tableshift-ood` (`bko.evaluate.runs_published.P1`: E1
   on ten holdouts with the comparison set, the classical synthesizers, the Bayesian network,
   TabDDPM, the label bootstrap and the candidate `bko-direct`, a replica for every row-adding arm
