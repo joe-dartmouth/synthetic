@@ -318,7 +318,9 @@ The plan's arms differ in what decides a new record's content.
   CART and the Bayesian network draw rows and keep those that land in a stratum still short of its
   quota (ADR
   [`research/baseline-augmentation-design`](adr/research/baseline-augmentation-design.md)). CART and
-  the Bayesian network copy each value from a donor row in a leaf or bin.
+  the Bayesian network copy each value from a donor row in a leaf or bin. ARF and ForestDiffusion,
+  tree ensembles run outside the lock at their authors' defaults, fill the same way (ADR
+  [`research/tree-ensemble-comparators`](adr/research/tree-ensemble-comparators.md)).
 - **Whole-record resampling.** The label bootstrap copies a training record of the stratum's label
   and age band into the cell with its sex set, so every within-record association survives; only
   the cell's sex is rewritten (ADR
