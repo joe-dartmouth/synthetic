@@ -289,8 +289,8 @@ synthetic/
   requirements need Python below 3.12. `bko` runs its script as a subprocess, the gate never
   imports it, and `make sdnist-test` runs the script's real test (ADR
   `research/crc-acs-comparison`).
-- **ARF, ForestDiffusion, TabSyn, CuTS, GReaT, REaLTabFormer and TabPFN are not dependencies.** Each lives in
-  `bench/<tool>/.venv`, built by `make <tool>-env` from a hashed requirements file;
+- **ARF, ForestDiffusion, TabSyn, CuTS, GReaT, REaLTabFormer and TabPFN are not dependencies.**
+  Each lives in `bench/<tool>/.venv`, built by `make <tool>-env` from a hashed requirements file;
   `bko.baselines.bench` runs a generator's `fit.py` as a child process that fits once and draws on
   demand, `bko.evaluate.bench_classifier` runs TabPFN's `predict.py` once per fit, and the gate
   tests both with a fake child and never imports a tool (ADR

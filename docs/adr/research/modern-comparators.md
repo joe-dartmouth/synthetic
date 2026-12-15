@@ -266,6 +266,8 @@ The ReTabSyn row of the comparator set is a record, not a result.
 | CuTS constraints read from the records | Knowledge `bko-direct` lacks; the question is K's reach | 2026-12-14 |
 | TabSyn's selection on the test split | Puts test outcomes into model selection | 2026-12-14 |
 | CuTS on E3's Synthea frame | The unit runs it on E6, the frame its constraints state | 2026-12-14 |
+| The host's own Python 3.12 for each environment | One rule for every comparator, uv's managed Python (ADR `tooling/out-of-lock-comparator-arms`, Environments) | 2026-12-15 |
+| Float32 with TF32 off | TabSyn's whole fit projects to 2.0 h in float32 against 1.56 h under TF32, which is as fixed per seed (Context) | 2026-12-15 |
 
 ## Enforcement
 

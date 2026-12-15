@@ -3203,8 +3203,13 @@ modules every comparator's script shares ([README](../bench/common/README.md)).
   names after checking its sha256; quota, the codebook check and the shortfall stay in
   `bko.baselines.synthesizers.fill`. The child's stdout goes to its log, its events to a private
   descriptor, and its environment holds `PATH`, `HOME`, the readings' time zone and locale,
-  thread caps, the offline switches and the device's variables, no credential (ADR
-  [`tooling/out-of-lock-comparator-arms`](adr/tooling/out-of-lock-comparator-arms.md)). Each
+  thread caps, the offline switches, the device's variables and torch's compile caches under the
+  fit's work directory, no credential (ADR
+  [`tooling/out-of-lock-comparator-arms`](adr/tooling/out-of-lock-comparator-arms.md)). Every fit
+  on torch runs float32 matrix products under TF32 (that ADR's Device), and GReaT also trains
+  under bf16 autocast with `torch.compile` (ADR
+  [`research/language-model-comparators`](adr/research/language-model-comparators.md), Decision
+  7); each fit's `settings` in `fits.jsonl` records what it ran under. Each
   comparator environment is uv's managed Python 3.12 (`--managed-python`), which carries the C
   headers GReaT's `torch.compile` builds against; uv downloads it on a host that lacks it, and
   `make <tool>-env` refuses an existing `bench/<tool>/.venv` whose interpreter is not one of uv's
@@ -3324,9 +3329,9 @@ probe, so it passes only in its degraded form and never confirms the trunk is cu
 
 Every step from `lint` down runs as `uv run --no-sync`, except `video-env` and `video`, which run
 in `video/.venv`, and `syntheval-env`, `sdnist-env`, `arf-env`, `forest-diffusion-env`,
-`tabpfn-env`, `tabsyn-env`, `cuts-env`, `great-env` and `realtabformer-env`, which build their `bench/<tool>/.venv`: the gate
-measures the
-environment `make setup` built and never re-locks or installs during a run.
+`tabpfn-env`, `tabsyn-env`, `cuts-env`, `great-env` and `realtabformer-env`, which build their
+`bench/<tool>/.venv`: the gate measures the environment `make setup` built and never re-locks or
+installs during a run.
 
 The `check` order puts what invalidates other steps first: a rebase can move `uv.lock`, which
 invalidates `synced`, and a drifted environment makes `lint` and `typecheck` report errors that

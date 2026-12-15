@@ -58,11 +58,12 @@ ran on 2026-12-15 on a second machine, Linux on aarch64 with an NVIDIA GB10 (dri
 CUDA 13.0, 20 cores, 121 GB of memory), each environment's torch the build `2.14.1+cu130`, at the
 branch's commit `5913731`, kept at `refs/pull/182/head` after its squash merge, one pilot at a
 time, each fit capped at 7200 s. The environments' builds and bench tests passed there first:
-`make great-test` 4 passed, once GReaT's model load
+each test of `make great-test` passed, once GReaT's model load
 set `use_kernels=False` (without it, transformers 5 asked the hub for a GELU kernel and the fit
 failed: "ValueError: Version 2 of 'kernels-community/activation' is not available in the local
 cache and Hugging Face Hub is in offline mode.") and its test fine-tuned for ten epochs (at one,
-GPT-2 medium wrote no row that parsed), and `make realtabformer-test` 3 passed. Each tool's
+GPT-2 medium wrote no row that parsed), and each test of `make realtabformer-test` passed. Each
+tool's
 `test_the_same_seed_gives_equal_rows_on_this_device` passed on the bench fixture. Peer load is the
 load average and another project's GPU process, with the GPU's utilisation, when each pilot
 started:
@@ -83,8 +84,9 @@ unsupported for either.
 
 The scripts the pilots ran differ from the branch's in what they write to stderr, where they keep
 shared code, and precision: the branch turns TF32 on for both tools and trains GReaT under bf16
-autocast and `torch.compile` (Decision 7), which changes the numbers each fit computes; nothing
-else of a fit or draw of a valid input changes. Each script's `--probe` answers through
+autocast and `torch.compile` (Decision 7), which changes the numbers each fit computes, and
+GReaT generates each prompt's rows together (Decision 4), which draws other rows for one seed;
+nothing else of a fit or draw of a valid input changes. Each script's `--probe` answers through
 `bench/common/fit_script.py`'s `cuda_seen`, which writes why torch sees no CUDA device; each passes
 NumPy to `deterministic`, which seeds the same generators it seeded through its own import; each
 writes its progress lines through `progress`, as the same `<tool>: <line>` stderr line; and
@@ -105,7 +107,7 @@ its 85 epochs are 143,990 steps. Its rates by setting, each a steady state over 
 | TF32 and bf16 autocast | 1.489 | 25.7 GB | 59.6 h |
 | `torch.compile`, TF32 and bf16 autocast | 0.589 | 18.1 GB | 23.6 h |
 
-Eight threads in place of one gained under 2 % for either tool, and deterministic algorithms cost
+Eight threads in place of one changed either tool's rate by under 3 %, and deterministic algorithms cost
 GReaT 3 % and REaLTabFormer 4 %. REaLTabFormer already trains under fp16 autocast on CUDA, the
 package's default there, so bf16 is not a separate setting for it. Neither tier changes: Decision
 6's rule reads the pilot, a capped pilot is in the 10-holdout tier, and GReaT's 23.6 h a fit is
@@ -157,9 +159,10 @@ the retained rows of its cell removal alone:
    encoding and drops them after, so each seed column is encoded as the training frame encodes it.
    Each provenance file's `implementation` names the fit's own steps.
 4. **Conditioning.** Each tool is asked for each stratum through its own conditioning call. GReaT
-   gets one `great_sample` prompt per asked row, naming each field the stratum's `given` holds as
-   its training text does, `column is value` joined by `, `, ending in `,` so the last value is
-   whole. REaLTabFormer's training frame puts the `given` fields first, in their order, since it
+   gets one prompt per asked row, as `great_sample` takes them, naming each field the stratum's
+   `given` holds as its training text does, `column is value` joined by `, `, ending in `,` so the
+   last value is whole; each distinct prompt's rows are generated together, 100 at a time, by
+   the sampling call `great_sample` makes once per prompt, and decoded by GReaT's own parser. REaLTabFormer's training frame puts the `given` fields first, in their order, since it
    conditions on a prefix, and each asked row's prefix is passed as `seed_input`, one `sample` call
    per distinct prefix. In both, a coded condition's value is its code, and a band's value, or a
    code set's, is drawn among the training values the condition admits by their training
@@ -213,8 +216,11 @@ autocast, TF32 and compilation change precision and kernels, not the method: the
 text, epochs, batch size and learning rate stay the paper's, and the weights stay float32. In
 float32 a fit takes 93.1 h on an idle GB10, so 10 holdouts on each of three frames would hold the
 second machine's one GPU for about 116 days; compiled under bf16 and TF32, about 30. Compilation
-is kept only because one seed still gives one set of bytes under it (`make great-test`'s
-`test_the_same_seed_gives_equal_rows_on_this_device`). Conditioning through
+is kept only because one seed still gives one set of bytes under it: `make great-test`'s
+`test_the_same_seed_gives_equal_rows_on_this_device` compares two fits, each compiling cold in
+its own work directory, and asserts that torch compiled at least one graph, which each fit's
+provenance `settings` record as `compiled_graphs` and its log as `fitted; torch compiled N
+graphs`. Conditioning through
 each tool's own call is the strongest form of each baseline: GReaT's paper samples by
 preconditioning on feature values, and REaLTabFormer's `seed_input` is its documented
 conditional call. A band is a range, while both tools take a value, so a value the training data
@@ -227,9 +233,9 @@ count shows how often it fails.
 
 **Gained**: the fine-tuned language-model family beside `bko-direct` on E6 and E3, GReaT at the
 paper's scale, with each fit's training time beside the paper's figure and each draw's dropped
-count in the log. **Accepted**: every run of these tools needs the second machine. GReaT's
-`great_sample` generates one row per call, so a fill's draw time grows with its rows; a fill that
-reaches its row limit first is a shortfall, recorded. REaLTabFormer's environment carries an older
+count in the log. **Accepted**: every run of these tools needs the second machine. GReaT's draw
+time still grows with its rows, a batch of one prompt's rows at a time; a fill that reaches its
+row limit first is a shortfall, recorded. REaLTabFormer's environment carries an older
 transformers than GReaT's. The prefix values of a band are drawn from its training marginal, not
 from the joint with the stratum's other fields.
 
@@ -241,6 +247,7 @@ from the joint with the stratum's other fields.
 | GReaT in float32, as the paper trained it | 93.1 h a fit on an idle GB10 against 23.6 h compiled under bf16 and TF32, for a precision change that leaves the method the paper's | 2026-12-15 |
 | GReaT under TF32 and bf16 without `torch.compile` | 59.6 h a fit, against 23.6 h compiled, and one seed gives one set of bytes under compilation (Rationale) | 2026-12-15 |
 | DistilGPT-2 as GReaT's base model, or fewer epochs | Distill-GReaT is the paper's smaller variant, not GReaT; a cut for cost compares against an unreported method | 2026-12-14 |
+| GReaT's `great_sample` as published, one `generate` call per prompt | Each row is sampled the same way when one prompt's rows are generated together, and one call a row leaves the GPU idle between calls | 2026-12-15 |
 | GReaT's guided `sample(conditions=...)` | It enumerates a column's valid values from its own statistics and constrains each token; `great_sample`'s prompt is the paper's preconditioning | 2026-12-14 |
 | Unconditioned draws kept by rejection | Weaker than each tool's own conditioning (Rationale) | 2026-12-14 |
 | A held-out evaluation split for either tool | Reads rows the fit would otherwise train on, and GReaT's live evaluation is a quality display, not a selection | 2026-12-14 |
@@ -258,7 +265,9 @@ from the joint with the stratum's other fields.
   `tests/test_bench_session.py` (a draw's `dropped` in its event),
   `tests/test_baselines_bench_records.py` (each draw's `dropped` logged),
   `tests/test_repo_gate_bench.py` (each tool's files, Make pair and `ruff.toml` entry),
-  `tests/test_bench_fit_scripts.py` (GReaT's Trainer arguments, TF32 in `deterministic`); outside
+  `tests/test_bench_fit_scripts.py` (GReaT's Trainer arguments, load flags, model directory,
+  prompts and batched generation; REaLTabFormer's column order, seed encoding and empty-sample
+  fallback; the shared row filter, draw counts and given values; TF32 in `deterministic`); outside
   the gate, `bench/great/tests/test_fit.py` and `bench/realtabformer/tests/test_fit.py` under
   `make great-test` and `make realtabformer-test` on a CUDA host
 

@@ -2,7 +2,7 @@
 status: accepted
 topic: tooling
 created: 2026-10-14
-updated: 2026-12-14
+updated: 2026-12-15
 ---
 # uv, ruff and ty, wrapped by a Makefile
 

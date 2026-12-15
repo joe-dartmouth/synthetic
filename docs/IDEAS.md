@@ -128,8 +128,8 @@ gives both low confidence in its label and low aleatoric uncertainty: a conjunct
 almost as a confidence threshold (ADR
 [`research/cllm-arm-design`](adr/research/cllm-arm-design.md), Rationale). The brief cites its
 gains in the low-data regime (n<100) and for underrepresented subgroups, and its code is public.
-GReaT fine-tunes a language model on the table and is costly to train (9:10 h in its paper's
-Table 6, against 0:46 min for TVAE). REaLTabFormer [`solatorio-2023`][solatorio-2023] trains a
+GReaT fine-tunes a language model on the table and is costly to train
+([BACKGROUND.md](BACKGROUND.md#tabular-generator-families) gives its paper's times). REaLTabFormer [`solatorio-2023`][solatorio-2023] trains a
 GPT-2 of its own configuration from scratch on the table.
 
 **Status.** CLLM is built as two comparison arms, `cllm` with its curation and `cllm-uncurated`

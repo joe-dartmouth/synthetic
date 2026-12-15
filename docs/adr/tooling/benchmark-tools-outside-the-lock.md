@@ -2,7 +2,7 @@
 status: accepted
 topic: tooling
 created: 2026-11-24
-updated: 2026-12-14
+updated: 2026-12-15
 ---
 # Benchmark tools in `bench/<tool>/`, each in a hashed environment outside the lock
 

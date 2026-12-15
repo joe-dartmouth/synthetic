@@ -124,9 +124,9 @@ in-lock runner, `bko.baselines.bench`, through one contract:
   `Source` with its sha256, fetched by the parent and verified before the script receives its
   path, and loaded from that local path.
 - **Environments.** Each bench environment is uv's managed Python 3.12 (`uv venv
-  --managed-python`), and `make <tool>-env` refuses an existing `.venv` on any other interpreter,
-  with its own `ruff.toml`
-  `per-file-target-version` entry; `requirements.in` names packages and `requirements.txt`, from
+  --managed-python`), with its own `ruff.toml` `per-file-target-version` entry; `make <tool>-env`
+  refuses an existing `.venv` on any other interpreter, which `--allow-existing` would keep.
+  `requirements.in` names packages and `requirements.txt`, from
   `uv pip compile --universal --generate-hashes --python-version 3.12`, is the hashed set.
 - **`rows` and `shared`.** `rows` and `shared` read a bench arm's fill from the run's kept fills
   and never fit one: a bench arm with no kept fill exits 3. `trace` names a baseline's method and
@@ -151,8 +151,10 @@ or refuses.
 
 TF32 sits in the shared `deterministic` so every torch tool runs float32 matrix products on the
 tensor cores under one rule; with deterministic algorithms on it is as fixed per seed as float32,
-and on the second machine, Linux on aarch64 with an NVIDIA GB10, it cut TabSyn's measured fit
-from about 2.0 h to about 1.56 h and GReaT's step from 2.328 s to 1.660 s. Every environment is
+and it shortens TabSyn's and GReaT's measured fits, as ADRs
+[`research/modern-comparators`](../research/modern-comparators.md) and
+[`research/language-model-comparators`](../research/language-model-comparators.md) record.
+Every environment is
 built on uv's managed Python because GReaT's `torch.compile` builds a C extension against
 Python's headers, which a distribution's interpreter may ship without; one rule for every
 comparator costs nothing where the managed 3.12 is already installed and a download where it is
@@ -176,6 +178,7 @@ it.
 | Quota and rejection in each script | A second copy of the fill rules per tool, outside the gate; one shortfall path is tested once | 2026-12-14 |
 | One environment shared by every comparator | The tools pin conflicting torch, NumPy and boosting versions; one tool's pin would hold the others back | 2026-12-14 |
 | A host's own Python 3.12 for the environments | A distribution's interpreter may lack `Python.h`, and `torch.compile` then fails to build its driver | 2026-12-15 |
+| Strict float32, TF32 off, for every torch tool | TF32 is as fixed per seed under deterministic algorithms and shortens TabSyn's and GReaT's fits (Rationale) | 2026-12-15 |
 | A device flag on `score` | A flag that changes a value makes two runs of one name differ; the device is part of the arm (`BenchSpec`) | 2026-12-14 |
 | Joining the lock, ARF and ForestDiffusion included | `arfpy` 0.1.1 calls `np.in1d`, absent from the locked NumPy; ForestDiffusion seeds the global generator and adds three boosting libraries; a lock change during a running sweep invalidates its `.venv` | 2026-12-14 |
 | A fixed oversample per fill | Rows drawn blind of the shortfall either waste a draw or fall short; drawing on demand asks for what is missing | 2026-12-14 |
@@ -197,9 +200,12 @@ it.
   checks), `tests/test_core_child.py` (the group killed at the timeout, on an interrupt and
   after a clean exit; an event after 1 MB of stderr; a signal's name), `tests/test_bench_session.py`
   (the session's events, exit codes, malformed and blank lines, a draw's `dropped` count, and a
-  fit's prints kept off the event stream), `tests/test_bench_contract.py` (a fake `fit.py` through the real session and
-  runner), `tests/test_baselines_bench_records.py` (a finished fit's host, script, times and log; a
-  failed fit's record with its error and log; each draw's `dropped` logged), `tests/test_evaluate_fit_log.py` (one line per
+  fit's prints kept off the event stream and line-buffered into its log),
+  `tests/test_bench_contract.py` (a fake `fit.py` through the real session and runner),
+  `tests/test_baselines_bench_records.py` (a finished fit's host, script, times and log; a failed
+  fit's record with its error and log; each draw's `dropped` refused unless a count within the
+  draw, logged and totalled; the spec's parameters and the tool's settings),
+  `tests/test_evaluate_fit_log.py` (one line per
   fit with every provenance field, written as it is added; a failed fit's line; `--fits`
   required and refused; refusal on battery), `tests/test_evaluate_launch.py` (`launch` passes
   `--fits` for a run with a bench arm and only then), `test_rows_never_fits_a_bench_arm` in
