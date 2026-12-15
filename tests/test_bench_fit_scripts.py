@@ -2,9 +2,10 @@
 
 Each script imports its tool inside `main`, so loading it by path imports the standard library
 alone: ForestDiffusion's encoding and its decoding fix run here on pandas and NumPy from the lock,
-with a stand-in for the package's class, the shared upstream check runs on a real git repository,
-and `bench/common/fit_script.py`'s provenance, driver, determinism and probe run on a stand-in
-torch (ADR `tooling/out-of-lock-comparator-arms`; the real fits run under `make <tool>-test`).
+with a stand-in for the package's class, GReaT's Trainer arguments are read through a stand-in
+`be_great`, the shared upstream check runs on a real git repository, and
+`bench/common/fit_script.py`'s provenance, driver, determinism and probe run on a stand-in torch
+(ADR `tooling/out-of-lock-comparator-arms`; the real fits run under `make <tool>-test`).
 """
 
 from __future__ import annotations
@@ -13,6 +14,7 @@ import importlib.util
 import json
 import random
 import subprocess
+import sys
 from collections.abc import Callable
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
@@ -305,3 +307,33 @@ def test_cuts_refuses_its_spec_on_a_frame_other_than_its_constraints(frame, refu
     else:
         check(parameters, schema(frame))
 
+
+class FakeGReaT:
+    """Stands in for `be_great.great.GReaT`: keeps the base model's path and keyword arguments."""
+
+    def __init__(self, llm: str, **kwargs: object) -> None:
+        self.llm, self.kwargs = llm, kwargs
+
+
+def test_greats_trainer_takes_bf16_compile_the_seed_and_no_checkpoint(tmp_path, monkeypatch):
+    fit = script("great")
+    great = SimpleNamespace(GReaT=FakeGReaT, AutoTokenizer=object(), AutoModelForCausalLM=object())
+    monkeypatch.setitem(sys.modules, "be_great.great", great)
+    weights = []
+    for name in fit.FILES:
+        (tmp_path / name).write_text("", encoding="utf-8")
+        weights.append(str(tmp_path / name))
+    parameters = {"epochs": 85, "batch_size": 32, "learning_rate": 5e-5}
+    model = fit.untrained(weights, tmp_path / "work", parameters, 3)
+    assert model.llm == str(tmp_path / "work" / "gpt2-medium")
+    assert model.kwargs == {
+        "experiment_dir": str(tmp_path / "work" / "great"),
+        "epochs": 85,
+        "batch_size": 32,
+        "learning_rate": 5e-5,
+        "seed": 3,
+        "data_seed": 3,
+        "save_strategy": "no",
+        "bf16": True,
+        "torch_compile": True,
+    }

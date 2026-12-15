@@ -140,7 +140,7 @@ endef
 # Not part of the gate; it installs outside the lock and leaves uv.lock and .venv untouched. The
 # interpreter flag is the environment's, not one of the project pin's homes.
 arf-env:
-	uv venv --allow-existing --python 3.12 bench/arf/.venv
+	uv venv --allow-existing --managed-python --python 3.12 bench/arf/.venv
 	uv pip sync --python bench/arf/.venv/bin/python --require-hashes --only-binary :all: bench/arf/requirements.txt
 	$(call clone-upstream,arf)
 
@@ -157,7 +157,7 @@ arf-test:
 # which ForestDiffusion imports, needs Homebrew's libomp. The interpreter flag is the
 # environment's, not one of the project pin's homes.
 forest-diffusion-env:
-	uv venv --allow-existing --python 3.12 bench/forest-diffusion/.venv
+	uv venv --allow-existing --managed-python --python 3.12 bench/forest-diffusion/.venv
 	uv pip sync --python bench/forest-diffusion/.venv/bin/python --require-hashes --only-binary :all: bench/forest-diffusion/requirements.txt
 
 # Fit ForestDiffusion for real on a small split through bench/forest-diffusion/fit.py
@@ -172,7 +172,7 @@ forest-diffusion-test:
 # uv.lock and .venv untouched. Its weights are fetched by the parent, never by the tool. The
 # interpreter flag is the environment's, not one of the project pin's homes.
 tabpfn-env:
-	uv venv --allow-existing --python 3.12 bench/tabpfn/.venv
+	uv venv --allow-existing --managed-python --python 3.12 bench/tabpfn/.venv
 	uv pip sync --python bench/tabpfn/.venv/bin/python --require-hashes --only-binary :all: bench/tabpfn/requirements.txt
 
 # Score the common split with the real TabPFN through bench/tabpfn/predict.py on CUDA
@@ -186,7 +186,7 @@ tabpfn-test:
 # then clone TabSyn at the commit bench/tabsyn/upstream.lock names (ADR research/modern-comparators).
 # Not part of the gate; it installs outside the lock and leaves uv.lock and .venv untouched.
 tabsyn-env:
-	uv venv --allow-existing --python 3.12 bench/tabsyn/.venv
+	uv venv --allow-existing --managed-python --python 3.12 bench/tabsyn/.venv
 	uv pip sync --python bench/tabsyn/.venv/bin/python --require-hashes --only-binary :all: bench/tabsyn/requirements.txt
 	$(call clone-upstream,tabsyn)
 
@@ -200,7 +200,7 @@ tabsyn-test:
 # clone CuTS at the commit bench/cuts/upstream.lock names (ADR research/modern-comparators). Not
 # part of the gate; it installs outside the lock and leaves uv.lock and .venv untouched.
 cuts-env:
-	uv venv --allow-existing --python 3.12 bench/cuts/.venv
+	uv venv --allow-existing --managed-python --python 3.12 bench/cuts/.venv
 	uv pip sync --python bench/cuts/.venv/bin/python --require-hashes --only-binary :all: bench/cuts/requirements.txt
 	$(call clone-upstream,cuts)
 
@@ -212,9 +212,11 @@ cuts-test:
 
 # Build GReaT's own environment in bench/great/.venv from the hashed bench/great/requirements.txt
 # (ADR research/language-model-comparators). Not part of the gate; it installs outside the lock
-# and leaves uv.lock and .venv untouched.
+# and leaves uv.lock and .venv untouched. Every comparator's environment is built on uv's managed
+# Python, which carries the headers GReaT's torch.compile builds against (ADR
+# tooling/out-of-lock-comparator-arms, Device).
 great-env:
-	uv venv --allow-existing --python 3.12 bench/great/.venv
+	uv venv --allow-existing --managed-python --python 3.12 bench/great/.venv
 	uv pip sync --python bench/great/.venv/bin/python --require-hashes --only-binary :all: bench/great/requirements.txt
 
 # Fine-tune GReaT for real, epochs cut, on a small split through bench/great/fit.py on CUDA
@@ -228,7 +230,7 @@ great-test:
 # bench/realtabformer/requirements.txt (ADR research/language-model-comparators). Not part of the
 # gate; it installs outside the lock and leaves uv.lock and .venv untouched.
 realtabformer-env:
-	uv venv --allow-existing --python 3.12 bench/realtabformer/.venv
+	uv venv --allow-existing --managed-python --python 3.12 bench/realtabformer/.venv
 	uv pip sync --python bench/realtabformer/.venv/bin/python --require-hashes --only-binary :all: bench/realtabformer/requirements.txt
 
 # Train REaLTabFormer for real, epochs cut, on a small split through bench/realtabformer/fit.py

@@ -6,7 +6,9 @@ into one model directory, and GReaT's tokenizer and model load from it with
 `local_files_only=True`, the model with `use_safetensors=True` and `use_kernels=False`, so no hub
 request is made and no layer is swapped for a hub kernel. The fit runs at the spec's epochs, batch
 size and learning rate with no `eval_data`, the Trainer seeded with the arm's seed and saving no
-checkpoint, which changes no weight the fit ends with.
+checkpoint, which changes no weight the fit ends with. It trains under bf16 autocast, TF32 and
+`torch.compile`, which needs a Python with its headers: `make great-env` builds on uv's managed
+Python.
 
 Each draw is asked for a stratum through `great_sample`: one prompt per asked row, naming each
 given column as GReaT's training text does (`column is value`, joined by `, `, ending in `,` so
@@ -119,7 +121,8 @@ def main(argv: list[str] | None = None) -> int:
 def untrained(weights: Sequence[str], work: Path, parameters: Mapping[str, Any], seed: int) -> Any:
     """GReaT over GPT-2 medium's local files, set to fine-tune at `parameters` under `work`.
 
-    Its Trainer takes the arm's seed and saves no checkpoint.
+    Its Trainer takes the arm's seed, saves no checkpoint, trains under bf16 autocast and compiles
+    the model with `torch.compile` (ADR `research/language-model-comparators`).
     """
     great = importlib.import_module("be_great.great")
     offline(great)
@@ -132,6 +135,8 @@ def untrained(weights: Sequence[str], work: Path, parameters: Mapping[str, Any],
         seed=seed,
         data_seed=seed,
         save_strategy="no",
+        bf16=True,
+        torch_compile=True,
     )
 
 

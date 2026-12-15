@@ -2,11 +2,11 @@
 
 The gate never imports a comparator (ADR `tooling/out-of-lock-comparator-arms`), so these tests
 read the files: each `BENCH` tool holds its README, requirements, script and real test, tracked;
-`make <tool>-env` builds a hashed Python 3.12 environment, cloning `upstream.lock`'s https://
-commit where the tool has one into a clean tree; `make <tool>-test` refuses with exit 2 without the
-environment; `ruff.toml` lints its script at Python 3.12; `fit.py` and `bench/common/`'s scripts
-parse under Python 3.12's grammar and import no `bko`; and the shared parser takes exactly the
-flags the runner writes.
+`make <tool>-env` builds a hashed environment on uv's managed Python 3.12, cloning
+`upstream.lock`'s https:// commit where the tool has one into a clean tree; `make <tool>-test`
+refuses with exit 2 without the environment; `ruff.toml` lints its script at Python 3.12; `fit.py`
+and `bench/common/`'s scripts parse under Python 3.12's grammar and import no `bko`; and the
+shared parser takes exactly the flags the runner writes.
 """
 
 from __future__ import annotations
@@ -66,7 +66,8 @@ def test_each_classifier_holds_its_files(tool):
 def test_each_tool_has_a_make_pair(tool):
     venv, sync, *clone = _recipe(f"{tool}-env")
     assert venv.split() == [
-        "uv", "venv", "--allow-existing", "--python", "3.12", f"bench/{tool}/.venv"
+        "uv", "venv", "--allow-existing", "--managed-python", "--python", "3.12",
+        f"bench/{tool}/.venv",
     ]  # fmt: skip
     assert sync.split() == [
         "uv",
