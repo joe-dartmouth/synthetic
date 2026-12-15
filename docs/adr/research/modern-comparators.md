@@ -99,8 +99,9 @@ VAE epoch 3142, so its diffusion had not started at the cap. CuTS's tool log hol
 first pilot, which passed the spec without K's constraints, stopped in 3.9 s on the script's
 refusal and is not a measurement. Each capped fit's runner stopped it with a tool error (exit 3).
 Neither generator's `e13-controls` pilot ran, since its E6 thin fit did not finish. A 16 s TabPFN
-bench test ran during TabSyn's pilot. TabPFN's `s` of 169.1 s gives `100*s` of 4.7 h, within 48
-h, and two more runs on the same training set at seed 0, at 167.9 s and 168.6 s, wrote
+bench test ran during TabSyn's pilot. Each holdout fits TabPFN three times, on `none`'s, `real`'s and `bko-direct`'s
+training sets, so its `s` is about three times the pilot's 169.1 s and `100*s` about 14 h,
+within 48 h; two more runs on the same training set at seed 0, at 167.9 s and 168.6 s, wrote
 probabilities with the same sha256, `e872235c374ecb808c127ca23a967cdaadc02869e65d43031a6be3446293822d`;
 TabSyn's and CuTS's same-seed tests (`test_the_same_seed_gives_equal_rows_on_this_device`) passed
 on the bench fixture. Each tool's tier holds on all of its frames, since the rule reads the E6
@@ -164,8 +165,9 @@ as a classifier** for the run families `bko.evaluate.panel.EXTRA` names, and **n
    row of each arm's training set with unit weights, with no subsample, and refuses unequal
    weights. It is the `Model` `tabpfn` behind `bko.evaluate.bench_classifier.BenchClassifier`,
    never in the default `PANEL` and never in the app: `panel` adds it for the runs `panel.EXTRA`
-   names, `b4-tabpfn-thin`, `b4-tabpfn-empty` and `b4-tabpfn-synthea`, with arms `none`, `real`
-   and `bko-direct`, and each of those runs whole (`score`, `rows`, `panel --fits`) on the second
+   names, `b4-tabpfn-thin`, `b4-tabpfn-empty` and `b4-tabpfn-synthea`
+   (`runs_comparators.CLASSIFIER_FAMILIES`), with arms `none`, `real` and `bko-direct`, and their
+   slices; each run, whole or a slice, runs `score`, `rows` and `panel --fits` on the second
    machine.
 6. **ReTabSyn does not run.** Its repository grants no licence, and its pre-training script imports
    a module the repository lacks; a reimplementation would be this project's reading of the

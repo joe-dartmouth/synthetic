@@ -126,17 +126,25 @@ three frames and CuTS on E6's two, the frame its constraints state (ADR
 `research/modern-comparators`, Pilot measurements)."""
 
 CLASSIFIERS: Final[Mapping[Model, tuple[int, int]]] = MappingProxyType({Model.TABPFN: (100, 10)})
-"""B4's classifiers with their holdouts and slices: TabPFN on 100 holdouts in ten slices, as its
-pilot on E6 thin holdout 0's `none` training set met `100*s <= 48 h`, on all three frames (ADR
-`research/modern-comparators`, Pilot measurements)."""
+"""B4's classifiers with their holdouts and slices: TabPFN on 100 holdouts in ten slices, on all
+three frames. A holdout fits it three times, on `none`'s, `real`'s and `bko-direct`'s training
+sets, so its `s` is about three times the pilot's 169.1 s on E6 thin holdout 0's `none` set, and
+`100*s` of about 14 h meets `100*s <= 48 h` (ADR `research/modern-comparators`, Pilot
+measurements)."""
+
+CLASSIFIER_FAMILIES: Final[Mapping[str, Model]] = MappingProxyType(
+    {f"b4-{model}-{frame}": model for model in CLASSIFIERS for frame in FRAMES}
+)
+"""Each classifier's whole runs, `b4-<model>-<frame>`, with the model `panel` adds for them and
+their slices (`bko.evaluate.panel.EXTRA`)."""
 
 FAMILIES: Final = (
     *(f"b6-{tool}-{frame}" for tool in TIERS for frame in FRAMES),
     *(f"b4-{tool}-{frame}" for tool, (_, _, frames) in GENERATORS.items() for frame in frames),
-    *(f"b4-{model}-{frame}" for model in CLASSIFIERS for frame in FRAMES),
+    *CLASSIFIER_FAMILIES,
 )
 """B4's and B6's whole runs, each tool on each of its frames; `bko.evaluate.reference` reads them
-against `bko-direct`, and `b4-tabpfn-*` are the keys of `bko.evaluate.panel.EXTRA`."""
+against `bko-direct`."""
 
 COMPARATOR_RUNS: Final[Mapping[str, NamedRun]] = MappingProxyType(
     {
