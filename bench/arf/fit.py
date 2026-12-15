@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import importlib
 import json
-import subprocess  # ruff: ignore[suspicious-subprocess-import]
 import sys
 from pathlib import Path
 
@@ -22,9 +21,6 @@ UPSTREAM = HERE / "upstream"
 NO_CUDA = 1
 """`--probe`'s exit status: this tool runs on the CPU and has no torch."""
 
-DERIVED = ":(exclude,glob)**/__pycache__/**"
-"""The bytecode Python writes beside the upstream sources it imports, which `_commit` ignores."""
-
 
 def main(argv: list[str] | None = None) -> int:
     """Fit on `--train`, write the provenance file, and serve draws until stdin ends."""
@@ -33,7 +29,7 @@ def main(argv: list[str] | None = None) -> int:
     args = fit_script.parser(__doc__).parse_args(argv)
     if args.probe:
         return NO_CUDA
-    commit = _commit()
+    commit = fit_script.upstream_commit(HERE, "arf")
     sys.path.insert(1, str(UPSTREAM))
     session = importlib.import_module("session")
     np = importlib.import_module("numpy")
@@ -68,38 +64,6 @@ def main(argv: list[str] | None = None) -> int:
         packages=("numpy", "pandas", "scikit-learn", "scipy"),
     )
     return session.serve(fit, draw)
-
-
-def _commit() -> str:
-    """The upstream checkout's commit, refused unless it is `upstream.lock`'s and the tree clean.
-
-    Clean means `git status` lists no modified, staged or untracked file but bytecode, so no file
-    beside the locked sources is imported from `upstream/`.
-    """
-    url, commit = (HERE / "upstream.lock").read_text(encoding="utf-8").split()
-    head = _git("rev-parse", "HEAD")
-    if head != commit:
-        msg = f"{UPSTREAM} is at {head}, not {commit}; run make arf-env"
-        raise SystemExit(msg)
-    changed = _git("status", "--porcelain", "--untracked-files=all", "--", ".", DERIVED)
-    if changed:
-        msg = f"{UPSTREAM} holds files its commit does not:\n{changed}\nrun make arf-env"
-        raise SystemExit(msg)
-    return f"{url}@{commit}"
-
-
-def _git(*argv: str) -> str:
-    """`git -C upstream <argv>`'s stripped stdout; its failure ends the script."""
-    done = subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true]
-        ["git", "-C", str(UPSTREAM), *argv],  # ruff: ignore[start-process-with-partial-path]
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if done.returncode != 0:
-        msg = f"git -C {UPSTREAM} {' '.join(argv)} exited {done.returncode}: {done.stderr}"
-        raise SystemExit(msg)
-    return done.stdout.strip()
 
 
 if __name__ == "__main__":

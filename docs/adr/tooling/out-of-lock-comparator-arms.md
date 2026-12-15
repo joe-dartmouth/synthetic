@@ -104,9 +104,10 @@ in-lock runner, `bko.baselines.bench`, through one contract:
   `bench/<tool>/upstream.lock` names, an https:// URL. `make <tool>-env` refuses an existing clone
   of another origin, fetches the commit into one that lacks it, and checks `git rev-parse HEAD`
   against it and that `git status` lists no file but bytecode; the tool's `fit.py` checks the
-  commit and the clean tree again before it imports the tool. Every weights file is a
-  `bko.datasets.fetch` `Source` with its sha256, fetched by the parent and verified before the
-  script receives its path, and loaded from that local path.
+  commit and the clean tree again before it imports the tool, through
+  `bench/common/fit_script.py`'s `upstream_commit`. Every weights file is a `bko.datasets.fetch`
+  `Source` with its sha256, fetched by the parent and verified before the script receives its
+  path, and loaded from that local path.
 - **Environments.** Each bench environment is Python 3.12, with its own `ruff.toml`
   `per-file-target-version` entry; `requirements.in` names packages and `requirements.txt`, from
   `uv pip compile --universal --generate-hashes --python-version 3.12`, is the hashed set.
@@ -157,7 +158,8 @@ it.
 
 - Owner: `src/bko/baselines/bench.py`, `src/bko/baselines/bench_spec.py`,
   `src/bko/baselines/bench_given.py`, `src/bko/baselines/bench_files.py`, `src/bko/core/child.py`,
-  `bench/common/session.py`, `src/bko/evaluate/fit_log.py`, `src/bko/evaluate/fill_store.py`
+  `bench/common/session.py`, `bench/common/fit_script.py`, `src/bko/evaluate/fit_log.py`,
+  `src/bko/evaluate/fill_store.py`
 - Pinned by: `tests/test_baselines_bench.py` (no credential in the child's environment, the fit
   timeout, no retry of a `ToolError`, the shortfall with partial rows, the output contract, a row
   past the split's range rejected, equal draw commands for one request, a drawn file's sha256,
@@ -178,9 +180,8 @@ it.
   fills and never fits a bench arm),
   `tests/test_repo_gate_bench.py` (each `bench/<tool>/` holds its files, a Make pair and a
   `ruff.toml` entry; `fit.py` imports no `bko` and parses the flags the runner passes; the
-  clone checks), `tests/test_bench_fit_scripts.py` (ARF's clean-checkout check); outside the
-  gate, each
-  `bench/<tool>/tests/test_fit.py` under `make <tool>-test`
+  clone checks), `tests/test_bench_fit_scripts.py` (the shared clean-checkout check each cloned
+  tool calls); outside the gate, each `bench/<tool>/tests/test_fit.py` under `make <tool>-test`
 
 ## Reversal Conditions
 

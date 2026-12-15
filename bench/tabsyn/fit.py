@@ -25,7 +25,6 @@ import importlib
 import json
 import os
 import shutil
-import subprocess  # ruff: ignore[suspicious-subprocess-import]
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -36,9 +35,6 @@ HERE = Path(__file__).resolve().parent
 UPSTREAM = HERE / "upstream"
 NO_CUDA = 1
 """`--probe`'s exit status when torch sees no CUDA device."""
-
-DERIVED = ":(exclude,glob)**/__pycache__/**"
-"""The bytecode Python writes beside the upstream sources it imports, which `_commit` ignores."""
 
 SOURCES = ("tabsyn", "src", "utils_train.py")
 """What `fit.py` copies of the checkout into the work directory and imports from there."""
@@ -66,7 +62,7 @@ def main(argv: list[str] | None = None) -> int:
     torch = importlib.import_module("torch")
     if args.probe:
         return 0 if torch.cuda.is_available() else NO_CUDA
-    commit = _commit()
+    commit = fit_script.upstream_commit(HERE, "tabsyn")
     code = Path(args.work).resolve() / "tabsyn"
     _copy(code)
     sys.path[:0] = [str(HERE), str(code)]
@@ -270,34 +266,6 @@ def _written(frame: Any, schema: dict[str, Any], columns: list[str], out: Path, 
         else:
             frame[column["name"]] = frame[column["name"]].astype("float64")
     frame.to_csv(out, index=False)
-
-
-def _commit() -> str:
-    """The upstream checkout's commit, refused unless it is `upstream.lock`'s and the tree clean."""
-    url, commit = (HERE / "upstream.lock").read_text(encoding="utf-8").split()
-    head = _git("rev-parse", "HEAD")
-    if head != commit:
-        msg = f"{UPSTREAM} is at {head}, not {commit}; run make tabsyn-env"
-        raise SystemExit(msg)
-    changed = _git("status", "--porcelain", "--untracked-files=all", "--", ".", DERIVED)
-    if changed:
-        msg = f"{UPSTREAM} holds files its commit does not:\n{changed}\nrun make tabsyn-env"
-        raise SystemExit(msg)
-    return f"{url}@{commit}"
-
-
-def _git(*argv: str) -> str:
-    """`git -C upstream <argv>`'s stripped stdout; its failure ends the script."""
-    done = subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true]
-        ["git", "-C", str(UPSTREAM), *argv],  # ruff: ignore[start-process-with-partial-path]
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if done.returncode != 0:
-        msg = f"git -C {UPSTREAM} {' '.join(argv)} exited {done.returncode}: {done.stderr}"
-        raise SystemExit(msg)
-    return done.stdout.strip()
 
 
 if __name__ == "__main__":

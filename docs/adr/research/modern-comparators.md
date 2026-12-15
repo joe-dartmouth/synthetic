@@ -237,7 +237,8 @@ The ReTabSyn row of the comparator set is a record, not a result.
 - Pinned by: `tests/test_baselines_methods.py` (each tool's spec, and CuTS's spec carrying K's
   constraints on the Diabetes frame), `tests/test_baselines_cuts_constraints.py` (the constraints
   name only mapped fields and the pinned pairs, read no record, and match the releases under
-  `--releases`), `tests/test_baselines_bench_weights.py` (each weights pin's revision URL, size and
+  `--releases`), `tests/test_bench_fit_scripts.py` (the clean-checkout check TabSyn's and
+  CuTS's scripts call), `tests/test_baselines_bench_weights.py` (each weights pin's revision URL, size and
   sha256), `tests/test_evaluate_bench_classifier.py` (TabPFN outside the default panel, unit
   weights, the child's environment and the fits line), `tests/test_evaluate_panel.py` (a family's
   slice scored under `tabpfn`, `--fits` required), `tests/test_repo_gate_bench.py` (each tool's

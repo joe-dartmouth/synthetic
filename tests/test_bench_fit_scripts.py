@@ -2,7 +2,7 @@
 
 Each script imports its tool inside `main`, so loading it by path imports the standard library
 alone: ForestDiffusion's encoding and its decoding fix run here on pandas and NumPy from the lock,
-with a stand-in for the package's class, and ARF's upstream check runs on a real git repository
+with a stand-in for the package's class, and the shared upstream check runs on a real git repository
 (ADR `tooling/out-of-lock-comparator-arms`; the real fits run under `make <tool>-test`).
 """
 
@@ -108,10 +108,20 @@ def git(cwd: Path, *argv: str) -> str:
     return done.stdout.strip()
 
 
+def common() -> ModuleType:
+    """`bench/common/fit_script.py`, loaded by path as its own module."""
+    path = REPO_ROOT / "bench" / "common" / "fit_script.py"
+    spec = importlib.util.spec_from_file_location("bench_fit_script", path)
+    assert spec is not None
+    assert spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 @pytest.fixture
-def arf(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[ModuleType, Path, str]:
-    """ARF's script pointed at a one-commit repository in `tmp_path`, locked at that commit."""
-    fit = script("arf")
+def locked(tmp_path: Path) -> tuple[ModuleType, Path, str]:
+    """`fit_script` with a tool directory in `tmp_path`: a one-commit `upstream/`, locked at it."""
     upstream = tmp_path / "upstream"
     upstream.mkdir()
     git(upstream, "init", "--quiet")
@@ -121,35 +131,40 @@ def arf(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[ModuleType, Pa
     git(upstream, *identity, "commit", "-qm", "c")
     commit = git(upstream, "rev-parse", "HEAD")
     (tmp_path / "upstream.lock").write_text(f"https://example.org/a/b {commit}\n")
-    monkeypatch.setattr(fit, "HERE", tmp_path)
-    monkeypatch.setattr(fit, "UPSTREAM", upstream)
-    return fit, upstream, commit
+    return common(), upstream, commit
 
 
-def test_arfs_upstream_check_passes_a_clean_tree_at_the_commit(arf):
-    fit, upstream, commit = arf
+@pytest.mark.parametrize("tool", ["arf", "tabsyn", "cuts"])
+def test_each_cloned_tool_checks_its_upstream_through_the_shared_check(tool):
+    source = (REPO_ROOT / "bench" / tool / "fit.py").read_text(encoding="utf-8")
+    assert f'fit_script.upstream_commit(HERE, "{tool}")' in source
+    assert "def _commit" not in source
+
+
+def test_the_upstream_check_passes_a_clean_tree_at_the_commit(locked, tmp_path):
+    fit_script, upstream, commit = locked
     (upstream / "__pycache__").mkdir()
     (upstream / "__pycache__" / "arf.cpython-312.pyc").write_bytes(b"bytecode")
-    assert fit._commit() == f"https://example.org/a/b@{commit}"
+    assert fit_script.upstream_commit(tmp_path, "arf") == f"https://example.org/a/b@{commit}"
 
 
 @pytest.mark.parametrize(
-    ("change", "problem"),
+    "change",
     [
-        (lambda up: (up / "arf.py").write_text("x = 2\n"), "holds files its commit does not"),
-        (lambda up: (up / "planted.py").write_text("x = 3\n"), "holds files its commit does not"),
+        lambda up: (up / "arf.py").write_text("x = 2\n"),
+        lambda up: (up / "planted.py").write_text("x = 3\n"),
     ],
     ids=["modified", "untracked"],
 )
-def test_arfs_upstream_check_refuses_a_tree_its_commit_does_not_hold(arf, change, problem):
-    fit, upstream, _ = arf
+def test_the_upstream_check_refuses_a_tree_its_commit_does_not_hold(locked, tmp_path, change):
+    fit_script, upstream, _ = locked
     change(upstream)
-    with pytest.raises(SystemExit, match=problem):
-        fit._commit()
+    with pytest.raises(SystemExit, match=r"holds files its commit does not(.|\n)*make cuts-env"):
+        fit_script.upstream_commit(tmp_path, "cuts")
 
 
-def test_arfs_upstream_check_refuses_another_commit(arf, tmp_path):
-    fit, _, _ = arf
+def test_the_upstream_check_refuses_another_commit(locked, tmp_path):
+    fit_script, _, _ = locked
     (tmp_path / "upstream.lock").write_text(f"https://example.org/a/b {'0' * 40}\n")
-    with pytest.raises(SystemExit, match="not 0000"):
-        fit._commit()
+    with pytest.raises(SystemExit, match=r"not 0000.*make tabsyn-env"):
+        fit_script.upstream_commit(tmp_path, "tabsyn")

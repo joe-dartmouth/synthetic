@@ -168,7 +168,7 @@ repository of ForestDiffusion carries no licence file of its own, so the wheel's
 - Pinned by: `tests/test_baselines_methods.py` (each tool's runner fills the common split's
   quota through a fake `fit.py` in its own interpreter), `tests/test_repo_gate_bench.py` (each
   tool's files, Make pair and `ruff.toml` entry), `tests/test_bench_fit_scripts.py`
-  (ForestDiffusion's dummy grouping and ARF's clean-checkout check),
+  (ForestDiffusion's dummy grouping and the clean-checkout check ARF's script calls),
   `tests/test_evaluate_comparator_runs.py` (each run's arms, attempts, holdouts, slices and
   reference arm, and every earlier run unchanged); outside the gate, `bench/arf/tests/test_fit.py`
   and `bench/forest-diffusion/tests/test_fit.py` (a real fit returns the asked rows with the

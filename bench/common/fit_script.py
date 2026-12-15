@@ -1,4 +1,4 @@
-"""What every comparator's `fit.py` shares: its command line and the provenance file it writes.
+"""What every comparator's `fit.py` shares: its command line, its upstream check and provenance.
 
 It uses the standard library alone, so each tool's environment runs it as it is, and it imports
 nothing of `bko`. The parent, `bko.baselines.bench`, builds the command line `parser` reads and
@@ -18,6 +18,11 @@ from collections.abc import Sequence
 from importlib import metadata
 from pathlib import Path
 from typing import Any
+
+
+DERIVED = ":(exclude,glob)**/__pycache__/**"
+"""The bytecode Python writes beside the upstream sources it imports, which `upstream_commit`
+ignores."""
 
 
 def parser(description: str | None) -> argparse.ArgumentParser:
@@ -100,3 +105,40 @@ def deterministic(torch: Any, np: Any, seed: int) -> None:
     torch.manual_seed(seed)
     torch.use_deterministic_algorithms(True)
     torch.backends.cudnn.benchmark = False
+
+
+def upstream_commit(here: Path, tool: str) -> str:
+    """`here/upstream`'s commit, refused unless it is `here/upstream.lock`'s and the tree clean.
+
+    Clean means `git status` lists no modified, staged or untracked file but bytecode, so no file
+    beside the locked sources is imported from `upstream/`. Each refusal names `make <tool>-env`.
+
+    Raises:
+        SystemExit: If the checkout is at another commit, holds a file its commit does not, or
+            `git` fails.
+    """
+    upstream = here / "upstream"
+    url, commit = (here / "upstream.lock").read_text(encoding="utf-8").split()
+    head = _git(upstream, "rev-parse", "HEAD")
+    if head != commit:
+        msg = f"{upstream} is at {head}, not {commit}; run make {tool}-env"
+        raise SystemExit(msg)
+    changed = _git(upstream, "status", "--porcelain", "--untracked-files=all", "--", ".", DERIVED)
+    if changed:
+        msg = f"{upstream} holds files its commit does not:\n{changed}\nrun make {tool}-env"
+        raise SystemExit(msg)
+    return f"{url}@{commit}"
+
+
+def _git(upstream: Path, *argv: str) -> str:
+    """`git -C upstream <argv>`'s stripped stdout; its failure ends the script."""
+    done = subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true]
+        ["git", "-C", str(upstream), *argv],  # ruff: ignore[start-process-with-partial-path]
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if done.returncode != 0:
+        msg = f"git -C {upstream} {' '.join(argv)} exited {done.returncode}: {done.stderr}"
+        raise SystemExit(msg)
+    return done.stdout.strip()
