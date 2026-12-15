@@ -159,7 +159,14 @@ def _condition(
 
 
 def _code(value: float) -> str:
-    """A categorical code as its domain string: the integer it is."""
+    """A categorical code as its domain string: the integer it is.
+
+    Raises:
+        SystemExit: If `value` is not a whole number, which no code is.
+    """
+    if value != int(value):
+        msg = f"a categorical code is a whole number, not {value}"
+        raise SystemExit(msg)
     return str(int(value))
 
 
