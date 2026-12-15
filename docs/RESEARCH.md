@@ -513,7 +513,12 @@ the label bootstrap and `hb-marginals`, a multilevel model of each column
 [`jolicoeur-martineau-2023`][jolicoeur-martineau-2023], which run outside the lock at their
 authors' defaults and are read on removed-cell recall and, separately, on the fidelity of their
 rows in the removed cell (ADR
-[`research/tree-ensemble-comparators`](adr/research/tree-ensemble-comparators.md)). The control
+[`research/tree-ensemble-comparators`](adr/research/tree-ensemble-comparators.md)). TabSyn
+[`zhang-2024`][zhang-2024] and CuTS [`vero-2024`][vero-2024] are comparators outside the lock too,
+read the same two ways, CuTS fine-tuned under constraints that state K and nothing else; TabPFN
+[`hollmann-2025`][hollmann-2025] is a classifier that scores the arms of the run families it is
+named for, beside the panel; and ReTabSyn [`lin-2026`][lin-2026] does not run (ADR
+[`research/modern-comparators`](adr/research/modern-comparators.md) holds each choice). The control
 `prior-shift` adds no rows: it scores `none`'s fit with each requested subgroup's test logits moved to the
 subgroup's prevalence after the gap request's fill (ADR
 [`research/prior-shift-comparator`](adr/research/prior-shift-comparator.md)). AugMask
@@ -570,6 +575,7 @@ not a test of it.
 | [B1](EVIDENCE.md#b1-classical-baselines) | Development result |
 | [B2](EVIDENCE.md#b2-bayesian-network-baseline) | Development result |
 | [B3](EVIDENCE.md#b3-cllm-arms) | Development result |
+| [B4](EVIDENCE.md#b4-modern-synthesis-and-prediction-comparators-on-the-diabetes-130-and-synthea-removals) | Development result |
 | [B6](EVIDENCE.md#b6-tree-ensemble-generators-on-the-diabetes-130-and-synthea-removals) | Development result |
 | [G1](EVIDENCE.md#g1-record-generation-through-the-messages-api) | Not read |
 | [G2](EVIDENCE.md#g2-direct-generation-from-the-fused-bkb) | Development result |
@@ -794,6 +800,7 @@ development reading and registers no confirmatory claim.
 [gelman-2006]: https://doi.org/10.1017/cbo9780511790942
 [hasny-2026]: https://arxiv.org/abs/2512.19602
 [he-2008]: https://doi.org/10.1109/IJCNN.2008.4633969
+[hollmann-2025]: https://doi.org/10.1038/s41586-024-08328-6
 [hpo-2026]: https://github.com/obophenotype/human-phenotype-ontology/tree/920d4eb3608b50a2c19ddb10290224ab35a759c5/src/ontology
 [jackson-2019]: https://doi.org/10.1186/s12859-019-3002-3
 [johnson-2021]: https://doi.org/10.13026/4mxk-na84
@@ -807,6 +814,7 @@ development reading and registers no confirmatory claim.
 [kim-2026]: https://arxiv.org/abs/2606.03347
 [lautrup-2024]: https://doi.org/10.1007/s10618-024-01081-4
 [lautrup-2026]: https://arxiv.org/abs/2507.19700
+[lin-2026]: https://proceedings.mlr.press/v306/lin26p.html
 [luo-2022]: https://doi.org/10.1093/bib/bbac409
 [matentzoglu-2022]: https://doi.org/10.1093/database/baac087
 [mondo-2026]: https://github.com/monarch-initiative/mondo/blob/9bfccbe9217cdfa6a225058bfa6e4bd55512b432/src/ontology/Makefile
@@ -827,6 +835,8 @@ development reading and registers no confirmatory claim.
 [vandengoorbergh-2022]: https://doi.org/10.1093/jamia/ocac093
 [vanderbilt-2026]: https://hbiostat.org/data/
 [vcdb-nd]: https://github.com/vz-risk/VCDB
+[vero-2024]: https://proceedings.mlr.press/v235/vero24a.html
 [watson-2023]: https://arxiv.org/abs/2205.09435
 [welvaars-2023]: https://doi.org/10.1093/jamiaopen/ooad033
 [xu-2019]: https://arxiv.org/abs/1907.00503
+[zhang-2024]: https://arxiv.org/abs/2310.09656

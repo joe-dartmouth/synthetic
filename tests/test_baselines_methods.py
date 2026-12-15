@@ -13,6 +13,7 @@ from bko.baselines import bench as bench_module
 from bko.baselines.bench import BENCH, BenchSpec
 from bko.baselines.bootstrap import label_bootstrap
 from bko.baselines.controls import no_augmentation
+from bko.baselines.cuts_constraints import DIABETES_PAIRS, constraints
 from bko.baselines.diffusion import tabddpm
 from bko.baselines.errors import BaselineError, OutputContractError
 from bko.baselines.methods import METHODS, augment
@@ -23,6 +24,7 @@ from bko.baselines.records import unit_weights
 from bko.baselines.request import Method, Request, Strata
 from bko.baselines.synthesizers import MAX_DRAWN_ROWS, ctgan, tvae
 from bko.datasets.uci import UCI_FRAME
+from bko.ontology.frames import DIABETES_FIELD_ROWS, DIABETES_FRAME
 from tests._baselines_fixtures import (
     EVALUATION_COLUMNS,
     EVALUATION_DTYPES,
@@ -136,6 +138,41 @@ TREE_SPECS = {
     ),
 }
 """The tree-ensemble comparators' specs (ADR `research/tree-ensemble-comparators`, Decision)."""
+
+
+MODERN_SPECS = {
+    Method.TABSYN: BenchSpec(
+        "tabsyn",
+        "cuda",
+        fit_timeout=604800,
+        draw_timeout=3600,
+        batch=10_000,
+        limit=MAX_DRAWN_ROWS,
+        parameters=(("vae_epochs", 4000), ("diffusion_epochs", 10001), ("steps", 50)),
+    ),
+    Method.CUTS: BenchSpec(
+        "cuts",
+        "cuda",
+        fit_timeout=604800,
+        draw_timeout=3600,
+        batch=10_000,
+        limit=MAX_DRAWN_ROWS,
+        conditional=True,
+        parameters=(
+            ("base_model_epochs", 2000),
+            ("finetuning_epochs", 200),
+            *constraints(DIABETES_FIELD_ROWS, DIABETES_PAIRS, DIABETES_FRAME),
+        ),
+    ),
+}
+"""TabSyn's and CuTS's specs, CuTS's with K's constraints on the Diabetes frame (ADR
+`research/modern-comparators`, Decision)."""
+
+
+@pytest.mark.parametrize("method", list(MODERN_SPECS), ids=str)
+def test_each_modern_comparator_runs_its_own_bench_spec(method):
+    assert BENCH[method] == MODERN_SPECS[method]
+    assert BENCH[method].tool == method.value
 
 
 @pytest.mark.parametrize("method", list(TREE_SPECS), ids=str)

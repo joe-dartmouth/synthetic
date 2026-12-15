@@ -45,6 +45,8 @@ METHODS: Final[Mapping[Method, Runner]] = MappingProxyType(
         Method.HB_MARGINALS: hb_marginals,
         Method.ARF: bench_method(BENCH[Method.ARF]),
         Method.FOREST_DIFFUSION: bench_method(BENCH[Method.FOREST_DIFFUSION]),
+        Method.TABSYN: bench_method(BENCH[Method.TABSYN]),
+        Method.CUTS: bench_method(BENCH[Method.CUTS]),
     }
 )
 """Each built method's runner; the command offers exactly these."""

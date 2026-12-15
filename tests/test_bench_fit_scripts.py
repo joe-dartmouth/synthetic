@@ -2,21 +2,30 @@
 
 Each script imports its tool inside `main`, so loading it by path imports the standard library
 alone: ForestDiffusion's encoding and its decoding fix run here on pandas and NumPy from the lock,
-with a stand-in for the package's class, and ARF's upstream check runs on a real git repository
-(ADR `tooling/out-of-lock-comparator-arms`; the real fits run under `make <tool>-test`).
+with a stand-in for the package's class, the shared upstream check runs on a real git repository,
+and `bench/common/fit_script.py`'s provenance, driver, determinism and probe run on a stand-in
+torch (ADR `tooling/out-of-lock-comparator-arms`; the real fits run under `make <tool>-test`).
 """
 
 from __future__ import annotations
 
 import importlib.util
+import json
+import random
 import subprocess
+from collections.abc import Callable
 from pathlib import Path
-from types import ModuleType
+from types import ModuleType, SimpleNamespace
 
 import numpy as np
 import pandas as pd
 import pytest
 
+from bko.baselines.bench_given import schema
+from bko.baselines.bench_spec import BENCH
+from bko.baselines.request import Method
+from bko.datasets.uci import UCI_FRAME
+from bko.ontology.frames import DIABETES_FRAME
 from tests._corpus import REPO_ROOT
 
 
@@ -108,10 +117,20 @@ def git(cwd: Path, *argv: str) -> str:
     return done.stdout.strip()
 
 
+def common() -> ModuleType:
+    """`bench/common/fit_script.py`, loaded by path as its own module."""
+    path = REPO_ROOT / "bench" / "common" / "fit_script.py"
+    spec = importlib.util.spec_from_file_location("bench_fit_script", path)
+    assert spec is not None
+    assert spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 @pytest.fixture
-def arf(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[ModuleType, Path, str]:
-    """ARF's script pointed at a one-commit repository in `tmp_path`, locked at that commit."""
-    fit = script("arf")
+def locked(tmp_path: Path) -> tuple[ModuleType, Path, str]:
+    """`fit_script` with a tool directory in `tmp_path`: a one-commit `upstream/`, locked at it."""
     upstream = tmp_path / "upstream"
     upstream.mkdir()
     git(upstream, "init", "--quiet")
@@ -121,35 +140,162 @@ def arf(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[ModuleType, Pa
     git(upstream, *identity, "commit", "-qm", "c")
     commit = git(upstream, "rev-parse", "HEAD")
     (tmp_path / "upstream.lock").write_text(f"https://example.org/a/b {commit}\n")
-    monkeypatch.setattr(fit, "HERE", tmp_path)
-    monkeypatch.setattr(fit, "UPSTREAM", upstream)
-    return fit, upstream, commit
+    return common(), upstream, commit
 
 
-def test_arfs_upstream_check_passes_a_clean_tree_at_the_commit(arf):
-    fit, upstream, commit = arf
+@pytest.mark.parametrize("tool", ["arf", "tabsyn", "cuts"])
+def test_each_cloned_tool_checks_its_upstream_through_the_shared_check(tool):
+    source = (REPO_ROOT / "bench" / tool / "fit.py").read_text(encoding="utf-8")
+    assert f'fit_script.upstream_commit(HERE, "{tool}")' in source
+    assert "def _commit" not in source
+
+
+def test_the_upstream_check_passes_a_clean_tree_at_the_commit(locked, tmp_path):
+    fit_script, upstream, commit = locked
     (upstream / "__pycache__").mkdir()
     (upstream / "__pycache__" / "arf.cpython-312.pyc").write_bytes(b"bytecode")
-    assert fit._commit() == f"https://example.org/a/b@{commit}"
+    assert fit_script.upstream_commit(tmp_path, "arf") == f"https://example.org/a/b@{commit}"
 
 
 @pytest.mark.parametrize(
-    ("change", "problem"),
+    "change",
     [
-        (lambda up: (up / "arf.py").write_text("x = 2\n"), "holds files its commit does not"),
-        (lambda up: (up / "planted.py").write_text("x = 3\n"), "holds files its commit does not"),
+        lambda up: (up / "arf.py").write_text("x = 2\n"),
+        lambda up: (up / "planted.py").write_text("x = 3\n"),
     ],
     ids=["modified", "untracked"],
 )
-def test_arfs_upstream_check_refuses_a_tree_its_commit_does_not_hold(arf, change, problem):
-    fit, upstream, _ = arf
+def test_the_upstream_check_refuses_a_tree_its_commit_does_not_hold(locked, tmp_path, change):
+    fit_script, upstream, _ = locked
     change(upstream)
-    with pytest.raises(SystemExit, match=problem):
-        fit._commit()
+    with pytest.raises(SystemExit, match=r"holds files its commit does not(.|\n)*make cuts-env"):
+        fit_script.upstream_commit(tmp_path, "cuts")
 
 
-def test_arfs_upstream_check_refuses_another_commit(arf, tmp_path):
-    fit, _, _ = arf
+def test_the_upstream_check_refuses_another_commit(locked, tmp_path):
+    fit_script, _, _ = locked
     (tmp_path / "upstream.lock").write_text(f"https://example.org/a/b {'0' * 40}\n")
-    with pytest.raises(SystemExit, match="not 0000"):
-        fit._commit()
+    with pytest.raises(SystemExit, match=r"not 0000.*make tabsyn-env"):
+        fit_script.upstream_commit(tmp_path, "tabsyn")
+
+
+class FakeTorch:
+    """Stands in for torch: what `write_provenance`, `deterministic` and `cuda_seen` read."""
+
+    def __init__(self, *, available: bool = True) -> None:
+        self.__version__ = "2.14.1+cu130"
+        self.version = SimpleNamespace(cuda="13.0")
+        self.cuda = SimpleNamespace(
+            get_device_name=lambda index: f"GPU {index}", is_available=lambda: available
+        )
+        self.backends = SimpleNamespace(cudnn=SimpleNamespace(benchmark=True))
+        self.seeds: list[int] = []
+        self.deterministic: list[bool] = []
+
+    def manual_seed(self, seed: int) -> None:
+        self.seeds.append(seed)
+
+    def use_deterministic_algorithms(self, on: bool) -> None:
+        self.deterministic.append(on)
+
+
+def nvidia_smi(code: int, out: str) -> Callable[..., subprocess.CompletedProcess[str]]:
+    """A `subprocess.run` whose `nvidia-smi` exits `code` with `out` on stdout."""
+
+    def run(argv: list[str], **_: object) -> subprocess.CompletedProcess[str]:
+        return subprocess.CompletedProcess(argv, code, out, "no device\n")
+
+    return run
+
+
+@pytest.mark.parametrize("device", ["cpu", "cuda"])
+def test_the_parser_takes_each_device(device):
+    assert common().parser(None).parse_args(["--device", device]).device == device
+
+
+def test_a_cuda_fits_provenance_names_its_gpu_driver_cuda_and_torch(tmp_path, monkeypatch):
+    fit_script = common()
+    monkeypatch.setattr(fit_script.subprocess, "run", nvidia_smi(0, "580.1\n"))
+    path = tmp_path / "provenance.json"
+    fit_script.write_provenance(
+        path, device="cuda", implementation="t", packages=("numpy",), torch=FakeTorch()
+    )
+    found = json.loads(path.read_text(encoding="utf-8"))
+    assert (found["gpu"], found["driver"], found["cuda"], found["torch"]) == (
+        "GPU 0",
+        "580.1",
+        "13.0",
+        "2.14.1+cu130",
+    )
+
+
+def test_a_cpu_fit_on_torch_records_torch_alone(tmp_path):
+    path = tmp_path / "provenance.json"
+    common().write_provenance(
+        path, device="cpu", implementation="t", packages=(), torch=FakeTorch()
+    )
+    found = json.loads(path.read_text(encoding="utf-8"))
+    assert (found["gpu"], found["driver"], found["cuda"]) == (None, None, None)
+    assert found["torch"] == "2.14.1+cu130"
+
+
+def _raises(error: BaseException) -> Callable[..., subprocess.CompletedProcess[str]]:
+    def run(*_: object, **__: object) -> subprocess.CompletedProcess[str]:
+        raise error
+
+    return run
+
+
+@pytest.mark.parametrize(
+    ("run", "reason"),
+    [
+        (_raises(OSError("no nvidia-smi")), "did not run: no nvidia-smi"),
+        (_raises(subprocess.TimeoutExpired(["nvidia-smi"], 60)), "did not run"),
+        (nvidia_smi(9, ""), "exited 9"),
+        (nvidia_smi(0, "  \n"), "exited 0 with ''"),
+    ],
+    ids=["missing", "timeout", "exit", "empty"],
+)
+def test_an_unread_driver_is_none_with_a_stderr_line(monkeypatch, capsys, run, reason):
+    fit_script = common()
+    monkeypatch.setattr(fit_script.subprocess, "run", run)
+    assert fit_script.driver() is None
+    err = capsys.readouterr().err
+    assert err.startswith("driver: nvidia-smi ")
+    assert reason in err
+
+
+def test_deterministic_seeds_torch_numpy_and_random_and_fixes_the_algorithms():
+    fit_script = common()
+    torch = FakeTorch()
+    fit_script.deterministic(torch, np, 7)
+    first = (np.random.random(), random.random())  # ruff: ignore[suspicious-non-cryptographic-random-usage]
+    fit_script.deterministic(torch, np, 7)
+    again = (np.random.random(), random.random())  # ruff: ignore[suspicious-non-cryptographic-random-usage]
+    assert again == first
+    assert torch.seeds == [7, 7]
+    assert torch.deterministic == [True, True]
+    assert torch.backends.cudnn.benchmark is False
+
+
+def test_a_probe_without_cuda_says_what_torch_it_ran(capsys):
+    fit_script = common()
+    assert fit_script.cuda_seen(FakeTorch(), "tabsyn")
+    assert capsys.readouterr().err == ""
+    assert not fit_script.cuda_seen(FakeTorch(available=False), "tabsyn")
+    assert capsys.readouterr().err == (
+        "tabsyn: torch 2.14.1+cu130, built for CUDA 13.0, torch.cuda.is_available() is False\n"
+    )
+
+
+@pytest.mark.parametrize(
+    ("frame", "refused"), [(DIABETES_FRAME, False), (UCI_FRAME, True)], ids=["diabetes", "uci"]
+)
+def test_cuts_refuses_its_spec_on_a_frame_other_than_its_constraints(frame, refused):
+    check = script("cuts")._check
+    parameters = dict(BENCH[Method.CUTS].parameters)
+    if refused:
+        with pytest.raises(SystemExit, match="the constraints are diabetes's, not uci's"):
+            check(parameters, schema(frame))
+    else:
+        check(parameters, schema(frame))

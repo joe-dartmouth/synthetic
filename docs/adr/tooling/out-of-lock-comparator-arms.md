@@ -46,7 +46,7 @@ in-lock runner, `bko.baselines.bench`, through one contract:
 - **The session.** The script fits once, then serves draws over JSON lines through
   `bench/common/session.py`'s `serve(fit, draw, draw_given=None)`, which uses the standard library
   alone, as does `bench/common/fit_script.py`, which holds the command line every script parses
-  and writes a CPU fit's provenance file. Each command on stdin is `{"draw": n, "out": path}`;
+  and writes a fit's provenance file. Each command on stdin is `{"draw": n, "out": path}`;
   a tool that conditions on column values also receives
   `"given": {column: {"in": [codes]} | {"range": [low, high]}}`, which `serve` passes to the
   script's `draw_given`. A command the session cannot read, a `given` of
@@ -71,8 +71,11 @@ in-lock runner, `bko.baselines.bench`, through one contract:
   has its own fit and draw timeouts in its `BenchSpec`; every tool's fit timeout is 604800 s, one
   7-day ceiling per fit.
 - **Device.** The device is fixed per arm in its `BenchSpec`, `cpu` or `cuda`; no flag sets it. A
-  `cuda` arm first runs `fit.py --probe` and raises `ToolError` when CUDA is absent. A CUDA fit
-  sets deterministic algorithms and runs under `CUBLAS_WORKSPACE_CONFIG=:4096:8` and
+  `cuda` arm first runs `fit.py --probe` and raises `ToolError` when CUDA is absent. A fit on
+  torch seeds torch, NumPy and `random` and sets deterministic algorithms with cuDNN's benchmark
+  off through `bench/common/fit_script.py`'s `deterministic`, and records the GPU's name, the
+  driver `nvidia-smi` reports, the wheel's CUDA version and torch's in its provenance file; a
+  CUDA fit runs under `CUBLAS_WORKSPACE_CONFIG=:4096:8` and
   `CUDA_VISIBLE_DEVICES=0`; its fill's sha256 holds only for the device, driver and torch wheel
   its provenance line records. A `cpu` arm runs under `CUDA_VISIBLE_DEVICES=` and its spec's
   thread caps.
@@ -95,15 +98,18 @@ in-lock runner, `bko.baselines.bench`, through one contract:
   fields null, and its log's size and last lines, so a fit that did not finish leaves the progress
   its log shows; a finished fit's `error` is null. The child's log itself lives in a temporary
   directory and is not kept. `score --fits PATH` names the file; it is required when an arm of
-  the run is a bench arm and refused otherwise. `power` is `mains`, `battery` or `none-present`,
+  the run is a bench arm and refused otherwise. `panel --fits PATH` names it for a classifier
+  outside the lock (`bko.evaluate.bench_classifier`), whose fits `fit_log.recorded` writes the
+  same way; it is required when the run's family adds such a model and refused otherwise. `power` is `mains`, `battery` or `none-present`,
   the last on a host with no `BAT*` under `/sys/class/power_supply`.
 - **Sources.** A tool whose code is not a released package is cloned at the commit its
   `bench/<tool>/upstream.lock` names, an https:// URL. `make <tool>-env` refuses an existing clone
   of another origin, fetches the commit into one that lacks it, and checks `git rev-parse HEAD`
   against it and that `git status` lists no file but bytecode; the tool's `fit.py` checks the
-  commit and the clean tree again before it imports the tool. Every weights file is a
-  `bko.datasets.fetch` `Source` with its sha256, fetched by the parent and verified before the
-  script receives its path, and loaded from that local path.
+  commit and the clean tree again before it imports the tool, through
+  `bench/common/fit_script.py`'s `upstream_commit`. Every weights file is a `bko.datasets.fetch`
+  `Source` with its sha256, fetched by the parent and verified before the script receives its
+  path, and loaded from that local path.
 - **Environments.** Each bench environment is Python 3.12, with its own `ruff.toml`
   `per-file-target-version` entry; `requirements.in` names packages and `requirements.txt`, from
   `uv pip compile --universal --generate-hashes --python-version 3.12`, is the hashed set.
@@ -152,9 +158,10 @@ it.
 
 ## Enforcement
 
-- Owner: `src/bko/baselines/bench.py`, `src/bko/baselines/bench_given.py`,
-  `src/bko/baselines/bench_files.py`, `src/bko/core/child.py`, `bench/common/session.py`,
-  `src/bko/evaluate/fit_log.py`, `src/bko/evaluate/fill_store.py`
+- Owner: `src/bko/baselines/bench.py`, `src/bko/baselines/bench_spec.py`,
+  `src/bko/baselines/bench_given.py`, `src/bko/baselines/bench_files.py`, `src/bko/core/child.py`,
+  `bench/common/session.py`, `bench/common/fit_script.py`, `src/bko/evaluate/fit_log.py`
+  (`recorded`), `src/bko/evaluate/bench_classifier.py`, `src/bko/evaluate/fill_store.py`
 - Pinned by: `tests/test_baselines_bench.py` (no credential in the child's environment, the fit
   timeout, no retry of a `ToolError`, the shortfall with partial rows, the output contract, a row
   past the split's range rejected, equal draw commands for one request, a drawn file's sha256,
@@ -172,12 +179,11 @@ it.
   required and refused; refusal on battery), `tests/test_evaluate_launch.py` (`launch` passes
   `--fits` for a run with a bench arm and only then), `test_rows_never_fits_a_bench_arm` in
   `tests/test_evaluate_fill_store.py`, `tests/test_evaluate_shared_kept.py` (`shared` reads kept
-  fills and never fits a bench arm),
-  `tests/test_repo_gate_bench.py` (each `bench/<tool>/` holds its files, a Make pair and a
-  `ruff.toml` entry; `fit.py` imports no `bko` and parses the flags the runner passes; the
-  clone checks), `tests/test_bench_fit_scripts.py` (ARF's clean-checkout check); outside the
-  gate, each
-  `bench/<tool>/tests/test_fit.py` under `make <tool>-test`
+  fills and never fits a bench arm), `tests/test_repo_gate_bench.py` (each `bench/<tool>/` holds
+  its files, a Make pair and a `ruff.toml` entry; no module of a tool but its tests imports `bko`,
+  and `fit.py` parses the flags the runner passes; the clone checks),
+  `tests/test_bench_fit_scripts.py` (the shared clean-checkout check each cloned
+  tool calls); outside the gate, each `bench/<tool>/tests/test_fit.py` under `make <tool>-test`
 
 ## Reversal Conditions
 

@@ -45,6 +45,12 @@ import it (ADR `tooling/agent-config-single-home`).
   `make forest-diffusion-test`: build each comparator arm's own Python 3.12 environment outside
   the lock, ARF's with `arfpy` cloned at its pinned commit, then run a real fit of its `fit.py` on
   a small common split ([`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md#benchmark-environments)).
+- `make tabsyn-env`, then `make tabsyn-test`; `make cuts-env`, then `make cuts-test`;
+  `make tabpfn-env`, then `make tabpfn-test`: build TabSyn's, CuTS's and TabPFN's own Python 3.12
+  environments outside the lock, TabSyn and CuTS cloned at their pinned commits, then run a real
+  fit, epochs cut, or TabPFN's scoring of the common split, on a CUDA host; `tabpfn-test` fetches
+  the 876 MB pinned weights into `data/` if absent
+  ([`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md#benchmark-environments)).
 - `uv run --no-sync python -m bko.baselines <method> [--rows N]`: build one comparison method's
   training set from the UCI training split and print it as CSV
   ([`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md#baselines)).
@@ -76,8 +82,9 @@ import it (ADR `tooling/agent-config-single-home`).
 - `mkdir runs/<run-id>-panel && test ! -e runs/<run-id>-panel/scores.csv && env VECLIB_MAXIMUM_THREADS=1 OMP_NUM_THREADS=1 uv run --no-sync python -m bko.evaluate panel <run> --folder runs/<run-id> --rows runs/<run-id>-rows/rows.jsonl > runs/<run-id>-panel/scores.csv 2> runs/<run-id>-panel/scores.log </dev/null`:
   score a run's stored fills under the classifier panel, a random forest, extra trees, a
   multilayer perceptron and naive Bayes beside the regression and the boosting model, with their
-  calibration and no verdict, after `rows` has written the store. It makes no API call
-  ([`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md#evaluation) holds the guarded command).
+  calibration and no verdict, after `rows` has written the store. A run `panel.EXTRA` names
+  also scores `tabpfn` on CUDA and requires `--fits runs/<run-id>-panel/fits.jsonl`. It makes no
+  API call ([`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md#evaluation) holds the guarded commands).
 - `mkdir -p runs/<run-id> && test ! -e runs/<run-id>/privacy.csv && env VECLIB_MAXIMUM_THREADS=1 OMP_NUM_THREADS=1 uv run --no-sync python -m bko.evaluate privacy <run> [--runs-dir DIR] $(printf -- '--rows %s ' runs/<store-id>-rows/rows.jsonl <more>...) > runs/<run-id>/privacy.csv 2> runs/<run-id>/privacy.log </dev/null`:
   read a run's stored fills for membership inference and NNDR beside distance to closest record,
   each arm's contrast against the run family's reference arm, set in `REFERENCE` of
@@ -277,10 +284,16 @@ synthetic/
   requirements need Python below 3.12. `bko` runs its script as a subprocess, the gate never
   imports it, and `make sdnist-test` runs the script's real test (ADR
   `research/crc-acs-comparison`).
-- **ARF and ForestDiffusion are not dependencies.** Each lives in `bench/<tool>/.venv`, built by
-  `make <tool>-env` from a hashed requirements file; `bko.baselines.bench` runs its `fit.py` as a
-  child process that fits once and draws on demand, and the gate tests the runner with a fake
-  child and never imports either tool (ADR `tooling/out-of-lock-comparator-arms`).
+- **ARF, ForestDiffusion, TabSyn, CuTS and TabPFN are not dependencies.** Each lives in
+  `bench/<tool>/.venv`, built by `make <tool>-env` from a hashed requirements file;
+  `bko.baselines.bench` runs a generator's `fit.py` as a child process that fits once and draws on
+  demand, `bko.evaluate.bench_classifier` runs TabPFN's `predict.py` once per fit, and the gate
+  tests both with a fake child and never imports a tool (ADR
+  `tooling/out-of-lock-comparator-arms`).
+- **TabSyn, CuTS and TabPFN run on CUDA only.** This project's Mac has none, so their runs and
+  `make <tool>-test` run on the second machine, Linux on aarch64 with an NVIDIA GB10. TabPFN's
+  pinned checkpoint is licensed for non-commercial use, personal to each user who accepts it, so
+  it stays out of the default panel and the app (ADR `research/modern-comparators`).
 - **`make setup` installs every declared extra: `dev`, `data`, `synth`, `eval`, `ontology`, `llm`,
   `app` and `slm`.** ADR `tooling/uv-ruff-ty` says when a new extra joins `make setup`, and
   [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md#environment) says how to try one before it does. Never

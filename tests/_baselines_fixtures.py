@@ -196,8 +196,28 @@ class _FakeChild:
         """Nothing runs, so nothing is killed."""
 
 
-def _fake_spawn(argv: Sequence[str], *, env: Mapping[str, str], log: Path) -> _FakeChild:
-    return _FakeChild(argv)
+class _FakeProbe:
+    """A `cuda` arm's probe that finds CUDA: it exits 0, and is sent nothing."""
+
+    def event(self, timeout: float) -> Mapping[str, object]:
+        msg = f"a probe writes no event (asked with timeout {timeout})"
+        raise AssertionError(msg)
+
+    def send(self, command: Mapping[str, object]) -> None:
+        msg = f"a probe is sent no command: {command}"
+        raise AssertionError(msg)
+
+    def close(self, timeout: float) -> int:
+        return 0
+
+    def kill(self) -> None:
+        """Nothing runs, so nothing is killed."""
+
+
+def fake_spawn(
+    argv: Sequence[str], *, env: Mapping[str, str], log: Path
+) -> _FakeChild | _FakeProbe:
+    return _FakeProbe() if "--probe" in argv else _FakeChild(argv)
 
 
 def fake_bench(method: Method) -> Runner:
@@ -206,4 +226,4 @@ def fake_bench(method: Method) -> Runner:
     The child's rows are training rows, so they hold only codebook values; the runner's quota,
     rejection and contract checks run as they do for the real tool.
     """
-    return bench_method(BENCH[method], spawn=_fake_spawn)
+    return bench_method(BENCH[method], spawn=fake_spawn)

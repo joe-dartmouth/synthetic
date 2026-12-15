@@ -14,15 +14,24 @@ from __future__ import annotations
 import ast
 import re
 import tomllib
+from pathlib import Path
 
 import pytest
 
 from bko.baselines.bench import BENCH
+from bko.evaluate.bench_classifier import TOOL
 from tests._corpus import REPO_ROOT
 from tests.test_repo_gate import _recipe, makefile_text, tracked_files
 
 
 TOOLS = sorted(spec.tool for spec in BENCH.values())
+
+CLASSIFIERS = (TOOL,)
+"""The classifiers outside the lock, each run as `bench/<tool>/predict.py`
+(`bko.evaluate.bench_classifier`)."""
+
+CLASSIFIER_FILES = ("README.md", "requirements.in", "requirements.txt", "predict.py")
+"""What every classifier's directory holds; its real test is `tests/test_predict.py`."""
 
 FILES = ("README.md", "requirements.in", "requirements.txt", "fit.py", "tests/test_fit.py")
 """What every comparator's directory holds; `upstream.lock` joins them for a cloned tool."""
@@ -45,7 +54,15 @@ def test_each_tool_holds_its_files(tool):
     assert missing == [], f"bench/{tool}/ lacks {missing}; stage new files"
 
 
-@pytest.mark.parametrize("tool", TOOLS)
+@pytest.mark.parametrize("tool", CLASSIFIERS)
+def test_each_classifier_holds_its_files(tool):
+    tracked = set(tracked_files())
+    names = (*CLASSIFIER_FILES, "tests/test_predict.py")
+    missing = [name for name in names if f"bench/{tool}/{name}" not in tracked]
+    assert missing == [], f"bench/{tool}/ lacks {missing}; stage new files"
+
+
+@pytest.mark.parametrize("tool", [*TOOLS, *CLASSIFIERS])
 def test_each_tool_has_a_make_pair(tool):
     venv, sync, *clone = _recipe(f"{tool}-env")
     assert venv.split() == [
@@ -152,16 +169,27 @@ def test_the_shared_scripts_parse_import_no_bko_and_have_a_readme():
         assert not _bko_imports(ast.parse(source, feature_version=(3, 12)))
 
 
-@pytest.mark.parametrize("tool", TOOLS)
+@pytest.mark.parametrize("tool", [*TOOLS, *CLASSIFIERS])
 def test_each_tool_is_linted_at_python_312(tool):
     config = tomllib.loads((REPO_ROOT / "ruff.toml").read_text(encoding="utf-8"))
     assert config["per-file-target-version"][f"bench/{tool}/**"] == "py312"
 
 
-@pytest.mark.parametrize("tool", TOOLS)
-def test_each_fit_script_parses_and_imports_no_bko(tool):
-    source = (REPO_ROOT / "bench" / tool / "fit.py").read_text(encoding="utf-8")
-    assert not _bko_imports(ast.parse(source, feature_version=(3, 12)))
+@pytest.mark.parametrize("tool", [*TOOLS, *CLASSIFIERS])
+def test_each_tools_own_modules_parse_and_import_no_bko(tool):
+    """Every tracked module of `bench/<tool>/` but its tests, which run in the lock: the script
+    and any tool-local package beside it, such as TabSyn's `zero/`."""
+    owned = [
+        path
+        for path in tracked_files()
+        if path.startswith(f"bench/{tool}/")
+        and path.endswith(".py")
+        and not path.startswith(f"bench/{tool}/tests/")
+    ]
+    assert owned
+    for path in owned:
+        source = (REPO_ROOT / path).read_text(encoding="utf-8")
+        assert not _bko_imports(ast.parse(source, feature_version=(3, 12))), path
 
 
 def _bko_imports(tree: ast.Module) -> set[str]:
@@ -179,3 +207,30 @@ def _bko_imports(tree: ast.Module) -> set[str]:
         ):
             imported.add(node.value)
     return {name for name in imported if name == "bko" or name.startswith("bko.")}
+
+
+def _flags(path: Path, function: str) -> set[str]:
+    """The `--flag` string constants in `path`'s function `function`, or `Class.method`."""
+    tree: ast.AST = ast.parse(path.read_text(encoding="utf-8"), feature_version=(3, 12))
+    for name in function.split("."):
+        assert isinstance(tree, ast.Module | ast.ClassDef)
+        [tree] = [
+            n for n in tree.body if isinstance(n, ast.FunctionDef | ast.ClassDef) and n.name == name
+        ]
+    return {
+        node.value
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Constant)
+        and isinstance(node.value, str)
+        and FLAG.fullmatch(node.value)
+    }
+
+
+@pytest.mark.parametrize("tool", CLASSIFIERS)
+def test_each_classifier_parses_imports_no_bko_and_takes_the_flags_the_estimator_writes(tool):
+    script = REPO_ROOT / "bench" / tool / "predict.py"
+    assert not _bko_imports(ast.parse(script.read_text(encoding="utf-8"), feature_version=(3, 12)))
+    estimator = REPO_ROOT / "src" / "bko" / "evaluate" / "bench_classifier.py"
+    written = _flags(estimator, "BenchClassifier._predict")
+    written |= _flags(estimator, "BenchClassifier._argv")
+    assert _flags(script, "parser") == written

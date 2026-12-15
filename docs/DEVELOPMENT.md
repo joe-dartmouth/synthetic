@@ -342,7 +342,7 @@ set from the training split `bko.datasets` computes (ADR
 command per method, inside `.venv`:
 
     uv run --no-sync python -m bko.baselines <none|class-weight> [--data-dir <dir>]
-    uv run --no-sync python -m bko.baselines <smote|adasyn|ctgan|tvae|tabddpm|gaussian-copula|cart|bayes-net|label-bootstrap|row-resample|marginals|eb-marginals|hb-marginals|arf|forest-diffusion> --rows <n> [--strata cell|label] [--seed <s>] [--data-dir <dir>]
+    uv run --no-sync python -m bko.baselines <smote|adasyn|ctgan|tvae|tabddpm|gaussian-copula|cart|bayes-net|label-bootstrap|row-resample|marginals|eb-marginals|hb-marginals|arf|forest-diffusion|tabsyn|cuts> --rows <n> [--strata cell|label] [--seed <s>] [--data-dir <dir>]
 
 - **What it does**: it fetches UCI Heart Disease if the data root lacks it, splits it with
   `SPLIT_SEED`, water-fills `--rows` over the strata (cells unless `--strata label`), runs the
@@ -378,8 +378,11 @@ command per method, inside `.venv`:
   `make <tool>-env` first; the runner `bko.baselines.bench` fits once in a child process and draws
   on demand, and the rows are kept as every other method's are, a drawn row outside the training
   split's range rejected (ADR
-  [`research/tree-ensemble-comparators`](adr/research/tree-ensemble-comparators.md)). A tool's
-  timeout, crash or malformed output is a `ToolError`, which is never retried.
+  [`research/tree-ensemble-comparators`](adr/research/tree-ensemble-comparators.md)). `tabsyn`
+  and `cuts` run the same way on CUDA, so on a CUDA host only; `cuts` is asked per stratum and
+  carries K's constraints on the Diabetes 130 frame, so its script refuses the UCI frame this
+  command reads (ADR [`research/modern-comparators`](adr/research/modern-comparators.md)). A
+  tool's timeout, crash or malformed output is a `ToolError`, which is never retried.
 
 ## Evaluation
 
@@ -418,7 +421,7 @@ file appears only when a kept arm draws, so a run with no such arm leaves none.
 `--fits` names the file that keeps one provenance line per comparator fit, `fits.jsonl` in the
 run's folder (ADR
 [`tooling/out-of-lock-comparator-arms`](adr/tooling/out-of-lock-comparator-arms.md), Provenance).
-It is required when an arm of the run is a bench arm (`bko.baselines.bench.BENCH`), refused
+It is required when an arm of the run is a bench arm (`bko.baselines.bench_spec.BENCH`), refused
 otherwise, and refused when the file exists, so the guarded command adds
 `test ! -e runs/<run-id>/fits.jsonl` and `--fits runs/<run-id>/fits.jsonl`. Before any download,
 a run with a bench arm refuses one whose `bench/<tool>/.venv/bin/python` is absent or whose
@@ -762,7 +765,17 @@ admit. Its scores CSV holds the folder's rows plus each panel model's, suffixed 
 `bko.evaluate.classifier.Model` value as `hgb` suffixes its own (`recall-rf`, `auc-pr-nb`), and
 `brier` and `calibration-in-the-large` for every model and scope, suffixed the same way
 (`brier-hgb`), with `auc-roc` for every model where the run's `Experiment.flagged_cell` is set.
-Its `experiment` line logs `models=lr,hgb,rf,et,mlp,nb`. Exit codes are `rows`'. A
+Its `experiment` line logs `models=lr,hgb,rf,et,mlp,nb`. For a run whose whole name
+`bko.evaluate.panel.EXTRA` lists, the `b4-tabpfn-*` runs, `panel` also scores `tabpfn`, its
+measures suffixed `-tabpfn`, in a child process on CUDA, so the run's `panel` runs on the second
+machine; it then needs `--fits runs/<run-id>-panel/fits.jsonl`, a new file, refuses battery power
+and holds the machine awake as `score --fits` does, and writes one fits line per `tabpfn` fit
+(ADR [`research/modern-comparators`](adr/research/modern-comparators.md)). `--fits` is refused,
+exit 2, for a run without such a model, and its absence for one with it:
+
+    mkdir runs/<run-id>-panel && test ! -e runs/<run-id>-panel/scores.csv && env VECLIB_MAXIMUM_THREADS=1 OMP_NUM_THREADS=1 uv run --no-sync python -m bko.evaluate panel <run> --folder runs/<run-id> --rows runs/<run-id>-rows/rows.jsonl --fits runs/<run-id>-panel/fits.jsonl > runs/<run-id>-panel/scores.csv 2> runs/<run-id>-panel/scores.log </dev/null
+
+Exit codes are `rows`'. A
 run succeeded when it exits 0 and its log's last line is `panel done`; its `scores` line reads
 `matches_folder=false`, since its CSV holds rows the folder's lacks. A refused run leaves the
 redirect's `scores.csv`, empty or partial, which the `test ! -e` guard then refuses: rerun into a
@@ -1468,7 +1481,14 @@ start or the supervisor cannot run.
   `arf`'s on 100 holdouts in slices `<run>a` to `<run>j` and `forest-diffusion`'s on holdouts 0
   to 9 in slices `<run>a` to `<run>e`, by ADR
   [`research/tree-ensemble-comparators`](adr/research/tree-ensemble-comparators.md), Decision 7;
-  `docs/EVIDENCE.md`, B6, describes them. `RUNS` also holds P1's runs,
+  `docs/EVIDENCE.md`, B6, describes them. `RUNS` holds B4's runs the same way:
+  `b4-tabsyn-thin`, `b4-tabsyn-empty` and `b4-tabsyn-synthea`, and `b4-cuts-thin` and
+  `b4-cuts-empty`, each on holdouts 0 to 9 in slices `<run>a` to `<run>e`, and, through
+  `classifier_runs`, `b4-tabpfn-thin`, `b4-tabpfn-empty` and `b4-tabpfn-synthea` with the arms
+  `none`, `real` and `bko-direct`, candidate `bko-direct` against `none`, on 100 holdouts in
+  slices `<run>a` to `<run>j`, the runs `panel.EXTRA` names, by ADR
+  [`research/modern-comparators`](adr/research/modern-comparators.md), Decision 7;
+  `docs/EVIDENCE.md`, B4, describes them. `RUNS` also holds P1's runs,
   `p1-id` on `tableshift-id` and `p1-ood` on `tableshift-ood` (`bko.evaluate.runs_published.P1`: E1
   on ten holdouts with the comparison set, the classical synthesizers, the Bayesian network,
   TabDDPM, the label bootstrap and the candidate `bko-direct`, a replica for every row-adding arm
@@ -2922,7 +2942,7 @@ home; this table mirrors it, and `tests/test_run_folders.py` holds the two equal
 | `server.log` | the local model server's output, written by the operator's serve command |
 | `holdout-candidates.jsonl` | every candidate a run's BKO arms generated, per holdout |
 | `fills.jsonl` | `python -m bko.evaluate score --fills`'s kept fills, per holdout |
-| `fits.jsonl` | `python -m bko.evaluate score --fits`'s provenance line per comparator fit, finished or failed |
+| `fits.jsonl` | `python -m bko.evaluate score --fits`'s provenance line per comparator fit, finished or failed; in a `-panel` folder, `panel --fits`'s per `tabpfn` fit |
 | `rows.jsonl` | `python -m bko.evaluate rows`'s store of every fill, per holdout |
 | `launch.log` | `python -m bko.evaluate launch`'s record of the power reading and command |
 | `rehearsal` | `python -m bko.evaluate launch --rehearse`'s directory of the run's roles |
@@ -3136,8 +3156,10 @@ A benchmark tool that needs a system library, another Python, or packages the ga
 use for runs in its own hashed environment under `bench/<tool>/`, outside the lock (ADR
 [`tooling/benchmark-tools-outside-the-lock`](adr/tooling/benchmark-tools-outside-the-lock.md)).
 `bench/<tool>/` holds `requirements.in`, the hashed `requirements.txt` compiled from it, one script
-that imports no `bko`, the script's own test under `tests/` and a README. `bko` runs the script as a
-subprocess and never imports the tool. `bench/common/` is no tool: it holds the standard-library
+that imports no `bko`, the script's own test under `tests/` and a README, and may hold a local
+stand-in package the script imports in place of one its environment cannot hold, such as
+TabSyn's `zero/`, which imports no `bko` either. `bko` runs the script as a subprocess and never
+imports the tool. `bench/common/` is no tool: it holds the standard-library
 modules every comparator's script shares ([README](../bench/common/README.md)).
 
 - **SynthEval** ([README](../bench/syntheval/README.md)): `make syntheval-env` builds
@@ -3183,13 +3205,30 @@ modules every comparator's script shares ([README](../bench/common/README.md)).
   and wheels only; on macOS LightGBM, which ForestDiffusion imports, needs Homebrew's libomp, as
   SynthEval's does. `make forest-diffusion-test` runs `bench/forest-diffusion/tests/` the same way,
   a real fit on 2 threads, and exits 2 without the environment.
+- **TabSyn** ([README](../bench/tabsyn/README.md)) and **CuTS**
+  ([README](../bench/cuts/README.md)): `make tabsyn-env` and `make cuts-env` build each
+  `bench/<tool>/.venv` from its `requirements.txt`, with hashes and wheels only, then clone
+  `amazon-science/tabsyn` and `eth-sri/cuts` at the commits their `upstream.lock` files name.
+  Both arms run on CUDA, so `make tabsyn-test` and `make cuts-test` run their real fits, epochs
+  cut, on a CUDA host, the second machine, Linux on aarch64 with an NVIDIA GB10; each exits 2
+  without its environment, and the runner refuses a host whose environment's torch sees no CUDA
+  (ADR [`research/modern-comparators`](adr/research/modern-comparators.md)).
+- **TabPFN** ([README](../bench/tabpfn/README.md)): a classifier, not an arm. `make tabpfn-env`
+  builds `bench/tabpfn/.venv` from `bench/tabpfn/requirements.txt`, with hashes and wheels only;
+  its script is `predict.py`, which `bko.evaluate.bench_classifier` starts once per fit through
+  `bko.core.child` with the comparators' child environment. The parent fetches the pinned v3.5
+  checkpoint, 876 MB, into `data/` and verifies its size and sha256 before the first fit; the
+  checkpoint's licence is non-commercial and personal to each user who accepts it, so a user
+  accepts it before the first fetch (ADR
+  [`research/modern-comparators`](adr/research/modern-comparators.md)). `make tabpfn-test` scores
+  the common split on a CUDA host and exits 2 without the environment.
 - **Changing the requirements**: edit `bench/<tool>/requirements.in`, then from the repository root:
 
       uv pip compile bench/syntheval/requirements.in --universal --python-version 3.14 --generate-hashes -o bench/syntheval/requirements.txt
       uv pip compile bench/sdnist/requirements.in --universal --python-version 3.11 --generate-hashes -o bench/sdnist/requirements.txt
       uv pip compile bench/<tool>/requirements.in --universal --python-version 3.12 --generate-hashes -o bench/<tool>/requirements.txt
 
-  The last line is for each comparator, `arf` and `forest-diffusion`.
+  The last line is for each comparator, `arf`, `forest-diffusion`, `tabsyn`, `cuts` and `tabpfn`.
 
 - **What the gate checks**: `make lint` and `make sizes` reach `bench/`; `make typecheck` and
   coverage do not. The gate never imports SynthEval: `tests/test_evaluate_syntheval.py` tests the
@@ -3203,9 +3242,11 @@ modules every comparator's script shares ([README](../bench/common/README.md)).
   `tests/test_bench_session.py` loads `bench/common/session.py`, which imports the standard
   library alone, `tests/test_bench_contract.py` runs a fake `fit.py` on `bench/common/` through
   the real runner and session, `tests/test_repo_gate_bench.py` checks each `bench/<tool>/` holds
-  its files, a Make pair and a `ruff.toml` entry, that `fit.py` imports no `bko` and that the
-  shared parser takes the runner's flags, and a PR that changes a `fit.py` or `bench/common/`
-  runs each `make <tool>-test`.
+  its files, a Make pair and a `ruff.toml` entry, that no module of a tool but its tests imports
+  `bko` and that the shared parser takes the runner's flags, and that `bench/tabpfn/predict.py`
+  takes the flags `bko.evaluate.bench_classifier` writes; `tests/test_evaluate_bench_classifier.py`
+  drives the estimator through a fake child. A PR that changes a `fit.py`, `predict.py` or
+  `bench/common/` runs each `make <tool>-test`, a `cuda` tool's on the second machine.
 
 ## Platforms
 
@@ -3245,10 +3286,17 @@ probe, so it passes only in its degraded form and never confirms the trunk is cu
 | `arf-test` | `python -m pytest bench/arf/tests` | Not part of the gate; needs `make arf-env`; runs a real ARF fit ([Benchmark environments](#benchmark-environments)) |
 | `forest-diffusion-env` | `uv venv --allow-existing --python 3.12 bench/forest-diffusion/.venv` then `uv pip sync --require-hashes --only-binary :all: bench/forest-diffusion/requirements.txt` | Not part of the gate; installs outside the lock ([Benchmark environments](#benchmark-environments)) |
 | `forest-diffusion-test` | `python -m pytest bench/forest-diffusion/tests` | Not part of the gate; needs `make forest-diffusion-env`; runs a real ForestDiffusion fit ([Benchmark environments](#benchmark-environments)) |
+| `tabpfn-env` | `uv venv --allow-existing --python 3.12 bench/tabpfn/.venv` then `uv pip sync --require-hashes --only-binary :all: bench/tabpfn/requirements.txt` | Not part of the gate; installs outside the lock ([Benchmark environments](#benchmark-environments)) |
+| `tabpfn-test` | `python -m pytest bench/tabpfn/tests` | Not part of the gate; needs `make tabpfn-env` and CUDA; fetches the pinned weights into `data/` if absent ([Benchmark environments](#benchmark-environments)) |
+| `tabsyn-env` | `uv venv --allow-existing --python 3.12 bench/tabsyn/.venv`, `uv pip sync --require-hashes --only-binary :all: bench/tabsyn/requirements.txt`, then a clone of `bench/tabsyn/upstream.lock`'s commit into `bench/tabsyn/upstream/` | Not part of the gate; installs outside the lock ([Benchmark environments](#benchmark-environments)) |
+| `tabsyn-test` | `python -m pytest bench/tabsyn/tests` | Not part of the gate; needs `make tabsyn-env` and CUDA; runs a real TabSyn fit, epochs cut ([Benchmark environments](#benchmark-environments)) |
+| `cuts-env` | `uv venv --allow-existing --python 3.12 bench/cuts/.venv`, `uv pip sync --require-hashes --only-binary :all: bench/cuts/requirements.txt`, then a clone of `bench/cuts/upstream.lock`'s commit into `bench/cuts/upstream/` | Not part of the gate; installs outside the lock ([Benchmark environments](#benchmark-environments)) |
+| `cuts-test` | `python -m pytest bench/cuts/tests` | Not part of the gate; needs `make cuts-env` and CUDA; runs a real CuTS fit, epochs cut ([Benchmark environments](#benchmark-environments)) |
 
 Every step from `lint` down runs as `uv run --no-sync`, except `video-env` and `video`, which run
-in `video/.venv`, and `syntheval-env`, `sdnist-env`, `arf-env` and `forest-diffusion-env`, which
-build their `bench/<tool>/.venv`: the gate measures the
+in `video/.venv`, and `syntheval-env`, `sdnist-env`, `arf-env`, `forest-diffusion-env`,
+`tabpfn-env`, `tabsyn-env` and `cuts-env`, which build their `bench/<tool>/.venv`: the gate
+measures the
 environment `make setup` built and never re-locks or installs during a run.
 
 The `check` order puts what invalidates other steps first: a rebase can move `uv.lock`, which

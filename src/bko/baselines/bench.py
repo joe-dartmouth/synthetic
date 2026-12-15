@@ -17,30 +17,30 @@ from __future__ import annotations
 
 import json
 import logging
-import re
 import tempfile
 import time
 from collections.abc import Callable, Mapping, Sequence
 from contextvars import ContextVar
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 from types import MappingProxyType
-from typing import Final, Literal, NoReturn, Protocol
+from typing import Final, NoReturn, Protocol
 
 import pandas as pd
 
 from bko.baselines import bench_files
 from bko.baselines.bench_files import CHILD_FIELDS, file_sha256, log_summary, log_tail
 from bko.baselines.bench_given import Given, fill_given, schema
+from bko.baselines.bench_spec import BENCH, BenchSpec
+from bko.baselines.bench_weights import present
 from bko.baselines.errors import ShortfallError, ToolError
 from bko.baselines.fills import fill_names
 from bko.baselines.records import Baseline, unit_weights, whole, within_split
-from bko.baselines.request import Method, Request
-from bko.baselines.synthesizers import MAX_DRAWN_ROWS, fill, holding
+from bko.baselines.request import Request
+from bko.baselines.synthesizers import fill, holding
 from bko.core.child import ChildError, Session, child_environment, exit_status, thread_caps
 from bko.datasets.errors import DatasetError
-from bko.datasets.fetch import UrlOpener, default_data_dir, ensure, open_https
-from bko.datasets.sources import Source
+from bko.datasets.fetch import UrlOpener, default_data_dir, open_https
 from bko.datasets.synthea_run import CHILD_ENVIRONMENT
 
 
@@ -63,82 +63,6 @@ CPU: Final[Mapping[str, str]] = MappingProxyType({"CUDA_VISIBLE_DEVICES": ""})
 PROBE_SECONDS: Final = 600.0
 """The longest `fit.py --probe` may run."""
 
-REVISION: Final = re.compile(r"/resolve/([^/]+)/")
-"""A Hugging Face file URL's revision."""
-
-
-@dataclass(frozen=True, slots=True)
-class BenchSpec:
-    """One comparator's tool, device, timeouts and draw sizes.
-
-    Attributes:
-        tool: The directory under `bench/`, and the arm's name.
-        device: `cpu` or `cuda`; fixed per arm, never by a flag.
-        fit_timeout: The longest the fit may run before `ready`, in seconds.
-        draw_timeout: The longest one draw may run, in seconds.
-        batch: Rows asked per unconditioned draw.
-        limit: Rows asked per fill before a quota still short is a shortfall; at most
-            `MAX_DRAWN_ROWS`.
-        threads: The thread caps the tool runs under.
-        conditional: Whether the tool is asked per stratum with its `given` (`fill_given`).
-        parameters: The tool's settings, passed in `parameters.json`.
-        weights: Each pinned weights file the tool loads, by local path.
-    """
-
-    tool: str
-    device: Literal["cpu", "cuda"]
-    fit_timeout: float
-    draw_timeout: float
-    batch: int
-    limit: int
-    threads: int = 1
-    conditional: bool = False
-    parameters: tuple[tuple[str, object], ...] = ()
-    weights: tuple[Source, ...] = field(default=())
-
-    def __post_init__(self) -> None:
-        """Refuse sizes and timeouts no fill can run under.
-
-        Raises:
-            ValueError: If a timeout is not positive, `batch` or `threads` is below 1, or `limit`
-                is below 1 or above `MAX_DRAWN_ROWS`.
-        """
-        if not (self.fit_timeout > 0 and self.draw_timeout > 0):
-            msg = f"{self.tool}: timeouts must be positive"
-            raise ValueError(msg)
-        if self.batch < 1 or self.threads < 1:
-            msg = f"{self.tool}: batch {self.batch} and threads {self.threads} must be at least 1"
-            raise ValueError(msg)
-        if not 1 <= self.limit <= MAX_DRAWN_ROWS:
-            msg = f"{self.tool}: limit {self.limit} is outside [1, {MAX_DRAWN_ROWS}]"
-            raise ValueError(msg)
-
-
-BENCH: Final[Mapping[Method, BenchSpec]] = MappingProxyType(
-    {
-        Method.ARF: BenchSpec(
-            "arf", "cpu", fit_timeout=604800, draw_timeout=600, batch=10_000, limit=MAX_DRAWN_ROWS
-        ),
-        Method.FOREST_DIFFUSION: BenchSpec(
-            "forest-diffusion",
-            "cpu",
-            fit_timeout=604800,
-            draw_timeout=3600,
-            batch=10_000,
-            limit=MAX_DRAWN_ROWS,
-            threads=8,
-            parameters=(
-                ("n_t", 50),
-                ("duplicate_K", 100),
-                ("max_depth", 7),
-                ("n_estimators", 100),
-                ("eta", 0.3),
-            ),
-        ),
-    }
-)
-"""Each comparator outside the lock, by method; its `tool` is the method's value. The tree
-ensembles run at their authors' defaults (ADR `research/tree-ensemble-comparators`)."""
 
 FIT_SINK: Final[ContextVar[Callable[[Mapping[str, object]], None] | None]] = ContextVar(
     "fit_sink", default=None
@@ -371,18 +295,10 @@ class _Fit:
         for source in self.spec.weights:
             try:
                 root = default_data_dir() if data_dir is None else data_dir
-                path = ensure(source, root, open_url=open_url)
+                found.append(present(source, root, open_url))
             except (DatasetError, OSError) as exc:
                 msg = f"{self.spec.tool}: weights {source.name} unavailable: {exc}"
                 raise ToolError(msg) from exc
-            revision = REVISION.search(source.url)
-            entry: dict[str, object] = {
-                "source": source.name,
-                "revision": None if revision is None else revision.group(1),
-                "file": source.filename,
-                "sha256": source.sha256,
-            }
-            found.append((path, entry))
         return found
 
     def _device(self) -> Mapping[str, str]:

@@ -63,6 +63,9 @@ class Measure(enum.StrEnum):
     RECALL_NB = "recall-nb"
     PRECISION_NB = "precision-nb"
     AUC_PR_NB = "auc-pr-nb"
+    RECALL_TABPFN = "recall-tabpfn"
+    PRECISION_TABPFN = "precision-tabpfn"
+    AUC_PR_TABPFN = "auc-pr-tabpfn"
     BRIER = "brier"
     """The mean squared gap between P(disease) and the label; written only when calibration is
     on (`bko.evaluate.utility.utility`), suffixed by model as `RECALL` is."""
@@ -78,6 +81,8 @@ class Measure(enum.StrEnum):
     CALIBRATION_MLP = "calibration-in-the-large-mlp"
     BRIER_NB = "brier-nb"
     CALIBRATION_NB = "calibration-in-the-large-nb"
+    BRIER_TABPFN = "brier-tabpfn"
+    CALIBRATION_TABPFN = "calibration-in-the-large-tabpfn"
     AUC_ROC = "auc-roc"
     """ROC AUC; written only for a run that flags a cell by name (`Experiment.flagged_cell`,
     `bko.evaluate.utility.utility`), suffixed by model as `RECALL` is."""
@@ -86,6 +91,7 @@ class Measure(enum.StrEnum):
     AUC_ROC_ET = "auc-roc-et"
     AUC_ROC_MLP = "auc-roc-mlp"
     AUC_ROC_NB = "auc-roc-nb"
+    AUC_ROC_TABPFN = "auc-roc-tabpfn"
     QUALITY = "quality"
     COLUMN_SHAPES = "column-shapes"
     COLUMN_PAIR_TRENDS = "column-pair-trends"

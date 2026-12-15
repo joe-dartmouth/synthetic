@@ -1,8 +1,9 @@
-"""What every comparator's `fit.py` shares: its command line and the provenance file it writes.
+"""What every comparator's `fit.py` shares: its command line, its upstream check and provenance.
 
 It uses the standard library alone, so each tool's environment runs it as it is, and it imports
 nothing of `bko`. The parent, `bko.baselines.bench`, builds the command line `parser` reads and
-reads the file `write_provenance` writes (ADR `tooling/out-of-lock-comparator-arms`).
+reads the file `write_provenance` writes; a fit on torch seeds it and fixes its algorithms through
+`deterministic` (ADR `tooling/out-of-lock-comparator-arms`).
 """
 
 from __future__ import annotations
@@ -11,9 +12,18 @@ import argparse
 import hashlib
 import json
 import platform
+import random
+import subprocess  # ruff: ignore[suspicious-subprocess-import]
+import sys
 from collections.abc import Sequence
 from importlib import metadata
 from pathlib import Path
+from typing import Any
+
+
+DERIVED = ":(exclude,glob)**/__pycache__/**"
+"""The bytecode Python writes beside the upstream sources it imports, which `upstream_commit`
+ignores."""
 
 
 def parser(description: str | None) -> argparse.ArgumentParser:
@@ -28,7 +38,7 @@ def parser(description: str | None) -> argparse.ArgumentParser:
     found.add_argument("--train")
     found.add_argument("--schema")
     found.add_argument("--seed", type=int)
-    found.add_argument("--device", choices=("cpu",))
+    found.add_argument("--device", choices=("cpu", "cuda"))
     found.add_argument("--parameters")
     found.add_argument("--weights", action="append", default=[])
     found.add_argument("--work")
@@ -37,25 +47,127 @@ def parser(description: str | None) -> argparse.ArgumentParser:
 
 
 def write_provenance(
-    path: Path, *, device: str, implementation: str, packages: Sequence[str]
+    path: Path,
+    *,
+    device: str,
+    implementation: str,
+    packages: Sequence[str],
+    torch: Any = None,
 ) -> None:
-    """Write a CPU fit's implementation, environment digest, device and versions to `path`.
+    """Write a fit's implementation, environment digest, device, hardware and versions to `path`.
 
     The digest is the sha256 of every installed distribution's `name==version`, sorted, one per
-    line; the versions are Python's and each of `packages`'.
+    line; the versions are Python's and each of `packages`'. With `torch`, the module the fit ran
+    under, `torch` is its version, and on `cuda` `gpu` is device 0's name, `cuda` the CUDA version
+    the wheel was built for and `driver` the version `nvidia-smi` reports; each is null otherwise.
     """
     installed = sorted(
         f"{dist.metadata['Name'].lower()}=={dist.version}" for dist in metadata.distributions()
     )
+    on_gpu = torch is not None and device == "cuda"
     record = {
         "implementation": implementation,
         "freeze_sha256": hashlib.sha256("\n".join(installed).encode()).hexdigest(),
         "device": device,
-        "gpu": None,
-        "driver": None,
-        "cuda": None,
-        "torch": None,
+        "gpu": torch.cuda.get_device_name(0) if on_gpu else None,
+        "driver": driver() if on_gpu else None,
+        "cuda": torch.version.cuda if on_gpu else None,
+        "torch": None if torch is None else str(torch.__version__),
         "versions": {"python": platform.python_version()}
         | {name: metadata.version(name) for name in packages},
     }
     path.write_text(json.dumps(record, sort_keys=True), encoding="utf-8")
+
+
+def driver() -> str | None:
+    """GPU 0's driver version as `nvidia-smi` reports it; None when it cannot be read.
+
+    When it cannot, one stderr line says why, which the parent keeps in the fit's log.
+    """
+    try:
+        done = subprocess.run(
+            ["nvidia-smi", "--query-gpu=driver_version", "--format=csv,noheader", "-i", "0"],  # ruff: ignore[start-process-with-partial-path]
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=60,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        progress("driver", f"nvidia-smi did not run: {exc}")
+        return None
+    found = done.stdout.strip()
+    if done.returncode != 0 or not found:
+        progress(
+            "driver", f"nvidia-smi exited {done.returncode} with {found!r}: {done.stderr.strip()}"
+        )
+        return None
+    return found
+
+
+def cuda_seen(torch: Any, tool: str) -> bool:
+    """Whether `torch` sees a CUDA device; when it does not, one stderr line says what it is.
+
+    The line names torch's version, the CUDA version its wheel was built for and
+    `torch.cuda.is_available()`, which `--probe`'s parent shows in its refusal.
+    """
+    if torch.cuda.is_available():
+        return True
+    built = f"torch {torch.__version__}, built for CUDA {torch.version.cuda}"
+    progress(tool, f"{built}, torch.cuda.is_available() is False")
+    return False
+
+
+def progress(tool: str, line: str) -> None:
+    """Write `<tool>: <line>` to stderr at once, which the parent keeps in the fit's log."""
+    sys.stderr.write(f"{tool}: {line}\n")
+    sys.stderr.flush()
+
+
+def deterministic(torch: Any, np: Any, seed: int) -> None:
+    """Seed `torch`, NumPy's global generator `np.random` and `random`, and fix torch's algorithms.
+
+    Deterministic algorithms on and cuDNN's benchmark off make one seed on one device, driver and
+    wheel give one set of bytes (ADR `tooling/out-of-lock-comparator-arms`, Device).
+    """
+    random.seed(seed)
+    np.random.seed(seed)
+    torch.manual_seed(seed)
+    torch.use_deterministic_algorithms(True)
+    torch.backends.cudnn.benchmark = False
+
+
+def upstream_commit(here: Path, tool: str) -> str:
+    """`here/upstream`'s commit, refused unless it is `here/upstream.lock`'s and the tree clean.
+
+    Clean means `git status` lists no modified, staged or untracked file but bytecode, so no file
+    beside the locked sources is imported from `upstream/`. Each refusal names `make <tool>-env`.
+
+    Raises:
+        SystemExit: If the checkout is at another commit, holds a file its commit does not, or
+            `git` fails.
+    """
+    upstream = here / "upstream"
+    url, commit = (here / "upstream.lock").read_text(encoding="utf-8").split()
+    head = _git(upstream, "rev-parse", "HEAD")
+    if head != commit:
+        msg = f"{upstream} is at {head}, not {commit}; run make {tool}-env"
+        raise SystemExit(msg)
+    changed = _git(upstream, "status", "--porcelain", "--untracked-files=all", "--", ".", DERIVED)
+    if changed:
+        msg = f"{upstream} holds files its commit does not:\n{changed}\nrun make {tool}-env"
+        raise SystemExit(msg)
+    return f"{url}@{commit}"
+
+
+def _git(upstream: Path, *argv: str) -> str:
+    """`git -C upstream <argv>`'s stripped stdout; its failure ends the script."""
+    done = subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true]
+        ["git", "-C", str(upstream), *argv],  # ruff: ignore[start-process-with-partial-path]
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if done.returncode != 0:
+        msg = f"git -C {upstream} {' '.join(argv)} exited {done.returncode}: {done.stderr}"
+        raise SystemExit(msg)
+    return done.stdout.strip()

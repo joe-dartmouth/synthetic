@@ -28,7 +28,7 @@ ROLES: Final[Mapping[str, str]] = MappingProxyType(
         "fills.jsonl": "`python -m bko.evaluate score --fills`'s kept fills, per holdout",
         "fits.jsonl": (
             "`python -m bko.evaluate score --fits`'s provenance line per comparator fit,"
-            " finished or failed"
+            " finished or failed; in a `-panel` folder, `panel --fits`'s per `tabpfn` fit"
         ),
         "rows.jsonl": "`python -m bko.evaluate rows`'s store of every fill, per holdout",
         "launch.log": "`python -m bko.evaluate launch`'s record of the power reading and command",

@@ -164,13 +164,15 @@ built as a baseline (ADR [research/diffusion-baseline](adr/research/diffusion-ba
 brief lists both as its diffusion family
 ([BACKGROUND.md](BACKGROUND.md#tabular-generator-families)).
 
-**Where it stands.** Unit [`paper-baselines`](../tasks/paper-baselines.md) runs TabSyn as a
-comparison arm. synthcity does not resolve on Python 3.14 (ADR
-[tooling/python-314-without-synthcity](adr/tooling/python-314-without-synthcity.md)), so TabSyn
-needs a standalone implementation. At UCI's about 240 training records the deep generators get few
-optimizer steps (ADR
-[research/baseline-augmentation-design](adr/research/baseline-augmentation-design.md)); the larger
-Synthea and Diabetes splits are where the unit runs it.
+**Where it stands.** TabSyn runs as the comparator arm `tabsyn`, from the authors' repository at a
+pinned commit in its own environment outside the lock, since synthcity does not resolve on Python
+3.14 (ADR [tooling/python-314-without-synthcity](adr/tooling/python-314-without-synthcity.md)). It
+trains on CUDA at its published epochs on E6's Diabetes 130 frame and E3's Synthea frame, the
+larger splits, since at UCI's about 240 training records the deep generators get few optimizer
+steps (ADR [research/baseline-augmentation-design](adr/research/baseline-augmentation-design.md));
+ADR [research/modern-comparators](adr/research/modern-comparators.md) holds its settings and
+[B4](EVIDENCE.md#b4-modern-synthesis-and-prediction-comparators-on-the-diabetes-130-and-synthea-removals)
+its runs.
 
 **Sources.** Brief B4.
 
