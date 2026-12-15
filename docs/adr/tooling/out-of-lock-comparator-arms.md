@@ -124,7 +124,8 @@ in-lock runner, `bko.baselines.bench`, through one contract:
   `Source` with its sha256, fetched by the parent and verified before the script receives its
   path, and loaded from that local path.
 - **Environments.** Each bench environment is uv's managed Python 3.12 (`uv venv
-  --managed-python`), with its own `ruff.toml`
+  --managed-python`), and `make <tool>-env` refuses an existing `.venv` on any other interpreter,
+  with its own `ruff.toml`
   `per-file-target-version` entry; `requirements.in` names packages and `requirements.txt`, from
   `uv pip compile --universal --generate-hashes --python-version 3.12`, is the hashed set.
 - **`rows` and `shared`.** `rows` and `shared` read a bench arm's fill from the run's kept fills

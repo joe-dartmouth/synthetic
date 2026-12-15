@@ -117,6 +117,18 @@ sdnist-test:
 	@test -x bench/sdnist/.venv/bin/python || { echo "sdnist-test: no bench/sdnist/.venv; run make sdnist-env" >&2; exit 2; }
 	uv run --no-sync pytest bench/sdnist/tests -q -p no:cacheprovider --no-cov
 
+# Refuse an existing bench/<tool>/.venv whose interpreter is not one of uv's managed Pythons, which
+# `uv venv --allow-existing` would otherwise keep. Every comparator's environment is uv's managed
+# Python 3.12, which carries the headers GReaT's torch.compile builds against (ADR
+# tooling/out-of-lock-comparator-arms, Environments). $(1) is the tool.
+define require-managed
+	@cfg=bench/$(1)/.venv/pyvenv.cfg; managed="$$(uv python dir)"; \
+	if test -f $$cfg; then \
+	  home="$$(sed -n 's/^home = //p' $$cfg)"; \
+	  case "$$home" in "$$managed"/*) ;; *) echo "$(1)-env: bench/$(1)/.venv runs $$home, not uv's managed Python under $$managed; delete bench/$(1)/.venv, then run make $(1)-env" >&2; exit 1;; esac; \
+	fi
+endef
+
 # Clone the repository bench/<tool>/upstream.lock names into the gitignored bench/<tool>/upstream/
 # at its commit (ADR tooling/out-of-lock-comparator-arms). The lock's URL must be https://; an
 # existing clone must have it as its origin, and it fetches the commit when the clone lacks it.
@@ -137,9 +149,10 @@ endef
 
 # Build ARF's own environment in bench/arf/.venv from the hashed bench/arf/requirements.txt, then
 # clone arfpy at the commit bench/arf/upstream.lock names (ADR research/tree-ensemble-comparators).
-# Not part of the gate; it installs outside the lock and leaves uv.lock and .venv untouched. The
-# interpreter flag is the environment's, not one of the project pin's homes.
+# Not part of the gate; it installs outside the lock and leaves uv.lock and .venv untouched. It
+# builds on uv's managed Python (require-managed).
 arf-env:
+	$(call require-managed,arf)
 	uv venv --allow-existing --managed-python --python 3.12 bench/arf/.venv
 	uv pip sync --python bench/arf/.venv/bin/python --require-hashes --only-binary :all: bench/arf/requirements.txt
 	$(call clone-upstream,arf)
@@ -154,9 +167,10 @@ arf-test:
 # Build ForestDiffusion's own environment in bench/forest-diffusion/.venv from the hashed
 # bench/forest-diffusion/requirements.txt (ADR research/tree-ensemble-comparators). Not part of the
 # gate; it installs outside the lock and leaves uv.lock and .venv untouched. On macOS LightGBM,
-# which ForestDiffusion imports, needs Homebrew's libomp. The interpreter flag is the
-# environment's, not one of the project pin's homes.
+# which ForestDiffusion imports, needs Homebrew's libomp. It builds on uv's managed Python
+# (require-managed).
 forest-diffusion-env:
+	$(call require-managed,forest-diffusion)
 	uv venv --allow-existing --managed-python --python 3.12 bench/forest-diffusion/.venv
 	uv pip sync --python bench/forest-diffusion/.venv/bin/python --require-hashes --only-binary :all: bench/forest-diffusion/requirements.txt
 
@@ -169,9 +183,10 @@ forest-diffusion-test:
 
 # Build TabPFN's own environment in bench/tabpfn/.venv from the hashed bench/tabpfn/requirements.txt
 # (ADR research/modern-comparators). Not part of the gate; it installs outside the lock and leaves
-# uv.lock and .venv untouched. Its weights are fetched by the parent, never by the tool. The
-# interpreter flag is the environment's, not one of the project pin's homes.
+# uv.lock and .venv untouched. Its weights are fetched by the parent, never by the tool. It builds
+# on uv's managed Python (require-managed).
 tabpfn-env:
+	$(call require-managed,tabpfn)
 	uv venv --allow-existing --managed-python --python 3.12 bench/tabpfn/.venv
 	uv pip sync --python bench/tabpfn/.venv/bin/python --require-hashes --only-binary :all: bench/tabpfn/requirements.txt
 
@@ -184,8 +199,10 @@ tabpfn-test:
 
 # Build TabSyn's own environment in bench/tabsyn/.venv from the hashed bench/tabsyn/requirements.txt,
 # then clone TabSyn at the commit bench/tabsyn/upstream.lock names (ADR research/modern-comparators).
-# Not part of the gate; it installs outside the lock and leaves uv.lock and .venv untouched.
+# Not part of the gate; it installs outside the lock and leaves uv.lock and .venv untouched. It
+# builds on uv's managed Python (require-managed).
 tabsyn-env:
+	$(call require-managed,tabsyn)
 	uv venv --allow-existing --managed-python --python 3.12 bench/tabsyn/.venv
 	uv pip sync --python bench/tabsyn/.venv/bin/python --require-hashes --only-binary :all: bench/tabsyn/requirements.txt
 	$(call clone-upstream,tabsyn)
@@ -198,8 +215,10 @@ tabsyn-test:
 
 # Build CuTS's own environment in bench/cuts/.venv from the hashed bench/cuts/requirements.txt, then
 # clone CuTS at the commit bench/cuts/upstream.lock names (ADR research/modern-comparators). Not
-# part of the gate; it installs outside the lock and leaves uv.lock and .venv untouched.
+# part of the gate; it installs outside the lock and leaves uv.lock and .venv untouched. It builds
+# on uv's managed Python (require-managed).
 cuts-env:
+	$(call require-managed,cuts)
 	uv venv --allow-existing --managed-python --python 3.12 bench/cuts/.venv
 	uv pip sync --python bench/cuts/.venv/bin/python --require-hashes --only-binary :all: bench/cuts/requirements.txt
 	$(call clone-upstream,cuts)
@@ -212,10 +231,9 @@ cuts-test:
 
 # Build GReaT's own environment in bench/great/.venv from the hashed bench/great/requirements.txt
 # (ADR research/language-model-comparators). Not part of the gate; it installs outside the lock
-# and leaves uv.lock and .venv untouched. Every comparator's environment is built on uv's managed
-# Python, which carries the headers GReaT's torch.compile builds against (ADR
-# tooling/out-of-lock-comparator-arms, Device).
+# and leaves uv.lock and .venv untouched. It builds on uv's managed Python (require-managed).
 great-env:
+	$(call require-managed,great)
 	uv venv --allow-existing --managed-python --python 3.12 bench/great/.venv
 	uv pip sync --python bench/great/.venv/bin/python --require-hashes --only-binary :all: bench/great/requirements.txt
 
@@ -228,8 +246,10 @@ great-test:
 
 # Build REaLTabFormer's own environment in bench/realtabformer/.venv from the hashed
 # bench/realtabformer/requirements.txt (ADR research/language-model-comparators). Not part of the
-# gate; it installs outside the lock and leaves uv.lock and .venv untouched.
+# gate; it installs outside the lock and leaves uv.lock and .venv untouched. It builds on uv's
+# managed Python (require-managed).
 realtabformer-env:
+	$(call require-managed,realtabformer)
 	uv venv --allow-existing --managed-python --python 3.12 bench/realtabformer/.venv
 	uv pip sync --python bench/realtabformer/.venv/bin/python --require-hashes --only-binary :all: bench/realtabformer/requirements.txt
 
