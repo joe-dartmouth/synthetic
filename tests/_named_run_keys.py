@@ -469,5 +469,6 @@ tree-share runs E15, the conditional `is_a` runs E16, the coherent free-field ru
 removal fractions, the synthetic-share runs E18, the matched knowledge controls E19, the
 microaggregation runs E20, the quota sweep E21, the automatic-mapping runs E22, P1's partial
 runs' two-holdout slices, P4's CRC runs, the composite arm's runs E23, the tree-ensemble
-comparators' runs B6, the modern comparators' runs B4 and the language-model comparators' runs
-B5, P1's runs, P1's partial-replica runs and P2's."""
+comparators' runs B6, the modern comparators' generator runs B4, the language-model comparators'
+runs B5 and the modern comparators' classifier runs B4, P1's runs, P1's partial-replica runs and
+P2's."""

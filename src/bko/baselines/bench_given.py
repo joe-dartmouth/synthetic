@@ -38,11 +38,8 @@ def given_of(stratum: Stratum, request: Request) -> Given:
     of the frame's precision for a fractional one, whose end is rounded to that precision.
     """
     frame = request.frame
-    axes = frame.cell_axes
-    columns = request.strata.columns(axes)
     given: dict[str, Mapping[str, Sequence[float]]] = {}
-    for column, value in zip(columns, stratum, strict=True):
-        axis = next((a for a in (axes.first, axes.second) if a.name == column), None)
+    for axis, value in zip(_axes(request), stratum, strict=True):
         if isinstance(axis, CodedAxis):
             given[axis.field] = {"in": [axis.code(str(value))]}
         elif isinstance(axis, BandedAxis):
@@ -57,13 +54,19 @@ def given_fields(request: Request) -> tuple[str, ...]:
 
     A tool that conditions on a prefix of its columns, as REaLTabFormer does, puts them first.
     """
-    frame = request.frame
-    axes = frame.cell_axes
-    fields: list[str] = []
-    for column in request.strata.columns(axes):
-        axis = next((a for a in (axes.first, axes.second) if a.name == column), None)
-        fields.append(axis.field if isinstance(axis, CodedAxis | BandedAxis) else frame.label)
-    return tuple(fields)
+    label = request.frame.label
+    return tuple(
+        axis.field if isinstance(axis, CodedAxis | BandedAxis) else label for axis in _axes(request)
+    )
+
+
+def _axes(request: Request) -> list[CodedAxis | BandedAxis | None]:
+    """The cell axis behind each of `request`'s stratum columns, in order; None for the label."""
+    axes = request.frame.cell_axes
+    return [
+        next((a for a in (axes.first, axes.second) if a.name == column), None)
+        for column in request.strata.columns(axes)
+    ]
 
 
 def _band(axis: BandedAxis, label: str, frame: FrameSpec) -> list[float]:
