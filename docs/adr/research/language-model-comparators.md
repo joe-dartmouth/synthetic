@@ -77,9 +77,11 @@ the retained rows of its cell removal alone:
    revision `6dcaa7a952f72f9298047fd5137cd6e4f05f41da`, fetched and verified by size and sha256
    into `data/` by the parent and passed as local paths. `bench/great/fit.py` links them into one
    model directory and loads the tokenizer and model from it with `local_files_only=True`, the
-   model with `use_safetensors=True`. It fine-tunes at the paper's Diabetes settings, written into
-   the spec: `epochs` 85, `learning_rate` 5e-5 and `temperature` 0.7, with `batch_size` 32, within
-   the paper's range, which gives no batch size per dataset. It passes no `eval_data`. Device
+   model with `use_safetensors=True` and `use_kernels=False`, so GPT-2 keeps its own layers
+   where transformers 5 would swap its activation for a kernel fetched from the hub. It fine-tunes
+   at the paper's Diabetes settings, written into the spec: `epochs` 85, `learning_rate` 5e-5
+   and `temperature` 0.7, with `batch_size` 32, within the paper's range, which gives no batch
+   size per dataset. It passes no `eval_data`. Device
    `cuda`, draw timeout 14400 s, at most 200,000 rows asked per fill.
 2. **REaLTabFormer** as `realtabformer==0.2.4`, trained from scratch, so it loads no weights, at
    its defaults written into the spec: `epochs` 1000, `batch_size` 8, `n_critic` 5 and

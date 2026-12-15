@@ -11,7 +11,8 @@ one revision of `openai-community/gpt2-medium`.
   with hashes for Python 3.12.
 - `fit.py` links the pinned files the parent verified into one model directory, loads GReaT's
   tokenizer and model from it with `local_files_only=True` (the model with
-  `use_safetensors=True`), and fine-tunes at the spec's epochs, batch size and learning rate with
+  `use_safetensors=True` and `use_kernels=False`, so GPT-2 keeps its own layers rather than a
+  hub kernel), and fine-tunes at the spec's epochs, batch size and learning rate with
   no `eval_data`, the Trainer seeded with the arm's seed and saving no checkpoint. Each stratum's
   draw is one `great_sample` prompt per asked row, naming each given column as GReaT's training
   text does, a band's or code set's value drawn among the training values it admits by their

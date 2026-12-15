@@ -3,9 +3,10 @@
 GReaT comes from the wheel `be-great==0.0.14`. Its base model is GPT-2 medium: the parent passes
 each of the seven pinned files it verified as a `--weights` path, `fit.py` links them by file name
 into one model directory, and GReaT's tokenizer and model load from it with
-`local_files_only=True`, the model with `use_safetensors=True`, so no hub request is made. The fit
-runs at the spec's epochs, batch size and learning rate with no `eval_data`, the Trainer seeded
-with the arm's seed and saving no checkpoint, which changes no weight the fit ends with.
+`local_files_only=True`, the model with `use_safetensors=True` and `use_kernels=False`, so no hub
+request is made and no layer is swapped for a hub kernel. The fit runs at the spec's epochs, batch
+size and learning rate with no `eval_data`, the Trainer seeded with the arm's seed and saving no
+checkpoint, which changes no weight the fit ends with.
 
 Each draw is asked for a stratum through `great_sample`: one prompt per asked row, naming each
 given column as GReaT's training text does (`column is value`, joined by `, `, ending in `,` so
@@ -162,9 +163,15 @@ class _Local:
 
 
 def offline(great: Any) -> None:
-    """Point GReaT's tokenizer and model loads at local files; the model's at safetensors."""
+    """Point GReaT's tokenizer and model loads at local files; the model's at safetensors.
+
+    The model keeps GPT-2's own layers: transformers 5 otherwise swaps its activation for a kernel
+    fetched from the hub.
+    """
     great.AutoTokenizer = _Local(great.AutoTokenizer)
-    great.AutoModelForCausalLM = _Local(great.AutoModelForCausalLM, use_safetensors=True)
+    great.AutoModelForCausalLM = _Local(
+        great.AutoModelForCausalLM, use_safetensors=True, use_kernels=False
+    )
 
 
 def text(row: Mapping[str, Any]) -> str:
