@@ -133,7 +133,8 @@ as a classifier** for the run families `bko.evaluate.panel.EXTRA` names, and **n
    `bench/tabsyn/fit.py` departs from the published code in these ways, each named in the
    provenance file's `implementation`: the four `libzero` calls come from `bench/tabsyn/zero/`;
    both `ReduceLROnPlateau` calls lose `verbose`; each `DataLoader` runs with no worker
-   processes; the progress bars are silent; and the selection split the VAE reads as its test
+   processes; the progress bars are silent, the diffusion's loss written every 100 epochs; the
+   epoch loops stop at the spec's epochs; and the selection split the VAE reads as its test
    arrays is a seeded tenth carved from the retained training rows, drawn again until the rest
    holds every category, as upstream's `process_dataset.py` draws again, so no test row is read.
    It copies upstream's sources into the fit's work directory, so the checkout stays clean.

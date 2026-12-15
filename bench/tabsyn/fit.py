@@ -14,10 +14,10 @@ What `fit.py` changes of the run, each named in the provenance file's `implement
 `zero/` stands in for `libzero`, which needs Python below 3.12, for the four calls upstream's
 `src` imports it for; `ReduceLROnPlateau` drops `verbose`, which torch no longer takes; each
 `DataLoader` runs with no worker processes; `tqdm`'s bars are silent, the VAE's per-epoch lines
-kept and the diffusion's loss written every `EVERY` epochs; and the epoch loops stop at the
-spec's epochs. Categorical values and the label are passed as
-strings, as upstream's datasets hold them. It imports no `bko` (ADR
-`tooling/out-of-lock-comparator-arms`; ADR `research/modern-comparators`).
+kept and the diffusion's loss written every `EVERY` epochs; the epoch loops stop at the spec's
+epochs; and the selection split above stands in for upstream's test split (`CHANGES`).
+Categorical values and the label are passed as strings, as upstream's datasets hold them. It
+imports no `bko` (ADR `tooling/out-of-lock-comparator-arms`; ADR `research/modern-comparators`).
 """
 
 from __future__ import annotations
@@ -55,9 +55,11 @@ EVERY = 100
 """How many diffusion epochs pass between two progress lines; the first and last are written too."""
 
 CHANGES = (
-    "zero shim, ReduceLROnPlateau without verbose, DataLoader num_workers=0, tqdm silent, "
-    "epochs from parameters"
+    "zero shim, ReduceLROnPlateau without verbose, DataLoader num_workers=0, "
+    "tqdm bars silent with diffusion progress lines, epochs from parameters, "
+    "seeded selection split from the training rows"
 )
+"""Each departure from the published run, as the provenance file's `implementation` names it."""
 
 
 def main(argv: list[str] | None = None) -> int:

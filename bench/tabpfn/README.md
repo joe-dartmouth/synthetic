@@ -14,8 +14,9 @@ the checkpoint's licence is non-commercial and personal to each user who accepts
   defaults but for the local `model_path`, the device, the seed and the frame's coded columns,
   and writes each test row's P(label 1). It never downloads: the parent fetches and verifies the
   checkpoint and passes its path. It seeds torch, NumPy and `random`, turns deterministic
-  algorithms on, writes its provenance file through `bench/common/fit_script.py`, and imports no
-  `bko`; `bko.evaluate.bench_classifier` runs it as a child process.
+  algorithms on, writes its provenance file through `bench/common/fit_script.py` before the fit,
+  writes a stderr line as it loads, fits and predicts, and imports no `bko`;
+  `bko.evaluate.bench_classifier` runs it as a child process.
 - `tests/test_predict.py` scores the common split (`tests/_baselines_fixtures.py`,
   `common_split`) through the in-lock estimator on CUDA and checks one probability in [0, 1] per
   test row and the fit's record.
