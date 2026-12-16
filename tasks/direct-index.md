@@ -8,24 +8,40 @@ unit's `milestone` is `direct-method-research`, the
 
 ## Order of work
 
-1. [`evaluate-synthetic-share-results`](evaluate-synthetic-share-results.md).
-2. The composite chain:
+1. The runtime units, ahead of the runs they speed up:
+   [`evaluate-fast-distances`](evaluate-fast-distances.md), then
+   [`evaluate-parallel-privacy`](evaluate-parallel-privacy.md);
+   [`evaluate-panel-forest-jobs`](evaluate-panel-forest-jobs.md) and
+   [`evaluate-run-queue`](evaluate-run-queue.md) beside them. Each keeps every output byte, so a
+   reading at their commit reads a folder scored before them, and the GPU fits of
+   [`paper-baselines-results`](paper-baselines-results.md) start without waiting for them.
+2. [`evaluate-synthetic-share-results`](evaluate-synthetic-share-results.md).
+3. The composite chain:
    [`evaluate-composite-dev-results`](evaluate-composite-dev-results.md) is ready, with
    [E21](../docs/EVIDENCE.md#e21-share-based-quota-sweep-on-the-diabetes-130-removal)'s
    supported rule recorded.
-3. The comparators: [`paper-baselines-results`](paper-baselines-results.md) is ready, with
+4. The comparators: [`paper-baselines-results`](paper-baselines-results.md) is ready, with
    [E19](../docs/EVIDENCE.md#e19-matched-knowledge-controls-on-the-diabetes-130-removal)'s
    decision recorded, and runs the comparators' registered runs, B5's slice `a` of `empty` and
    `synthea` alone; `evaluate-confirmatory-registration` waits for it and the composite chain.
    [`paper-baselines-llm-rest`](paper-baselines-llm-rest.md) runs the rest of B5 after it and
    blocks no unit.
-4. [`paper-novelty`](paper-novelty.md) is ready.
+5. [`paper-novelty`](paper-novelty.md) is ready.
 
 Landing-order constraints that are not dependencies:
 
 - A unit that adds `RUNS` entries inserts them before `p1-id`.
 
 ## Graph and status
+
+### Runtime
+
+| Unit | Status | Depends on | Milestone |
+|---|---|---|---|
+| [`evaluate-fast-distances`](evaluate-fast-distances.md) | ready | -- | direct-method-research |
+| [`evaluate-parallel-privacy`](evaluate-parallel-privacy.md) | blocked | evaluate-fast-distances | direct-method-research |
+| [`evaluate-panel-forest-jobs`](evaluate-panel-forest-jobs.md) | ready | -- | direct-method-research |
+| [`evaluate-run-queue`](evaluate-run-queue.md) | ready | -- | direct-method-research |
 
 ### Published comparisons
 
@@ -78,6 +94,7 @@ flowchart LR
     u31[evaluate-confirmatory-results] --> p5[paper-scarcity-results]
     p3x[paper-baselines-results] --> u30
     p3x --> p3y[paper-baselines-llm-rest]
+    r1[evaluate-fast-distances] --> r2[evaluate-parallel-privacy]
     p4[paper-scarcity] --> p5[paper-scarcity-results]
     p0[paper-novelty] --> p6[paper-manuscript]
     p5[paper-scarcity-results] --> p6[paper-manuscript]
