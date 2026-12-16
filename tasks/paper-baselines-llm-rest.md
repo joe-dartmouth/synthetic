@@ -16,10 +16,9 @@ The set's graph is [`direct-index.md`](direct-index.md).
 
 ## Why this unit exists
 
-Each GReaT fit takes about a day and each REaLTabFormer fit longer, so B5's thirty fits a tool
-outlast the comparators' first reading. ADR
-[`research/language-model-comparators`](../docs/adr/research/language-model-comparators.md),
-Decision 6, cuts each B5 run into two slices of five holdouts and reads slice `a` of `empty` and
+B5's thirty fits a tool outlast the comparators' first reading, by ADR
+[`research/language-model-comparators`](../docs/adr/research/language-model-comparators.md)'s
+Idle-GPU measurements and Pilot measurements. Its Decision 6 cuts each B5 run into two slices of five holdouts and reads slice `a` of `empty` and
 `synthea` first, in [`paper-baselines-results`](paper-baselines-results.md). This unit runs the
 rest into the same registered runs. It blocks no unit, so the confirmatory registration does not
 wait for it.
@@ -31,8 +30,10 @@ wait for it.
 - Slice `b` of `b5-great-empty`, `b5-great-synthea`, `b5-realtabformer-empty` and
   `b5-realtabformer-synthea`, and both slices of `b5-great-thin` and `b5-realtabformer-thin`, at
   the tag `paper-baselines-results` ran slice `a` at, each on a Linux machine on aarch64 with an
-  NVIDIA GB10. Each slice is `score` with `--fills` and `--fits`, then `rows`; a slice's fits may
-  start before `paper-baselines-results` lands.
+  NVIDIA GB10, slice `b` on the machine its run's slice `a` ran on, with the same `versions`
+  line, since `merge` refuses slices whose lines differ. Each slice is `score` with `--fills` and
+  `--fits`, then `rows`. A slice's fits may start once that tag exists, before
+  `paper-baselines-results` lands.
 - `merge` of each run's two slices into its whole run, then `panel`, `privacy` and `truth` over
   both slices' `rows` stores.
 - [B5](../docs/EVIDENCE.md#b5-language-model-generators-on-the-diabetes-130-and-synthea-removals)'s

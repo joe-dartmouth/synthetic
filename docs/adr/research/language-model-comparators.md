@@ -2,7 +2,7 @@
 status: accepted
 topic: research
 created: 2026-12-14
-updated: 2026-12-15
+updated: 2026-12-16
 ---
 # GReaT and REaLTabFormer are comparator arms outside the lock, each asked for a stratum through its own conditioning
 
@@ -192,8 +192,10 @@ the retained rows of its cell removal alone:
    `b5-great-thin`, `b5-great-empty` and `b5-great-synthea`, and `b5-realtabformer-thin`,
    `b5-realtabformer-empty` and `b5-realtabformer-synthea`, with `bko-direct` as their privacy
    reference arm. Each is cut into 2 slices rather than the rule's 5: `<run>a`, holdouts 0 to 4,
-   and `<run>b`, holdouts 5 to 9. Slice `a` of `empty` and `synthea` is read first, and `thin`
-   and every slice `b` follow; `merge` joins a run's two slices into its whole run.
+   and `<run>b`, holdouts 5 to 9. Slice `a` of `empty` and `synthea` is read first, as an
+   interim reading with no verdict, and `thin` and every slice `b` follow; `merge` joins a run's
+   two slices into its whole run, whose readings replace the interim ones. Both slices of a run
+   run on one machine, since `merge` refuses slices whose `versions` lines differ.
 7. **Environments, device and precision.** Each is uv's managed Python 3.12 from a hashed
    `requirements.txt` pinning `torch==2.14.1`. Each fit seeds torch, NumPy and `random`, turns
    deterministic algorithms on and cuDNN's benchmark off, turns TF32 on for matrix products and
@@ -223,13 +225,8 @@ all here, and each fix makes the package do what its own documentation says. GRe
 autocast, TF32 and compilation change precision and kernels, not the method: the base model, its
 text, epochs, batch size and learning rate stay the paper's, and the weights stay float32. In
 float32 a fit takes 93.1 h on an idle GB10, so 10 holdouts on each of three frames would hold the
-second machine's one GPU for about 116 days; compiled under bf16 and TF32, about 30, and
-REaLTabFormer's capped pilot bounds its fit only from below. Slice `a` of `empty` and `synthea`
-is ten fits of each tool: `empty` is the cell with no support, the case the study asks about, and
-`synthea` is the second domain, while `thin` repeats `empty`'s frame at a partial removal and
-slice `b` narrows each interval. Two slices of five keep the whole registered run, so the rest
-adds holdouts to the same runs rather than new ones. Compilation
-is kept only because one seed still gives one set of bytes under it: `make great-test`'s
+second machine's one GPU for about 116 days; compiled under bf16 and TF32, about 30 days.
+Compilation is kept only because one seed still gives one set of bytes under it: `make great-test`'s
 `test_the_same_seed_gives_equal_rows_on_this_device` compares two fits, each compiling cold in
 its own work directory, and asserts that torch compiled at least one graph, which each fit's
 provenance `settings` record as `compiled_graphs` and its log as `fitted; torch compiled N
@@ -241,6 +238,15 @@ holds, drawn by its frequency, asks for the band without inventing a value the t
 Dropping and counting unreadable rows keeps the output contract, which refuses a missing value or
 a code outside the codebook, from ending a fill over rows the tool itself failed to write, and the
 count shows how often it fails.
+
+GReaT's thirty fits take about 30 days, and REaLTabFormer's, which its capped pilot bounds only
+from below, may take longer; both outlast the comparators' first reading, so each B5 run is cut into two slices of
+five. Slice `a` of `empty` and `synthea` is ten fits of each tool: `empty` is the cell with no
+support, the case the study asks about, and `synthea` is the second domain, while `thin` repeats
+`empty`'s frame at a partial removal and slice `b` narrows each interval. Two slices of five keep
+the whole registered run, so the rest adds holdouts to the same runs rather than new ones. The
+slice-`a` readings are interim, with no verdict, as no criterion applies to B5; the merged
+runs' readings replace them, so reading `a` first stops nothing early.
 
 ## Consequences
 
@@ -257,6 +263,7 @@ from the joint with the stratum's other fields.
 | Idea | Why ruled out | When |
 |------|---------------|------|
 | These tools in the lock | ADR `tooling/out-of-lock-comparator-arms`, Ruled Out | 2026-12-14 |
+| Each B5 run in the tier rule's 5 slices of two holdouts | Thirty fits a tool on one GPU outlast the comparators' first reading, and 5 slices give no subset of whole slices that covers holdouts 0 to 4 | 2026-12-16 |
 | GReaT in float32, as the paper trained it | 93.1 h a fit on an idle GB10 against 23.6 h compiled under bf16 and TF32, for a precision change that leaves the method the paper's | 2026-12-15 |
 | GReaT under TF32 and bf16 without `torch.compile` | 59.6 h a fit, against 23.6 h compiled, and one seed gives one set of bytes under compilation (Rationale) | 2026-12-15 |
 | DistilGPT-2 as GReaT's base model, or fewer epochs | Distill-GReaT is the paper's smaller variant, not GReaT; a cut for cost compares against an unreported method | 2026-12-14 |
@@ -269,10 +276,12 @@ from the joint with the stratum's other fields.
 
 ## Enforcement
 
-- Owner: `src/bko/baselines/bench_spec.py` (`BENCH`), `src/bko/baselines/bench_weights.py`
+- Owner: `src/bko/evaluate/runs_comparators.py` (`GENERATORS`, B5's holdouts and slices),
+  `src/bko/baselines/bench_spec.py` (`BENCH`), `src/bko/baselines/bench_weights.py`
   (`GPT2_MEDIUM`), `src/bko/baselines/bench_given.py` (`given_fields`), `bench/great/fit.py`,
   `bench/realtabformer/fit.py`
-- Pinned by: `tests/test_baselines_methods.py` (each tool's spec, and GReaT the one tool with
+- Pinned by: `tests/test_evaluate_comparator_runs.py` (B5's runs, slices and slice holdouts),
+  `tests/test_baselines_methods.py` (each tool's spec, and GReaT the one tool with
   weights), `tests/test_baselines_bench_weights.py` (GPT-2 medium's seven files at one revision,
   each size and sha256), `tests/test_baselines_bench_given.py` (the `given` fields in order),
   `tests/test_bench_session.py` (a draw's `dropped` in its event),
@@ -291,7 +300,9 @@ frame's column names: its pin and `widened` go. Or a run's own `fits.jsonl` line
 `e12-thin` lands on the other side of `100*s <= 48 h`: the tool's tier changes. Or GReaT's fills
 fall short on most strata at the generation length chosen here: the length is revisited with the
 pilot's dropped counts. Or two fits of one seed under `torch.compile` give different bytes on
-one device: GReaT drops compilation and keeps bf16 and TF32.
+one device: GReaT drops compilation and keeps bf16 and TF32. Or slice `a`'s fits show both
+tools' remaining fits finishing before the confirmatory registration: B5 is read whole, and its
+slice-`a` readings are not recorded on their own.
 
 ## Related
 
