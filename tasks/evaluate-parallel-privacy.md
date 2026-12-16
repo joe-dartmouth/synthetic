@@ -17,24 +17,38 @@ The set's graph is [`direct-index.md`](direct-index.md).
 ## Why this unit exists
 
 `privacy` reads a whole run family in one process, holdout after holdout, and it cannot be cut
-into slices as `score` can. Its holdouts are independent, so the run family's reading waits on
-one core while the machine has others free.
+into slices as `score` can: `read` takes every holdout seed (`src/bko/evaluate/rows_read.py`).
+Its holdouts are independent, so a run family's reading waits on one core while others sit free.
+It follows [`evaluate-fast-distances`](evaluate-fast-distances.md), since both change
+`bko.evaluate.membership` and share one thread budget.
 
 ## Scope
 
 **In.**
 
-- A process pool over holdouts inside one `privacy` call, with one setting for the process count,
-  each holdout's rows written in holdout order and each holdout's log lines buffered and written
-  together in holdout order, so the CSV and the log keep the order one process gives.
-- The same for `truth` and `representativeness` only if the pool is shared code and their tests
-  show it costs nothing.
+- A pool of processes over holdouts inside one `privacy` call, with an explicit start method, so
+  every machine runs it alike; a worker initializer that applies the thread pin
+  (`bko.core.child.THREADS` and `threadpool_limits`), configures logging as the parent does, and
+  loads each store once; and each task sending a holdout id alone.
+- Results taken in holdout order: each holdout's CSV rows and log lines are returned to the
+  parent and written in holdout order, so the CSV and the log keep the bytes one process gives,
+  apart from their timing fields; one progress line per holdout on completion tells the operator
+  how far it got.
+- One process count setting, default 1, and the kernel's threads set to 1 when it is above 1.
+- On a failing holdout, the first failure in holdout order raised as today, with its holdout id
+  logged, and no partial CSV left behind.
+- The `privacy` entries of [`docs/DEVELOPMENT.md`](../docs/DEVELOPMENT.md) and `AGENTS.md`
+  Commands, for the setting.
 
 **Out.**
 
 - Changing what any reading measures.
+- `truth` and `representativeness`, which take minutes a run.
 
 ## Acceptance
 
-- A test runs one small run family at one and at several processes and finds the CSV bytes equal.
-- `make check` passes.
+- Tests over a small run family with two `--rows` stores: the CSV and the log, timing fields
+  aside, are byte-equal at 1 and at several processes, under each start method; with an early
+  holdout made slow, so completion order differs; with fewer holdouts than processes and with
+  one holdout; and a failing worker gives the serial run's error and exit code and leaves no CSV.
+- `make check` passes, and the docs match.

@@ -8,13 +8,13 @@ unit's `milestone` is `direct-method-research`, the
 
 ## Order of work
 
-1. The runtime units, ahead of the runs they speed up:
-   [`evaluate-fast-distances`](evaluate-fast-distances.md), then
+1. The runtime units: [`evaluate-fast-distances`](evaluate-fast-distances.md), then
    [`evaluate-parallel-privacy`](evaluate-parallel-privacy.md);
    [`evaluate-panel-forest-jobs`](evaluate-panel-forest-jobs.md) and
-   [`evaluate-run-queue`](evaluate-run-queue.md) beside them. Each keeps every output byte, so a
-   reading at their commit reads a folder scored before them, and the GPU fits of
-   [`paper-baselines-results`](paper-baselines-results.md) start without waiting for them.
+   [`evaluate-run-queue`](evaluate-run-queue.md) beside them. The first three keep every output
+   byte, and a reading checks no commit, so a reading run at their commit can read a folder scored
+   before them. They block no unit; the GPU fits of
+   [`paper-baselines-results`](paper-baselines-results.md) start without them.
 2. [`evaluate-synthetic-share-results`](evaluate-synthetic-share-results.md).
 3. The composite chain:
    [`evaluate-composite-dev-results`](evaluate-composite-dev-results.md) is ready, with
@@ -30,6 +30,8 @@ unit's `milestone` is `direct-method-research`, the
 
 Landing-order constraints that are not dependencies:
 
+- `evaluate-run-queue` reads the thread and process settings of the other runtime units from
+  code, whichever lands first.
 - A unit that adds `RUNS` entries inserts them before `p1-id`.
 
 ## Graph and status
