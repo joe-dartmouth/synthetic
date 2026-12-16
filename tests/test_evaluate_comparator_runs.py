@@ -32,8 +32,9 @@ TIERS = [
     ("b5", str(Method.REALTABFORMER), 10, "ab", BASES),
 ]
 """Each generator with its entry, holdout count, slice letters and frames, from its pilot on E6
-thin holdout 0 (ADRs `research/tree-ensemble-comparators`, `research/modern-comparators` and
-`research/language-model-comparators`, Pilot measurements)."""
+thin holdout 0, B5's in two slices rather than the tier rule's five (ADRs
+`research/tree-ensemble-comparators`, `research/modern-comparators` and
+`research/language-model-comparators`, Pilot measurements and Decision 6)."""
 
 GENERATOR_RUNS = [
     (entry, tool, holdouts, letters, family, base)
@@ -142,3 +143,11 @@ def test_every_comparator_family_and_only_they_read_against_bko_direct():
     assert expected == FAMILIES
     assert {name for name in REFERENCE if name.startswith(("b6-", "b4-", "b5-"))} == set(FAMILIES)
     assert {REFERENCE[name] for name in FAMILIES} == {DIRECT_ARM}
+
+
+def test_b5_slice_a_holds_holdouts_0_to_4_and_slice_b_5_to_9():
+    for tool in ("great", "realtabformer"):
+        for frame, _ in BASES:
+            name = f"b5-{tool}-{frame}"
+            assert RUNS[f"{name}a"].experiment.holdout_seeds == (0, 1, 2, 3, 4)
+            assert RUNS[f"{name}b"].experiment.holdout_seeds == (5, 6, 7, 8, 9)
