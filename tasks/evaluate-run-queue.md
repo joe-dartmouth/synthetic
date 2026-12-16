@@ -1,0 +1,59 @@
+---
+id: evaluate-run-queue
+title: Run registered run families through a tracked queue on several machines
+status: ready
+depends_on: --
+blocks: --
+parallel_safe: true
+milestone: direct-method-research
+paid: false
+adrs: tooling/run-queue
+---
+
+# Run registered run families through a tracked queue on several machines
+
+The set's graph is [`direct-index.md`](direct-index.md).
+
+## Why this unit exists
+
+The upcoming units run many run families, each a chain of stages (`score`, `rows`, `panel`, then
+`privacy`, `truth` and the other readings), across this project's Macs and its CUDA machines. No
+tracked queue runs such a chain, so each batch needs a plan written by hand. A queue built from
+`RUNS` lets each machine take whole runs as its resources allow.
+
+## Scope
+
+**In.**
+
+- A queue whose jobs are built from `bko.evaluate.named_runs.RUNS`, inverting `wholes_of` to find
+  a whole run's slices: each slice's `score` with `--fills`, and `--fits` for a bench arm, then
+  `rows` and `panel`; each family's merge and family readings once its slices are done.
+- Refusing any run with an arm in `bko.evaluate.experiment.PAID_ARMS`: a paid run starts with
+  `launch` alone.
+- Resource classes: CPU slots, a weight for a multi-threaded fit, and one GPU slot per CUDA
+  machine, so one GPU fit runs at a time per GPU.
+- A machine tag per job, so both slices of a run run on one machine, since `merge` refuses slices
+  whose `versions` lines differ; a guard that refuses a worktree at another commit than the
+  queue's tag or with a dirty tree.
+- Per-job state per machine (queued, running, complete, failed, refused, with pid, slice and log
+  path), a status view of it, and a check that marks a running job whose process is gone.
+- Each output written to a temporary file and moved into place, with a completion marker last,
+  so a resume repeats a killed stage and skips a finished one; job commands run as argument
+  lists, never through a shell.
+- The commands and hazards in [`docs/DEVELOPMENT.md`](../docs/DEVELOPMENT.md) and an `AGENTS.md`
+  Commands entry.
+
+**Out.**
+
+- Moving jobs between machines over the network: each machine runs its own queue over its own
+  clone.
+
+## Acceptance
+
+- Tests check a registered family's job graph against literal expected job lists, and run fake
+  chains of real child processes, with no API call: to their end; through a resume after a
+  SIGKILL; past a failed job, whose dependants do not run; with a half-written output, which is
+  rerun; with a merge refused while a slice is unfinished; with two GPU jobs and one GPU slot;
+  and with a paid run, a stale lock and a worktree at another commit each refused.
+- A new ADR under `docs/adr/tooling/` records the queue's design.
+- `make check` passes, and the docs match.
