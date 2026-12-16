@@ -119,15 +119,16 @@ GENERATORS: Final[Mapping[tuple[str, str], tuple[int, int, tuple[str, ...]]]] = 
     {
         ("b4", str(Method.TABSYN)): (10, 5, tuple(FRAMES)),
         ("b4", str(Method.CUTS)): (10, 5, ("thin", "empty")),
-        ("b5", str(Method.GREAT)): (10, 5, tuple(FRAMES)),
-        ("b5", str(Method.REALTABFORMER)): (10, 5, tuple(FRAMES)),
+        ("b5", str(Method.GREAT)): (10, 2, tuple(FRAMES)),
+        ("b5", str(Method.REALTABFORMER)): (10, 2, tuple(FRAMES)),
     }
 )
 """B4's and B5's generators, each under its entry with its holdouts, slices and frames: each on
-holdouts 0 to 9 in five slices, as each pilot fit on E6 thin holdout 0 passed its 2-hour cap.
-TabSyn, GReaT and REaLTabFormer run on all three frames and CuTS on E6's two, the frame its
-constraints state (ADRs `research/modern-comparators` and `research/language-model-comparators`,
-Pilot measurements)."""
+holdouts 0 to 9, as each pilot fit on E6 thin holdout 0 passed its 2-hour cap. B4's tools take
+five slices; B5's take two, holdouts 0 to 4 and 5 to 9, so slice `a` of `empty` and `synthea` is
+read before the rest (ADR `research/language-model-comparators`, Decision 6). TabSyn, GReaT and
+REaLTabFormer run on all three frames and CuTS on E6's two, the frame its constraints state (ADRs
+`research/modern-comparators` and `research/language-model-comparators`, Pilot measurements)."""
 
 CLASSIFIERS: Final[Mapping[Model, tuple[int, int]]] = MappingProxyType({Model.TABPFN: (100, 10)})
 """B4's classifiers with their holdouts and slices: TabPFN on 100 holdouts in ten slices, on all

@@ -53,7 +53,8 @@ readings are fixed before any score exists on the new datasets.
     [`research/modern-comparators`](../docs/adr/research/modern-comparators.md)), and the arms
     `great` and `realtabformer` (ADR
     [`research/language-model-comparators`](../docs/adr/research/language-model-comparators.md)),
-    each read in [`paper-baselines-results`](paper-baselines-results.md);
+    each read in [`paper-baselines-results`](paper-baselines-results.md), `great` and
+    `realtabformer` from slice `a` of their `empty` and `synthea` runs;
   - ablations `bko-nomap`, `bko-logic`, and `bko` where the
     dataset's agreement permits sending records. Pay
     `cleanup:generate/logic-draw-refuses-sparse-cell` or drop `bko-logic` before the tag.
