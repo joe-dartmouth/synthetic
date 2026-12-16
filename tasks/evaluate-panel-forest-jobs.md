@@ -48,6 +48,11 @@ together most of a panel arm's model time; fitted at 1 and at 4 threads and pred
 - The regression, the boosting model and the multilayer perceptron, whose sums the thread pin
   guards.
 
+## Validation before a run
+
+Required before a big run reads with it: rerun one holdout of a recorded run's `panel` reading at
+the branch and compare its CSV rows by sha256 with the recorded ones. The PR states which.
+
 ## Acceptance
 
 - A test fits each forest, bootstrapped and not, on a fixture with class imbalance and missing

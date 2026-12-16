@@ -48,6 +48,12 @@ tracked queue runs such a chain, so each batch needs a plan written by hand. A q
 - Moving jobs between machines over the network: each machine runs its own queue over its own
   clone.
 
+## Validation before a run
+
+Required before it runs a real batch: run one small registered family end to end through the queue
+on one machine, kill one job and resume, and compare the family's outputs by sha256 with the same
+family run by hand.
+
 ## Acceptance
 
 - Tests check a registered family's job graph against literal expected job lists, and run fake

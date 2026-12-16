@@ -45,6 +45,12 @@ It follows [`evaluate-fast-distances`](evaluate-fast-distances.md), since both c
 - Changing what any reading measures.
 - `truth` and `representativeness`, which take minutes a run.
 
+## Validation before a run
+
+Required before a big run reads with it: rerun one recorded run family's `privacy` at several
+processes and compare its CSV by sha256 with the recorded one, on each machine type that will run
+it. The PR states which.
+
 ## Acceptance
 
 - Tests over a small run family with two `--rows` stores: the CSV and the log, timing fields

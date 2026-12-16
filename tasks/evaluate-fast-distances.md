@@ -61,6 +61,13 @@ and 29.7 s on four, against 172.7 s, each equal byte for byte to that holdout's 
   bytes.
 - A tree index: the distance is mixed and capped, so a KD-tree does not apply.
 
+## Validation before a run
+
+Required before a big run reads with it. The gate's frozen oracle and golden fixture prove the bytes
+on fixtures; then rerun one whole holdout of a recorded run's `privacy` and `rows` readings at the
+branch and compare the CSV rows by sha256 with the recorded ones, and on a Linux GB10 machine as
+well before its readings run there. The PR states which run and holdout.
+
 ## Acceptance
 
 - The current kernel and `match_scores`, copied frozen into `tests/` as the oracle, agree with the
