@@ -28,8 +28,8 @@ TIERS = [
     ("b6", str(Method.FOREST_DIFFUSION), 10, "abcde", BASES),
     ("b4", str(Method.TABSYN), 10, "abcde", BASES),
     ("b4", str(Method.CUTS), 10, "abcde", BASES[:2]),
-    ("b5", str(Method.GREAT), 10, "abcde", BASES),
-    ("b5", str(Method.REALTABFORMER), 10, "abcde", BASES),
+    ("b5", str(Method.GREAT), 10, "ab", BASES),
+    ("b5", str(Method.REALTABFORMER), 10, "ab", BASES),
 ]
 """Each generator with its entry, holdout count, slice letters and frames, from its pilot on E6
 thin holdout 0 (ADRs `research/tree-ensemble-comparators`, `research/modern-comparators` and

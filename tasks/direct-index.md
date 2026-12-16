@@ -15,8 +15,10 @@ unit's `milestone` is `direct-method-research`, the
    supported rule recorded.
 3. The comparators: [`paper-baselines-results`](paper-baselines-results.md) is ready, with
    [E19](../docs/EVIDENCE.md#e19-matched-knowledge-controls-on-the-diabetes-130-removal)'s
-   decision recorded, and runs the comparators' registered runs;
-   `evaluate-confirmatory-registration` waits for it and the composite chain.
+   decision recorded, and runs the comparators' registered runs, B5's slice `a` of `empty` and
+   `synthea` alone; `evaluate-confirmatory-registration` waits for it and the composite chain.
+   [`paper-baselines-llm-rest`](paper-baselines-llm-rest.md) runs the rest of B5 after it and
+   blocks no unit.
 4. [`paper-novelty`](paper-novelty.md) is ready.
 
 Landing-order constraints that are not dependencies:
@@ -45,6 +47,7 @@ Landing-order constraints that are not dependencies:
 | Unit | Status | Depends on | Milestone |
 |---|---|---|---|
 | [`slm-lora-results`](slm-lora-results.md) | blocked | evaluate-composite-dev-results | direct-method-research |
+| [`paper-baselines-llm-rest`](paper-baselines-llm-rest.md) | blocked | paper-baselines-results | direct-method-research |
 
 ### Paper readiness
 
@@ -74,6 +77,7 @@ flowchart LR
     u30[evaluate-confirmatory-registration] --> p4[paper-scarcity]
     u31[evaluate-confirmatory-results] --> p5[paper-scarcity-results]
     p3x[paper-baselines-results] --> u30
+    p3x --> p3y[paper-baselines-llm-rest]
     p4[paper-scarcity] --> p5[paper-scarcity-results]
     p0[paper-novelty] --> p6[paper-manuscript]
     p5[paper-scarcity-results] --> p6[paper-manuscript]

@@ -450,7 +450,7 @@ KEYS: Final[tuple[str, ...]] = (
         f"b5-{tool}-{run}{letter}"
         for tool in ("great", "realtabformer")
         for run in ("thin", "empty", "synthea")
-        for letter in ("", *LETTERS[:5])
+        for letter in ("", *LETTERS[:2])
     ),
     *(
         f"b4-tabpfn-{run}{letter}"

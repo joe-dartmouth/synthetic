@@ -1,0 +1,51 @@
+---
+id: paper-baselines-llm-rest
+title: Run B5's remaining slices and frame and complete B5
+status: blocked
+depends_on: paper-baselines-results
+blocks: --
+parallel_safe: true
+milestone: direct-method-research
+paid: false
+adrs: --
+---
+
+# Run B5's remaining slices and frame and complete B5
+
+The set's graph is [`direct-index.md`](direct-index.md).
+
+## Why this unit exists
+
+Each GReaT fit takes about a day and each REaLTabFormer fit longer, so B5's thirty fits a tool
+outlast the comparators' first reading. ADR
+[`research/language-model-comparators`](../docs/adr/research/language-model-comparators.md),
+Decision 6, cuts each B5 run into two slices of five holdouts and reads slice `a` of `empty` and
+`synthea` first, in [`paper-baselines-results`](paper-baselines-results.md). This unit runs the
+rest into the same registered runs. It blocks no unit, so the confirmatory registration does not
+wait for it.
+
+## Scope
+
+**In.**
+
+- Slice `b` of `b5-great-empty`, `b5-great-synthea`, `b5-realtabformer-empty` and
+  `b5-realtabformer-synthea`, and both slices of `b5-great-thin` and `b5-realtabformer-thin`, at
+  the tag `paper-baselines-results` ran slice `a` at, each on a Linux machine on aarch64 with an
+  NVIDIA GB10. Each slice is `score` with `--fills` and `--fits`, then `rows`; a slice's fits may
+  start before `paper-baselines-results` lands.
+- `merge` of each run's two slices into its whole run, then `panel`, `privacy` and `truth` over
+  both slices' `rows` stores.
+- [B5](../docs/EVIDENCE.md#b5-language-model-generators-on-the-diabetes-130-and-synthea-removals)'s
+  Runs, Result and Read against over the whole runs, with status `complete`, each fit's training
+  time from its `fits.jsonl` line.
+
+**Out.**
+
+- Changing a tool's settings, frames or holdouts. A change is a new named run.
+
+## Acceptance
+
+- B5 is `complete`, each contrast over holdouts 0 to 9 on each of its three frames, with its own
+  n and interval.
+- Every fit has its `fits.jsonl` line, and every slice folder its `rows` store.
+- `make check` passes.

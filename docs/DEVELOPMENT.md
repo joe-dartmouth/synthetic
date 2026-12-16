@@ -1498,7 +1498,7 @@ start or the supervisor cannot run.
   `docs/EVIDENCE.md`, B4, describes them. `RUNS` holds B5's runs the same way:
   `b5-great-thin`, `b5-great-empty` and `b5-great-synthea`, and `b5-realtabformer-thin`,
   `b5-realtabformer-empty` and `b5-realtabformer-synthea`, each on holdouts 0 to 9 in slices
-  `<run>a` to `<run>e`, by ADR
+  `<run>a` and `<run>b`, holdouts 0 to 4 and 5 to 9, by ADR
   [`research/language-model-comparators`](adr/research/language-model-comparators.md), Decision 6;
   `docs/EVIDENCE.md`, B5, describes them. `RUNS` also holds P1's runs,
   `p1-id` on `tableshift-id` and `p1-ood` on `tableshift-ood` (`bko.evaluate.runs_published.P1`: E1

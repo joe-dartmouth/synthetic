@@ -70,8 +70,8 @@ started:
 
 | Tool | Frame | Peer load | Fit seconds | Elapsed seconds | Result | Paper's figure | Tier |
 |---|---|---|---|---|---|---|---|
-| `great` | `e12-thin` | 1.31, 1.81, 1.99; 22,409 MiB, 96 % | over 2 h | 7204.4 | capped at training step 1350 of 143,990, epoch 0.59 of 85 | 9:10 h (Table 6) | 10 holdouts, 5 slices |
-| `realtabformer` | `e12-thin` | 2.00, 2.02, 2.03; 22,409 MiB, 96 % | over 2 h | 7202.6 | capped after 10 epochs and the critic round at epoch 5, in the critic's draw at epoch 10 | none reported | 10 holdouts, 5 slices |
+| `great` | `e12-thin` | 1.31, 1.81, 1.99; 22,409 MiB, 96 % | over 2 h | 7204.4 | capped at training step 1350 of 143,990, epoch 0.59 of 85 | 9:10 h (Table 6) | 10 holdouts, 2 slices (Decision 6) |
+| `realtabformer` | `e12-thin` | 2.00, 2.02, 2.03; 22,409 MiB, 96 % | over 2 h | 7202.6 | capped after 10 epochs and the critic round at epoch 5, in the critic's draw at epoch 10 | none reported | 10 holdouts, 2 slices (Decision 6) |
 
 GReaT's tool log's last training line reads step 1350 of 143,990 at 1:59:35; at that rate, about
 5.3 s a step, its 85 epochs would take about 765,000 s, past the 604,800 s fit ceiling, so a
@@ -188,10 +188,12 @@ the retained rows of its cell removal alone:
    [`research/tree-ensemble-comparators`](tree-ensemble-comparators.md), Decision 7, from each
    tool's pilot, with its 604800 s fit ceiling and `attempts=1`; a fit past the ceiling is
    recorded did-not-finish at the authors' settings on that frame. By the pilots, both take
-   holdouts 0 to 9 in 5 slices, as `bko.evaluate.runs_comparators.COMPARATOR_RUNS` registers
-   them: `b5-great-thin`, `b5-great-empty` and `b5-great-synthea`, and `b5-realtabformer-thin`,
-   `b5-realtabformer-empty` and `b5-realtabformer-synthea`, each sliced, with `bko-direct` as
-   their privacy reference arm.
+   holdouts 0 to 9, as `bko.evaluate.runs_comparators.COMPARATOR_RUNS` registers them:
+   `b5-great-thin`, `b5-great-empty` and `b5-great-synthea`, and `b5-realtabformer-thin`,
+   `b5-realtabformer-empty` and `b5-realtabformer-synthea`, with `bko-direct` as their privacy
+   reference arm. Each is cut into 2 slices rather than the rule's 5: `<run>a`, holdouts 0 to 4,
+   and `<run>b`, holdouts 5 to 9. Slice `a` of `empty` and `synthea` is read first, and `thin`
+   and every slice `b` follow; `merge` joins a run's two slices into its whole run.
 7. **Environments, device and precision.** Each is uv's managed Python 3.12 from a hashed
    `requirements.txt` pinning `torch==2.14.1`. Each fit seeds torch, NumPy and `random`, turns
    deterministic algorithms on and cuDNN's benchmark off, turns TF32 on for matrix products and
@@ -221,7 +223,12 @@ all here, and each fix makes the package do what its own documentation says. GRe
 autocast, TF32 and compilation change precision and kernels, not the method: the base model, its
 text, epochs, batch size and learning rate stay the paper's, and the weights stay float32. In
 float32 a fit takes 93.1 h on an idle GB10, so 10 holdouts on each of three frames would hold the
-second machine's one GPU for about 116 days; compiled under bf16 and TF32, about 30. Compilation
+second machine's one GPU for about 116 days; compiled under bf16 and TF32, about 30, and
+REaLTabFormer's capped pilot bounds its fit only from below. Slice `a` of `empty` and `synthea`
+is ten fits of each tool: `empty` is the cell with no support, the case the study asks about, and
+`synthea` is the second domain, while `thin` repeats `empty`'s frame at a partial removal and
+slice `b` narrows each interval. Two slices of five keep the whole registered run, so the rest
+adds holdouts to the same runs rather than new ones. Compilation
 is kept only because one seed still gives one set of bytes under it: `make great-test`'s
 `test_the_same_seed_gives_equal_rows_on_this_device` compares two fits, each compiling cold in
 its own work directory, and asserts that torch compiled at least one graph, which each fit's
