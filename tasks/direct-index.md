@@ -19,8 +19,10 @@ unit's `milestone` is `direct-method-research`, the
    [`baselines-torch-speed`](baselines-torch-speed.md) beside them;
    [`evaluate-cross-run-reuse`](evaluate-cross-run-reuse.md) and
    [`evaluate-fit-memo`](evaluate-fit-memo.md) last, as the smallest gains. Every unit but the
-   queue keeps every output byte, and a reading checks no commit, so a reading run at their commit
-   can read a folder scored before them. They block no unit; the GPU fits of
+   queue keeps the bytes of every CSV and fill it writes; some add log lines of their own. A
+   reading checks no commit, so a reading run at their commit can read a folder scored before
+   them, but `merge` refuses slices whose `versions` lines differ, so a family's slices are scored
+   at one commit. The units block no unit; the GPU fits of
    [`paper-baselines-results`](paper-baselines-results.md) start without them. Each unit's
    Validation before a run says what a big run waits for once it lands.
 2. [`evaluate-synthetic-share-results`](evaluate-synthetic-share-results.md).
@@ -55,10 +57,10 @@ Landing-order constraints that are not dependencies:
 | [`evaluate-parallel-retries`](evaluate-parallel-retries.md) | ready | -- | direct-method-research |
 | [`generate-direct-pattern-cache`](generate-direct-pattern-cache.md) | ready | -- | direct-method-research |
 | [`ontology-parse-cache`](ontology-parse-cache.md) | ready | -- | direct-method-research |
-| [`evaluate-fit-memo`](evaluate-fit-memo.md) | ready | -- | direct-method-research |
 | [`baselines-bayes-net-speed`](baselines-bayes-net-speed.md) | ready | -- | direct-method-research |
 | [`baselines-torch-speed`](baselines-torch-speed.md) | ready | -- | direct-method-research |
 | [`evaluate-cross-run-reuse`](evaluate-cross-run-reuse.md) | ready | -- | direct-method-research |
+| [`evaluate-fit-memo`](evaluate-fit-memo.md) | ready | -- | direct-method-research |
 
 ### Published comparisons
 

@@ -28,24 +28,26 @@ for every group and pattern it meets, in `score`, in `rows` and in `privacy`'s d
 
 **In.**
 
-- Each source record's applying concepts computed once per draw and the filter read from them,
-  with the records, their order and every draw unchanged.
+- Each source record's applying concepts computed once per draw, keyed by its row position, and
+  the filter read from them, with the records, their order and every draw unchanged.
 
 **Out.**
 
-- Any change to what `bko-direct` draws. ADR
-  [`research/bkb-direct-generation`](../docs/adr/research/bkb-direct-generation.md) and the
-  pinned digests fix it, and `direct-index.md` forbids editing the draw; this unit changes how the
-  same draw is computed.
+- Any change to what `bko-direct` draws. The unit's boundary is the guard ADR
+  [`research/bkb-direct-generation`](../docs/adr/research/bkb-direct-generation.md) names in its
+  Enforcement (its Pinned by list): every test there passes unchanged.
 
 ## Validation before a run
 
-None beyond the gate: the draw's digests are pinned by tests, and every re-draw in `rows`,
-`privacy` and `trace` checks its sha256 against the stored fill, so a slip refuses the run rather
-than changing a result. A first run after it lands is its own check.
+Required. A run scored after the change draws and re-draws with the same new code, so its own
+sha256 checks cannot catch a slip. Before a big run, re-draw at the branch the `bko-direct` fill of
+one recorded holdout on each registered frame family (Diabetes 130, Synthea, UCI and the new
+datasets' frames that a registered run reads) and compare each sha256 with the recorded `arm`
+line; `trace` on a recorded holdout does this. The PR states which.
 
 ## Acceptance
 
-- The tests pinning `bko-direct`'s fill digests pass unchanged, and a test compares the cached
-  filter with `pattern` over fixture records.
-- `make check` passes.
+- Every test in the ADR's Pinned by list passes unchanged, and a test compares the cached filter
+  with `pattern` over fixture records with missing values, multi-row mappings and a record
+  matching several concepts, on more than one frame, with no state carried between draws.
+- `make check` passes, and the docs match.

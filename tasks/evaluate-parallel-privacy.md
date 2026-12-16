@@ -34,9 +34,10 @@ It follows [`evaluate-fast-distances`](evaluate-fast-distances.md), since both c
   parent and written in holdout order, so the CSV and the log keep the bytes one process gives,
   apart from their timing fields; one progress line per holdout on completion tells the operator
   how far it got.
-- One process count setting, default 1, and the kernel's threads set to 1 when it is above 1.
-- On a failing holdout, the first failure in holdout order raised as today, with its holdout id
-  logged, and no partial CSV left behind.
+- One process count setting, default 1, logged on a line of its own, and the kernel's threads set
+  to 1 when it is above 1.
+- On failing holdouts, each failure logged with its holdout id, the first in holdout order raised
+  as today, and no partial CSV left behind.
 - The `privacy` entries of [`docs/DEVELOPMENT.md`](../docs/DEVELOPMENT.md) and `AGENTS.md`
   Commands, for the setting.
 
@@ -55,6 +56,6 @@ it. The PR states which.
 
 - Tests over a small run family with two `--rows` stores: the CSV and the log, timing fields
   aside, are byte-equal at 1 and at several processes, under each start method; with an early
-  holdout made slow, so completion order differs; with fewer holdouts than processes and with
+  holdout made slow, so completion order differs; at 1, 2 and more processes than cores, repeated; with fewer holdouts than processes and with
   one holdout; and a failing worker gives the serial run's error and exit code and leaves no CSV.
 - `make check` passes, and the docs match.
