@@ -47,7 +47,8 @@ and 29.7 s on four, against 172.7 s, each equal byte for byte to that holdout's 
   classifiers' sums (ADR
   [`research/diabetes-subgroup-removal-design`](../docs/adr/research/diabetes-subgroup-removal-design.md)),
   stays as it is. The thread count is one setting, default 1 under the gate, logged once per call
-  with the block size.
+  with the block size on a line of its own, outside the `data`, `versions` and `experiment` lines
+  that `merge` compares.
 - `match_scores` as a one-hot float32 matrix product, in chunks whose memory stays within today's
   records by added array, keeping NaN equal to NaN as `factorize(use_na_sentinel=False)` does and
   casting the result back to int64. Sums of 0 and 1 are exact in float32 while the group count
@@ -60,6 +61,13 @@ and 29.7 s on four, against 172.7 s, each equal byte for byte to that holdout's 
 - Adding the coded columns' mismatches as one integer, which rounds differently and so changes
   bytes.
 - A tree index: the distance is mixed and capped, so a KD-tree does not apply.
+
+## Validation before a run
+
+Required before a big run reads with it. The gate's frozen oracle and golden fixture prove the bytes
+on fixtures; then rerun one whole holdout of a recorded run's `privacy` and `rows` readings at the
+branch and compare the CSV rows by sha256 with the recorded ones, and on a Linux GB10 machine as
+well before its readings run there. The PR states which run and holdout.
 
 ## Acceptance
 

@@ -35,9 +35,11 @@ tracked queue runs such a chain, so each batch needs a plan written by hand. A q
 - A machine tag per job, so both slices of a run run on one machine, since `merge` refuses slices
   whose `versions` lines differ; a guard that refuses a worktree at another commit than the
   queue's tag or with a dirty tree.
-- Per-job state per machine (queued, running, complete, failed, refused, with pid, slice and log
-  path), a status view of it, and a check that marks a running job whose process is gone.
-- Each output written to a temporary file and moved into place, with a completion marker last,
+- Per-job state per machine (queued, running, complete, failed, skipped after a failed dependency,
+  refused, with pid and its start time, slice, exit code or signal and log path), a status view
+  of it, and a check that marks a running job whose process, matched by pid and start time, is
+  gone.
+- Each output written to a temporary file made with `mkstemp` and moved into place, with a completion marker last,
   so a resume repeats a killed stage and skips a finished one; job commands run as argument
   lists, never through a shell.
 - The commands and hazards in [`docs/DEVELOPMENT.md`](../docs/DEVELOPMENT.md) and an `AGENTS.md`
@@ -47,6 +49,12 @@ tracked queue runs such a chain, so each batch needs a plan written by hand. A q
 
 - Moving jobs between machines over the network: each machine runs its own queue over its own
   clone.
+
+## Validation before a run
+
+Required before it runs a real batch: run one small registered family end to end through the queue
+on one machine, kill one job and resume, and compare the family's `scores.csv`, `fills.jsonl` and
+reading CSVs by sha256 with the same family run by hand.
 
 ## Acceptance
 
