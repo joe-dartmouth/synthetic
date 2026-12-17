@@ -16,7 +16,7 @@ The set's graph is [`direct-index.md`](direct-index.md).
 
 ## Why this unit exists
 
-The runtime units landed on gate tests and short pilots. A gate test proves a unit's bytes on
+A runtime unit lands on gate tests and short pilots. A gate test proves a unit's bytes on
 fixtures, and a pilot proves them on one small slice. A run that reads with a setting above 1, or
 with reused rows, needs the same bytes on a whole recorded holdout, and those checks take hours or
 the second machine, so no unit's PR holds them.

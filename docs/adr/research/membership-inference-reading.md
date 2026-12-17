@@ -209,8 +209,10 @@ pinned releases and is refused for a fill whose re-draw fails `trace`'s identity
 
 ## Enforcement
 
-- Owner: `src/bko/evaluate/privacy.py` (the distances and NNDR), `src/bko/evaluate/membership.py`
-  (the distance attack and the `privacy` command's reading), `src/bko/evaluate/attack_stats.py`
+- Owner: `src/bko/evaluate/privacy.py` (the distances and NNDR),
+  `src/bko/evaluate/distance_kernel.py` (the blocks and threads the distances are computed in),
+  `src/bko/evaluate/membership.py` (the distance attack and the `privacy` command's reading),
+  `src/bko/evaluate/attack_stats.py`
   (the scopes and the statistics every attack reads), `src/bko/evaluate/donor_attacks.py` (the
   match attack and donor reuse), `src/bko/evaluate/reference.py`
   (the reference arms), `src/bko/evaluate/privacy_stores.py` (the store checks) and
@@ -219,7 +221,10 @@ pinned releases and is refused for a fill whose re-draw fails `trace`'s identity
   `tests/test_evaluate_membership.py` for the attack's calibration, its rate floor, the rule and
   the command's identity refusals; `tests/test_evaluate_donor_attacks.py` for the match attack,
   donor reuse and their join to the `privacy` output; `tests/test_named_runs_slices.py` for the
-  slices a store's run may name
+  slices a store's run may name; `tests/test_evaluate_distance_kernel.py` for the kernel's bytes
+  against the frozen oracle at each block size and thread count;
+  `tests/test_evaluate_membership_kernel.py` for the match attack's scores against the oracle
+  across chunk boundaries; `tests/test_evaluate_privacy_golden.py` for the `privacy` CSV's bytes
 
 ## Reversal Conditions
 

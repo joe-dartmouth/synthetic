@@ -1184,8 +1184,8 @@ start or the supervisor cannot run.
   command cannot start, times out or fails, after a `versions commit unknown:` warning naming the
   command and why, then Python, the platform, the evaluation stack, the SDK and the ontology parser), then a `runtime` line,
   `runtime distance_threads=%d block=%d` (the threads of the distance kernel and its row block;
-  a command uses 1 unless given a number, `--help` lists each flag, and `merge` does not compare
-  the line), with `--resume`
+  a command uses the defaults of `bko.evaluate.runtime.Runtime` unless given a number, `--help`
+  lists each flag, and `merge` does not compare the line), with `--resume`
   a `resume` line (`log=`, `sha256=`, `answered=`, `dropped=`, `carried_usd=`) before any call,
   and for a resumed ceiling or projection stop a
   `resume ceiling=%.2f inherited=true` line after it for a resume under the raised ceiling its
@@ -1363,6 +1363,12 @@ start or the supervisor cannot run.
   `level=`, `source=`, `measure=`, `scope=`, `reason=absent` or `reason=undefined`, `defined=`); a
   refused reading logs its `beside flagged` lines and the counts line alone. An experiment copies them into its Runs row in
   [EVIDENCE.md](EVIDENCE.md#how-to-read-an-entry).
+- **What `--distance-threads N` does**: it runs the distance kernel's row blocks
+  (`bko.evaluate.distance_kernel`) on N Python threads; the CSV and fill bytes do not depend on N.
+  The `VECLIB_MAXIMUM_THREADS=1 OMP_NUM_THREADS=1` pin of the guarded commands bounds BLAS work,
+  the match attack's one-hot product, not these threads. `launch` and `supervise` do not forward
+  the flag, so a run started through `launch` reads at the default of
+  `bko.evaluate.runtime.Runtime`.
 - **Where the configuration lives**: `bko.evaluate.named_runs.RUNS`. It holds `E1` as `e1`, `G2`
   as `g2` ([EVIDENCE.md](EVIDENCE.md#g2-direct-generation-from-the-fused-bkb)), each
   guidance-level run as `g3-<level>` ([EVIDENCE.md](EVIDENCE.md#g3-guidance-level)), each
@@ -1573,7 +1579,7 @@ splits each cell's records at that cell's median score (ties in `sha256` order o
 position), and scores the pooled top halves and the pooled bottom halves against the training rows.
 The CSV holds one row per holdout and cell: the score's spread, its median, the share of records
 at the minimum and at the median, and the two halves' sizes (equal; an odd cell's middle record sits
-in neither). The log holds the `experiment` and `versions` lines, a `candidates` line with the
+in neither). The log holds the `experiment`, `versions` and `runtime` lines, a `candidates` line with the
 file's path, schema and sha256, a `likelihood pool` line counting the file's lines and the scored
 ones, each holdout's `split` line, one `likelihood measure=` line per fidelity measure with the
 top-minus-bottom corrected interval over the holdouts at the largest held-out ratio, one `likelihood concept=` line per concept with its share in the top half, the

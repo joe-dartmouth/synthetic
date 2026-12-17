@@ -48,9 +48,10 @@ cost share they carry has not been measured, and the one-pass distance kernel
 
 ## Validation before a run
 
-Required. Measure the remaining gain after the one-pass distance kernel landed, before starting. Before
-a run reads reused rows, recompute one B run's shared-arm `panel` rows in full and compare them
-with the reused ones byte for byte, on each machine type that will run it; the PR states which.
+Required. Measure the remaining gain after the one-pass distance kernel landed, before starting.
+Before a run reads reused rows, recompute one B run's shared-arm `panel` rows in full and compare
+them with the reused ones byte for byte, on each machine type that will run it; the PR states
+which.
 
 ## Acceptance
 
