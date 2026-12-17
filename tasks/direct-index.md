@@ -25,18 +25,17 @@ unit's `milestone` is `direct-method-research`, the
    at one commit. The units block no unit; the GPU fits of
    [`paper-baselines-results`](paper-baselines-results.md) start without them. Each unit's
    Validation before a run says what a big run waits for once it lands.
-2. [`evaluate-synthetic-share-results`](evaluate-synthetic-share-results.md).
-3. The composite chain:
+2. The composite chain:
    [`evaluate-composite-dev-results`](evaluate-composite-dev-results.md) is ready, with
    [E21](../docs/EVIDENCE.md#e21-share-based-quota-sweep-on-the-diabetes-130-removal)'s
    supported rule recorded.
-4. The comparators: [`paper-baselines-results`](paper-baselines-results.md) is ready, with
+3. The comparators: [`paper-baselines-results`](paper-baselines-results.md) is ready, with
    [E19](../docs/EVIDENCE.md#e19-matched-knowledge-controls-on-the-diabetes-130-removal)'s
    decision recorded, and runs the comparators' registered runs, B5's slice `a` of `empty` and
    `synthea` alone; `evaluate-confirmatory-registration` waits for it and the composite chain.
    [`paper-baselines-llm-rest`](paper-baselines-llm-rest.md) runs the rest of B5 after it and
    blocks no unit.
-5. [`paper-novelty`](paper-novelty.md) is ready.
+4. [`paper-novelty`](paper-novelty.md) is ready.
 
 Landing-order constraints that are not dependencies:
 
@@ -67,7 +66,6 @@ Landing-order constraints that are not dependencies:
 | Unit | Status | Depends on | Milestone |
 |---|---|---|---|
 | [`evaluate-crc-acs-results`](evaluate-crc-acs-results.md) | blocked | evaluate-confirmatory-results | direct-method-research |
-| [`evaluate-synthetic-share-results`](evaluate-synthetic-share-results.md) | ready | -- | direct-method-research |
 
 ### Composite and confirmation
 

@@ -23,7 +23,7 @@ from typing import Final
 
 from bko.evaluate.criteria import Interval, Key, corrected_interval, series_of
 from bko.evaluate.errors import EvaluationError
-from bko.evaluate.scores import HELD_OUT_ARM, Measure, Scope, Score, Source
+from bko.evaluate.scores import Measure, Scope, Score, Source, is_held_out
 
 
 _UTILITY: Final = tuple(
@@ -249,7 +249,7 @@ def pair(
 def _held_out(scores: Sequence[Score]) -> dict[int, dict[tuple[Measure, Scope], float]]:
     found: dict[int, dict[tuple[Measure, Scope], float]] = {}
     for s in scores:
-        if s.arm == HELD_OUT_ARM and s.source is Source.HELD_OUT:
+        if is_held_out(s):
             found.setdefault(s.holdout, {})[s.measure, s.scope] = s.value
     return found
 

@@ -240,6 +240,59 @@ def test_scores_the_run_cannot_read_are_refused(tmp_path, monkeypatch, caplog, s
     assert any(message in line for line in lines)
 
 
+def _without_none(context_run="p1-id-partiala"):
+    """The named run with the arm `none` removed, as E18's runs are."""
+    run = RUNS[context_run]
+    experiment = run.experiment
+    return Context(
+        runs={
+            context_run: dataclasses.replace(
+                run,
+                experiment=dataclasses.replace(
+                    experiment,
+                    arms=tuple(arm for arm in experiment.arms if arm != "none"),
+                    comparators=tuple(arm for arm in experiment.comparators if arm != "none"),
+                ),
+            )
+        }
+    )
+
+
+def test_held_out_rows_are_set_aside_in_a_run_without_the_arm_none(tmp_path, monkeypatch, caplog):
+    # Every `score` run writes its held-out rows under the arm `none`, an arm of the run or not.
+    scores = [
+        *_pairs(arms=("smote",)),
+        *_scores(0, "none", Source.HELD_OUT, {"held-out-ratio": 0.25}),
+        *_scores(1, "none", Source.HELD_OUT, {"held-out-ratio": 0.25}),
+    ]
+    code, text, _, _ = _command(
+        tmp_path, monkeypatch, _tableshift(), caplog, scores=scores, context=_without_none()
+    )
+    assert code == 0
+    assert set(pd.read_csv(io.StringIO(text))["arm"]) == {"smote"}
+
+
+@pytest.mark.parametrize(
+    "scores",
+    [
+        [*_pairs(arms=("smote", "none"))],
+        [
+            *_pairs(arms=("smote",)),
+            *_scores(0, "bko", Source.HELD_OUT, {"held-out-ratio": 0.25}),
+            *_scores(1, "bko", Source.HELD_OUT, {"held-out-ratio": 0.25}),
+        ],
+    ],
+)
+def test_rows_outside_the_held_out_rows_still_name_the_runs_arms(
+    tmp_path, monkeypatch, caplog, scores
+):
+    code, _, lines, _ = _command(
+        tmp_path, monkeypatch, _tableshift(), caplog, scores=scores, context=_without_none()
+    )
+    assert code == 2
+    assert any("not arms of the run" in line for line in lines)
+
+
 def test_a_decontaminating_run_is_refused(tmp_path, monkeypatch, caplog):
     run = RUNS["p1-id-partiala"]
     context = Context(

@@ -2,7 +2,7 @@
 status: accepted
 topic: research
 created: 2026-11-25
-updated: 2026-12-05
+updated: 2026-12-17
 ---
 # The synthetic-share ablation on E6's frame
 
@@ -81,8 +81,9 @@ half-width was measured on, which an all-rows recall would not.
 
 ## Consequences
 
-**Gained**: the five shares read on a real frame against `real`, with every privacy reading
-contrasted with `bko-direct`, at no API spend.
+**Gained**: the shares 1/50 to 1/2 read on a real frame against `real`, with every privacy
+reading contrasted with `bko-direct`, at no API spend; share 1 stops under Decision 6 when a fill
+holds one label, as `tvae`'s does in [E18](../../EVIDENCE.md#e18-synthetic-share-sweep-on-the-diabetes-130-frame).
 **Accepted**: five runs fit each generator once per share and holdout, so each generator's fit on
 the whole split, TabDDPM's and CTGAN's the longest, repeats at every share (ADR
 [`research/diffusion-baseline`](diffusion-baseline.md)); the runs run as parallel slices.
