@@ -9,7 +9,6 @@ unit's `milestone` is `direct-method-research`, the
 ## Order of work
 
 1. The runtime units: [`evaluate-parallel-privacy`](evaluate-parallel-privacy.md),
-   [`evaluate-panel-forest-jobs`](evaluate-panel-forest-jobs.md),
    [`evaluate-run-queue`](evaluate-run-queue.md),
    [`evaluate-parallel-retries`](evaluate-parallel-retries.md),
    [`generate-direct-pattern-cache`](generate-direct-pattern-cache.md),
@@ -52,7 +51,6 @@ Landing-order constraints that are not dependencies:
 | Unit | Status | Depends on | Milestone |
 |---|---|---|---|
 | [`evaluate-parallel-privacy`](evaluate-parallel-privacy.md) | ready | -- | direct-method-research |
-| [`evaluate-panel-forest-jobs`](evaluate-panel-forest-jobs.md) | ready | -- | direct-method-research |
 | [`evaluate-run-queue`](evaluate-run-queue.md) | ready | -- | direct-method-research |
 | [`evaluate-parallel-retries`](evaluate-parallel-retries.md) | ready | -- | direct-method-research |
 | [`generate-direct-pattern-cache`](generate-direct-pattern-cache.md) | ready | -- | direct-method-research |

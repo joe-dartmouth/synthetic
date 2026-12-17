@@ -2,7 +2,7 @@
 status: accepted
 topic: research
 created: 2026-11-05
-updated: 2026-12-14
+updated: 2026-12-17
 ---
 # A classifier panel reads recorded runs under four more models, with calibration, and no verdict
 
@@ -34,7 +34,7 @@ planning. E7's recorded run supersedes them.
 * **Must make no API call and regenerate no rows**, reading each arm's fills from the store that
   `rows` writes (ADR [`research/rebuilt-rows-store`](rebuilt-rows-store.md)).
 * **Must take each arm's weights**, since `class-weight` reaches the model through them.
-* **Must be deterministic at one thread**, so a rerun of the reading reproduces it.
+* **Must be deterministic at any fit thread count**, so a rerun of the reading reproduces it.
 * **Should read calibration beside ranking**, since the literature's harm from rebalancing is a
   calibration harm.
 
@@ -101,7 +101,8 @@ command, reported with no verdict.
 - **Threads**: `panel` runs under `threadpool_limits(limits=1)`, which bounds every thread-pool API
   threadpoolctl detects. `VECLIB_MAXIMUM_THREADS=1 OMP_NUM_THREADS=1` in the command's
   environment bound macOS Accelerate's BLAS and OpenMP from process start, which a limit set at
-  run time may not reach.
+  run time may not reach. The forests fit on `--forest-threads` joblib threads (default 1), which
+  `threadpool_limits` does not bound, and predict at `n_jobs=1`.
 - **Seeds**: the forests and the perceptron take `random_state=0`, and their scores are reported,
   never judged.
 - **Log**: the panel's log drops `shortfall` lines, since a stored fill runs no generator, and
@@ -144,11 +145,17 @@ perceptron's matrix products and the regression call BLAS too. threadpoolctl lim
 it detects, which on macOS may leave Accelerate out, so the command also sets the environment
 variables that Accelerate and OpenMP read before import.
 
+**The forests fit on several threads.** scikit-learn draws every tree's seed from `random_state`
+before it builds any tree, so the fitted trees do not depend on `n_jobs`. Its `predict_proba` adds
+the trees' probabilities in thread completion order, which changes the float sum, so each forest
+predicts at `n_jobs=1`. joblib's threads fall outside `threadpool_limits`, so the count reaches
+the fit as its own setting, `--forest-threads`.
+
 ## Consequences
 
 **Gained**: E6's arms are read under six models with calibration, from the store, with no API call
 and no regeneration, and every recorded run still replays byte for byte.
-**Accepted**: the panel's forests take most of its compute; its scores hold one seed per model; a folder whose `rows` stage has not run, or whose
+**Accepted**: the panel's forests take most of its compute at one fit thread, and `--forest-threads` spreads it; its scores hold one seed per model; a folder whose `rows` stage has not run, or whose
 rescore no longer reproduces it, cannot be read.
 
 ## Ruled Out
@@ -163,6 +170,7 @@ rescore no longer reproduces it, cannot be read.
 | A support vector classifier | Its probabilities need an internal cross-validated Platt fit, and its kernel fit grows faster than linearly in 54,177 training rows | 2026-11-05 |
 | Judging a criterion on any panel model | E1's criteria judge the regression; a seeded model's verdict would depend on its seed | 2026-11-05 |
 | Adding the panel to `score`'s default models | Every recorded run's scores would change | 2026-11-05 |
+| Forests fitted at `n_jobs=1` | Most of a panel arm's model time, and the fitted trees and the `n_jobs=1` predictions are byte-equal at any fit thread count | 2026-12-17 |
 | `tabpfn` in the default panel | A GPU-only model fails every `panel` reading on this project's Mac, and its checkpoint's licence is personal to its licensee | 2026-12-14 |
 
 ## Enforcement
@@ -187,6 +195,9 @@ scikit-learn: the epoch count is read again.
 **The random forest's removed-cell recall SD over 10 seeds of the `real` fill at 500 trees exceeds
 0.0284**, twice its measured 0.0142: one seed no longer reports the model, and the panel averages
 seeds.
+
+**A forest fitted at one thread and at several, and predicted at `n_jobs=1`, differs in any
+byte of its `predict_proba`** under the locked scikit-learn: the forests fit at `n_jobs=1` again.
 
 **A `panel` run exits 3 on the strict check 7** for a key outside the panel's suffixes and the
 calibration measures: the scoring path moved, and the panel waits until `rows` reproduces the folder

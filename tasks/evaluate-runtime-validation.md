@@ -37,6 +37,8 @@ a GB10 one.
 - Distance threads: run one `e10-pilot-thin` `rows` and `privacy` pair at
   `--distance-threads` 1 and at 4 on the GB10 machine, against the pre-change commit there, and
   compare the CSVs by sha256.
+- Forest threads: run one `panel` at `--forest-threads` 1 and at 4 on the GB10 machine, against
+  the pre-change commit there, and compare the scores CSVs by sha256.
 
 Each later runtime unit appends its items to these lists in its own PR.
 
