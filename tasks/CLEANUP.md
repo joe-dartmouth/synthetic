@@ -190,6 +190,18 @@ links to where its blocker is tracked.
 
   **Trigger:** the next change to how `trace` reads a baseline fill.
 
+- **`cleanup:evaluate/compare-refuses-blank-training`: `compare` and `accuracy` refuse a run
+  with an arm whose training set was undefined at a holdout.** `criteria.py:178-181` raises
+  `an interval needs 2 or more finite contrasts` when a blank holdout leaves too few contrasts,
+  and `accuracy.py` raises on a NaN recall. A one-label training set now scores blank and the run
+  goes on, so either reading of such a run stops instead of counting the blank holdout. Deferred
+  because E18 reads through `paired` and `means`, which count it.
+
+  **What discharges it:** `compare` and `accuracy` count a blank holdout, or their docs state the
+  refusal, with a test.
+
+  **Trigger:** the first run with an undefined training read by either.
+
 ## generate
 
 - **`cleanup:generate/logic-draw-refuses-sparse-cell`: `bko-logic`'s draw stops a run on a sparse
@@ -249,3 +261,12 @@ links to where its blocker is tracked.
   with `shasum -a 256` of the file it names.
 
   **Trigger:** the next change to the results-recording workflow.
+
+- **`cleanup:tests/unit-adrs-existing-adr-unchecked`: the task-unit test checks an `adrs` id's
+  topic directory only.** `tests/test_task_units.py:179-188` refuses an id whose topic names no
+  directory under `docs/adr/`, and accepts an id whose file does not exist. Deferred because no
+  unit names a missing ADR yet.
+
+  **What discharges it:** the test refuses an `adrs` id whose file does not exist.
+
+  **Trigger:** the next change to that test.
