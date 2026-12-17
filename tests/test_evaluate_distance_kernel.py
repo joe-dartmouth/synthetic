@@ -10,6 +10,7 @@ from __future__ import annotations
 import ast
 import dataclasses
 import functools
+import threading
 from collections.abc import Callable
 from pathlib import Path
 from typing import cast
@@ -21,8 +22,11 @@ import pytest
 import tests._distance_oracle as oracle
 from bko.datasets.frames import FrameSpec
 from bko.datasets.uci import UCI_FRAME
-from bko.evaluate import privacy
-from bko.evaluate.privacy import distances_and_nndr, nearest_from, nearest_two
+from bko.evaluate import distance_kernel, privacy
+from bko.evaluate.membership import arm_measures, exposure
+from bko.evaluate.privacy import distances_and_nndr, nearest_both, nearest_from, nearest_two
+from bko.evaluate.runtime import Runtime, running
+from tests.test_evaluate_membership import CELL, _split
 from tests.test_evaluate_privacy import random_records
 
 
@@ -217,22 +221,29 @@ def test_the_oracle_imports_nothing_from_bko():
     assert not [name for name in imported if name.split(".")[0] in {"bko", "tests"}]
 
 
-@pytest.mark.parametrize("block", BLOCKS)
-@pytest.mark.parametrize("name", list(CASES))
-def test_kernel_matches_frozen_oracle(name: str, block: int):
-    rows, train, spans, frame = CASES[name]()
-    spec = cast(FrameSpec, frame)
-    found = nearest_from(rows, train, frame=spec, spans_from=spans, block=block)
-    expected = oracle.nearest_from(rows, train, frame=frame, spans_from=spans, block=block)
+THREADS = (1, 2, 3, N + 2)
+"""Thread counts; the last is more than any case's row blocks."""
+
+
+def _same(found: np.ndarray, expected: np.ndarray) -> None:
     assert found.dtype == expected.dtype
     assert found.tobytes() == expected.tobytes()
+
+
+@pytest.mark.parametrize("threads", THREADS)
+@pytest.mark.parametrize("block", BLOCKS)
+@pytest.mark.parametrize("name", list(CASES))
+def test_kernel_matches_frozen_oracle(name: str, block: int, threads: int):
+    rows, train, spans, frame = CASES[name]()
+    spec = cast(FrameSpec, frame)
+    with running(Runtime(distance_threads=threads)):
+        found = nearest_from(rows, train, frame=spec, spans_from=spans, block=block)
+        pair = nearest_two(rows, train, frame=spec, block=block)
+    _same(found, oracle.nearest_from(rows, train, frame=frame, spans_from=spans, block=block))
     for ours, theirs in zip(
-        nearest_two(rows, train, frame=spec, block=block),
-        oracle.nearest_two(rows, train, frame=frame, block=block),
-        strict=True,
+        pair, oracle.nearest_two(rows, train, frame=frame, block=block), strict=True
     ):
-        assert ours.dtype == theirs.dtype
-        assert ours.tobytes() == theirs.tobytes()
+        _same(ours, theirs)
 
 
 def test_distances_and_nndr_through_a_small_block(monkeypatch):
@@ -260,3 +271,136 @@ def test_distances_and_nndr_through_a_small_block(monkeypatch):
     assert {m: float(v).hex() for m, v in found.items()} == {
         m: float(v).hex() for m, v in expected.items()
     }
+
+
+@pytest.mark.parametrize(("block", "threads"), [(oracle.BLOCK, 1), (1, 3), (7, 2), (N, N + 2)])
+@pytest.mark.parametrize("name", list(CASES))
+def test_nearest_both_equals_the_two_oracle_calls_bitwise(name: str, block: int, threads: int):
+    # The training rows are the case's reference; the added rows are its rows.
+    added, train, _, frame = CASES[name]()
+    with running(Runtime(distance_threads=threads)):
+        found = nearest_both(train, added, frame=cast(FrameSpec, frame), block=block)
+    expected = (
+        oracle.nearest_from(train, added, frame=frame, spans_from=train, block=oracle.BLOCK),
+        *oracle.nearest_two(added, train, frame=frame, block=oracle.BLOCK),
+    )
+    for ours, theirs in zip(found, expected, strict=True):
+        _same(ours, theirs)
+
+
+def test_nearest_both_needs_two_training_rows():
+    rows, train = _uci(41)
+    with pytest.raises(ValueError, match="two training rows"):
+        nearest_both(train.iloc[:1], rows, frame=UCI_FRAME)
+
+
+def _counted(monkeypatch) -> dict[str, int]:
+    """Count each call of the kernel's two readings of a whole matrix."""
+    calls = {"both_minima": 0, "row_minima": 0}
+    for name in calls:
+        real = getattr(distance_kernel, name)
+
+        def spy(*args, _name: str = name, _real: Callable = real, **kwargs):
+            calls[_name] += 1
+            return _real(*args, **kwargs)
+
+        monkeypatch.setattr(distance_kernel, name, spy)
+    return calls
+
+
+def test_arm_measures_reads_the_training_matrix_once(monkeypatch):
+    # Training rows by added rows once, for both attack and distances; test rows by added once.
+    train, test = _split(43)
+    calls = _counted(monkeypatch)
+
+    def measured(added: pd.DataFrame) -> dict:
+        return arm_measures(
+            added, train=train, test=test, cell=CELL, frame=UCI_FRAME, holdout=0, arm="smote"
+        )
+
+    measured(test.iloc[:20])
+    assert calls == {"both_minima": 1, "row_minima": 1}
+    measured(test.iloc[:0])
+    assert calls == {"both_minima": 1, "row_minima": 1}
+
+
+@pytest.mark.parametrize("repeat", range(20))
+def test_threads_share_no_scratch(monkeypatch, repeat: int):
+    # Six row blocks of 7 on 4 threads. The first 4 kernel calls, one per thread, meet on a
+    # barrier before computing and after each column's gap, so every task writes each column
+    # into its arrays while the others write theirs: a buffer two tasks share holds the last
+    # writer's gaps when the others add it.
+    rows, train = _uci(45 + repeat, rows=40, train=40)
+    threads, block = 4, 7
+    real = distance_kernel.block_distances
+    parties = min(threads, -(-len(train) // block))
+    barrier, lock, local = (
+        threading.Barrier(parties, timeout=10),
+        threading.Lock(),
+        threading.local(),
+    )
+    seen: list[int] = []
+
+    def met(cols, a: int, b: int, c: int, e: int) -> np.ndarray:
+        with lock:
+            seen.append(threading.get_ident())
+            local.meeting = len(seen) <= parties
+        if local.meeting:
+            barrier.wait()
+        try:
+            return real(cols, a, b, c, e)
+        finally:
+            local.meeting = False
+
+    for kind in (distance_kernel.Numeric, distance_kernel.Coded):
+
+        def gap(self, *args, _real: Callable = kind.gap) -> None:
+            _real(self, *args)
+            if getattr(local, "meeting", False):
+                barrier.wait()
+
+        monkeypatch.setattr(kind, "gap", gap)
+    monkeypatch.setattr(distance_kernel, "block_distances", met)
+    with running(Runtime(distance_threads=threads)):
+        found = nearest_from(rows, train, frame=UCI_FRAME, spans_from=train, block=block)
+        assert len(set(seen)) == parties
+        seen.clear()
+        pair = nearest_two(rows, train, frame=UCI_FRAME, block=block)
+    assert len(set(seen)) == parties
+    _same(found, oracle.nearest_from(rows, train, frame=UCI_FRAME, spans_from=train))
+    for ours, theirs in zip(pair, oracle.nearest_two(rows, train, frame=UCI_FRAME), strict=True):
+        _same(ours, theirs)
+
+
+def test_distances_nndr_arm_measures_and_exposure_through_a_small_block_and_threads(monkeypatch):
+    # Missing values, ties and copies, over more rows than one block of 7 holds, on 3 threads.
+    train, test = _split(47)
+    # The cell's axes read age, so a later measured column holds the missing values.
+    train = _blank(train, (UCI_FRAME.numeric[1],), slice(None, None, 9))
+    added = pd.concat([test.iloc[:30], train.iloc[:5], train.iloc[:2]], ignore_index=True)
+
+    def read() -> tuple[dict, dict, np.ndarray]:
+        return (
+            distances_and_nndr(added, train, frame=UCI_FRAME),
+            arm_measures(
+                added, train=train, test=test, cell=CELL, frame=UCI_FRAME, holdout=0, arm="smote"
+            ),
+            exposure(test, added, train=train, frame=UCI_FRAME),
+        )
+
+    expected = read()
+    for name in ("both_minima", "row_minima"):
+        real = getattr(distance_kernel, name)
+
+        def small(*args, _real: Callable = real, **kwargs):
+            return _real(*args, **{**kwargs, "block": 7})
+
+        monkeypatch.setattr(distance_kernel, name, small)
+    with running(Runtime(distance_threads=3)):
+        found = read()
+    for ours, theirs in zip(found[:2], expected[:2], strict=True):
+        assert list(ours) == list(theirs)
+        assert {m: float(v).hex() for m, v in ours.items()} == {
+            m: float(v).hex() for m, v in theirs.items()
+        }
+    _same(found[2], expected[2])

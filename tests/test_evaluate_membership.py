@@ -777,15 +777,12 @@ def test_a_split_line_the_data_does_not_reproduce_exits_3(tmp_path, caplog):
 
 def test_a_distance_that_cannot_be_read_names_its_holdout_and_arm(monkeypatch):
     train, test = _split(91)
-    real = membership.distances_and_nndr
 
-    def refuse(rows: pd.DataFrame, *args, **kwargs) -> dict:
-        if rows is test:
-            return real(rows, *args, **kwargs)
+    def refuse(*_args, **_kwargs) -> tuple:
         msg = "no rows"
         raise ValueError(msg)
 
-    monkeypatch.setattr(membership, "distances_and_nndr", refuse)
+    monkeypatch.setattr(membership, "nearest_both", refuse)
     monkeypatch.setattr(membership, "held_out_ratio", lambda *_args, **_kwargs: 0.25)
     ablated = SimpleNamespace(train=train, test=test, seed=3)
     ready = cast("Prepared", SimpleNamespace(ablated=ablated, sized=None))

@@ -10,6 +10,7 @@ import math
 from pathlib import Path
 
 from bko.datasets.run_folders import runs_dir_argument
+from bko.evaluate import runtime
 from bko.evaluate.accuracy import add_parser as add_accuracy
 from bko.evaluate.attribution import add_parser as add_attribution
 from bko.evaluate.contradictions import add_parser as add_contradictions
@@ -81,6 +82,7 @@ def parser(description: str | None) -> argparse.ArgumentParser:
         default=IN_FLIGHT,
         help=f"the most BKO calls in flight at once; default: {IN_FLIGHT}",
     )
+    runtime.add_arguments(scoring, "distance_threads")
     answering = scoring.add_mutually_exclusive_group()
     answering.add_argument(
         "--replay",

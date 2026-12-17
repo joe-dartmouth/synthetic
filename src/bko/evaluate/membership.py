@@ -11,8 +11,9 @@ the AUC (`roc_auc_score`, ties at their midrank) and the true positive rate at f
 0.01 and 0.001 (`bko.evaluate.attack_stats`), by linear interpolation on
 `roc_curve(drop_intermediate=False)`; the cell scope reads no rate at 0.001, and a rate below one
 over the scope's non-members reads NaN, below what the curve resolves. Each arm also reads the NNDR
-and DCR of its added rows to the training split, and the held-out rows the same as a baseline
-(`privacy.distances_and_nndr`).
+and DCR of its added rows to the training split from the one training-by-added matrix its
+members' distances come from (`privacy.nearest_both`), and the held-out rows the same as a
+baseline (`privacy.distances_and_nndr`).
 
 Each arm also reads the match attack and, for an arm of `DONOR_ARMS`, donor reuse
 (`bko.evaluate.donor_attacks`); both attacks read their scopes and statistics through
@@ -44,6 +45,7 @@ import pandas as pd
 from bko.baselines.request import Stratum
 from bko.datasets.frames import FrameSpec
 from bko.datasets.run_folders import runs_dir_argument
+from bko.evaluate import runtime
 from bko.evaluate.attack_stats import (
     RATES,
     SCOPE_FPRS,
@@ -64,7 +66,7 @@ from bko.evaluate.errors import EvaluationError
 from bko.evaluate.experiment import Experiment, gap_request
 from bko.evaluate.named_runs import DEFAULT_RUN, NamedRun
 from bko.evaluate.prepare import Prepared, held_out_ratio
-from bko.evaluate.privacy import distances_and_nndr, nearest_from
+from bko.evaluate.privacy import distances_and_nndr, nearest_both, nearest_from, summarized
 from bko.evaluate.privacy_rule import Group, log_readings, readings
 from bko.evaluate.privacy_stores import (
     SHOWN,  # ruff: ignore[unused-import]  (re-exported)
@@ -150,9 +152,12 @@ def arm_measures(
     else at WARNING.
 
     Raises:
-        ValueError: As `privacy.distances_and_nndr`.
+        ValueError: As `privacy.nearest_both`.
     """
-    member_d = exposure(train, added, train=train, frame=frame)
+    if len(added):
+        member_d, first, second = nearest_both(train, added, frame=frame)
+    else:
+        member_d = first = second = np.full(len(train), np.nan)
     nonmember_d = exposure(test, added, train=train, frame=frame)
     members, nonmembers = (
         scopes(train, cell, edges=frame.edges),
@@ -179,7 +184,7 @@ def arm_measures(
             )
     if not len(added):
         return {**found, **dict.fromkeys(DISTANCE_MEASURES, math.nan)}
-    return {**found, **distances_and_nndr(added, train, frame=frame)}
+    return {**found, **summarized(first, second)}
 
 
 def holdout_scores(
@@ -396,3 +401,4 @@ def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
         default=None,
         help="the root the stores' folders sit under; default: runs/ beside the code",
     )
+    runtime.add_arguments(reading, "distance_threads")

@@ -1,0 +1,86 @@
+"""Runtime settings: one `runtime` line per command after `versions`, counts of at least 1."""
+
+from __future__ import annotations
+
+import argparse
+import io
+import logging
+
+import pytest
+
+import bko.evaluate.reference as reference_module
+from bko.evaluate.__main__ import main
+from bko.evaluate.arguments import parser
+from bko.evaluate.experiment import REAL_ARM
+from bko.evaluate.runtime import RUNTIME, Runtime, from_args, running
+from tests.test_evaluate_membership import _context, _privacy
+from tests.test_evaluate_shared import FORMAT
+
+
+pytestmark = pytest.mark.filterwarnings("error::FutureWarning")
+
+
+def _runtime_line(messages: list[str]) -> str:
+    """The command's one `runtime` message, which follows its `versions` message."""
+    found = [i for i, m in enumerate(messages) if m.startswith("runtime ")]
+    assert len(found) == 1, messages
+    versions = [i for i, m in enumerate(messages) if m.startswith("versions ")]
+    assert versions == [found[0] - 1]
+    return messages[found[0]]
+
+
+def test_default_is_1_and_logged_once_on_its_own_line(tmp_path, caplog, monkeypatch):
+    monkeypatch.setattr(
+        reference_module, "REFERENCE", {**reference_module.REFERENCE, "e1": REAL_ARM}
+    )
+    ctx = _context(tmp_path)
+    folder, store = tmp_path / "run", tmp_path / "run.jsonl"
+    folder.mkdir()
+    data = ["--data-dir", str(tmp_path / "data")]
+    caplog.set_level(logging.INFO)
+    out = io.StringIO()
+    assert main(["score", *data], context=ctx, out=out) == 0
+    assert _runtime_line(caplog.messages) == "runtime distance_threads=1 block=2048"
+    (folder / "scores.csv").write_text(out.getvalue(), encoding="utf-8")
+    log = "".join(FORMAT.format(record) + "\n" for record in caplog.records)
+    (folder / "scores.log").write_text(log, encoding="utf-8")
+    caplog.clear()
+    argv = ["rows", "--folder", str(folder), "--rows", str(store), *data]
+    assert main([*argv, "--distance-threads", "3"], context=ctx, out=io.StringIO()) == 0
+    assert _runtime_line(caplog.messages) == "runtime distance_threads=3 block=2048"
+    caplog.clear()
+    assert _privacy(tmp_path, store)[0] == 0
+    assert _runtime_line(caplog.messages) == "runtime distance_threads=1 block=2048"
+    caplog.clear()
+    assert _privacy(tmp_path, store, flags=("--distance-threads", "2"))[0] == 0
+    assert _runtime_line(caplog.messages) == "runtime distance_threads=2 block=2048"
+    assert RUNTIME.get() == Runtime()
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["score"],
+        ["rows", "--folder", "f", "--rows", "s"],
+        ["shared", "--folder", "f"],
+        ["panel", "--folder", "f", "--rows", "s"],
+        ["privacy", "--rows", "s"],
+    ],
+)
+@pytest.mark.parametrize("value", ["0", "-1", "two"])
+def test_a_count_below_1_is_refused(argv: list[str], value: str, capsys):
+    with pytest.raises(SystemExit) as exited:
+        parser(None).parse_args([*argv, "--distance-threads", value])
+    assert exited.value.code == 2
+    assert "--distance-threads" in capsys.readouterr().err
+
+
+def test_a_command_without_the_flags_gets_the_defaults():
+    assert from_args(argparse.Namespace()) == Runtime(distance_threads=1)
+    assert from_args(argparse.Namespace(distance_threads=4)) == Runtime(distance_threads=4)
+
+
+def test_running_holds_the_settings_for_its_block_only():
+    with running(Runtime(distance_threads=5)):
+        assert RUNTIME.get().distance_threads == 5
+    assert RUNTIME.get() == Runtime()

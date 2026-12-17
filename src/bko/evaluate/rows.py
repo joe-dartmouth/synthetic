@@ -27,6 +27,7 @@ from typing import Final, Self, TextIO
 import numpy as np
 
 from bko.baselines.methods import Runner
+from bko.evaluate import runtime
 from bko.evaluate.classifier import Factory, Model
 from bko.evaluate.data import Data, digested
 from bko.evaluate.errors import IdentityError
@@ -405,3 +406,4 @@ def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
     storing.add_argument(
         "--data-dir", type=Path, default=None, help="the data root; default: the repository's"
     )
+    runtime.add_arguments(storing, "distance_threads")
