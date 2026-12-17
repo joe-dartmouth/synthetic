@@ -2039,7 +2039,7 @@ correct). It makes no API call:
 
 **`means`** writes each arm's mean of any measure, scope and source of a run's `scores.csv`, as a
 description with no verdict. It checks that the file's holdouts are the run's and its arms among
-the run's, then for each arm, `--source` (repeatable, default `augmented`), `--measure` and
+the run's, the held-out rows under `none` aside, since every `score` run writes them; then for each arm, `--source` (repeatable, default `augmented`), `--measure` and
 `--scope` (each repeatable) the file holds, writes the mean and the sample standard deviation over
 the holdouts whose value is finite; a blank, non-finite or absent holdout is left out and counted as
 undefined. It makes no API call:
@@ -2057,8 +2057,8 @@ undefined. It makes no API call:
   row; and last `means rows=%d sha256=%s`, the CSV's rows and sha256.
 - **Exit codes**: 0 the CSV is written; 1 an unexpected error, with its traceback; 2 a usage
   error (no `--measure` or `--scope`, or a measure, scope or source value outside its enum, which
-  argparse refuses), or a refusal: scores whose holdouts are not the run's or that name an arm the
-  run lacks, a source no row holds, a measure and scope that no row of the given sources holds, a
+  argparse refuses), or a refusal: scores whose holdouts are not the run's or that name, outside the
+  held-out rows, an arm the run lacks, a source no row holds, a measure and scope that no row of the given sources holds, a
   repeated measure, scope or source (the message names the value), or a missing scores file; 3 a
   scores file that is not UTF-8 or breaks its format.
 

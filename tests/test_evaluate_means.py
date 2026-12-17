@@ -27,6 +27,9 @@ THREE = dataclasses.replace(UNJUDGED, holdout_seeds=(0, 1, 2))
 """A run of the arms `none`, `class-weight` and `smote` that judges no criterion, on three
 holdouts."""
 
+NO_NONE = dataclasses.replace(THREE, arms=("class-weight", "smote"), comparators=("class-weight",))
+"""`THREE` without the arm `none`, as E18's runs are."""
+
 
 def series(
     values: dict[str, list[float]],
@@ -126,6 +129,41 @@ def test_scores_of_another_run_are_refused(tmp_path, caplog, rows, message):
     assert code == 2
     assert out == ""
     assert any(message in line for line in lines)
+
+
+def test_held_out_rows_are_read_in_a_run_without_the_arm_none(tmp_path, caplog):
+    # Every `score` run writes its held-out rows under the arm `none`, an arm of the run or not.
+    rows = [
+        *series({"smote": [0.5, 0.7, 0.9]}),
+        *series(
+            {"none": [0.25, 0.25, 0.25]}, measure=Measure.HELD_OUT_RATIO, source=Source.HELD_OUT
+        ),
+    ]
+    path = tmp_path / "scores.csv"
+    path.write_text(render(rows), encoding="utf-8")
+    out = io.StringIO()
+    code = main(
+        ["means", "e1", str(path), "--measure", "recall", "--scope", "all"],
+        context=Context(experiment=NO_NONE),
+        out=out,
+    )
+    assert code == 0
+    assert frame(out.getvalue())["arm"].tolist() == ["smote"]
+
+
+def test_augmented_rows_under_none_are_refused_in_a_run_without_it(tmp_path, caplog):
+    rows = series({"smote": [0.5, 0.7, 0.9], "none": [0.1, 0.2, 0.6]})
+    path = tmp_path / "scores.csv"
+    path.write_text(render(rows), encoding="utf-8")
+    caplog.clear()
+    with caplog.at_level(logging.INFO):
+        code = main(
+            ["means", "e1", str(path), "--measure", "recall", "--scope", "all"],
+            context=Context(experiment=NO_NONE),
+            out=io.StringIO(),
+        )
+    assert code == 2
+    assert any("not arms of the run" in record.getMessage() for record in caplog.records)
 
 
 def test_a_measure_no_row_holds_is_refused(tmp_path, caplog):
