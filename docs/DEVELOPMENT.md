@@ -407,8 +407,8 @@ spends nothing. Inside `.venv`, writing to the run's folder under the gitignored
 ([Runs](#runs)):
 
     mkdir -p runs/<run-id>
-    test ! -e runs/<run-id>/calls.jsonl && test ! -e runs/<run-id>/holdout-candidates.jsonl && test ! -e runs/<run-id>/fills.jsonl && test ! -e runs/<run-id>/scores.csv && test ! -e runs/<run-id>/scores.log && uv run --no-sync python -m bko.evaluate score --log runs/<run-id>/calls.jsonl --candidates runs/<run-id>/holdout-candidates.jsonl --fills runs/<run-id>/fills.jsonl [--data-dir <dir>] > runs/<run-id>/scores.csv 2> runs/<run-id>/scores.log
-    mkdir -p runs/<run-id>-replay && test ! -e runs/<run-id>-replay/calls.jsonl && test ! -e runs/<run-id>-replay/holdout-candidates.jsonl && test ! -e runs/<run-id>-replay/fills.jsonl && test ! -e runs/<run-id>-replay/scores.csv && test ! -e runs/<run-id>-replay/scores.log && uv run --no-sync python -m bko.evaluate score --replay runs/<run-id>/calls.jsonl --log runs/<run-id>-replay/calls.jsonl --candidates runs/<run-id>-replay/holdout-candidates.jsonl --fills runs/<run-id>-replay/fills.jsonl [--data-dir <dir>] > runs/<run-id>-replay/scores.csv 2> runs/<run-id>-replay/scores.log
+    test ! -e runs/<run-id>/calls.jsonl && test ! -e runs/<run-id>/holdout-candidates.jsonl && test ! -e runs/<run-id>/fills.jsonl && test ! -e runs/<run-id>/scores.csv && test ! -e runs/<run-id>/scores.log && uv run --no-sync python -m bko.evaluate score --log runs/<run-id>/calls.jsonl --candidates runs/<run-id>/holdout-candidates.jsonl --fills runs/<run-id>/fills.jsonl [--data-dir <dir>] [--distance-threads N] > runs/<run-id>/scores.csv 2> runs/<run-id>/scores.log
+    mkdir -p runs/<run-id>-replay && test ! -e runs/<run-id>-replay/calls.jsonl && test ! -e runs/<run-id>-replay/holdout-candidates.jsonl && test ! -e runs/<run-id>-replay/fills.jsonl && test ! -e runs/<run-id>-replay/scores.csv && test ! -e runs/<run-id>-replay/scores.log && uv run --no-sync python -m bko.evaluate score --replay runs/<run-id>/calls.jsonl --log runs/<run-id>-replay/calls.jsonl --candidates runs/<run-id>-replay/holdout-candidates.jsonl --fills runs/<run-id>-replay/fills.jsonl [--data-dir <dir>] [--distance-threads N] > runs/<run-id>-replay/scores.csv 2> runs/<run-id>-replay/scores.log
     uv run --no-sync python -m bko.evaluate compare [<run>] runs/<run-id>/scores.csv [--candidate <arm>] [--beside <scores> [--beside-arm <arm>]]
 
 `score` and `compare` take an optional run name before their other arguments, as in
@@ -452,7 +452,7 @@ request's seed (ADR [`research/bkb-direct-generation`](adr/research/bkb-direct-g
 makes no call log, so it refuses `--log`, `--replay`, `--resume` and `--rehearse`, requires
 `--candidates`, whose lines carry a null `call`, and is judged by no criterion:
 
-    mkdir -p runs/<run-id> && test ! -e runs/<run-id>/holdout-candidates.jsonl && test ! -e runs/<run-id>/fills.jsonl && test ! -e runs/<run-id>/scores.csv && test ! -e runs/<run-id>/scores.log && uv run --no-sync python -m bko.evaluate score g2 --candidates runs/<run-id>/holdout-candidates.jsonl --fills runs/<run-id>/fills.jsonl [--data-dir <dir>] > runs/<run-id>/scores.csv 2> runs/<run-id>/scores.log </dev/null
+    mkdir -p runs/<run-id> && test ! -e runs/<run-id>/holdout-candidates.jsonl && test ! -e runs/<run-id>/fills.jsonl && test ! -e runs/<run-id>/scores.csv && test ! -e runs/<run-id>/scores.log && uv run --no-sync python -m bko.evaluate score g2 --candidates runs/<run-id>/holdout-candidates.jsonl --fills runs/<run-id>/fills.jsonl [--data-dir <dir>] [--distance-threads N] > runs/<run-id>/scores.csv 2> runs/<run-id>/scores.log </dev/null
 
 Its stderr carries, from logger `bko.evaluate.direct`, a
 `direct arm=%s holdout=%d fill=%s seed=%d outcome=%s %s` line per attempt (the attempt's counts
@@ -483,7 +483,7 @@ group, or after widening either label). A component of
 its concepts above `bko.generate.logic.MAX_COMPONENT` exits 2 once the releases load, before any
 arm fits:
 
-    mkdir -p runs/<run-id> && test ! -e runs/<run-id>/holdout-candidates.jsonl && test ! -e runs/<run-id>/fills.jsonl && test ! -e runs/<run-id>/scores.csv && test ! -e runs/<run-id>/scores.log && uv run --no-sync python -m bko.evaluate score e9-thina --candidates runs/<run-id>/holdout-candidates.jsonl --fills runs/<run-id>/fills.jsonl [--data-dir <dir>] > runs/<run-id>/scores.csv 2> runs/<run-id>/scores.log </dev/null
+    mkdir -p runs/<run-id> && test ! -e runs/<run-id>/holdout-candidates.jsonl && test ! -e runs/<run-id>/fills.jsonl && test ! -e runs/<run-id>/scores.csv && test ! -e runs/<run-id>/scores.log && uv run --no-sync python -m bko.evaluate score e9-thina --candidates runs/<run-id>/holdout-candidates.jsonl --fills runs/<run-id>/fills.jsonl [--data-dir <dir>] [--distance-threads N] > runs/<run-id>/scores.csv 2> runs/<run-id>/scores.log </dev/null
 
 The no-mapping direct arm `bko-nomap` draws as `bko-direct` does with an empty mapping table (ADR
 [`research/no-mapping-ablation`](adr/research/no-mapping-ablation.md)); the control runs
@@ -611,7 +611,7 @@ A run with neither a BKO arm nor the direct arm, such as `b1-uci`, `b1-synthea`,
 and writes no candidates file, so it refuses `--log`, `--candidates`, `--replay`, `--resume` and
 `--rehearse`:
 
-    mkdir -p runs/<run-id> && test ! -e runs/<run-id>/fills.jsonl && test ! -e runs/<run-id>/scores.csv && test ! -e runs/<run-id>/scores.log && uv run --no-sync python -m bko.evaluate score <run> --fills runs/<run-id>/fills.jsonl [--data-dir <dir>] > runs/<run-id>/scores.csv 2> runs/<run-id>/scores.log </dev/null
+    mkdir -p runs/<run-id> && test ! -e runs/<run-id>/fills.jsonl && test ! -e runs/<run-id>/scores.csv && test ! -e runs/<run-id>/scores.log && uv run --no-sync python -m bko.evaluate score <run> --fills runs/<run-id>/fills.jsonl [--data-dir <dir>] [--distance-threads N] > runs/<run-id>/scores.csv 2> runs/<run-id>/scores.log </dev/null
 
 `compare <run> runs/<run-id>/scores.csv --candidate <arm>` reads each new method in turn, and
 `--beside` reads it beside another run's arm.
@@ -626,7 +626,8 @@ in the named run's seed order under one header to stdout, each holdout's rows in
 order. It also reads each slice's sibling `scores.log` and
 refuses a slice with none, or whose `data`, `versions` or `experiment` line differs from the first
 slice's once `run=`, `holdouts=`, `seeds=` and `spend_ceiling=` are set aside, as slices at another
-training fraction, removal fraction, cutoff or commit would. A key an older line lacks is read at
+training fraction, removal fraction, cutoff or commit would. A setting that changes no byte is
+logged on the `runtime` line, which `merge` does not compare. A key an older line lacks is read at
 the value its runs used, as `bko.evaluate.run_folder.ASSUMED` lists for the `experiment` line and
 `agreement=none` for the `data` line:
 
@@ -688,9 +689,9 @@ named after the read run: `<run-id>-selfcheck` (no `--with`), `<run-id>-shared` 
 compared run), `<run-id>-sharedbase` (the compared run with the run) and `<run-id>-sharedjudged`
 (`compare`'s reading of the two):
 
-    mkdir -p runs/<run-id>-selfcheck && test ! -e runs/<run-id>-selfcheck/scores.csv && test ! -e runs/<run-id>-selfcheck/scores.log && uv run --no-sync python -m bko.evaluate shared <run> --folder runs/<run-id> > runs/<run-id>-selfcheck/scores.csv 2> runs/<run-id>-selfcheck/scores.log </dev/null
-    mkdir -p runs/<run-id>-shared && test ! -e runs/<run-id>-shared/scores.csv && test ! -e runs/<run-id>-shared/scores.log && uv run --no-sync python -m bko.evaluate shared <run> --folder runs/<run-id> --with runs/<base-id> > runs/<run-id>-shared/scores.csv 2> runs/<run-id>-shared/scores.log </dev/null
-    mkdir -p runs/<run-id>-sharedbase && test ! -e runs/<run-id>-sharedbase/scores.csv && test ! -e runs/<run-id>-sharedbase/scores.log && uv run --no-sync python -m bko.evaluate shared <base-run> --folder runs/<base-id> --with runs/<run-id> > runs/<run-id>-sharedbase/scores.csv 2> runs/<run-id>-sharedbase/scores.log </dev/null
+    mkdir -p runs/<run-id>-selfcheck && test ! -e runs/<run-id>-selfcheck/scores.csv && test ! -e runs/<run-id>-selfcheck/scores.log && uv run --no-sync python -m bko.evaluate shared <run> --folder runs/<run-id> [--distance-threads N] > runs/<run-id>-selfcheck/scores.csv 2> runs/<run-id>-selfcheck/scores.log </dev/null
+    mkdir -p runs/<run-id>-shared && test ! -e runs/<run-id>-shared/scores.csv && test ! -e runs/<run-id>-shared/scores.log && uv run --no-sync python -m bko.evaluate shared <run> --folder runs/<run-id> --with runs/<base-id> [--distance-threads N] > runs/<run-id>-shared/scores.csv 2> runs/<run-id>-shared/scores.log </dev/null
+    mkdir -p runs/<run-id>-sharedbase && test ! -e runs/<run-id>-sharedbase/scores.csv && test ! -e runs/<run-id>-sharedbase/scores.log && uv run --no-sync python -m bko.evaluate shared <base-run> --folder runs/<base-id> --with runs/<run-id> [--distance-threads N] > runs/<run-id>-sharedbase/scores.csv 2> runs/<run-id>-sharedbase/scores.log </dev/null
     mkdir -p runs/<run-id>-sharedjudged && test ! -e runs/<run-id>-sharedjudged/criteria.csv && test ! -e runs/<run-id>-sharedjudged/criteria.log && uv run --no-sync python -m bko.evaluate compare <run> runs/<run-id>-shared/scores.csv --candidate bko --beside runs/<run-id>-sharedbase/scores.csv --beside-arm bko > runs/<run-id>-sharedjudged/criteria.csv 2> runs/<run-id>-sharedjudged/criteria.log </dev/null
 
 `shared` exits 2 on a missing input or an arm with no runner, and 3 when an identity check fails
@@ -702,7 +703,7 @@ the readings that need a run's added rows read a file and regenerate nothing (AD
 output folder is `runs/<run-id>-rows`, `<run-id>` and `<run>` the folder and named run read. Its
 `mkdir` has no `-p`, so a second run into the same folder fails there; that is the write-once guard:
 
-    mkdir runs/<run-id>-rows && test ! -e runs/<run-id>-rows/scores.csv && env VECLIB_MAXIMUM_THREADS=1 OMP_NUM_THREADS=1 uv run --no-sync python -m bko.evaluate rows <run> --folder runs/<run-id> --rows runs/<run-id>-rows/rows.jsonl > runs/<run-id>-rows/scores.csv 2> runs/<run-id>-rows/scores.log </dev/null
+    mkdir runs/<run-id>-rows && test ! -e runs/<run-id>-rows/scores.csv && env VECLIB_MAXIMUM_THREADS=1 OMP_NUM_THREADS=1 uv run --no-sync python -m bko.evaluate rows <run> --folder runs/<run-id> --rows runs/<run-id>-rows/rows.jsonl [--distance-threads N] > runs/<run-id>-rows/scores.csv 2> runs/<run-id>-rows/scores.log </dev/null
 
 When the folder holds `fills.jsonl`, `rows` reads each kept fill from it and fits no synthesizer
 for it. A fill binds when its sha256 equals its `arm` line's; a fill that differs, or a header
@@ -764,7 +765,7 @@ the calibration measures, how each arm's fills are answered and the thread limit
 call and regenerates no rows. `rows` runs first, as its stage 1 and the self-check at the commit
 that reads. `<run-id>` and `<run>` are the folder and named run read:
 
-    mkdir runs/<run-id>-panel && test ! -e runs/<run-id>-panel/scores.csv && env VECLIB_MAXIMUM_THREADS=1 OMP_NUM_THREADS=1 uv run --no-sync python -m bko.evaluate panel <run> --folder runs/<run-id> --rows runs/<run-id>-rows/rows.jsonl > runs/<run-id>-panel/scores.csv 2> runs/<run-id>-panel/scores.log </dev/null
+    mkdir runs/<run-id>-panel && test ! -e runs/<run-id>-panel/scores.csv && env VECLIB_MAXIMUM_THREADS=1 OMP_NUM_THREADS=1 uv run --no-sync python -m bko.evaluate panel <run> --folder runs/<run-id> --rows runs/<run-id>-rows/rows.jsonl [--distance-threads N] > runs/<run-id>-panel/scores.csv 2> runs/<run-id>-panel/scores.log </dev/null
 
 It runs `rows`' identity checks and the strict check 7, with the keys ADR
 [`research/shared-test-split-reading`](adr/research/shared-test-split-reading.md) lets `panel`
@@ -780,7 +781,7 @@ and holds the machine awake as `score --fits` does, and writes one fits line per
 (ADR [`research/modern-comparators`](adr/research/modern-comparators.md)). `--fits` is refused,
 exit 2, for a run without such a model, and its absence for one with it:
 
-    mkdir runs/<run-id>-panel && test ! -e runs/<run-id>-panel/scores.csv && env VECLIB_MAXIMUM_THREADS=1 OMP_NUM_THREADS=1 uv run --no-sync python -m bko.evaluate panel <run> --folder runs/<run-id> --rows runs/<run-id>-rows/rows.jsonl --fits runs/<run-id>-panel/fits.jsonl > runs/<run-id>-panel/scores.csv 2> runs/<run-id>-panel/scores.log </dev/null
+    mkdir runs/<run-id>-panel && test ! -e runs/<run-id>-panel/scores.csv && env VECLIB_MAXIMUM_THREADS=1 OMP_NUM_THREADS=1 uv run --no-sync python -m bko.evaluate panel <run> --folder runs/<run-id> --rows runs/<run-id>-rows/rows.jsonl --fits runs/<run-id>-panel/fits.jsonl [--distance-threads N] > runs/<run-id>-panel/scores.csv 2> runs/<run-id>-panel/scores.log </dev/null
 
 Exit codes are `rows`'. A
 run succeeded when it exits 0 and its log's last line is `panel done`; its `scores` line reads
@@ -1181,7 +1182,10 @@ start or the supervisor cannot run.
   run's own, a resume under `--ceiling` included), and a
   `versions` line (the checkout's commit and whether its tree is dirty, `unknown` when a git
   command cannot start, times out or fails, after a `versions commit unknown:` warning naming the
-  command and why, then Python, the platform, the evaluation stack, the SDK and the ontology parser), with `--resume`
+  command and why, then Python, the platform, the evaluation stack, the SDK and the ontology parser), then a `runtime` line,
+  `runtime distance_threads=%d block=%d` (the threads of the distance kernel and its row block;
+  a command uses 1 unless given a number, `--help` lists each flag, and `merge` does not compare
+  the line), with `--resume`
   a `resume` line (`log=`, `sha256=`, `answered=`, `dropped=`, `carried_usd=`) before any call,
   and for a resumed ceiling or projection stop a
   `resume ceiling=%.2f inherited=true` line after it for a resume under the raised ceiling its
@@ -1589,7 +1593,7 @@ overlap or leave a holdout of the named run out. In zsh, `$(printf -- '--rows %s
 expands a list of store paths, or a brace range of them, into the repeated flags. It makes no API
 call:
 
-    mkdir -p runs/<run-id> && test ! -e runs/<run-id>/privacy.csv && env VECLIB_MAXIMUM_THREADS=1 OMP_NUM_THREADS=1 uv run --no-sync python -m bko.evaluate privacy <run> [--runs-dir DIR] $(printf -- '--rows %s ' runs/<store-id>-rows/rows.jsonl <more>...) > runs/<run-id>/privacy.csv 2> runs/<run-id>/privacy.log </dev/null
+    mkdir -p runs/<run-id> && test ! -e runs/<run-id>/privacy.csv && env VECLIB_MAXIMUM_THREADS=1 OMP_NUM_THREADS=1 uv run --no-sync python -m bko.evaluate privacy <run> [--runs-dir DIR] $(printf -- '--rows %s ' runs/<store-id>-rows/rows.jsonl <more>...) [--distance-threads N] > runs/<run-id>/privacy.csv 2> runs/<run-id>/privacy.log </dev/null
 
 It reads each arm's gap fill alone, so a replica, a partial one included, never enters it. Per
 holdout and arm, it reads the attack in each scope the ADR fixes (AUC, and TPR at FPR 0.01 and
@@ -1607,7 +1611,7 @@ direct or perturbation arm it loads the pinned releases of the dataset's mapped 
 does, fetching an absent one into the data root, and re-draws each such arm's gap fill at its `arm`
 line's seed to read each row's donors; a perturbation fill's candidate lines are paired with their
 draws as `trace` pairs them, and a `bko-coherent` or `bko-direct-2` fill's change is re-run so each
-free field donates from its leaf donor. Its `privacy.log` opens with the `versions commit=` line, then the data's
+free field donates from its leaf donor. Its `privacy.log` opens with the `versions commit=` line, then the `runtime` line, then the data's
 fetch, cohort and `data` lines, for a run with a direct or perturbation arm the releases' fetch
 lines, then `privacy run=%s stores=%d holdouts=%d reference=%s cell=%s root=%s`, `root` the runs
 root read, one `privacy store=%s run=%s folder=%s log_sha256=%s holdouts=%s sha256=%s` line per

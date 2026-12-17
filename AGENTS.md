@@ -59,7 +59,7 @@ import it (ADR `tooling/agent-config-single-home`).
 - `uv run --no-sync python -m bko.baselines <method> [--rows N]`: build one comparison method's
   training set from the UCI training split and print it as CSV
   ([`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md#baselines)).
-- `uv run --no-sync python -m bko.evaluate score [--in-flight N] --log runs/<run-id>/calls.jsonl --candidates runs/<run-id>/holdout-candidates.jsonl --fills runs/<run-id>/fills.jsonl > runs/<run-id>/scores.csv`,
+- `uv run --no-sync python -m bko.evaluate score [--in-flight N] [--distance-threads N] --log runs/<run-id>/calls.jsonl --candidates runs/<run-id>/holdout-candidates.jsonl --fills runs/<run-id>/fills.jsonl > runs/<run-id>/scores.csv`,
   then `uv run --no-sync python -m bko.evaluate compare runs/<run-id>/scores.csv`: score every E1 arm
   on E1's holdouts, keeping every candidate a BKO arm generates per holdout and every fill a kept
   arm draws in `fills.jsonl`, then judge `bko`
@@ -75,22 +75,22 @@ import it (ADR `tooling/agent-config-single-home`).
   `<run>` writes, refusing overlapping or missing holdouts and slices of other code or
   configuration; `compare <run>` reads the result. It
   makes no API call ([`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md#evaluation)).
-- `mkdir -p runs/<run-id>-shared && test ! -e runs/<run-id>-shared/scores.csv && test ! -e runs/<run-id>-shared/scores.log && uv run --no-sync python -m bko.evaluate shared <run> --folder runs/<run-id> [--with runs/<base-id>]... > runs/<run-id>-shared/scores.csv 2> runs/<run-id>-shared/scores.log`:
+- `mkdir -p runs/<run-id>-shared && test ! -e runs/<run-id>-shared/scores.csv && test ! -e runs/<run-id>-shared/scores.log && uv run --no-sync python -m bko.evaluate shared <run> --folder runs/<run-id> [--with runs/<base-id>]... [--distance-threads N] > runs/<run-id>-shared/scores.csv 2> runs/<run-id>-shared/scores.log`:
   rescore a run's folder from its own files on the test split that no arm of it or of a `--with`
   folder copies, so `compare --beside` pairs the holdouts a copy would exclude. It makes no API
   call ([`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md#evaluation) holds the guarded commands).
-- `mkdir runs/<run-id>-rows && test ! -e runs/<run-id>-rows/scores.csv && env VECLIB_MAXIMUM_THREADS=1 OMP_NUM_THREADS=1 uv run --no-sync python -m bko.evaluate rows <run> --folder runs/<run-id> --rows runs/<run-id>-rows/rows.jsonl > runs/<run-id>-rows/scores.csv 2> runs/<run-id>-rows/scores.log`:
+- `mkdir runs/<run-id>-rows && test ! -e runs/<run-id>-rows/scores.csv && env VECLIB_MAXIMUM_THREADS=1 OMP_NUM_THREADS=1 uv run --no-sync python -m bko.evaluate rows <run> --folder runs/<run-id> --rows runs/<run-id>-rows/rows.jsonl [--distance-threads N] > runs/<run-id>-rows/scores.csv 2> runs/<run-id>-rows/scores.log`:
   rescore a run's folder at its own models through the identity checks and the strict check 7, and
   store every fill in a sha-verified `rows.jsonl`, reading a kept fill from the folder's
   `fills.jsonl` in place of fitting again. It makes no API call
   ([`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md#evaluation) holds the guarded command).
-- `mkdir runs/<run-id>-panel && test ! -e runs/<run-id>-panel/scores.csv && env VECLIB_MAXIMUM_THREADS=1 OMP_NUM_THREADS=1 uv run --no-sync python -m bko.evaluate panel <run> --folder runs/<run-id> --rows runs/<run-id>-rows/rows.jsonl > runs/<run-id>-panel/scores.csv 2> runs/<run-id>-panel/scores.log </dev/null`:
+- `mkdir runs/<run-id>-panel && test ! -e runs/<run-id>-panel/scores.csv && env VECLIB_MAXIMUM_THREADS=1 OMP_NUM_THREADS=1 uv run --no-sync python -m bko.evaluate panel <run> --folder runs/<run-id> --rows runs/<run-id>-rows/rows.jsonl [--distance-threads N] > runs/<run-id>-panel/scores.csv 2> runs/<run-id>-panel/scores.log </dev/null`:
   score a run's stored fills under the classifier panel, a random forest, extra trees, a
   multilayer perceptron and naive Bayes beside the regression and the boosting model, with their
   calibration and no verdict, after `rows` has written the store. A run `panel.EXTRA` names
   also scores `tabpfn` on CUDA and requires `--fits runs/<run-id>-panel/fits.jsonl`. It makes no
   API call ([`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md#evaluation) holds the guarded commands).
-- `mkdir -p runs/<run-id> && test ! -e runs/<run-id>/privacy.csv && env VECLIB_MAXIMUM_THREADS=1 OMP_NUM_THREADS=1 uv run --no-sync python -m bko.evaluate privacy <run> [--runs-dir DIR] $(printf -- '--rows %s ' runs/<store-id>-rows/rows.jsonl <more>...) > runs/<run-id>/privacy.csv 2> runs/<run-id>/privacy.log </dev/null`:
+- `mkdir -p runs/<run-id> && test ! -e runs/<run-id>/privacy.csv && env VECLIB_MAXIMUM_THREADS=1 OMP_NUM_THREADS=1 uv run --no-sync python -m bko.evaluate privacy <run> [--runs-dir DIR] $(printf -- '--rows %s ' runs/<store-id>-rows/rows.jsonl <more>...) [--distance-threads N] > runs/<run-id>/privacy.csv 2> runs/<run-id>/privacy.log </dev/null`:
   read a run's stored fills for membership inference and NNDR beside distance to closest record,
   each arm's contrast against the run family's reference arm, set in `REFERENCE` of
   `bko.evaluate.reference`, per scope, with a field-group match attack and each direct fill's donor

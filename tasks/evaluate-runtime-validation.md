@@ -1,0 +1,47 @@
+---
+id: evaluate-runtime-validation
+title: Check each landed runtime unit against recorded bytes before a big run reads with it
+status: ready
+depends_on: --
+blocks: --
+parallel_safe: true
+milestone: direct-method-research
+paid: false
+adrs: --
+---
+
+# Check each landed runtime unit against recorded bytes before a big run reads with it
+
+The set's graph is [`direct-index.md`](direct-index.md).
+
+## Why this unit exists
+
+The runtime units landed on gate tests and short pilots. A gate test proves a unit's bytes on
+fixtures, and a pilot proves them on one small slice. A run that reads with a setting above 1, or
+with reused rows, needs the same bytes on a whole recorded holdout, and those checks take hours or
+the second machine, so no unit's PR holds them.
+
+## Scope
+
+A baseline rule governs every item. A recorded sha256 is a baseline only when
+`git diff <run commit> HEAD -- src/bko` shows no change to the reading. Otherwise run the
+pre-change commit and `main` into fresh folders and compare those. Never compare a Mac sha256 with
+a GB10 one.
+
+**This project's Mac.**
+
+- None yet.
+
+**Linux GB10 machine.**
+
+- Distance threads: run one `e10-pilot-thin` `rows` and `privacy` pair at
+  `--distance-threads` 1 and at 4 on the GB10 machine, against the pre-change commit there, and
+  compare the CSVs by sha256.
+
+Each later runtime unit appends its items to these lists in its own PR.
+
+## Acceptance
+
+- Every compared sha256 is equal, and the PR states each pair.
+- A run uses a setting above 1 only after its item passed on that machine type.
+- A mismatch names its unit.

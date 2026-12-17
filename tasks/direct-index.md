@@ -8,8 +8,7 @@ unit's `milestone` is `direct-method-research`, the
 
 ## Order of work
 
-1. The runtime units: [`evaluate-fast-distances`](evaluate-fast-distances.md), then
-   [`evaluate-parallel-privacy`](evaluate-parallel-privacy.md);
+1. The runtime units: [`evaluate-parallel-privacy`](evaluate-parallel-privacy.md),
    [`evaluate-panel-forest-jobs`](evaluate-panel-forest-jobs.md),
    [`evaluate-run-queue`](evaluate-run-queue.md),
    [`evaluate-parallel-retries`](evaluate-parallel-retries.md),
@@ -23,8 +22,7 @@ unit's `milestone` is `direct-method-research`, the
    reading checks no commit, so a reading run at their commit can read a folder scored before
    them, but `merge` refuses slices whose `versions` lines differ, so a family's slices are scored
    at one commit. The units block no unit; the GPU fits of
-   [`paper-baselines-results`](paper-baselines-results.md) start without them. Each unit's
-   Validation before a run says what a big run waits for once it lands.
+   [`paper-baselines-results`](paper-baselines-results.md) start without them.
 2. E18's share 1: [`evaluate-share-one-results`](evaluate-share-one-results.md) runs share 1 at
    a commit with the runtime units landed. It blocks no unit.
 3. The composite chain:
@@ -38,6 +36,8 @@ unit's `milestone` is `direct-method-research`, the
    [`paper-baselines-llm-rest`](paper-baselines-llm-rest.md) runs the rest of B5 after it and
    blocks no unit.
 5. [`paper-novelty`](paper-novelty.md) is ready.
+6. [`evaluate-runtime-validation`](evaluate-runtime-validation.md) is ready: it holds what a run
+   waits for before it uses a landed runtime setting above 1 or reused rows. It blocks no unit.
 
 Landing-order constraints that are not dependencies:
 
@@ -51,8 +51,7 @@ Landing-order constraints that are not dependencies:
 
 | Unit | Status | Depends on | Milestone |
 |---|---|---|---|
-| [`evaluate-fast-distances`](evaluate-fast-distances.md) | ready | -- | direct-method-research |
-| [`evaluate-parallel-privacy`](evaluate-parallel-privacy.md) | blocked | evaluate-fast-distances | direct-method-research |
+| [`evaluate-parallel-privacy`](evaluate-parallel-privacy.md) | ready | -- | direct-method-research |
 | [`evaluate-panel-forest-jobs`](evaluate-panel-forest-jobs.md) | ready | -- | direct-method-research |
 | [`evaluate-run-queue`](evaluate-run-queue.md) | ready | -- | direct-method-research |
 | [`evaluate-parallel-retries`](evaluate-parallel-retries.md) | ready | -- | direct-method-research |
@@ -84,6 +83,7 @@ Landing-order constraints that are not dependencies:
 | [`slm-lora-results`](slm-lora-results.md) | blocked | evaluate-composite-dev-results | direct-method-research |
 | [`paper-baselines-llm-rest`](paper-baselines-llm-rest.md) | blocked | paper-baselines-results | direct-method-research |
 | [`evaluate-share-one-results`](evaluate-share-one-results.md) | ready | -- | direct-method-research |
+| [`evaluate-runtime-validation`](evaluate-runtime-validation.md) | ready | -- | direct-method-research |
 
 ### Paper readiness
 
@@ -114,7 +114,6 @@ flowchart LR
     u31[evaluate-confirmatory-results] --> p5[paper-scarcity-results]
     p3x[paper-baselines-results] --> u30
     p3x --> p3y[paper-baselines-llm-rest]
-    r1[evaluate-fast-distances] --> r2[evaluate-parallel-privacy]
     p4[paper-scarcity] --> p5[paper-scarcity-results]
     p0[paper-novelty] --> p6[paper-manuscript]
     p5[paper-scarcity-results] --> p6[paper-manuscript]
