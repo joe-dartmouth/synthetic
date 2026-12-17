@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import logging
 import math
+from collections import Counter
 from collections.abc import Mapping, Sequence
 from types import MappingProxyType
 from typing import Final, cast
@@ -37,7 +38,8 @@ logger = logging.getLogger("bko.evaluate.run")
 
 MIN_LABELS: Final = 2
 """The labels a replica's rows must hold for a classifier fit on them alone to be scored, and an
-arm's training set for any classifier to fit."""
+arm's training set for any classifier to fit; a training set of one label scores its arm's
+`AUGMENTED` measures undefined, and an empty one stops the run (`_arm_scores`)."""
 
 
 def _arm_scores(  # ruff: ignore[too-many-arguments]  (the share error beside the fit's inputs)
@@ -55,6 +57,7 @@ def _arm_scores(  # ruff: ignore[too-many-arguments]  (the share error beside th
     kept: pd.DataFrame,
     share_error: Mapping[str, pd.Series] = MappingProxyType({}),
     roc: bool = False,
+    blank: list[str] | None = None,
 ) -> list[Score]:
     """ADDED rows, then copies, then distances when rows were added, then AUGMENTED utility.
 
@@ -71,9 +74,13 @@ def _arm_scores(  # ruff: ignore[too-many-arguments]  (the share error beside th
     `PRIOR_SHIFT_ARM`'s probabilities are `shifted` per model by offsets solved on the model's
     `out_of_fold` predictions of the training split.
 
+    A training set of one label, as a short fill at a synthetic share of 1 may leave, fits no
+    classifier: the arm's `AUGMENTED` measures are NaN under the keys each model's fit writes,
+    after a WARNING naming the labels it holds, and the arm's name is appended to `blank`.
+
     Raises:
-        EvaluationError: If the training set holds rows of fewer than 2 labels, as a short fill
-            at a synthetic share of 1 may leave it.
+        EvaluationError: If the training set holds no row, or `PRIOR_SHIFT_ARM`'s holds one
+            label, whose offsets no fit can solve.
     """
     train, added = parts.train, baseline.added
     counts = {
@@ -89,12 +96,28 @@ def _arm_scores(  # ruff: ignore[too-many-arguments]  (the share error beside th
             Score(seed, name, Source.ADDED, Measure.CODE_SHARE_ERROR, Scope.FLAGGED, error)
         )
     training = training_set(kept, baseline, frame=frame)
-    labels = training[frame.label].nunique()
-    if labels < MIN_LABELS:
-        msg = f"holdout {seed} arm {name} trains on {len(training)} rows of {labels} labels;"
-        msg += " a classifier needs both"
-        raise EvaluationError(msg)
+    labels = sorted(training[frame.label].dropna().unique().tolist())
     ordered = [Model.LR, *(model for model in models if model is not Model.LR)]
+    if len(labels) < MIN_LABELS:
+        if not labels or name == PRIOR_SHIFT_ARM:
+            raise EvaluationError(
+                f"holdout {seed} arm {name} trains on {len(training)} rows"
+                f" of {len(labels)} labels; a classifier needs both"
+            )
+        logger.warning(
+            "undefined training holdout=%d arm=%s rows=%d labels=%d held=%s",
+            seed,
+            name,
+            len(training),
+            len(labels),
+            ",".join(map(str, labels)),
+        )
+        if blank is not None:
+            blank.append(name)
+        missing = undefined(calibration=calibration, roc=roc)
+        for model in ordered:
+            scores += _scoped(seed, name, Source.AUGMENTED, _suffixed(missing, model))
+        return scores
     shift_counts = (
         cast("Mapping[str, Sequence[int]]", baseline.params["shift"])
         if name == PRIOR_SHIFT_ARM
@@ -134,6 +157,16 @@ def _arm_scores(  # ruff: ignore[too-many-arguments]  (the share error beside th
         )
         scores += _scoped(seed, name, Source.AUGMENTED, _suffixed(measured, model))
     return scores
+
+
+def tally_trainings(blank: Counter[str], total: int) -> None:
+    """Log, per arm in `blank`, how many of the run's `total` holdouts its training set left blank.
+
+    `blank` counts the holdouts whose training set fit no classifier (`_arm_scores`), not those
+    whose measures are NaN for want of a positive test record.
+    """
+    for arm, count in blank.items():
+        logger.warning("undefined trainings arm=%s holdouts=%d of=%d", arm, count, total)
 
 
 def value_shares(values: pd.Series) -> pd.Series:

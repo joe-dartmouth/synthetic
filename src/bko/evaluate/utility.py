@@ -99,10 +99,17 @@ def utility(
     return scores
 
 
-def undefined() -> dict[tuple[Measure, Scope], float]:
-    """Every measure in every scope as NaN, in `utility`'s order: a fit no classifier makes."""
-    return {
-        (measure, scope): math.nan
-        for scope in Scope
-        for measure in (Measure.RECALL, Measure.PRECISION, Measure.AUC_PR)
-    }
+def undefined(
+    *, calibration: bool = False, roc: bool = False
+) -> dict[tuple[Measure, Scope], float]:
+    """Every measure in every scope as NaN, under `utility`'s keys in its order: a fit not made.
+
+    `calibration` and `roc` add the keys they add to `utility`, so a holdout no classifier fits
+    holds the keys of one a classifier fits under the same flags.
+    """
+    measures = [Measure.RECALL, Measure.PRECISION, Measure.AUC_PR]
+    if roc:
+        measures.append(Measure.AUC_ROC)
+    if calibration:
+        measures += [Measure.BRIER, Measure.CALIBRATION]
+    return {(measure, scope): math.nan for scope in Scope for measure in measures}

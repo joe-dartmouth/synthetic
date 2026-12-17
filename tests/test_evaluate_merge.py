@@ -6,6 +6,7 @@ import dataclasses
 import hashlib
 import io
 import logging
+import math
 from fractions import Fraction
 from typing import Final
 
@@ -20,6 +21,8 @@ from bko.evaluate.run import ARMS, run
 from bko.evaluate.scores import HELD_OUT_ARM, Measure, Scope, Score, Source, parse, render
 from tests._frame_fixtures import TOY, toy_records
 from tests.test_evaluate_frame import TOY_EXPERIMENT
+from tests.test_evaluate_share import SCORED
+from tests.test_evaluate_share_undefined import thin
 
 
 WHOLE = dataclasses.replace(TOY_EXPERIMENT, holdout_seeds=(0, 1, 2, 3))
@@ -362,4 +365,25 @@ def test_slices_of_a_flagged_cell_run_merge_with_their_auc_roc_rows(tmp_path):
         for held, part in (((0, 1), "a"), ((2, 3), "b"))
     ]
     context = Context(runs={"toy": NamedRun(flagged)})
+    assert _merged(tmp_path, texts, context=context, logs=logs) == (0, whole)
+
+
+def test_slices_with_a_blank_training_holdout_merge(tmp_path):
+    share = dataclasses.replace(SCORED, holdout_seeds=(0, 1, 2, 3), synthetic_share=Fraction(1))
+    arms = {"smote": thin((1,), TOY.label), "label-bootstrap": ARMS["label-bootstrap"]}
+
+    def scored(seeds: tuple[int, ...]) -> str:
+        sliced = dataclasses.replace(share, holdout_seeds=seeds)
+        return render(run(toy_records(), sliced, arms, frame=TOY, rows=(), source_name=""))
+
+    whole = scored((0, 1, 2, 3))
+    blank = [s for s in parse(whole) if s.arm == "smote" and s.source is Source.AUGMENTED]
+    assert blank
+    assert all(math.isnan(s.value) for s in blank)
+    texts = [scored((0, 1)), scored((2, 3))]
+    logs: list[str | None] = [
+        scores_log(dataclasses.replace(share, holdout_seeds=held), name=f"toy-{part}")
+        for held, part in (((0, 1), "a"), ((2, 3), "b"))
+    ]
+    context = Context(runs={"toy": NamedRun(share)})
     assert _merged(tmp_path, texts, context=context, logs=logs) == (0, whole)

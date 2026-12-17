@@ -1301,7 +1301,7 @@ start or the supervisor cannot run.
   undefined, as its fidelity does for a replica of fewer than two rows, then after the last
   holdout an `undefined replicas arm=%s holdouts=%d of=%d` WARNING per arm with such a replica,
   an `undefined training holdout=%d arm=%s rows=%d labels=%d held=%s` WARNING for each arm
-  whose training set holds fewer than two labels, then after the last holdout an
+  whose training set holds one label, then after the last holdout an
   `undefined trainings arm=%s holdouts=%d of=%d` WARNING per arm with such a training set, both
   in the `score`, `rows`, `panel` and `shared` logs,
   and at the end of the run, a stopped run included, one `validity` line per Messages arm

@@ -49,7 +49,7 @@ the arm that cannot fill a cell and the recall the margin reads all need a rule.
 5. **The training set.** The classifier trains on the kept rows plus the fill. `real` adds the
    dropped rows back, so it trains on the whole split at every share. The test split is untouched.
 6. **A short arm.** An arm short of a cell's count scores the partial fill, and its `rows` measure
-   shows the realised count. A fill that leaves the training set empty or of one label, as a short
+   shows the realised count. A fill that leaves the training set of one label, as a short
    fill at share 1 may, scores that arm's classifier measures as undefined at that holdout, with the
    WARNING, and the run goes on; an empty training set stops the run.
 7. **The recall the margin reads.** Recall on E6's cell, flagged by name
@@ -111,9 +111,12 @@ the whole split, TabDDPM's and CTGAN's the longest, repeats at every share (ADR
   nesting, the hash ranking, share 1 dropping every row), `tests/test_evaluate_share.py` (a share
   refused beside a removal or with no flagged cell, the test split untouched at every share, the
   request's quota, the training size at every share, `real` on the whole split, a partial fill,
-  a fill of fewer than two labels at share 1, `prior-shift`, `class-weight`, `bko-tree` and
-  replica arms refused,
-  the `experiment` line's key and its assumed value), `tests/test_evaluate_share_runs.py` (the
+  an empty fill at share 1 stopping the run
+  (`test_an_empty_share_1_fill_names_its_holdout_and_arm`), `prior-shift`, `class-weight`,
+  `bko-tree` and replica arms refused, the `experiment` line's key and its assumed value),
+  `tests/test_evaluate_share_undefined.py` (a one-label training set's blank arm under a fit's
+  keys, its added rows and both WARNINGs, in `score`, `rows` and `panel`, and a both-labels run's
+  bytes), `tests/test_evaluate_share_runs.py` (the
   shares, the arms, no paid arm, each run's slices, the reference arm and cell),
   `tests/test_evaluate_share_readers.py` (`rows`, `panel`, `shared`, `merge`, `trace`, `privacy`
   and `contradictions` on a share run's folder), `tests/test_named_runs_slices.py` (each run's ten

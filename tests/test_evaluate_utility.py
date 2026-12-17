@@ -10,7 +10,7 @@ import pytest
 
 from bko.datasets.cells import AGE_BAND_EDGES, LABEL
 from bko.evaluate.scores import Measure, Scope
-from bko.evaluate.utility import utility
+from bko.evaluate.utility import undefined, utility
 from tests._baselines_fixtures import EDGE
 
 
@@ -123,3 +123,14 @@ def test_calibration_is_nan_on_an_empty_scope():
     assert math.isnan(scores[Measure.BRIER, Scope.FLAGGED])
     assert math.isnan(scores[Measure.CALIBRATION, Scope.FLAGGED])
     assert scores[Measure.BRIER, Scope.ALL] == pytest.approx(1.4 / 8)
+
+
+@pytest.mark.parametrize("roc", [False, True])
+@pytest.mark.parametrize("calibration", [False, True])
+def test_undefined_holds_utilitys_keys_in_order(calibration, roc):
+    test = records()
+    probability = pd.Series(PROBABILITY, index=test.index)
+    fitted = utility(test, probability, FLAGGED, edges=EDGES, calibration=calibration, roc=roc)
+    blank = undefined(calibration=calibration, roc=roc)
+    assert list(blank) == list(fitted)
+    assert all(math.isnan(value) for value in blank.values())
