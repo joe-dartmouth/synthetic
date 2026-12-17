@@ -2,7 +2,15 @@
 
 The arm's `AUGMENTED` measures are NaN under the keys a fit writes, its `ADDED` rows stay, and
 the run goes on; an empty training set still stops it. `build` runs a both-labels share run whose
-CSV and masked log `tests/golden/share/` pins.
+CSV and masked log `tests/golden/share/` pins. When a deliberate change moves those bytes, and only
+then, regenerate both files from the repository root and review their diff:
+
+uv run --no-sync python -c '
+import tempfile; from pathlib import Path
+from tests.test_evaluate_share_undefined import GOLDEN, build
+text, log = build(Path(tempfile.mkdtemp()))
+(GOLDEN / "scores.csv").write_text(text, encoding="utf-8")
+(GOLDEN / "log.txt").write_text(log, encoding="utf-8")' </dev/null
 """
 
 from __future__ import annotations
@@ -106,6 +114,8 @@ ALL: Final = dataclasses.replace(SCORED, synthetic_share=Fraction(1))
 
 LR: Final[Mapping[Model, Factory]] = {Model.LR: build_lr}
 BOTH: Final[Mapping[Model, Factory]] = {Model.LR: build_lr, Model.HGB: build_hgb}
+HGB_FIRST: Final[Mapping[Model, Factory]] = {Model.HGB: build_hgb, Model.LR: build_lr}
+"""`BOTH` in the other order: a fit still writes LR's keys first."""
 
 UNDEFINED: Final = re.compile(
     r"undefined training holdout=(\d+) arm=smote rows=(\d+) labels=1 held=1"
@@ -145,15 +155,22 @@ def _holdout(labels: tuple[int, ...], logged: Logged | None = None) -> list[Scor
 def _direct(
     labels: tuple[int, ...],
     *,
+    missing: int = 0,
     models: Mapping[Model, Factory] = LR,
     calibration: bool = False,
     roc: bool = False,
     name: str = "smote",
     blank: list[str] | None = None,
 ) -> list[Score]:
-    """`_arm_scores` of an arm whose training set is the toy training rows holding `labels`."""
+    """`_arm_scores` of an arm whose training set is the toy training rows holding `labels`.
+
+    `missing` label-0 rows follow with their label blanked.
+    """
     train = TOY_PARTS.train
     rows = train.loc[train[TOY.label].isin(labels), list(TOY.columns)]
+    if missing:
+        blanked = train.loc[train[TOY.label] == 0, list(TOY.columns)].head(missing)
+        rows = pd.concat([rows, blanked.assign(**{TOY.label: math.nan})])
     baseline = Baseline(number(rows), unit_weights(train), {})
     return _arm_scores(
         0,
@@ -199,7 +216,7 @@ def test_an_empty_training_set_still_raises():
 
 @pytest.mark.parametrize("roc", [False, True])
 @pytest.mark.parametrize("calibration", [False, True])
-@pytest.mark.parametrize("models", [LR, BOTH], ids=["lr", "lr-hgb"])
+@pytest.mark.parametrize("models", [LR, BOTH, HGB_FIRST], ids=["lr", "lr-hgb", "hgb-lr"])
 def test_the_blank_holdout_holds_a_fitted_holdouts_keys_in_order(models, calibration, roc):
     blank: list[str] = []
     undefined = _direct((1,), models=models, calibration=calibration, roc=roc, blank=blank)
@@ -209,6 +226,27 @@ def test_the_blank_holdout_holds_a_fitted_holdouts_keys_in_order(models, calibra
     assert augmented
     assert all(math.isnan(value) for value in augmented)
     assert blank == ["smote"]
+
+
+def test_the_warning_counts_the_training_rows(caplog):
+    caplog.set_level(logging.WARNING, logger="bko.evaluate")
+    _direct((1,))
+    train = TOY_PARTS.train
+    expected = int((train[TOY.label] == 1).sum())
+    found = [m for r in caplog.records if (m := UNDEFINED.fullmatch(r.getMessage()))]
+    assert [int(m[2]) for m in found] == [expected]
+
+
+def test_a_missing_label_is_not_a_second_label(caplog):
+    caplog.set_level(logging.WARNING, logger="bko.evaluate")
+    blank: list[str] = []
+    scores = _direct((1,), missing=3, blank=blank)
+    assert blank == ["smote"]
+    assert all(math.isnan(s.value) for s in scores if s.source is Source.AUGMENTED)
+    rows = int((TOY_PARTS.train[TOY.label] == 1).sum()) + 3
+    # The blanked labels make the column float, so the held label reads `1.0`.
+    warnings = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
+    assert warnings == [f"undefined training holdout=0 arm=smote rows={rows} labels=1 held=1.0"]
 
 
 def test_added_rows_are_still_written_for_the_blank_arm():
@@ -258,6 +296,29 @@ def test_both_warnings_are_logged_and_the_tally_counts_fits_not_nan(caplog):
     tallies = [m for m in warnings if m.startswith("undefined trainings ")]
     assert tallies == ["undefined trainings arm=smote holdouts=2 of=2"]
     assert not [m for m in warnings if m.startswith("undefined replicas ")]
+
+
+def test_the_tally_counts_one_blank_holdout_of_two(caplog):
+    calls = iter(range(len(ALL.holdout_seeds)))
+    thinned, full = thin((1,), TOY.label), FAST_ARMS["smote"]
+
+    def first_only(train: pd.DataFrame, request: Request) -> Baseline:
+        return (thinned if next(calls) == 0 else full)(train, request)
+
+    caplog.set_level(logging.INFO, logger="bko.evaluate")
+    run(
+        toy_records(),
+        ALL,
+        {"smote": first_only, "label-bootstrap": FAST_ARMS["label-bootstrap"]},
+        models=LR,
+        frame=TOY,
+        rows=(),
+        source_name="",
+    )
+    warnings = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
+    assert [match[1] for m in warnings if (match := UNDEFINED.fullmatch(m))] == ["0"]
+    tallies = [m for m in warnings if m.startswith("undefined trainings ")]
+    assert tallies == ["undefined trainings arm=smote holdouts=1 of=2"]
 
 
 def test_rows_and_panel_rescore_blank_too(tmp_path, caplog):

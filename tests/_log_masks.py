@@ -1,7 +1,8 @@
 """Log messages masked so two runs' logs compare: volatile lines dropped, times and pids masked.
 
 `python -m tests._log_masks A B` writes the unified diff of two log files' masked messages, each
-line's timestamp, level and logger prefix stripped.
+line's timestamp, level and logger prefix stripped, for a pilot run's PR body to show how its log
+differs from the run it repeats.
 """
 
 from __future__ import annotations
@@ -27,7 +28,7 @@ DROPPED: Final = (
 )
 """The prefixes of messages that differ between runs of the same code and inputs."""
 
-VOLATILE: Final = re.compile(r"(seconds|elapsed|started_utc|retrieved_at|pid)=\S+")
+VOLATILE: Final = re.compile(r"\b(seconds|elapsed|started_utc|retrieved_at|pid)=\S+")
 """A field whose value is a time or a process id; `retrieved_at` is a fetch's clock time."""
 
 PREFIX: Final = re.compile(r"^\S+ \S+ [A-Z]+ \S+: ")
