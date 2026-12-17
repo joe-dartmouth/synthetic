@@ -20,7 +20,7 @@ import pytest
 
 import bko.evaluate.reference as reference_module
 from bko.evaluate.experiment import REAL_ARM
-from tests.test_evaluate_membership import _privacy, _stored
+from tests._membership_fixtures import privacy, stored
 
 
 pytestmark = pytest.mark.filterwarnings("error::FutureWarning")
@@ -29,7 +29,7 @@ GOLDEN: Final = Path(__file__).parent / "golden" / "privacy" / "privacy.csv"
 
 
 class _Records(logging.Handler):
-    """The part of pytest's `caplog` that `_stored` uses, for a run outside a test."""
+    """The part of pytest's `caplog` that `stored` uses, for a run outside a test."""
 
     def __init__(self) -> None:
         super().__init__(logging.NOTSET)
@@ -45,8 +45,8 @@ class _Records(logging.Handler):
         self.records.clear()
 
 
-def build() -> str:
-    """The `privacy` CSV of `PRIVATE`'s two holdouts, read against `real`."""
+def build(flags: tuple[str, ...] = ()) -> str:
+    """The `privacy` CSV of `PRIVATE`'s two holdouts, read against `real` with `flags`."""
     root = logging.getLogger()
     level, records = root.level, _Records()
     root.addHandler(records)
@@ -56,8 +56,8 @@ def build() -> str:
                 reference_module, "REFERENCE", {**reference_module.REFERENCE, "e1": REAL_ARM}
             )
             tmp_path = Path(folder)
-            _, store = _stored(tmp_path, records)
-            code, text = _privacy(tmp_path, store)
+            _, store = stored(tmp_path, records)
+            code, text = privacy(tmp_path, store, flags=flags)
     finally:
         root.removeHandler(records)
         root.setLevel(level)
@@ -66,5 +66,6 @@ def build() -> str:
     return text
 
 
-def test_privacy_csv_equals_golden():
-    assert build() == GOLDEN.read_text(encoding="utf-8")
+@pytest.mark.parametrize("flags", [(), ("--distance-threads", "3")])
+def test_privacy_csv_equals_golden(flags: tuple[str, ...]):
+    assert build(flags) == GOLDEN.read_text(encoding="utf-8")

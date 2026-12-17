@@ -1,13 +1,14 @@
 """The match attack's scores return the frozen oracle's bytes, chunk boundaries included.
 
 `tests/_distance_oracle.py` holds `match_scores` as commit cf26f5c2f does; each case's scores
-must equal it through `tobytes()` as int64, with the chunk cut to 3 records on both sides so
-small cases cross it, through the one-hot product, the equality path and both at once.
+must equal it through `tobytes()` as int64, with `CHUNK` cut to 3 on both sides, from which
+`chunk_rows` sets chunks of 1 to 3 records, so small cases cross them, through the one-hot product,
+the equality path and both at once.
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 
 import numpy as np
 import pandas as pd
@@ -132,3 +133,45 @@ def test_a_chunks_product_and_one_hot_block_stay_within_the_equalities_bytes():
     assert both * ((added + codes) * 4 + added * 9) <= donor_attacks.CHUNK * added * 9
     assert donor_attacks.chunk_rows(added, 0, compared=True) == donor_attacks.CHUNK
     assert donor_attacks.chunk_rows(1, 10**6, compared=False) == 1
+
+
+def _chunked(monkeypatch, step: int | None = None) -> tuple[list[tuple[int, bool]], list[int]]:
+    """Record each `chunk_rows` answer and each one-hot block's rows; answer `step` if given."""
+    steps: list[tuple[int, bool]] = []
+    blocks: list[int] = []
+    real_rows, real_hot = donor_attacks.chunk_rows, donor_attacks._one_hot
+
+    def rows(added: int, codes: int, *, compared: bool) -> int:
+        found = real_rows(added, codes, compared=compared) if step is None else step
+        steps.append((found, compared))
+        return found
+
+    def hot(columns: Sequence[np.ndarray], width: int) -> np.ndarray:
+        block = real_hot(columns, width)
+        blocks.append(len(block))
+        return block
+
+    monkeypatch.setattr(donor_attacks, "chunk_rows", rows)
+    monkeypatch.setattr(donor_attacks, "_one_hot", hot)
+    return steps, blocks
+
+
+def test_a_chunk_of_many_records_scores_each_through_both_paths(monkeypatch):
+    # A unit above ONE_HOT_CODES beside one-hot units, every record in one chunk of many.
+    steps, _ = _chunked(monkeypatch)
+    records, added, units = _shared_codes(ONE_HOT_CODES + 1)
+    found = match_scores(records, added, units)
+    ((step, compared),) = steps
+    assert compared
+    assert step >= len(records) >= 2
+    assert len(set(found.tolist())) > 1
+    assert found.tobytes() == oracle.match_scores(records, added, units).tobytes()
+
+
+def test_match_scores_goes_in_the_chunks_chunk_rows_sets(monkeypatch):
+    steps, blocks = _chunked(monkeypatch, step=2)
+    records, added, units = _sized(7, 4)()
+    found = match_scores(records, added, units)
+    assert steps == [(2, False)]
+    assert blocks == [len(added), 2, 2, 2, 1]
+    assert found.tobytes() == oracle.match_scores(records, added, units).tobytes()

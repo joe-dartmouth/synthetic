@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import io
 import logging
 
@@ -13,7 +14,8 @@ from bko.evaluate.__main__ import main
 from bko.evaluate.arguments import parser
 from bko.evaluate.experiment import REAL_ARM
 from bko.evaluate.runtime import RUNTIME, Runtime, from_args, running
-from tests.test_evaluate_membership import _context, _privacy
+from tests._membership_fixtures import context, privacy
+from tests.test_evaluate_panel import FAST_PANEL
 from tests.test_evaluate_shared import FORMAT
 
 
@@ -33,7 +35,7 @@ def test_default_is_1_and_logged_once_on_its_own_line(tmp_path, caplog, monkeypa
     monkeypatch.setattr(
         reference_module, "REFERENCE", {**reference_module.REFERENCE, "e1": REAL_ARM}
     )
-    ctx = _context(tmp_path)
+    ctx = context(tmp_path)
     folder, store = tmp_path / "run", tmp_path / "run.jsonl"
     folder.mkdir()
     data = ["--data-dir", str(tmp_path / "data")]
@@ -49,10 +51,18 @@ def test_default_is_1_and_logged_once_on_its_own_line(tmp_path, caplog, monkeypa
     assert main([*argv, "--distance-threads", "3"], context=ctx, out=io.StringIO()) == 0
     assert _runtime_line(caplog.messages) == "runtime distance_threads=3 block=2048"
     caplog.clear()
-    assert _privacy(tmp_path, store)[0] == 0
+    argv = ["panel", "--folder", str(folder), "--rows", str(store), *data]
+    panel_ctx = dataclasses.replace(ctx, panel=FAST_PANEL)
+    assert main([*argv, "--distance-threads", "2"], context=panel_ctx, out=io.StringIO()) == 0
+    assert _runtime_line(caplog.messages) == "runtime distance_threads=2 block=2048"
+    caplog.clear()
+    assert main(["shared", "--folder", str(folder), *data], context=ctx, out=io.StringIO()) == 0
     assert _runtime_line(caplog.messages) == "runtime distance_threads=1 block=2048"
     caplog.clear()
-    assert _privacy(tmp_path, store, flags=("--distance-threads", "2"))[0] == 0
+    assert privacy(tmp_path, store)[0] == 0
+    assert _runtime_line(caplog.messages) == "runtime distance_threads=1 block=2048"
+    caplog.clear()
+    assert privacy(tmp_path, store, flags=("--distance-threads", "2"))[0] == 0
     assert _runtime_line(caplog.messages) == "runtime distance_threads=2 block=2048"
     assert RUNTIME.get() == Runtime()
 

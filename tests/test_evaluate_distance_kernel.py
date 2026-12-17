@@ -26,7 +26,7 @@ from bko.evaluate import distance_kernel, privacy
 from bko.evaluate.membership import arm_measures, exposure
 from bko.evaluate.privacy import distances_and_nndr, nearest_both, nearest_from, nearest_two
 from bko.evaluate.runtime import Runtime, running
-from tests.test_evaluate_membership import CELL, _split
+from tests._membership_fixtures import CELL, split
 from tests.test_evaluate_privacy import random_records
 
 
@@ -294,6 +294,32 @@ def test_nearest_both_needs_two_training_rows():
         nearest_both(train.iloc[:1], rows, frame=UCI_FRAME)
 
 
+@pytest.mark.parametrize("reading", [distance_kernel.row_minima, distance_kernel.both_minima])
+@pytest.mark.parametrize(
+    ("block", "threads", "match"),
+    [(0, 1, "block must be at least 1, not 0"), (1, 0, "threads must be at least 1, not 0")],
+)
+def test_a_block_or_thread_count_below_1_is_refused(
+    reading: Callable[..., Any], block: int, threads: int, match: str
+):
+    rows, train = _uci(49)
+    cols = distance_kernel.columns(UCI_FRAME, rows, train, train)
+    with pytest.raises(ValueError, match=match):
+        reading(cols, len(rows), len(train), block=block, threads=threads)
+
+
+def test_no_data_rows_on_threads_read_empty_and_nan():
+    rows, train = _uci(51)
+    cols = distance_kernel.columns(UCI_FRAME, rows.iloc[:0], train, train)
+    found = distance_kernel.row_minima(cols, 0, len(train), block=7, threads=3)
+    assert found.shape == (0,)
+    nearest, low, next_low = distance_kernel.both_minima(cols, 0, len(train), block=7, threads=3)
+    assert nearest.shape == (0,)
+    assert low.shape == next_low.shape == (len(train),)
+    assert np.isnan(low).all()
+    assert np.isnan(next_low).all()
+
+
 def _counted(monkeypatch) -> dict[str, int]:
     """Count each call of the kernel's two readings of a whole matrix."""
     calls = {"both_minima": 0, "row_minima": 0}
@@ -310,7 +336,7 @@ def _counted(monkeypatch) -> dict[str, int]:
 
 def test_arm_measures_reads_the_training_matrix_once(monkeypatch):
     # Training rows by added rows once, for both attack and distances; test rows by added once.
-    train, test = _split(43)
+    train, test = split(43)
     calls = _counted(monkeypatch)
 
     def measured(added: pd.DataFrame) -> dict:
@@ -379,7 +405,7 @@ def test_threads_share_no_scratch(monkeypatch, repeat: int):
 
 def test_distances_nndr_arm_measures_and_exposure_through_a_small_block_and_threads(monkeypatch):
     # Missing values, ties and copies, over more rows than one block of 7 holds, on 3 threads.
-    train, test = _split(47)
+    train, test = split(47)
     # The cell's axes read age, so a later measured column holds the missing values.
     train = _blank(train, (UCI_FRAME.numeric[1],), slice(None, None, 9))
     added = pd.concat([test.iloc[:30], train.iloc[:5], train.iloc[:2]], ignore_index=True)
