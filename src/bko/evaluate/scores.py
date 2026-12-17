@@ -218,6 +218,19 @@ HELD_OUT_ARM: Final = Method.NONE.value
 """The arm the held-out rows' scores sit under: no augmentation, whose rows are the real ones."""
 
 
+def is_held_out(score: Score) -> bool:
+    """Whether `score` is a held-out row, which every `score` run writes under `HELD_OUT_ARM`."""
+    return score.arm == HELD_OUT_ARM and score.source is Source.HELD_OUT
+
+
+def arms_of(scores: Iterable[Score]) -> set[str]:
+    """The arms `scores` name outside the held-out rows.
+
+    Every run writes its held-out rows under `HELD_OUT_ARM`, that arm one of the run's or not.
+    """
+    return {score.arm for score in scores if not is_held_out(score)}
+
+
 def render(scores: Iterable[Score]) -> str:
     """Write `scores` as the scores CSV, in the order given."""
     rows = [

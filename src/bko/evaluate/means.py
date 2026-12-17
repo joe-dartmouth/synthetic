@@ -22,7 +22,16 @@ import pandas as pd
 from bko.evaluate.errors import EvaluationError
 from bko.evaluate.paired_inputs import check_arms, check_holdouts
 from bko.evaluate.provenance import log_versions
-from bko.evaluate.scores import HELD_OUT_ARM, Measure, Scope, Score, Source, decoded, parse
+from bko.evaluate.scores import (
+    HELD_OUT_ARM,
+    Measure,
+    Scope,
+    Score,
+    Source,
+    arms_of,
+    decoded,
+    parse,
+)
 
 
 if TYPE_CHECKING:
@@ -131,7 +140,7 @@ def run_means(args: argparse.Namespace, named: Context) -> str:
     """Read the scores at `args.scores` for the run `args.run`, whose context is `named`.
 
     Logs the `versions` line first, the scores' path and sha256, one line per row, and the CSV's
-    rows and sha256 last. Rows come in the run's arm order.
+    rows and sha256 last. Rows come in the run's arm order, `none` last when the run lacks it.
 
     Returns:
         The means CSV.
@@ -160,15 +169,7 @@ def run_means(args: argparse.Namespace, named: Context) -> str:
     logger.info("means scores=%s sha256=%s", path, hashlib.sha256(raw).hexdigest())
     experiment = named.experiment
     check_holdouts({score.holdout for score in scores}, experiment.holdout_seeds, args.run)
-    check_arms(
-        {
-            score.arm
-            for score in scores
-            if not (score.arm == HELD_OUT_ARM and score.source is Source.HELD_OUT)
-        },
-        experiment.arms,
-        args.run,
-    )
+    check_arms(arms_of(scores), experiment.arms, args.run)
     order = {
         arm: index for index, arm in enumerate(dict.fromkeys((*experiment.arms, HELD_OUT_ARM)))
     }

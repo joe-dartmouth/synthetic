@@ -16,6 +16,7 @@ import pytest
 
 from bko.evaluate.__main__ import main
 from bko.evaluate.context import Context
+from bko.evaluate.experiment import Experiment
 from bko.evaluate.means import MEANS_COLUMNS, Mean, means
 from bko.evaluate.scores import Measure, Scope, Score, Source, render
 from tests.test_evaluate_compare import UNJUDGED
@@ -46,14 +47,18 @@ def series(
     ]
 
 
-def run(tmp_path, caplog, rows: list[Score], *extra: str) -> tuple[int, str, list[str]]:
+def run(
+    tmp_path, caplog, rows: list[Score], *extra: str, experiment: Experiment = THREE
+) -> tuple[int, str, list[str]]:
     """`means`' exit code, stdout and log lines over `rows` written as the run `e1`'s scores."""
     path = tmp_path / "scores.csv"
     path.write_text(render(rows), encoding="utf-8")
     out = io.StringIO()
     caplog.clear()
     with caplog.at_level(logging.INFO):
-        code = main(["means", "e1", str(path), *extra], context=Context(experiment=THREE), out=out)
+        code = main(
+            ["means", "e1", str(path), *extra], context=Context(experiment=experiment), out=out
+        )
     return code, out.getvalue(), [record.getMessage() for record in caplog.records]
 
 
@@ -131,39 +136,62 @@ def test_scores_of_another_run_are_refused(tmp_path, caplog, rows, message):
     assert any(message in line for line in lines)
 
 
-def test_held_out_rows_are_read_in_a_run_without_the_arm_none(tmp_path, caplog):
-    # Every `score` run writes its held-out rows under the arm `none`, an arm of the run or not.
-    rows = [
-        *series({"smote": [0.5, 0.7, 0.9]}),
-        *series(
-            {"none": [0.25, 0.25, 0.25]}, measure=Measure.HELD_OUT_RATIO, source=Source.HELD_OUT
-        ),
-    ]
-    path = tmp_path / "scores.csv"
-    path.write_text(render(rows), encoding="utf-8")
-    out = io.StringIO()
-    code = main(
-        ["means", "e1", str(path), "--measure", "recall", "--scope", "all"],
-        context=Context(experiment=NO_NONE),
-        out=out,
+HELD_OUT_ROWS = series(
+    {"none": [0.25, 0.25, 0.25]}, measure=Measure.HELD_OUT_RATIO, source=Source.HELD_OUT
+)
+"""The held-out rows every `score` run writes under the arm `none`, an arm of the run or not."""
+
+
+def test_held_out_rows_are_set_aside_in_a_run_without_the_arm_none(tmp_path, caplog):
+    rows = [*series({"smote": [0.5, 0.7, 0.9]}), *HELD_OUT_ROWS]
+    code, out, _ = run(
+        tmp_path, caplog, rows, "--measure", "recall", "--scope", "all", experiment=NO_NONE
     )
     assert code == 0
-    assert frame(out.getvalue())["arm"].tolist() == ["smote"]
+    assert frame(out)["arm"].tolist() == ["smote"]
 
 
-def test_augmented_rows_under_none_are_refused_in_a_run_without_it(tmp_path, caplog):
-    rows = series({"smote": [0.5, 0.7, 0.9], "none": [0.1, 0.2, 0.6]})
-    path = tmp_path / "scores.csv"
-    path.write_text(render(rows), encoding="utf-8")
-    caplog.clear()
-    with caplog.at_level(logging.INFO):
-        code = main(
-            ["means", "e1", str(path), "--measure", "recall", "--scope", "all"],
-            context=Context(experiment=NO_NONE),
-            out=io.StringIO(),
-        )
-    assert code == 2
-    assert any("not arms of the run" in record.getMessage() for record in caplog.records)
+def test_held_out_rows_are_read_last_in_a_run_without_the_arm_none(tmp_path, caplog):
+    rows = [
+        *HELD_OUT_ROWS,
+        *series({"smote": [0.5, 0.7, 0.9]}, measure=Measure.HELD_OUT_RATIO, source=Source.HELD_OUT),
+    ]
+    code, out, _ = run(
+        tmp_path,
+        caplog,
+        rows,
+        *("--measure", "held-out-ratio", "--scope", "all", "--source", "held-out"),
+        experiment=NO_NONE,
+    )
+    assert code == 0
+    table = frame(out)
+    assert table["arm"].tolist() == ["smote", "none"]
+    assert table["mean"].tolist() == [pytest.approx(0.7), pytest.approx(0.25)]
+
+
+@pytest.mark.parametrize(
+    ("rows", "stray"),
+    [
+        (series({"smote": [0.5, 0.7, 0.9], "none": [0.1, 0.2, 0.6]}), "['none']"),
+        (
+            [
+                *series({"smote": [0.5, 0.7, 0.9]}),
+                *series(
+                    {"bko": [0.25, 0.25, 0.25]},
+                    measure=Measure.HELD_OUT_RATIO,
+                    source=Source.HELD_OUT,
+                ),
+            ],
+            "['bko']",
+        ),
+    ],
+)
+def test_rows_outside_the_held_out_rows_still_name_the_runs_arms(tmp_path, caplog, rows, stray):
+    code, out, lines = run(
+        tmp_path, caplog, rows, "--measure", "recall", "--scope", "all", experiment=NO_NONE
+    )
+    assert (code, out) == (2, "")
+    assert any(f"the scores name {stray}, which are not arms of the run" in line for line in lines)
 
 
 def test_a_measure_no_row_holds_is_refused(tmp_path, caplog):

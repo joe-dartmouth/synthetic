@@ -2008,7 +2008,8 @@ writes for a fill it cannot count, is left out and counted as a blank score is:
 **`accuracy`** writes accuracy at the 0.5 cutoff for a run on a fixed test split, such as P1's,
 from its `scores.csv` (ADR
 [`research/tableshift-comparison`](adr/research/tableshift-comparison.md), decision 9). It checks
-that the file's holdouts are the run's and its arms among the run's, loads the run's data, takes
+that the file's holdouts are the run's and its arms among the run's, the held-out rows under
+`none` aside (`bko.evaluate.scores.arms_of`), loads the run's data, takes
 the prevalence as the label mean over the fixed test split that scoring reads
 (`bko.evaluate.data.held_split`), and per holdout, arm, source (`augmented` and `replica`) and
 model whose `recall` and `precision` the file holds in scope `all`, writes
@@ -2028,39 +2029,42 @@ correct). It makes no API call:
   `accuracy rows=%d sha256=%s undefined=%d`, the CSV's rows, sha256 and undefined rows.
 - **Exit codes**: 0 the CSV is written; 1 an unexpected error, with its traceback; 2 a run with no
   fixed test split, a run that sets `decontaminate` (its test split differs per holdout), data
-  whose fixed test split holds no record, scores whose holdouts are not the run's or that name an
-  arm the run lacks, scores with no recall and precision to derive from, a missing scores file,
-  or a prevalence outside (0, 1); 3 a scores file that is not UTF-8 or breaks its format, a model
-  with a recall but no precision or the reverse, or a recall and precision no calls give (a
-  recall that is empty or outside [0, 1], a recall above 0 beside an empty, 0 or above-1
-  precision, a recall of 0 beside a precision above 0, or false positives,
+  whose fixed test split holds no record, scores whose holdouts are not the run's or that name,
+  outside the held-out rows, an arm the run lacks, scores with no recall and precision to derive
+  from, a missing scores file, or a prevalence outside (0, 1); 3 a scores file that is not UTF-8
+  or breaks its format, a model with a recall but no precision or the reverse, or a recall and
+  precision no calls give (a recall that is empty or outside [0, 1], a recall above 0 beside an
+  empty, 0 or above-1 precision, a recall of 0 beside a precision above 0, or false positives,
   `recall * prevalence * (1/precision - 1)`, above the negatives, `1 - prevalence`); a format
   error names its holdout, arm, source and model.
 
 **`means`** writes each arm's mean of any measure, scope and source of a run's `scores.csv`, as a
 description with no verdict. It checks that the file's holdouts are the run's and its arms among
-the run's, the held-out rows under `none` aside, since every `score` run writes them; then for each arm, `--source` (repeatable, default `augmented`), `--measure` and
-`--scope` (each repeatable) the file holds, writes the mean and the sample standard deviation over
+the run's, the held-out rows aside: every `score` run writes them under `none`, an arm of the run
+or not (`bko.evaluate.scores.arms_of`). Then for each arm, `--source` (repeatable, default
+`augmented`, `held-out` reading the held-out rows), `--measure` and `--scope` (each repeatable)
+the file holds, it writes the mean and the sample standard deviation over
 the holdouts whose value is finite; a blank, non-finite or absent holdout is left out and counted as
 undefined. It makes no API call:
 
     mkdir -p runs/<run-id> && test ! -e runs/<run-id>/means.csv && test ! -e runs/<run-id>/means.log && uv run --no-sync python -m bko.evaluate means <run> runs/<scores-id>/scores.csv --measure <measure>... --scope <scope>... [--source <source>]... > runs/<run-id>/means.csv 2> runs/<run-id>/means.log </dev/null
 
 - **What it writes**: the columns `arm,source,measure,scope,holdouts,undefined,mean,sd`, one row
-  per arm, source, measure and scope the file holds, in the run's arm order, then the order
-  given for source, measure and scope; `holdouts` counts the finite values and `undefined` the
-  file's other holdouts, whether blank, non-finite or absent from the series. `mean` is an empty cell with no finite value and
-  `sd` with fewer than 2; each logs as `nan`.
+  per arm, source, measure and scope the file holds, in the run's arm order with `none` last
+  when the run lacks it, then the order given for source, measure and scope; `holdouts` counts
+  the finite values and `undefined` the file's other holdouts, whether blank, non-finite or
+  absent from the series. `mean` is an empty cell with no finite value and `sd` with fewer than
+  2; each logs as `nan`.
 - **Log lines**: `versions commit=` first; then `means scores=%s sha256=%s`, the file's path and
   sha256; one
   `mean arm=%s source=%s measure=%s scope=%s holdouts=%d undefined=%d mean=%.6f sd=%.6f` line per
   row; and last `means rows=%d sha256=%s`, the CSV's rows and sha256.
 - **Exit codes**: 0 the CSV is written; 1 an unexpected error, with its traceback; 2 a usage
   error (no `--measure` or `--scope`, or a measure, scope or source value outside its enum, which
-  argparse refuses), or a refusal: scores whose holdouts are not the run's or that name, outside the
-  held-out rows, an arm the run lacks, a source no row holds, a measure and scope that no row of the given sources holds, a
-  repeated measure, scope or source (the message names the value), or a missing scores file; 3 a
-  scores file that is not UTF-8 or breaks its format.
+  argparse refuses), or a refusal: scores whose holdouts are not the run's or that name, outside
+  the held-out rows, an arm the run lacks, a source no row holds, a measure and scope that no row
+  of the given sources holds, a repeated measure, scope or source (the message names the value),
+  or a missing scores file; 3 a scores file that is not UTF-8 or breaks its format.
 
 ## BKB fixtures
 
