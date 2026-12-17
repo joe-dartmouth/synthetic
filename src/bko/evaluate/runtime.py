@@ -3,7 +3,7 @@
 A setting here changes no byte of a CSV or a fill, so it is logged on a `runtime` line of its own,
 which `merge` does not compare, beside the `versions` line rather than on the `data`, `versions`
 or `experiment` lines. `main` sets `RUNTIME` once from the command's flags (`from_args`) for the
-command's whole run; a command without a flag reads its field's default, 1. `docs/DEVELOPMENT.md`
+command's whole run; a command without a flag reads its field's default. `docs/DEVELOPMENT.md`
 holds the line's sentence.
 """
 
@@ -35,13 +35,15 @@ class Runtime:
 
 
 DEFAULTS: Final = Runtime()
-"""Every field at its default, 1: what a command reads when given no flag."""
+"""Every field at its default: what a command reads when given no flag."""
 
 RUNTIME: Final[ContextVar[Runtime]] = ContextVar("RUNTIME", default=DEFAULTS)
 """The settings of the command running now; `DEFAULTS` outside `running`."""
 
 _HELP: Final = {
-    "distance_threads": "the threads the record-distance kernel runs on; default: 1",
+    "distance_threads": (
+        f"the threads the record-distance kernel runs on; default: {DEFAULTS.distance_threads}"
+    ),
 }
 
 

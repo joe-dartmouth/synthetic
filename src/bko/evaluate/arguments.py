@@ -78,7 +78,7 @@ def parser(description: str | None) -> argparse.ArgumentParser:
     )
     scoring.add_argument(
         "--in-flight",
-        type=in_flight,
+        type=runtime.count,
         default=IN_FLIGHT,
         help=f"the most BKO calls in flight at once; default: {IN_FLIGHT}",
     )
@@ -126,7 +126,7 @@ def parser(description: str | None) -> argparse.ArgumentParser:
     )
     launching.add_argument(
         "--in-flight",
-        type=in_flight,
+        type=runtime.count,
         default=None,
         help="the most BKO calls in flight at once, forwarded to score; default: score's",
     )
@@ -221,7 +221,7 @@ def _supervising(commands: argparse._SubParsersAction[argparse.ArgumentParser]) 
         "--runs-dir", type=runs_dir_argument, required=True, help="the run folders' root"
     )
     supervising.add_argument("--data-dir", type=Path, default=None, help="the data root")
-    supervising.add_argument("--in-flight", type=in_flight, default=None, help="as score's")
+    supervising.add_argument("--in-flight", type=runtime.count, default=None, help="as score's")
     supervising.add_argument("--retries", type=retries, default=RETRIES, help="as launch's")
     instead = supervising.add_mutually_exclusive_group()
     instead.add_argument("--rehearse", action="store_true", help="as launch's; never resumed")
@@ -229,18 +229,6 @@ def _supervising(commands: argparse._SubParsersAction[argparse.ArgumentParser]) 
     supervising.add_argument(
         "--ceiling", type=ceiling, default=None, help="as launch's; the first segment's alone"
     )
-
-
-def in_flight(text: str) -> int:
-    """`--in-flight`'s value: a whole number of calls, at least 1."""
-    try:
-        value = int(text)
-    except ValueError:
-        value = 0
-    if value < 1:
-        msg = f"the calls in flight must be a whole number of at least 1, not {text!r}"
-        raise argparse.ArgumentTypeError(msg)
-    return value
 
 
 def retries(text: str) -> int:

@@ -33,6 +33,11 @@ BLOCK: Final = 2048
 
 
 def _read_only(values: np.ndarray) -> np.ndarray:
+    """`values` marked read-only, so no block writes into a column a thread shares.
+
+    The array may be a view of the caller's frame, whose buffer the flag does not guard: a caller
+    must not change its frames while a call over their columns runs.
+    """
     values.setflags(write=False)
     return values
 
@@ -89,7 +94,11 @@ Column = Numeric | Coded
 def columns(
     frame: FrameSpec, data: pd.DataFrame, reference: pd.DataFrame, spans_from: pd.DataFrame
 ) -> list[Column]:
-    """`frame`'s columns in order, `data` against `reference`, each span read from `spans_from`."""
+    """`frame`'s columns in order, `data` against `reference`, each span read from `spans_from`.
+
+    A column's arrays may share the buffers of `data` and `reference`, so the frames must not
+    change while a call reads the columns.
+    """
     return [
         Numeric(data[name], reference[name], spans_from[name])
         if name in frame.numeric

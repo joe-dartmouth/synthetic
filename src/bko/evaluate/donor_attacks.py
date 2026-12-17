@@ -110,7 +110,7 @@ def match_scores(
             compared.append((ours, theirs))
     if not width and not compared:
         return found
-    theirs_hot = _one_hot([theirs for _, theirs in hot], width).T.copy()
+    theirs_hot = _one_hot([theirs for _, theirs in hot], width).T
     step = chunk_rows(len(added), width, compared=bool(compared))
     for start in range(0, len(records), step):
         stop = min(start + step, len(records))
@@ -132,7 +132,8 @@ def chunk_rows(added: int, codes: int, *, compared: bool) -> int:
 
     A chunk's float32 product and one-hot block, `rows x (added + codes) x 4` bytes, with its
     int64 sums and boolean equalities when a unit is `compared`, `rows x added x 9` more, stay
-    within the `CHUNK x added x 9` bytes `CHUNK` records' equalities take.
+    within the `CHUNK x added x 9` bytes `CHUNK` records' equalities take. The rows' one-hot
+    block, `codes x added x 4` bytes, is built once for every chunk and sits outside that budget.
     """
     per_row = (4 * (added + codes) if codes else 0) + (9 * added if compared else 0)
     return max(1, CHUNK * added * 9 // per_row) if per_row else CHUNK

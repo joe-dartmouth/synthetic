@@ -41,21 +41,6 @@ logger = logging.getLogger("bko.evaluate")
 QUANTILE: Final = 0.05
 """The lower quantile of the distances the privacy criterion reads."""
 
-__all__ = [
-    "BLOCK",
-    "NNDR_MEASURES",
-    "QUANTILE",
-    "distances",
-    "distances_and_nndr",
-    "nearest",
-    "nearest_both",
-    "nearest_from",
-    "nearest_two",
-    "nndr",
-    "summarized",
-]
-"""`BLOCK` is `bko.evaluate.distance_kernel`'s, importable here beside the distances it sizes."""
-
 
 def distances(rows: pd.DataFrame, train: pd.DataFrame, *, frame: FrameSpec) -> dict[Measure, float]:
     """The 5th percentile and the median of each row's distance to its closest training row."""
@@ -138,10 +123,13 @@ def nearest_both(
     spans_from=rows)` bit for bit, the other two `nearest_two(added, rows, frame=frame)`.
 
     Raises:
-        ValueError: As `nearest_two`, for `rows`.
+        ValueError: If `rows` holds fewer than two rows, or `added` holds no row, which leaves no
+            distance.
     """
     if len(rows) < 2:
         raise ValueError(f"a second-nearest distance needs two training rows, not {len(rows)}")
+    if not len(added):
+        raise ValueError("no added rows to measure against, so no row has a distance")
     cols = distance_kernel.columns(frame, rows, added, rows)
     return distance_kernel.both_minima(
         cols, len(rows), len(added), block=block, threads=RUNTIME.get().distance_threads
