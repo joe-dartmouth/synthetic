@@ -52,7 +52,10 @@ from bko.ontology.terms import Ontology
 logger = logging.getLogger("bko.evaluate")
 
 CHUNK: Final = 1024
-"""Records per chunk of `match_scores`; a chunk's equalities take `CHUNK` times the added rows."""
+"""Records per chunk of `match_scores`' equalities, which take `CHUNK` times the added rows."""
+
+ONE_HOT_CODES: Final = 128
+"""The most codes a unit's records and rows share for the unit to join the one-hot product."""
 
 
 def match(statistic: str, scope: str) -> Measure:
@@ -85,20 +88,73 @@ def match_scores(
 ) -> np.ndarray:
     """Each record's score: the most units of `groups` one row of `added` holds as it does.
 
-    Each unit is coded once over records and rows together, and the equalities are summed a
-    chunk of `CHUNK` records at a time, so no records by rows by units array is built.
+    Each unit is coded once over records and rows together, and only the codes both sides hold
+    can match. A unit sharing at most `ONE_HOT_CODES` codes joins a float32 product of one-hot
+    blocks, whose entry counts such units a record and a row share, exactly below 2**24. Each
+    other unit's equalities are summed as int64 and added to it. Records go a chunk at a time,
+    sized by `chunk_rows`, so no records by rows by units array is built.
     """
     found = np.zeros(len(records), dtype=np.int64)
     if not len(added) or not len(records):
         return found
-    codes = [_unit_codes(records, added, unit) for unit in groups]
-    for start in range(0, len(records), CHUNK):
-        stop = min(start + CHUNK, len(records))
-        held = np.zeros((stop - start, len(added)), dtype=np.int64)
-        for ours, theirs in codes:
-            held += ours[start:stop, None] == theirs[None, :]
-        found[start:stop] = held.max(axis=1)
+    hot: list[tuple[np.ndarray, np.ndarray]] = []
+    compared: list[tuple[np.ndarray, np.ndarray]] = []
+    width = 0
+    for unit in groups:
+        ours, theirs = _unit_codes(records, added, unit)
+        shared = np.intersect1d(ours, theirs)
+        if len(shared) <= ONE_HOT_CODES:
+            hot.append((_offset(ours, shared, width), _offset(theirs, shared, width)))
+            width += len(shared)
+        else:
+            compared.append((ours, theirs))
+    if not width and not compared:
+        return found
+    theirs_hot = _one_hot([theirs for _, theirs in hot], width).T
+    step = chunk_rows(len(added), width, compared=bool(compared))
+    for start in range(0, len(records), step):
+        stop = min(start + step, len(records))
+        if width:
+            ours_hot = _one_hot([ours[start:stop] for ours, _ in hot], width)
+            held = ours_hot @ theirs_hot
+        else:
+            held = np.zeros((stop - start, len(added)), dtype=np.int64)
+        if compared:
+            held = held.astype(np.int64, copy=False)
+            for ours, theirs in compared:
+                held += ours[start:stop, None] == theirs[None, :]
+        found[start:stop] = held.max(axis=1).astype(np.int64)
     return found
+
+
+def chunk_rows(added: int, codes: int, *, compared: bool) -> int:
+    """Records per chunk of `match_scores`, at least 1.
+
+    A chunk's float32 product and one-hot block, `rows x (added + codes) x 4` bytes, with its
+    int64 sums and boolean equalities when a unit is `compared`, `rows x added x 9` more, stay
+    within the `CHUNK x added x 9` bytes `CHUNK` records' equalities take. The rows' one-hot
+    block, `codes x added x 4` bytes, is built once for every chunk and sits outside that budget.
+    """
+    per_row = (4 * (added + codes) if codes else 0) + (9 * added if compared else 0)
+    return max(1, CHUNK * added * 9 // per_row) if per_row else CHUNK
+
+
+def _offset(codes: np.ndarray, shared: np.ndarray, width: int) -> np.ndarray:
+    """Each code's column, `width` plus its place in sorted `shared`; -1 for a code not shared."""
+    place = np.searchsorted(shared, codes)
+    held = place < len(shared)
+    held[held] = shared[place[held]] == codes[held]
+    return np.where(held, place + width, -1)
+
+
+def _one_hot(columns: Sequence[np.ndarray], width: int) -> np.ndarray:
+    """A float32 block with a 1 at each row's column of each unit; none where a column is -1."""
+    rows = len(columns[0]) if columns else 0
+    block = np.zeros((rows, width), dtype=np.float32)
+    for column in columns:
+        held = column >= 0
+        block[np.flatnonzero(held), column[held]] = 1
+    return block
 
 
 def _unit_codes(

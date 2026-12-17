@@ -1,8 +1,8 @@
 ---
 id: evaluate-parallel-privacy
 title: Read a privacy run's holdouts in parallel processes
-status: blocked
-depends_on: evaluate-fast-distances
+status: ready
+depends_on: --
 blocks: --
 parallel_safe: true
 milestone: direct-method-research
@@ -17,10 +17,10 @@ The set's graph is [`direct-index.md`](direct-index.md).
 ## Why this unit exists
 
 `privacy` reads a whole run family in one process, holdout after holdout, and it cannot be cut
-into slices as `score` can: `read` takes every holdout seed (`src/bko/evaluate/rows_read.py`).
+into slices as `score` can: `read` takes every holdout seed (`src/bko/evaluate/privacy_stores.py`).
 Its holdouts are independent, so a run family's reading waits on one core while others sit free.
-It follows [`evaluate-fast-distances`](evaluate-fast-distances.md), since both change
-`bko.evaluate.membership` and share one thread budget.
+It follows the record-distance kernel's threads, `distance_kernel` and `runtime`, since both
+change `bko.evaluate.membership` and share one thread budget.
 
 ## Scope
 

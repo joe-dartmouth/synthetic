@@ -176,6 +176,7 @@ from bko.evaluate.reader_commands import (
 from bko.evaluate.resumes import resumable
 from bko.evaluate.run_context import named as named_run
 from bko.evaluate.run_context import runs_root
+from bko.evaluate.runtime import from_args, running
 from bko.evaluate.scoring import data_dir, score
 from bko.evaluate.sdnist_reading import run_sdnist
 from bko.evaluate.supervise import supervise
@@ -218,7 +219,7 @@ def main(
     args = parser(__doc__).parse_args(argv)
     sink = out or sys.stdout
     try:
-        with contextlib.redirect_stdout(sys.stderr):
+        with contextlib.redirect_stdout(sys.stderr), running(from_args(args)):
             if args.command != "score":
                 return _other(args, context, sink)
             text = score(args, named_run(args.run, context))

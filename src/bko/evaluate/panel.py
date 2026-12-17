@@ -27,6 +27,7 @@ from typing import Final
 from threadpoolctl import threadpool_limits
 
 from bko.baselines.methods import Runner
+from bko.evaluate import runtime
 from bko.evaluate.classifier import BENCH_MODELS, MODELS, PANEL, Factory, Model
 from bko.evaluate.data import Data
 from bko.evaluate.experiment import Experiment
@@ -186,6 +187,7 @@ def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
     reading.add_argument(
         "--data-dir", type=Path, default=None, help="the data root; default: the repository's"
     )
+    runtime.add_arguments(reading, "distance_threads")
     reading.add_argument(
         "--fits",
         type=Path,

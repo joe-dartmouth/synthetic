@@ -31,6 +31,7 @@ from bko.evaluate.rows_read import RowsLine, read_rows
 from bko.evaluate.run_context import named as named_run
 from bko.evaluate.run_context import runs_root
 from bko.evaluate.run_folder import KEPT_FILLS, read_folder
+from bko.evaluate.runtime import log_runtime
 from bko.evaluate.scoring import data_dir
 from bko.evaluate.shared import refuse_partial_replica, rescore
 from bko.evaluate.truth import truth
@@ -174,6 +175,7 @@ def _privacy(args: argparse.Namespace, context: Context) -> str:
     which its fills are re-drawn under.
     """
     log_versions()
+    log_runtime()
     named = named_run(args.run, context)
     root = data_dir(args)
     data = load(named.dataset, root, named)

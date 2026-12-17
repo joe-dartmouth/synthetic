@@ -4,14 +4,12 @@ from __future__ import annotations
 
 import dataclasses
 import hashlib
-import io
 import json
 import logging
 import math
 import operator
 import re
 import warnings
-from collections.abc import Mapping
 from pathlib import Path
 from types import SimpleNamespace
 from typing import cast
@@ -22,13 +20,10 @@ import pytest
 from scipy import stats
 
 import bko.evaluate.reference as reference_module
-from bko.baselines.methods import Runner
 from bko.datasets.cells import cell_keys
 from bko.datasets.uci import UCI_FRAME
 from bko.evaluate import membership
-from bko.evaluate.__main__ import main
 from bko.evaluate.attack_stats import Attack
-from bko.evaluate.context import Context
 from bko.evaluate.direct_arms import CAPPED_ARM
 from bko.evaluate.errors import EvaluationError
 from bko.evaluate.experiment import DIRECT_ARM, REAL_ARM, Experiment
@@ -46,22 +41,17 @@ from bko.evaluate.named_runs import NamedRun
 from bko.evaluate.prepare import Prepared
 from bko.evaluate.privacy_rule import Reading, readings
 from bko.evaluate.scores import HELD_OUT_ARM, Measure, Scope, Score, Source, parse
-from tests._datasets_fixtures import archive, cleveland_line, pin
-from tests._gaps_fixtures import ladder_releases
-from tests._generate_fixtures import SIZES
-from tests._ontology_fixtures import RoutingOpener
+from tests._membership_fixtures import CELL, PRIVATE
+from tests._membership_fixtures import context as _context
+from tests._membership_fixtures import placed as _placed
+from tests._membership_fixtures import privacy as _privacy
+from tests._membership_fixtures import split as _split
+from tests._membership_fixtures import stored as _stored
 from tests.test_evaluate_privacy import random_records
-from tests.test_evaluate_rows import BASELINE_ARMS, REAL
-from tests.test_evaluate_shared import FORMAT, edit_log, rescorer
+from tests.test_evaluate_shared import edit_log
 
 
 pytestmark = pytest.mark.filterwarnings("error::FutureWarning")
-
-CELL = ("<55", "female", 1)
-"""The removed cell of `PRIVATE` and of the planted removal."""
-
-PRIVATE = dataclasses.replace(REAL, arms=("none", REAL_ARM, "smote"), comparators=("none", "smote"))
-"""`REAL` with a row-adding baseline beside `real`, and `none`, which adds no rows."""
 
 
 def _attack(
@@ -94,13 +84,6 @@ def test_independent_draws_read_chance():
     found = _attack(members, nonmembers, random_records(UCI_FRAME, 500, seed=23), members)
     assert abs(found.auc - 0.5) < 0.08
     assert found.tpr[0.01] <= 0.05
-
-
-def _placed(records: pd.DataFrame, *, inside: bool) -> pd.DataFrame:
-    """`records` moved into `CELL`, or out of it into men."""
-    if inside:
-        return records.assign(age=45, sex=0, target=1)
-    return records.assign(sex=1)
 
 
 def test_a_planted_removal_biases_all_records_but_not_outside_the_cell():
@@ -180,25 +163,6 @@ def test_a_partly_missing_distance_or_no_member_reads_nan_with_no_warning():
         ):
             assert math.isnan(found.auc)
             assert all(math.isnan(value) for value in found.tpr.values())
-
-
-def _split(seed: int, *, test_outside: int = 100) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Training and test records: men outside `CELL`, a few women in it on each side."""
-    train = pd.concat(
-        [
-            _placed(random_records(UCI_FRAME, 200, seed=seed), inside=False),
-            _placed(random_records(UCI_FRAME, 5, seed=seed + 1), inside=True),
-        ],
-        ignore_index=True,
-    )
-    test = pd.concat(
-        [
-            _placed(random_records(UCI_FRAME, test_outside, seed=seed + 2), inside=False),
-            _placed(random_records(UCI_FRAME, 5, seed=seed + 3), inside=True),
-        ],
-        ignore_index=True,
-    )
-    return train, test
 
 
 def test_a_copied_test_record_stays_a_non_member():
@@ -430,106 +394,11 @@ def test_a_distance_nearer_than_the_reference_leaks_more():
 # The command.
 
 
-def _distinct() -> bytes:
-    """`UCI_E1`'s cells, each record's blood pressure, cholesterol, heart rate and ST depression
-    drawn at random."""
-    rng = np.random.default_rng(0)
-    lines = [
-        cleveland_line(
-            age=age,
-            sex=sex,
-            num=num,
-            cp="4.0" if (age, sex) == (40, 0) else "1.0",
-            trestbps=f"{rng.integers(100, 180)}.0",
-            chol=f"{rng.integers(150, 350)}.0",
-            thalach=f"{rng.integers(100, 190)}.0",
-            oldpeak=f"{rng.integers(0, 40) / 10}",
-        )
-        for (age, sex, num), size in {**SIZES, (40, 0, 1): 5}.items()
-        for _ in range(size)
-    ]
-    return archive("\n".join(lines) + "\n")
-
-
-DISTINCT = _distinct()
-DISTINCT_PIN = pin(DISTINCT)
-
-
-def _no_send() -> object:
-    msg = "the privacy reading made an API call"
-    raise AssertionError(msg)
-
-
-def _context(
-    tmp_path: Path,
-    *,
-    experiment: Experiment = PRIVATE,
-    runs: dict | None = None,
-    runs_dir: Path | None = None,
-    arms: Mapping[str, Runner] = BASELINE_ARMS,
-) -> Context:
-    """A context over `DISTINCT` with `experiment` and `arms`, whose any call fails, its runs
-    root `runs_dir` or else `tmp_path`."""
-    ctx = rescorer(experiment=experiment, arms=arms)
-    _, served = ladder_releases()
-    opener = RoutingOpener({**served, DISTINCT_PIN.url: DISTINCT})
-    root = tmp_path if runs_dir is None else runs_dir
-    ctx = dataclasses.replace(ctx, open_url=opener, uci=DISTINCT_PIN, send=_no_send, runs_dir=root)
-    return ctx if runs is None else dataclasses.replace(ctx, runs=runs)
-
-
 @pytest.fixture
 def reference(monkeypatch):
     """`e1`, which the test context's experiment stands in for, read against `real`."""
     families = {"e1": REAL_ARM, "whole": REAL_ARM, "replicated": REAL_ARM}
     monkeypatch.setattr(reference_module, "REFERENCE", {**reference_module.REFERENCE, **families})
-
-
-def _stored(
-    tmp_path: Path,
-    caplog,
-    *,
-    name: str = "run",
-    experiment: Experiment = PRIVATE,
-    root: Path | None = None,
-    arms: Mapping[str, Runner] = BASELINE_ARMS,
-) -> tuple[Path, Path]:
-    """`experiment`'s folder `name` under `root`, default `tmp_path`, scored on `DISTINCT` by
-    `arms`, and its store, in `tmp_path`."""
-    ctx = _context(tmp_path, experiment=experiment, arms=arms)
-    folder = (tmp_path if root is None else root) / name
-    folder.mkdir(parents=True)
-    out = io.StringIO()
-    caplog.set_level(logging.INFO)
-    caplog.clear()
-    assert main(["score", "--data-dir", str(tmp_path / "data")], context=ctx, out=out) == 0
-    (folder / "scores.csv").write_text(out.getvalue(), encoding="utf-8")
-    lines = "".join(FORMAT.format(record) + "\n" for record in caplog.records)
-    (folder / "scores.log").write_text(lines, encoding="utf-8")
-    store = tmp_path / f"{name}.jsonl"
-    argv = ["rows", "--folder", str(folder), "--rows", str(store)]
-    argv += ["--data-dir", str(tmp_path / "data")]
-    assert main(argv, context=ctx, out=io.StringIO()) == 0
-    caplog.clear()
-    return folder, store
-
-
-def _privacy(
-    tmp_path: Path,
-    *stores: Path,
-    run: str = "e1",
-    runs: dict | None = None,
-    runs_dir: Path | None = None,
-    flags: tuple[str, ...] = (),
-    experiment: Experiment = PRIVATE,
-) -> tuple[int, str]:
-    argv = ["privacy", run, "--data-dir", str(tmp_path / "data"), *flags]
-    for store in stores:
-        argv += ["--rows", str(store)]
-    out = io.StringIO()
-    ctx = _context(tmp_path, experiment=experiment, runs=runs, runs_dir=runs_dir)
-    code = main(argv, context=ctx, out=out)
-    return code, out.getvalue()
 
 
 @pytest.mark.usefixtures("reference")
@@ -777,15 +646,12 @@ def test_a_split_line_the_data_does_not_reproduce_exits_3(tmp_path, caplog):
 
 def test_a_distance_that_cannot_be_read_names_its_holdout_and_arm(monkeypatch):
     train, test = _split(91)
-    real = membership.distances_and_nndr
 
-    def refuse(rows: pd.DataFrame, *args, **kwargs) -> dict:
-        if rows is test:
-            return real(rows, *args, **kwargs)
+    def refuse(*_args, **_kwargs) -> tuple:
         msg = "no rows"
         raise ValueError(msg)
 
-    monkeypatch.setattr(membership, "distances_and_nndr", refuse)
+    monkeypatch.setattr(membership, "nearest_both", refuse)
     monkeypatch.setattr(membership, "held_out_ratio", lambda *_args, **_kwargs: 0.25)
     ablated = SimpleNamespace(train=train, test=test, seed=3)
     ready = cast("Prepared", SimpleNamespace(ablated=ablated, sized=None))

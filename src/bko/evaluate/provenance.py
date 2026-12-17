@@ -11,6 +11,7 @@ from collections.abc import Iterable
 from bko.core.versions import VERSIONED, commit, log_versions, versions
 from bko.datasets.split import share_text
 from bko.evaluate.experiment import Experiment
+from bko.evaluate.runtime import log_runtime
 from bko.evaluate.utility import THRESHOLD
 from bko.gaps.quota import QuotaRule
 
@@ -29,9 +30,10 @@ __all__ = [
 
 
 def log_experiment(name: str, experiment: Experiment, models: Iterable[str], *, frame: str) -> None:
-    """Log the run's `experiment_line`, then the commit and libraries it ran with."""
+    """Log the run's `experiment_line`, the commit and libraries it ran with, then its runtime."""
     logger.info("%s", experiment_line(name, experiment, models, frame=frame))
     log_versions()
+    log_runtime()
 
 
 def experiment_line(name: str, experiment: Experiment, models: Iterable[str], *, frame: str) -> str:

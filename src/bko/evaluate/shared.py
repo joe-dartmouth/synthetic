@@ -40,6 +40,7 @@ from bko.baselines.records import Baseline, Drop, no_rows, number, unit_weights
 from bko.baselines.request import Request, Strata, stratum_keys
 from bko.datasets.frames import FrameSpec
 from bko.datasets.split import Split
+from bko.evaluate import runtime
 from bko.evaluate.attempts import Attempt, Tally
 from bko.evaluate.classifier import Factory, Model
 from bko.evaluate.data import Data, digest, held_split
@@ -481,3 +482,4 @@ def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
     sharing.add_argument(
         "--data-dir", type=Path, default=None, help="the data root; default: the repository's"
     )
+    runtime.add_arguments(sharing, "distance_threads")

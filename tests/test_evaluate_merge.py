@@ -115,6 +115,22 @@ def test_merging_two_slices_equals_one_run(tmp_path, caplog):
     ]
 
 
+def test_slices_differing_only_in_the_runtime_line_merge(tmp_path):
+    logs: list[str | None] = [
+        log.replace(
+            f"{VERSIONS_LINE}\n",
+            f"{VERSIONS_LINE}\n2026-11-02 10:00:00,000 INFO bko.evaluate: {line}\n",
+        )
+        for log, line in zip(
+            _slice_logs([HIGH, LOW]),
+            ("runtime distance_threads=1 block=2048", "runtime distance_threads=4 block=2048"),
+            strict=True,
+        )
+    ]
+    assert all("runtime distance_threads=" in str(log) for log in logs)
+    assert _merged(tmp_path, [HIGH, LOW], logs=logs) == (0, _scored((0, 1, 2, 3)))
+
+
 FINGERPRINT = float(int("abc123def456", 16))
 """A 48-bit split fingerprint, as `bko.evaluate.shared.marker` writes one: exact in a float."""
 

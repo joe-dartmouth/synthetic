@@ -25,8 +25,8 @@ not shared.
 
 **Findings from planning.** Read on 2026-12-16 from `runs_comparators.py`: a generator's B run
 holds three shared arms beside one tool, and a `b4-tabpfn-*` run holds the shared arms alone. The
-cost share they carry has not been measured, and
-[`evaluate-fast-distances`](evaluate-fast-distances.md) shrinks it.
+cost share they carry has not been measured, and the one-pass distance kernel
+(`distance_kernel`) shrinks it.
 
 ## Scope
 
@@ -48,9 +48,10 @@ cost share they carry has not been measured, and
 
 ## Validation before a run
 
-Required. Measure the remaining gain after `evaluate-fast-distances` lands before starting. Before
-a run reads reused rows, recompute one B run's shared-arm `panel` rows in full and compare them
-with the reused ones byte for byte, on each machine type that will run it; the PR states which.
+Required. Measure the remaining gain after the one-pass distance kernel landed, before starting.
+Before a run reads reused rows, recompute one B run's shared-arm `panel` rows in full and compare
+them with the reused ones byte for byte, on each machine type that will run it; the PR states
+which.
 
 ## Acceptance
 

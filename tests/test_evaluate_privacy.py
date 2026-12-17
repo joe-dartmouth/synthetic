@@ -4,8 +4,6 @@ spans from another frame, and the nearest-neighbour distance ratio."""
 
 from __future__ import annotations
 
-from collections.abc import Iterator
-
 import numpy as np
 import pandas as pd
 import pytest
@@ -13,7 +11,7 @@ from sdmetrics.single_table.privacy.dcr_utils import calculate_dcr
 
 from bko.datasets.frames import FrameSpec
 from bko.datasets.uci import UCI_FRAME
-from bko.evaluate import privacy
+from bko.evaluate import distance_kernel
 from bko.evaluate.fidelity import metadata
 from bko.evaluate.privacy import (
     BLOCK,
@@ -196,14 +194,21 @@ def test_the_second_of_the_two_nearest_is_the_second_smallest_distance(block):
 
 
 def test_two_nearest_skip_a_missing_distance_and_count_a_missing_second(monkeypatch, caplog):
-    planted = (np.array([[np.nan, 0.3, 0.1], [0.2, np.nan, np.nan]]), np.array([[0.05], [np.nan]]))
+    # Each row's distances to training rows 0-2 in one block, then to row 3 in the next.
+    planted = np.hstack(
+        (np.array([[np.nan, 0.3, 0.1], [0.2, np.nan, np.nan]]), np.array([[0.05], [np.nan]]))
+    )
+    asked: list[tuple[int, int, int, int]] = []
 
-    def blocks(*_args: object) -> Iterator[tuple[int, int, Iterator[np.ndarray]]]:
-        yield 0, 2, iter(planted)
+    def block_distances(_cols: object, a: int, b: int, c: int, e: int) -> np.ndarray:
+        # The kernel's data rows are the training rows; its reference rows are the rows.
+        asked.append((a, b, c, e))
+        return planted.T[a:b, c:e].copy()
 
-    monkeypatch.setattr(privacy, "_blocks", blocks)
+    monkeypatch.setattr(distance_kernel, "block_distances", block_distances)
     train = random_records(UCI_FRAME, 4, seed=1)
-    first, second = nearest_two(train.iloc[:2], train, frame=UCI_FRAME)
+    first, second = nearest_two(train.iloc[:2], train, frame=UCI_FRAME, block=3)
+    assert asked == [(0, 3, 0, 2), (3, 4, 0, 2)]
     assert first.tolist() == [0.05, 0.2]
     assert second[0] == pytest.approx(0.1)
     assert np.isnan(second[1])
