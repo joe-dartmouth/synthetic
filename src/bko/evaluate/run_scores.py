@@ -102,7 +102,12 @@ def _arm_scores(  # ruff: ignore[too-many-arguments]  (the share error beside th
         if not labels or name == PRIOR_SHIFT_ARM:
             raise EvaluationError(
                 f"holdout {seed} arm {name} trains on {len(training)} rows"
-                f" of {len(labels)} labels; a classifier needs both"
+                f" of {len(labels)} labels; "
+                + (
+                    "a classifier needs both"
+                    if not labels
+                    else "prior-shift's offsets need both labels"
+                )
             )
         logger.warning(
             "undefined training holdout=%d arm=%s rows=%d labels=%d held=%s",

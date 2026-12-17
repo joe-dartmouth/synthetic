@@ -189,7 +189,10 @@ def test_a_one_label_training_set_completes_and_blanks_the_arm():
 
 def test_an_empty_training_set_still_raises():
     blank: list[str] = []
-    with pytest.raises(EvaluationError, match=r"holdout 0 arm smote trains on 0 rows of 0 labels"):
+    with pytest.raises(
+        EvaluationError,
+        match=r"holdout 0 arm smote trains on 0 rows of 0 labels; a classifier needs both$",
+    ):
         _direct((), blank=blank)
     assert blank == []
 
@@ -283,7 +286,10 @@ def test_rows_and_panel_rescore_blank_too(tmp_path, caplog):
 
 def test_prior_shift_with_one_label_raises():
     blank: list[str] = []
-    message = rf"holdout 0 arm {PRIOR_SHIFT_ARM} trains on \d+ rows of 1 labels"
+    message = (
+        rf"holdout 0 arm {PRIOR_SHIFT_ARM} trains on \d+ rows of 1 labels;"
+        r" prior-shift's offsets need both labels$"
+    )
     with pytest.raises(EvaluationError, match=message):
         _direct((1,), name=PRIOR_SHIFT_ARM, blank=blank)
     assert blank == []
