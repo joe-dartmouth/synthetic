@@ -156,8 +156,10 @@ def arm_measures(
     """
     if len(added):
         member_d, first, second = nearest_both(train, added, frame=frame)
+        distance = summarized(first, second)
     else:
-        member_d = first = second = np.full(len(train), np.nan)
+        member_d = exposure(train, added, train=train, frame=frame)
+        distance = dict.fromkeys(DISTANCE_MEASURES, math.nan)
     nonmember_d = exposure(test, added, train=train, frame=frame)
     members, nonmembers = (
         scopes(train, cell, edges=frame.edges),
@@ -182,9 +184,7 @@ def arm_measures(
                 len(theirs),
                 int(np.isnan(ours).sum() + np.isnan(theirs).sum()),
             )
-    if not len(added):
-        return {**found, **dict.fromkeys(DISTANCE_MEASURES, math.nan)}
-    return {**found, **summarized(first, second)}
+    return {**found, **distance}
 
 
 def holdout_scores(

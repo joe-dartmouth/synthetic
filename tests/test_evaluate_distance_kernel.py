@@ -13,7 +13,7 @@ import functools
 import threading
 from collections.abc import Callable
 from pathlib import Path
-from typing import cast
+from typing import Any, cast
 
 import numpy as np
 import pandas as pd
@@ -333,20 +333,24 @@ def test_threads_share_no_scratch(monkeypatch, repeat: int):
     rows, train = _uci(45 + repeat, rows=40, train=40)
     threads, block = 4, 7
     real = distance_kernel.block_distances
-    parties = min(threads, -(-len(train) // block))
-    barrier, lock, local = (
-        threading.Barrier(parties, timeout=10),
-        threading.Lock(),
-        threading.local(),
-    )
+    lock, local = threading.Lock(), threading.local()
+    meeting: dict[str, Any] = {}
     seen: list[int] = []
+
+    def meet(data_rows: int) -> int:
+        # The row blocks come from the side the call blocks over: `nearest_from`'s rows,
+        # `nearest_two`'s training rows.
+        parties = min(threads, -(-data_rows // block))
+        meeting.update(parties=parties, barrier=threading.Barrier(parties, timeout=10))
+        seen.clear()
+        return parties
 
     def met(cols, a: int, b: int, c: int, e: int) -> np.ndarray:
         with lock:
             seen.append(threading.get_ident())
-            local.meeting = len(seen) <= parties
+            local.meeting = len(seen) <= meeting["parties"]
         if local.meeting:
-            barrier.wait()
+            meeting["barrier"].wait()
         try:
             return real(cols, a, b, c, e)
         finally:
@@ -357,14 +361,15 @@ def test_threads_share_no_scratch(monkeypatch, repeat: int):
         def gap(self, *args, _real: Callable = kind.gap) -> None:
             _real(self, *args)
             if getattr(local, "meeting", False):
-                barrier.wait()
+                meeting["barrier"].wait()
 
         monkeypatch.setattr(kind, "gap", gap)
     monkeypatch.setattr(distance_kernel, "block_distances", met)
     with running(Runtime(distance_threads=threads)):
+        parties = meet(len(rows))
         found = nearest_from(rows, train, frame=UCI_FRAME, spans_from=train, block=block)
         assert len(set(seen)) == parties
-        seen.clear()
+        parties = meet(len(train))
         pair = nearest_two(rows, train, frame=UCI_FRAME, block=block)
     assert len(set(seen)) == parties
     _same(found, oracle.nearest_from(rows, train, frame=UCI_FRAME, spans_from=train))

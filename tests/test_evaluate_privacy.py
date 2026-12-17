@@ -194,7 +194,7 @@ def test_the_second_of_the_two_nearest_is_the_second_smallest_distance(block):
 
 
 def test_two_nearest_skip_a_missing_distance_and_count_a_missing_second(monkeypatch, caplog):
-    # Each row's distances to training rows 0-2, then to training row 3, one block of 3 each.
+    # Each row's distances to training rows 0-2 in one block, then to row 3 in the next.
     planted = np.hstack(
         (np.array([[np.nan, 0.3, 0.1], [0.2, np.nan, np.nan]]), np.array([[0.05], [np.nan]]))
     )

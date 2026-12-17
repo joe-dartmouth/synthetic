@@ -16,8 +16,8 @@ against. `nearest_both` reads one training-by-added matrix for both each trainin
 added row and each added row's two nearest training rows, and `summarized` reads the second as
 `distances_and_nndr` does. The blocks and threads are `bko.evaluate.distance_kernel`'s, at the
 `distance_threads` of `bko.evaluate.runtime.RUNTIME`; `tests/test_evaluate_distance_kernel.py`
-holds every result's bytes against a frozen oracle of the kernel, at every block size and thread
-count.
+holds every result's bytes against a frozen oracle of the kernel, at each block size and thread
+count its `BLOCKS` and `THREADS` list.
 """
 
 from __future__ import annotations
@@ -119,7 +119,12 @@ def nearest_two(
         raise ValueError(f"a second-nearest distance needs two training rows, not {len(train)}")
     cols = distance_kernel.columns(frame, train, rows, train)
     _, first, second = distance_kernel.both_minima(
-        cols, len(train), len(rows), block=block, threads=RUNTIME.get().distance_threads
+        cols,
+        len(train),
+        len(rows),
+        block=block,
+        threads=RUNTIME.get().distance_threads,
+        data_minima=False,
     )
     return first, second
 

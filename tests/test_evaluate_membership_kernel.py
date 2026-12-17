@@ -2,7 +2,7 @@
 
 `tests/_distance_oracle.py` holds `match_scores` as commit cf26f5c2f does; each case's scores
 must equal it through `tobytes()` as int64, with the chunk cut to 3 records on both sides so
-small cases cross it.
+small cases cross it, through the one-hot product, the equality path and both at once.
 """
 
 from __future__ import annotations
@@ -27,6 +27,9 @@ Case = tuple[pd.DataFrame, pd.DataFrame, tuple[tuple[str, ...], ...]]
 
 UNITS: tuple[tuple[str, ...], ...] = (("a",), ("b", "c"), ("d", "e", "f", "g"))
 """A singleton, a pair and a wide joint-code group."""
+
+ONE_HOT_CODES = donor_attacks.ONE_HOT_CODES
+"""Read once, so a case's size holds while a test moves the module's value."""
 
 
 def _drawn(count: int, seed: int) -> pd.DataFrame:
@@ -66,6 +69,22 @@ def _multi_field_unit() -> Case:
     return records, added, (FIELDS,)
 
 
+def _shared_codes(count: int) -> Case:
+    # Column "h" shares `count` codes; the records add 3 values the rows lack, the rows 2 others.
+    records, added = _drawn(count + 3, 6), _drawn(count + 2, 7)
+    records["h"] = np.r_[np.arange(count), -1, -2, -3][::-1]
+    added["h"] = np.r_[np.arange(count), count, count + 1]
+    added.loc[[0, 5], "a"] = records.loc[[count + 2, 9], "a"].to_numpy()
+    return records, added, (*UNITS, ("h",), ("a", "h"))
+
+
+def _many_units() -> Case:
+    # 2049 matching singletons: a float16 count rounds 2049 to 2048.
+    names = [f"u{k}" for k in range(2049)]
+    records = pd.DataFrame(np.zeros((2, len(names)), dtype=np.int64), columns=names)
+    return records, records.iloc[:1], tuple((name,) for name in names)
+
+
 CASES: dict[str, Callable[[], Case]] = {
     "nan-codes": _nan_codes,
     "none-codes": _none_codes,
@@ -73,6 +92,9 @@ CASES: dict[str, Callable[[], Case]] = {
     **{f"records-{n}": _sized(n, 4) for n in (1, 2, 3, 4, 6, 7)},
     "no-added": _sized(5, 0),
     "no-records": _sized(0, 4),
+    "at-one-hot-codes": lambda: _shared_codes(ONE_HOT_CODES),
+    "above-one-hot-codes": lambda: _shared_codes(ONE_HOT_CODES + 1),
+    "many-units": _many_units,
 }
 
 
@@ -86,3 +108,27 @@ def test_match_scores_equal_oracle(name: str, monkeypatch):
     assert found.dtype == np.int64
     assert expected.dtype == np.int64
     assert found.tobytes() == expected.tobytes()
+
+
+@pytest.mark.parametrize("codes", [0, 10**9])
+@pytest.mark.parametrize("name", list(CASES))
+def test_one_hot_and_compare_paths_agree(name: str, codes: int, monkeypatch):
+    monkeypatch.setattr(donor_attacks, "ONE_HOT_CODES", codes)
+    monkeypatch.setattr(donor_attacks, "CHUNK", 3)
+    monkeypatch.setattr(oracle, "CHUNK", 3)
+    records, added, units = CASES[name]()
+    found = match_scores(records, added, units)
+    assert found.dtype == np.int64
+    assert found.tobytes() == oracle.match_scores(records, added, units).tobytes()
+
+
+def test_a_chunks_product_and_one_hot_block_stay_within_the_equalities_bytes():
+    # Today's chunk takes CHUNK x added x 9 bytes: int64 sums and a boolean comparison.
+    added, codes = 10, 1000
+    rows = donor_attacks.chunk_rows(added, codes, compared=False)
+    assert rows * (added + codes) * 4 <= donor_attacks.CHUNK * added * 9
+    assert (rows + 1) * (added + codes) * 4 > donor_attacks.CHUNK * added * 9
+    both = donor_attacks.chunk_rows(added, codes, compared=True)
+    assert both * ((added + codes) * 4 + added * 9) <= donor_attacks.CHUNK * added * 9
+    assert donor_attacks.chunk_rows(added, 0, compared=True) == donor_attacks.CHUNK
+    assert donor_attacks.chunk_rows(1, 10**6, compared=False) == 1

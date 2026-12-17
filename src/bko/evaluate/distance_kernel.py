@@ -18,7 +18,7 @@ its own arrays, and their results are folded in submission order, so the bytes d
 from __future__ import annotations
 
 import math
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from typing import Final
 
@@ -129,18 +129,20 @@ def row_minima(cols: Sequence[Column], n: int, m: int, *, block: int, threads: i
             np.fmin(best, np.fmin.reduce(found, axis=1), out=best)
         return best
 
-    found = _mapped(task, range(0, n, block), threads)
+    found = list(_mapped(task, range(0, n, block), threads))
     return np.concatenate(found) if found else np.empty(0)
 
 
 def both_minima(
-    cols: Sequence[Column], n: int, m: int, *, block: int, threads: int
+    cols: Sequence[Column], n: int, m: int, *, block: int, threads: int, data_minima: bool = True
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Each data row's nearest distance, and each reference row's nearest and second nearest.
 
     A missing distance is skipped; a data row with no distance reads NaN, and so does a
     reference row's first or second with none. The second is the second smallest distance,
-    equal to the first when two data rows tie.
+    equal to the first when two data rows tie. Without `data_minima`, the data rows' nearest
+    distances are not reduced and the first array is empty. Each row block's pair of minima is
+    folded in as it arrives, in block order.
 
     Raises:
         ValueError: If `block` or `threads` is below 1.
@@ -149,12 +151,13 @@ def both_minima(
 
     def task(start: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         stop = min(start + block, n)
-        best = np.full(stop - start, np.nan)
+        best = np.full(stop - start if data_minima else 0, np.nan)
         low, next_low = np.full(m, np.inf), np.full(m, np.inf)
         for at in range(0, m, block):
             end = min(at + block, m)
             found = block_distances(cols, start, stop, at, end)
-            np.fmin(best, np.fmin.reduce(found, axis=1), out=best)
+            if data_minima:
+                np.fmin(best, np.fmin.reduce(found, axis=1), out=best)
             np.copyto(found, np.inf, where=np.isnan(found))
             nearest, across = found.argmin(axis=0), np.arange(end - at)
             least = found[nearest, across]
@@ -162,12 +165,13 @@ def both_minima(
             _merged(low[at:end], next_low[at:end], least, found.min(axis=0))
         return best, low, next_low
 
-    parts = _mapped(task, range(0, n, block), threads)
     low, next_low = np.full(m, np.inf), np.full(m, np.inf)
-    for _, least, runner_up in parts:
+    bests: list[np.ndarray] = []
+    for best, least, runner_up in _mapped(task, range(0, n, block), threads):
         _merged(low, next_low, least, runner_up)
+        bests.append(best)
     low[np.isinf(low)], next_low[np.isinf(next_low)] = np.nan, np.nan
-    rows = np.concatenate([best for best, _, _ in parts]) if parts else np.empty(0)
+    rows = np.concatenate(bests) if bests else np.empty(0)
     return rows, low, next_low
 
 
@@ -179,12 +183,17 @@ def _merged(
     np.minimum(low, least, out=low)
 
 
-def _mapped[T](task: Callable[[int], T], starts: Iterable[int], threads: int) -> list[T]:
-    """`task` of each start, in order; on `threads` threads when above 1."""
+def _mapped[T](task: Callable[[int], T], starts: Iterable[int], threads: int) -> Iterator[T]:
+    """`task` of each start, yielded in order; on `threads` threads when above 1.
+
+    The pool runs at most `threads` tasks ahead of the one the caller reads, so a caller that
+    folds each result as it arrives holds `threads` results at once, not one per start.
+    """
     if threads == 1:
-        return [task(start) for start in starts]
+        yield from map(task, starts)
+        return
     with ThreadPoolExecutor(threads) as pool:
-        return list(pool.map(task, starts))
+        yield from pool.map(task, starts, buffersize=threads)
 
 
 def _check(block: int, threads: int) -> None:
