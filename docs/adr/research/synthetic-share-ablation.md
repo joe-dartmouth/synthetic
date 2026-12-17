@@ -78,12 +78,14 @@ share. Fitting each generator on the whole split keeps one fit per holdout and s
 across arms, at the cost of letting a fill carry values of the rows it replaces; membership
 inference reads that leak as memorisation of the whole training split, with no attack that singles
 out the dropped rows. Reading the margin on E6's cell keeps it on the rows its
-half-width was measured on, which an all-rows recall would not.
+half-width was measured on, which an all-rows recall would not. Scoring a one-label training set
+as undefined (Decision 6) means one arm's undefined fit no longer stops every other arm's reading,
+and stopping would not help, since fills are seeded and a rerun stops the same way.
 
 ## Consequences
 
 **Gained**: the shares 1/50 to 1/2 read on a real frame against `real`, with every privacy
-reading contrasted with `bko-direct`, at no API spend; share 1 reads under Decision 6 when a fill
+reading contrasted with `bko-direct`, at no API spend; share 1 can read under Decision 6 when a fill
 holds one label, as `tvae`'s does in [E18](../../EVIDENCE.md#e18-synthetic-share-sweep-on-the-diabetes-130-frame).
 **Accepted**: five runs fit each generator once per share and holdout, so each generator's fit on
 the whole split, TabDDPM's and CTGAN's the longest, repeats at every share (ADR
@@ -106,7 +108,8 @@ the whole split, TabDDPM's and CTGAN's the longest, repeats at every share (ADR
   `src/bko/evaluate/run_scores.py`, `src/bko/evaluate/runs_direct.py`,
   `src/bko/evaluate/named_runs.py`, `src/bko/evaluate/reference.py`,
   `src/bko/evaluate/provenance.py`, `src/bko/evaluate/run_folder.py`,
-  `src/bko/evaluate/membership.py`, `src/bko/baselines/records.py`
+  `src/bko/evaluate/membership.py`, `src/bko/evaluate/shared.py`,
+  `src/bko/evaluate/utility.py`, `src/bko/baselines/records.py`
 - Pinned by: `tests/test_datasets_share.py` (the dropped count's rounding with no floor, the
   nesting, the hash ranking, share 1 dropping every row), `tests/test_evaluate_share.py` (a share
   refused beside a removal or with no flagged cell, the test split untouched at every share, the

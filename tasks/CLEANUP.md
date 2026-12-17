@@ -192,13 +192,15 @@ links to where its blocker is tracked.
 
 - **`cleanup:evaluate/compare-refuses-blank-training`: `compare` and `accuracy` refuse a run
   with an arm whose training set was undefined at a holdout.** `criteria.py:178-181` raises
-  `an interval needs 2 or more finite contrasts` when a blank holdout leaves too few contrasts,
-  and `accuracy.py` raises on a NaN recall. A one-label training set now scores blank and the run
-  goes on, so either reading of such a run stops instead of counting the blank holdout. Deferred
-  because E18 reads through `paired` and `means`, which count it.
+  `an interval needs 2 or more finite contrasts` when any contrast is not finite, so one blank
+  holdout stops it however many finite contrasts remain, and `accuracy.py` raises on a NaN recall.
+  A one-label training set scores blank and the run goes on, so either reading of such a run stops
+  instead of reading it. Deferred because E18 reads through `paired`, which skips a pair with a
+  non-finite value and so excludes the blank holdout (`paired.py:157-158`), and `means`, which
+  counts it as blank.
 
-  **What discharges it:** `compare` and `accuracy` count a blank holdout, or their docs state the
-  refusal, with a test.
+  **What discharges it:** `compare` and `accuracy` exclude a blank holdout from the contrasts they
+  read, as `paired` does, or their docs state the refusal, with a test.
 
   **Trigger:** the first run with an undefined training read by either.
 
