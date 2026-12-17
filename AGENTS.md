@@ -84,7 +84,7 @@ import it (ADR `tooling/agent-config-single-home`).
   store every fill in a sha-verified `rows.jsonl`, reading a kept fill from the folder's
   `fills.jsonl` in place of fitting again. It makes no API call
   ([`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md#evaluation) holds the guarded command).
-- `mkdir runs/<run-id>-panel && test ! -e runs/<run-id>-panel/scores.csv && env VECLIB_MAXIMUM_THREADS=1 OMP_NUM_THREADS=1 uv run --no-sync python -m bko.evaluate panel <run> --folder runs/<run-id> --rows runs/<run-id>-rows/rows.jsonl [--distance-threads N] > runs/<run-id>-panel/scores.csv 2> runs/<run-id>-panel/scores.log </dev/null`:
+- `mkdir runs/<run-id>-panel && test ! -e runs/<run-id>-panel/scores.csv && env VECLIB_MAXIMUM_THREADS=1 OMP_NUM_THREADS=1 uv run --no-sync python -m bko.evaluate panel <run> --folder runs/<run-id> --rows runs/<run-id>-rows/rows.jsonl [--distance-threads N] [--forest-threads N] > runs/<run-id>-panel/scores.csv 2> runs/<run-id>-panel/scores.log </dev/null`:
   score a run's stored fills under the classifier panel, a random forest, extra trees, a
   multilayer perceptron and naive Bayes beside the regression and the boosting model, with their
   calibration and no verdict, after `rows` has written the store. A run `panel.EXTRA` names

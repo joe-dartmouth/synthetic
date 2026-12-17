@@ -187,7 +187,7 @@ def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
     reading.add_argument(
         "--data-dir", type=Path, default=None, help="the data root; default: the repository's"
     )
-    runtime.add_arguments(reading, "distance_threads")
+    runtime.add_arguments(reading, "distance_threads", "forest_threads")
     reading.add_argument(
         "--fits",
         type=Path,

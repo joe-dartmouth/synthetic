@@ -127,10 +127,11 @@ def paneled(
     experiment: Experiment,
     arms: Mapping[str, Runner],
     models: Mapping[Model, Factory] = FAST_PANEL,
+    flags: tuple[str, ...] = (),
 ) -> tuple[int, str]:
-    """Run `panel` over `folder` and `store`; return its exit code and stdout."""
+    """Run `panel` over `folder` and `store` with `flags`; return its exit code and stdout."""
     argv = ["panel", "--folder", str(folder), "--rows", str(store)]
-    argv += ["--data-dir", str(tmp_path / "data")]
+    argv += ["--data-dir", str(tmp_path / "data"), *flags]
     ctx = dataclasses.replace(rescorer(experiment=experiment, arms=arms), panel=models)
     out = io.StringIO()
     code = main(argv, context=ctx, out=out)

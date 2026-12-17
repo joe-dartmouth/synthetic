@@ -29,9 +29,12 @@ class Runtime:
 
     Attributes:
         distance_threads: The threads the record-distance kernel runs its row blocks on.
+        forest_threads: The joblib threads the panel's random forest and extra trees fit on;
+            each predicts on one.
     """
 
     distance_threads: int = 1
+    forest_threads: int = 1
 
 
 DEFAULTS: Final = Runtime()
@@ -43,6 +46,9 @@ RUNTIME: Final[ContextVar[Runtime]] = ContextVar("RUNTIME", default=DEFAULTS)
 _HELP: Final = {
     "distance_threads": (
         f"the threads the record-distance kernel runs on; default: {DEFAULTS.distance_threads}"
+    ),
+    "forest_threads": (
+        f"the threads the panel's forests fit on; default: {DEFAULTS.forest_threads}"
     ),
 }
 
@@ -98,5 +104,14 @@ def running(runtime: Runtime) -> Generator[None]:
 
 
 def log_runtime() -> None:
-    """Log the settings in effect: `runtime distance_threads=%d block=%d`, at INFO."""
-    logger.info("runtime distance_threads=%d block=%d", RUNTIME.get().distance_threads, BLOCK)
+    """Log the settings in effect at INFO.
+
+    The line is `runtime distance_threads=%d block=%d forest_threads=%d`.
+    """
+    settings = RUNTIME.get()
+    logger.info(
+        "runtime distance_threads=%d block=%d forest_threads=%d",
+        settings.distance_threads,
+        BLOCK,
+        settings.forest_threads,
+    )

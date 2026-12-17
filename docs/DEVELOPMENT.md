@@ -765,7 +765,7 @@ the calibration measures, how each arm's fills are answered and the thread limit
 call and regenerates no rows. `rows` runs first, as its stage 1 and the self-check at the commit
 that reads. `<run-id>` and `<run>` are the folder and named run read:
 
-    mkdir runs/<run-id>-panel && test ! -e runs/<run-id>-panel/scores.csv && env VECLIB_MAXIMUM_THREADS=1 OMP_NUM_THREADS=1 uv run --no-sync python -m bko.evaluate panel <run> --folder runs/<run-id> --rows runs/<run-id>-rows/rows.jsonl [--distance-threads N] > runs/<run-id>-panel/scores.csv 2> runs/<run-id>-panel/scores.log </dev/null
+    mkdir runs/<run-id>-panel && test ! -e runs/<run-id>-panel/scores.csv && env VECLIB_MAXIMUM_THREADS=1 OMP_NUM_THREADS=1 uv run --no-sync python -m bko.evaluate panel <run> --folder runs/<run-id> --rows runs/<run-id>-rows/rows.jsonl [--distance-threads N] [--forest-threads N] > runs/<run-id>-panel/scores.csv 2> runs/<run-id>-panel/scores.log </dev/null
 
 It runs `rows`' identity checks and the strict check 7, with the keys ADR
 [`research/shared-test-split-reading`](adr/research/shared-test-split-reading.md) lets `panel`
@@ -781,10 +781,12 @@ and holds the machine awake as `score --fits` does, and writes one fits line per
 (ADR [`research/modern-comparators`](adr/research/modern-comparators.md)). `--fits` is refused,
 exit 2, for a run without such a model, and its absence for one with it:
 
-    mkdir runs/<run-id>-panel && test ! -e runs/<run-id>-panel/scores.csv && env VECLIB_MAXIMUM_THREADS=1 OMP_NUM_THREADS=1 uv run --no-sync python -m bko.evaluate panel <run> --folder runs/<run-id> --rows runs/<run-id>-rows/rows.jsonl --fits runs/<run-id>-panel/fits.jsonl [--distance-threads N] > runs/<run-id>-panel/scores.csv 2> runs/<run-id>-panel/scores.log </dev/null
+    mkdir runs/<run-id>-panel && test ! -e runs/<run-id>-panel/scores.csv && env VECLIB_MAXIMUM_THREADS=1 OMP_NUM_THREADS=1 uv run --no-sync python -m bko.evaluate panel <run> --folder runs/<run-id> --rows runs/<run-id>-rows/rows.jsonl --fits runs/<run-id>-panel/fits.jsonl [--distance-threads N] [--forest-threads N] > runs/<run-id>-panel/scores.csv 2> runs/<run-id>-panel/scores.log </dev/null
 
-Exit codes are `rows`'. A
-run succeeded when it exits 0 and its log's last line is `panel done`; its `scores` line reads
+`--forest-threads`, `panel`'s alone, sets the threads the forests fit on, default
+`bko.evaluate.runtime.Runtime`'s, and leaves the CSV's bytes unchanged (ADR
+[`research/classifier-panel`](adr/research/classifier-panel.md) holds why). Exit codes are
+`rows`'. A run succeeded when it exits 0 and its log's last line is `panel done`; its `scores` line reads
 `matches_folder=false`, since its CSV holds rows the folder's lacks. A refused run leaves the
 redirect's `scores.csv`, empty or partial, which the `test ! -e` guard then refuses: rerun into a
 new folder.
@@ -1183,9 +1185,10 @@ start or the supervisor cannot run.
   `versions` line (the checkout's commit and whether its tree is dirty, `unknown` when a git
   command cannot start, times out or fails, after a `versions commit unknown:` warning naming the
   command and why, then Python, the platform, the evaluation stack, the SDK and the ontology parser), then a `runtime` line,
-  `runtime distance_threads=%d block=%d` (the threads of the distance kernel and its row block;
-  a command uses the defaults of `bko.evaluate.runtime.Runtime` unless given a number, `--help`
-  lists each flag, and `merge` does not compare the line), with `--resume`
+  `runtime distance_threads=%d block=%d forest_threads=%d` (the threads of the distance kernel,
+  its row block and the panel's forest fits; a command uses the defaults of
+  `bko.evaluate.runtime.Runtime` unless given a number, `--help` lists each flag, and `merge` does
+  not compare the line), with `--resume`
   a `resume` line (`log=`, `sha256=`, `answered=`, `dropped=`, `carried_usd=`) before any call,
   and for a resumed ceiling or projection stop a
   `resume ceiling=%.2f inherited=true` line after it for a resume under the raised ceiling its

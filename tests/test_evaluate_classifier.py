@@ -4,13 +4,17 @@ boosting model that no seed or thread count moves."""
 from __future__ import annotations
 
 import logging
+import os
 import warnings
 
 import numpy as np
 import pandas as pd
 import pytest
 from sklearn.base import BaseEstimator, ClassifierMixin
+from sklearn.ensemble import ExtraTreesClassifier, RandomForestClassifier
+from sklearn.ensemble._forest import ForestClassifier
 from sklearn.exceptions import ConvergenceWarning
+from sklearn.pipeline import Pipeline
 from threadpoolctl import threadpool_info, threadpool_limits
 
 from bko.baselines.methods import augment
@@ -35,6 +39,7 @@ from bko.evaluate.classifier import (
 from bko.evaluate.context import Context
 from bko.evaluate.errors import EvaluationError
 from bko.evaluate.run import _fitted
+from bko.evaluate.runtime import Runtime, running
 from tests._baselines_fixtures import UNBALANCED_TEXT
 from tests._evaluate_fixtures import FAST_METHODS, FLAGGED, GRADED, Spy
 
@@ -521,3 +526,107 @@ def test_a_constant_column_bins_and_scores():
     probability = _panel(Model.NB, constant)
     assert probability.between(0, 1).all()
     assert probability.notna().all()
+
+
+class _Recording(ForestClassifier):
+    """A forest mixin that records its `n_jobs` at each fit and each prediction."""
+
+    def fit(self, features, labels, sample_weight=None):
+        self.fit_jobs_ = [*getattr(self, "fit_jobs_", []), self.n_jobs]
+        return super().fit(features, labels, sample_weight=sample_weight)
+
+    def predict_proba(self, *args, **kwargs):
+        self.predict_jobs_ = [*getattr(self, "predict_jobs_", []), self.n_jobs]
+        return super().predict_proba(*args, **kwargs)
+
+
+class _RecordingRF(_Recording, RandomForestClassifier):
+    """A random forest that records its `n_jobs` at each fit and each prediction."""
+
+
+class _RecordingET(_Recording, ExtraTreesClassifier):
+    """Extra trees that record their `n_jobs` at each fit and each prediction."""
+
+
+FORESTS = {Model.RF: (build_rf, _RecordingRF), Model.ET: (build_et, _RecordingET)}
+"""Each forest's builder and its recording subclass."""
+
+
+@pytest.mark.parametrize("model", list(FORESTS), ids=str)
+def test_fit_sees_the_count_and_predict_runs_at_n_jobs_1(model):
+    builder, recording = FORESTS[model]
+    spy = recording(**builder(UCI_FRAME).named_steps["model"].get_params())
+
+    def factory(frame):
+        pipeline = builder(frame)
+        pipeline.set_params(model=spy)
+        return pipeline
+
+    with running(Runtime(forest_threads=3)):
+        probabilities(
+            TRAIN.assign(sample_weight=1.0), GRADED, factory=factory, frame=UCI_FRAME, model=model
+        )
+    assert spy.n_jobs == 1
+    assert spy.fit_jobs_ == [3]
+    assert spy.predict_jobs_ == [1]
+
+
+def _awkward(weighted: bool):
+    """A training set with few positives, NaN in measured columns and duplicate rows whose labels
+    conflict, and a test set with NaN of its own; `weighted` gives the training set the
+    `class-weight` arm's weights, and unit weights otherwise."""
+    label = UCI_FRAME.label
+    training = pd.concat([TRAIN[TRAIN[label] == 0], TRAIN[TRAIN[label] == 1].head(6)])
+    training.loc[training.index[::4], "chol"] = np.nan
+    training.loc[training.index[1::5], "thalach"] = np.nan
+    twins = training.head(8).assign(**{label: 1 - training.head(8)[label]})
+    training = pd.concat([training, twins, training.head(8)], ignore_index=True)
+    test = GRADED.copy()
+    test.loc[test.index[::3], "chol"] = np.nan
+    if not weighted:
+        return training.assign(sample_weight=1.0), test
+    baseline = augment(training, Method.CLASS_WEIGHT, Request(frame=UCI_FRAME))
+    return training.assign(sample_weight=baseline.weights), test
+
+
+@pytest.mark.parametrize("weighted", [False, True], ids=["unit", "class-weight"])
+@pytest.mark.parametrize("model", list(FORESTS), ids=str)
+def test_forest_probabilities_byte_equal_at_1_2_and_more_than_cores(model, weighted):
+    training, test = _awkward(weighted)
+
+    def scored(threads):
+        with running(Runtime(forest_threads=threads)):
+            return probabilities(
+                training, test, factory=PANEL[model], frame=UCI_FRAME, model=model
+            ).to_numpy()
+
+    one = scored(1).tobytes()
+    for threads in (2, (os.cpu_count() or 1) + 4):
+        assert all(scored(threads).tobytes() == one for _ in range(5)), (
+            f"{model} at {threads} fit threads differs from 1"
+        )
+
+
+class _ParamsSpy(Pipeline):
+    """A pipeline that records every `set_params` call made on it."""
+
+    def set_params(self, **params):
+        self.calls_ = [*getattr(self, "calls_", []), params]
+        return super().set_params(**params)
+
+
+@pytest.mark.parametrize("model", [m for m in PANEL if m not in FORESTS], ids=str)
+def test_other_models_never_see_the_count(model):
+    built: list[_ParamsSpy] = []
+
+    def factory(frame):
+        built.append(_ParamsSpy(PANEL[model](frame).steps))
+        return built[-1]
+
+    with running(Runtime(forest_threads=3)):
+        probabilities(
+            TRAIN.assign(sample_weight=1.0), GRADED, factory=factory, frame=UCI_FRAME, model=model
+        )
+    assert getattr(built[0], "calls_", []) == []
+    fitted = built[0].named_steps["model"].get_params()
+    assert fitted == PANEL[model](UCI_FRAME).named_steps["model"].get_params()
