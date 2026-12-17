@@ -25,17 +25,20 @@ unit's `milestone` is `direct-method-research`, the
    at one commit. The units block no unit; the GPU fits of
    [`paper-baselines-results`](paper-baselines-results.md) start without them. Each unit's
    Validation before a run says what a big run waits for once it lands.
-2. The composite chain:
+2. E18's share 1: [`evaluate-share-one-undefined`](evaluate-share-one-undefined.md) is ready,
+   then [`evaluate-share-one-results`](evaluate-share-one-results.md) runs share 1 at a commit
+   with the runtime units landed. They block no unit.
+3. The composite chain:
    [`evaluate-composite-dev-results`](evaluate-composite-dev-results.md) is ready, with
    [E21](../docs/EVIDENCE.md#e21-share-based-quota-sweep-on-the-diabetes-130-removal)'s
    supported rule recorded.
-3. The comparators: [`paper-baselines-results`](paper-baselines-results.md) is ready, with
+4. The comparators: [`paper-baselines-results`](paper-baselines-results.md) is ready, with
    [E19](../docs/EVIDENCE.md#e19-matched-knowledge-controls-on-the-diabetes-130-removal)'s
    decision recorded, and runs the comparators' registered runs, B5's slice `a` of `empty` and
    `synthea` alone; `evaluate-confirmatory-registration` waits for it and the composite chain.
    [`paper-baselines-llm-rest`](paper-baselines-llm-rest.md) runs the rest of B5 after it and
    blocks no unit.
-4. [`paper-novelty`](paper-novelty.md) is ready.
+5. [`paper-novelty`](paper-novelty.md) is ready.
 
 Landing-order constraints that are not dependencies:
 
@@ -81,6 +84,8 @@ Landing-order constraints that are not dependencies:
 |---|---|---|---|
 | [`slm-lora-results`](slm-lora-results.md) | blocked | evaluate-composite-dev-results | direct-method-research |
 | [`paper-baselines-llm-rest`](paper-baselines-llm-rest.md) | blocked | paper-baselines-results | direct-method-research |
+| [`evaluate-share-one-undefined`](evaluate-share-one-undefined.md) | ready | -- | direct-method-research |
+| [`evaluate-share-one-results`](evaluate-share-one-results.md) | blocked | evaluate-share-one-undefined | direct-method-research |
 
 ### Paper readiness
 
@@ -119,6 +124,7 @@ flowchart LR
     u30 --> u31[evaluate-confirmatory-results]
     u31 --> u42[evaluate-crc-acs-results]
     u29 --> u36[slm-lora-results]
+    s1[evaluate-share-one-undefined] --> s2[evaluate-share-one-results]
 ```
 
 ## What every unit relies on
