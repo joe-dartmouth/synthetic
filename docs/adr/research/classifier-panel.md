@@ -34,7 +34,7 @@ planning. E7's recorded run supersedes them.
 * **Must make no API call and regenerate no rows**, reading each arm's fills from the store that
   `rows` writes (ADR [`research/rebuilt-rows-store`](rebuilt-rows-store.md)).
 * **Must take each arm's weights**, since `class-weight` reaches the model through them.
-* **Must be deterministic at any fit thread count**, so a rerun of the reading reproduces it.
+* **Must be deterministic at any forest fit thread count**, so a rerun of the reading reproduces it.
 * **Should read calibration beside ranking**, since the literature's harm from rebalancing is a
   calibration harm.
 
@@ -47,9 +47,12 @@ command, reported with no verdict.
 - **The models** (`bko.evaluate.classifier.PANEL`, each value of `Model` suffixing its measure
   names as `hgb` does):
   - `rf`: `RandomForestClassifier(n_estimators=500, criterion="gini", max_features="sqrt",
-    min_samples_leaf=1, bootstrap=True, class_weight=None, n_jobs=1, random_state=0)`.
+    min_samples_leaf=1, bootstrap=True, class_weight=None, n_jobs=1, random_state=0)` (`n_jobs=1`
+    is the builder's value; `probabilities` fits on `--forest-threads` and predicts at
+    `n_jobs=1`).
   - `et`: `ExtraTreesClassifier(n_estimators=500, max_features="sqrt", min_samples_leaf=1,
-    bootstrap=False, class_weight=None, n_jobs=1, random_state=0)`.
+    bootstrap=False, class_weight=None, n_jobs=1, random_state=0)` (the builder's value, as for
+    `rf`).
   - `mlp`: `MLPClassifier(hidden_layer_sizes=(100,), activation="relu", solver="adam",
     alpha=1e-4, batch_size=200, learning_rate_init=1e-3, early_stopping=False, max_iter=15,
     n_iter_no_change=15, tol=0.0, random_state=0)`.
@@ -155,8 +158,9 @@ the fit as its own setting, `--forest-threads`.
 
 **Gained**: E6's arms are read under six models with calibration, from the store, with no API call
 and no regeneration, and every recorded run still replays byte for byte.
-**Accepted**: the panel's forests take most of its compute at one fit thread, and `--forest-threads` spreads it; its scores hold one seed per model; a folder whose `rows` stage has not run, or whose
-rescore no longer reproduces it, cannot be read.
+**Accepted**: the panel's forests take most of its compute at one fit thread, and
+`--forest-threads` spreads it; its scores hold one seed per model; a folder whose `rows` stage has
+not run, or whose rescore no longer reproduces it, cannot be read.
 
 ## Ruled Out
 
@@ -170,12 +174,13 @@ rescore no longer reproduces it, cannot be read.
 | A support vector classifier | Its probabilities need an internal cross-validated Platt fit, and its kernel fit grows faster than linearly in 54,177 training rows | 2026-11-05 |
 | Judging a criterion on any panel model | E1's criteria judge the regression; a seeded model's verdict would depend on its seed | 2026-11-05 |
 | Adding the panel to `score`'s default models | Every recorded run's scores would change | 2026-11-05 |
-| Forests fitted at `n_jobs=1` | Most of a panel arm's model time, and the fitted trees and the `n_jobs=1` predictions are byte-equal at any fit thread count | 2026-12-17 |
 | `tabpfn` in the default panel | A GPU-only model fails every `panel` reading on this project's Mac, and its checkpoint's licence is personal to its licensee | 2026-12-14 |
+| Forests fitted at `n_jobs=1` | Most of a panel arm's model time, and the fitted trees and the `n_jobs=1` predictions are byte-equal at any fit thread count | 2026-12-17 |
 
 ## Enforcement
 
-- Owner: `src/bko/evaluate/classifier.py` (the models, `PANEL`, `BENCH_MODELS`, `FIXED_EPOCHS`),
+- Owner: `src/bko/evaluate/classifier.py` (the models, `PANEL`, `BENCH_MODELS`, `FIXED_EPOCHS`,
+  `FORESTS`), `src/bko/evaluate/runtime.py` (`forest_threads` and `--forest-threads`),
   `src/bko/evaluate/bench_classifier.py` (`tabpfn`'s child process), `src/bko/evaluate/utility.py`
   (the calibration measures), `src/bko/evaluate/panel.py` (the command, `StoredBaseline`, the keys
   it admits and `EXTRA`), `src/bko/evaluate/run_folder.py` (check 2's `models=` prefix rule,
@@ -184,7 +189,8 @@ rescore no longer reproduces it, cannot be read.
   contrasts)
 - Pinned by: `tests/test_evaluate_classifier.py`, `tests/test_evaluate_utility.py`,
   `tests/test_evaluate_panel.py`, `tests/test_evaluate_compare.py`,
-  `tests/test_evaluate_bench_classifier.py`
+  `tests/test_evaluate_bench_classifier.py`, `tests/test_evaluate_panel_forests.py`,
+  `tests/test_evaluate_runtime.py`
 
 ## Reversal Conditions
 
