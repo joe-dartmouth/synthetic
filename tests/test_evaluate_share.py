@@ -339,19 +339,17 @@ def test_an_arm_short_of_a_cells_count_scores_its_partial_fill(monkeypatch, capl
     assert 'params={"short": {"<45/female/0": 5}}' in caplog.text
 
 
-@pytest.mark.parametrize(("labels", "held"), [((), 0), ((1,), 1)])
-def test_a_share_1_fill_of_fewer_than_two_labels_names_its_holdout_and_arm(
-    labels, held, monkeypatch
-):
+def test_an_empty_share_1_fill_names_its_holdout_and_arm(monkeypatch):
+    # A fill of one label scores its arm undefined (`tests/test_evaluate_share_undefined.py`).
     experiment = dataclasses.replace(SCORED, synthetic_share=Fraction(1))
     full = FAST_ARMS["smote"]
 
-    def thin(train: pd.DataFrame, request: Request) -> Baseline:
-        added = full(train, request).added
-        return Baseline(added.loc[added[TOY.label].isin(labels)], full(train, request).weights, {})
+    def empty(train: pd.DataFrame, request: Request) -> Baseline:
+        filled = full(train, request)
+        return Baseline(filled.added.iloc[:0], filled.weights, {})
 
-    arms = {"smote": thin, "label-bootstrap": FAST_ARMS["label-bootstrap"]}
-    message = rf"holdout 0 arm smote trains on \d+ rows of {held} labels"
+    arms = {"smote": empty, "label-bootstrap": FAST_ARMS["label-bootstrap"]}
+    message = r"holdout 0 arm smote trains on 0 rows of 0 labels"
     with pytest.raises(EvaluationError, match=message):
         _trainings(experiment, monkeypatch, arms)
 

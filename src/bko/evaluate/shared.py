@@ -71,6 +71,7 @@ from bko.evaluate.run_folder import (
     fields,
     fill_key,
 )
+from bko.evaluate.run_scores import tally_trainings
 from bko.evaluate.scores import Measure, Score, Source, render
 from bko.ontology.schema import FieldMapping
 from bko.validate.checks import validate
@@ -383,9 +384,14 @@ def rescore(  # ruff: ignore[too-many-arguments]  (panel's two keywords beside t
     _admit(folder, others, run=run, experiment=experiment)
     frame = data.frame
     names = [m.value for m in models]
-    current = experiment_line(run, experiment, names, frame=frame.name)
     check_folders(
-        folder, others, run=run, current=current, data=data, uci=uci, extend_models=extend_models
+        folder,
+        others,
+        run=run,
+        current=experiment_line(run, experiment, names, frame=frame.name),
+        data=data,
+        uci=uci,
+        extend_models=extend_models,
     )
     require_cells(experiment, frame)
     stored = {name: StoredArm(name, folder) for name in experiment.arms if name in BKO}
@@ -394,6 +400,7 @@ def rescore(  # ruff: ignore[too-many-arguments]  (panel's two keywords beside t
     drains = {name: arm.drain for name, arm in stored.items()}
     log_experiment(run, experiment, names, frame=frame.name)
     scores: list[Score] = []
+    blank: Counter[str] = Counter()
     total = len(experiment.holdout_seeds)
     for done, seed in enumerate(experiment.holdout_seeds, start=1):
         started = time.perf_counter()
@@ -428,8 +435,10 @@ def rescore(  # ruff: ignore[too-many-arguments]  (panel's two keywords beside t
         if after is not None:
             after(seed, logged, scored)
         scores += scored
+        blank.update(logged.blank)
         elapsed = time.perf_counter() - started
         logger.info("holdout=%d done=%d/%d seconds=%.1f", seed, done, total, elapsed)
+    tally_trainings(blank, total)
     text = render(scores)
     _log_scores(text, folder)
     return text

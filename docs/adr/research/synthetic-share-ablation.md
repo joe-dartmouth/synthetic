@@ -49,8 +49,9 @@ the arm that cannot fill a cell and the recall the margin reads all need a rule.
 5. **The training set.** The classifier trains on the kept rows plus the fill. `real` adds the
    dropped rows back, so it trains on the whole split at every share. The test split is untouched.
 6. **A short arm.** An arm short of a cell's count scores the partial fill, and its `rows` measure
-   shows the realised count. A fill that leaves the training set empty or of one label, as a short
-   fill at share 1 may, stops the run with an error naming the holdout and the arm.
+   shows the realised count. A fill that leaves the training set of one label, as a short
+   fill at share 1 may, scores that arm's classifier measures as undefined at that holdout, with the
+   WARNING, and the run goes on; an empty training set stops the run.
 7. **The recall the margin reads.** Recall on E6's cell, flagged by name
    (`Experiment.flagged_cell`), the same test rows the margin was calibrated on. All-rows recall
    is reported beside it with no margin. Since the run names its flagged cell, it also writes
@@ -77,12 +78,14 @@ share. Fitting each generator on the whole split keeps one fit per holdout and s
 across arms, at the cost of letting a fill carry values of the rows it replaces; membership
 inference reads that leak as memorisation of the whole training split, with no attack that singles
 out the dropped rows. Reading the margin on E6's cell keeps it on the rows its
-half-width was measured on, which an all-rows recall would not.
+half-width was measured on, which an all-rows recall would not. Scoring a one-label training set
+as undefined (Decision 6) means one arm's undefined fit no longer stops every other arm's reading,
+and stopping would not help, since fills are seeded and a rerun stops the same way.
 
 ## Consequences
 
 **Gained**: the shares 1/50 to 1/2 read on a real frame against `real`, with every privacy
-reading contrasted with `bko-direct`, at no API spend; share 1 stops under Decision 6 when a fill
+reading contrasted with `bko-direct`, at no API spend; share 1 can read under Decision 6 when a fill
 holds one label, as `tvae`'s does in [E18](../../EVIDENCE.md#e18-synthetic-share-sweep-on-the-diabetes-130-frame).
 **Accepted**: five runs fit each generator once per share and holdout, so each generator's fit on
 the whole split, TabDDPM's and CTGAN's the longest, repeats at every share (ADR
@@ -96,6 +99,7 @@ the whole split, TabDDPM's and CTGAN's the longest, repeats at every share (ADR
 | `kept_count`'s floor of two rows per cell | At share 1 it would keep real rows | 2026-11-25 |
 | The LoRA classifier at each share | ADR [`research/slm-comparison-design`](slm-comparison-design.md) rules E18's mixes out of E11 (its Decision 8 and Ruled Out) | 2026-11-25 |
 | A replica request, which stops the run on a shortfall | An arm that cannot fill a cell would stop every share; a gap request scores its partial fill | 2026-11-25 |
+| Stopping the run on a one-label training set | One arm's undefined fit stopped every other arm's reading; fills are seeded, so a rerun stops the same way | 2026-12-17 |
 
 ## Enforcement
 
@@ -104,14 +108,18 @@ the whole split, TabDDPM's and CTGAN's the longest, repeats at every share (ADR
   `src/bko/evaluate/run_scores.py`, `src/bko/evaluate/runs_direct.py`,
   `src/bko/evaluate/named_runs.py`, `src/bko/evaluate/reference.py`,
   `src/bko/evaluate/provenance.py`, `src/bko/evaluate/run_folder.py`,
-  `src/bko/evaluate/membership.py`, `src/bko/baselines/records.py`
+  `src/bko/evaluate/membership.py`, `src/bko/evaluate/shared.py`,
+  `src/bko/evaluate/utility.py`, `src/bko/baselines/records.py`
 - Pinned by: `tests/test_datasets_share.py` (the dropped count's rounding with no floor, the
   nesting, the hash ranking, share 1 dropping every row), `tests/test_evaluate_share.py` (a share
   refused beside a removal or with no flagged cell, the test split untouched at every share, the
   request's quota, the training size at every share, `real` on the whole split, a partial fill,
-  a fill of fewer than two labels at share 1, `prior-shift`, `class-weight`, `bko-tree` and
-  replica arms refused,
-  the `experiment` line's key and its assumed value), `tests/test_evaluate_share_runs.py` (the
+  an empty fill at share 1 stopping the run
+  (`test_an_empty_share_1_fill_names_its_holdout_and_arm`), `prior-shift`, `class-weight`,
+  `bko-tree` and replica arms refused, the `experiment` line's key and its assumed value),
+  `tests/test_evaluate_share_undefined.py` (a one-label training set's blank arm under a fit's
+  keys, its added rows and both WARNINGs, in `score`, `rows` and `panel`, and a both-labels run's
+  bytes), `tests/test_evaluate_share_runs.py` (the
   shares, the arms, no paid arm, each run's slices, the reference arm and cell),
   `tests/test_evaluate_share_readers.py` (`rows`, `panel`, `shared`, `merge`, `trace`, `privacy`
   and `contradictions` on a share run's folder), `tests/test_named_runs_slices.py` (each run's ten
@@ -123,7 +131,9 @@ the whole split, TabDDPM's and CTGAN's the longest, repeats at every share (ADR
 
 **A share key joins the scores**: one run could then hold every share. **An arm cannot fit on the
 whole split at a share**: each generator would fit on the kept rows instead, and membership
-inference would read only the kept rows as members.
+inference would read only the kept rows as members. **`paired` on a share run reads fewer than two
+holdouts for `bko-direct` against `real`**: an undefined training would then leave too few
+contrasts to read.
 
 ## Related
 

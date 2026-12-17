@@ -1,8 +1,8 @@
 ---
 id: evaluate-share-one-results
 title: Run and record E18's share 1
-status: blocked
-depends_on: evaluate-share-one-undefined
+status: ready
+depends_on: --
 blocks: --
 parallel_safe: true
 milestone: direct-method-research
@@ -20,9 +20,8 @@ The set's graph is [`direct-index.md`](direct-index.md).
 to 1/2 and records share 1 as stopped under ADR
 [`research/synthetic-share-ablation`](../docs/adr/research/synthetic-share-ablation.md)
 Decision 6. Share 1 is the sweep's end point, every training row synthetic, so its reading says
-whether `bko-direct` stays non-inferior to `real` with no real row beside it. Once
-[`evaluate-share-one-undefined`](evaluate-share-one-undefined.md) lands, a one-label fill blanks
-its arm at that holdout and the run goes on.
+whether `bko-direct` stays non-inferior to `real` with no real row beside it. A one-label
+fill blanks its arm at that holdout and the run goes on.
 
 Nothing of the stopped runs is reused. Their folders hold an empty `scores.csv` each, and only
 `e18-alla`'s holds a `fills.jsonl`, for one holdout of 100; `score` writes its CSV when a slice

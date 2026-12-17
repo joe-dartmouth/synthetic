@@ -66,6 +66,7 @@ from bko.evaluate.run_scores import (
     _rows,
     _scoped,  # ruff: ignore[unused-import]  (re-exported)
     _suffixed,  # ruff: ignore[unused-import]  (re-exported)
+    tally_trainings,
     value_shares,
 )
 from bko.evaluate.scores import HELD_OUT_ARM, Measure, Scope, Score, Source
@@ -145,6 +146,7 @@ def run(  # ruff: ignore[too-many-arguments]  (the per-holdout hooks beside the 
         msg = f"no runner for arms {missing}"
         raise EvaluationError(msg)
     scores: list[Score] = []
+    blank: Counter[str] = Counter()
     total = len(experiment.holdout_seeds)
     for done, seed in enumerate(experiment.holdout_seeds, start=1):
         started = time.perf_counter()
@@ -161,12 +163,14 @@ def run(  # ruff: ignore[too-many-arguments]  (the per-holdout hooks beside the 
             rows=rows,
             source_name=source_name,
         )
+        blank.update(logged.blank)
         elapsed = time.perf_counter() - started
         logger.info("holdout=%d done=%d/%d seconds=%.1f", seed, done, total, elapsed)
         if after is not None:
             after(seed, logged)
         if on_holdout is not None:
             on_holdout()
+    tally_trainings(blank, total)
     _tally_undefined(scores, total)
     return scores
 
@@ -235,7 +239,7 @@ def score_holdout(  # ruff: ignore[too-many-arguments]  (the data's rows and nam
     ablated = ready.ablated
     train, test, seed = ablated.train, ablated.test, ablated.seed
     logged = Logged() if logged is None else logged
-    logged.split, logged.fills = split_line(ablated), []
+    logged.split, logged.fills, logged.blank = split_line(ablated), [], []
     logger.info("%s", logged.split)
     gap = gap_request(train, experiment, seed=seed, frame=frame, rows=rows, source_name=source_name)
     _log_quota(seed, gap)
@@ -320,6 +324,7 @@ def score_holdout(  # ruff: ignore[too-many-arguments]  (the data's rows and nam
             kept=ready.kept,
             share_error=removed,
             roc=experiment.flagged_cell is not None,
+            blank=logged.blank,
         )
         if name in replicas:
             scores += _replica_scores(

@@ -1058,7 +1058,10 @@ start or the supervisor cannot run.
   short replica still refuses (ADR
   [`research/e1-evaluation-protocol`](adr/research/e1-evaluation-protocol.md)). A replica holding rows of fewer
   than two labels, or none, scores its classifier measures undefined, a replica of no rows its
-  fidelity too, and the run goes on. It writes one row per holdout, arm, source, measure
+  fidelity too, and the run goes on; so does an arm whose training set, the kept rows plus the
+  fill, holds one label, which scores that arm's classifier measures undefined at that holdout,
+  while an empty training set stops the run, as does a one-label training set of `prior-shift`,
+  whose offsets need both labels. It writes one row per holdout, arm, source, measure
   and scope to stdout as CSV; a measure a scope cannot define is empty. Each BKO arm reads the
   split's training rows' gaps under its definition (a CLLM arm reads none and shows training
   records instead, ADR [`research/cllm-arm-design`](adr/research/cllm-arm-design.md)), asks the API for each requested cell's
@@ -1296,8 +1299,12 @@ start or the supervisor cannot run.
   converged=true|false` line per perceptron fold fit of that arm, folds counted from 0, an
   `undefined holdout=%d arm=%s rows=%d labels=%d held=%s` WARNING for each replica of
   fewer than two labels (`held=` the labels it holds, or `none`), whose classifier measures score
-  undefined, as its fidelity does for a replica of fewer than two rows, then after the last
-  holdout an `undefined replicas arm=%s holdouts=%d of=%d` WARNING per arm with such a replica,
+  undefined, as its fidelity does for a replica of fewer than two rows, an
+  `undefined training holdout=%d arm=%s rows=%d labels=%d held=%s` WARNING for each arm whose
+  training set holds one label, then after the last holdout an
+  `undefined trainings arm=%s holdouts=%d of=%d` WARNING per arm with such a training set,
+  followed by an `undefined replicas arm=%s holdouts=%d of=%d` WARNING per arm with such a
+  replica, both tallies in the `score`, `rows`, `panel` and `shared` logs,
   and at the end of the run, a stopped run included, one `validity` line per Messages arm
   (a direct arm's and the perturbed arm's end before `usd=`),
   `validity arm=%s generated=%d passed=%d dropped_range=%d dropped_cell=%d dropped_quota=%d

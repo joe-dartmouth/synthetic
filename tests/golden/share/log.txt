@@ -1,0 +1,60 @@
+fetching uci-heart-disease url=https://example.invalid/uci-heart-disease size=10211
+fetched uci-heart-disease path=<root>/data/uci-heart-disease/397ccea597c82f07/uci-heart-disease.bin sha256=397ccea597c82f0747b64f68e3e728486a22e0e552aa8fd5f09a7dbd7067d56d retrieved_at=X
+data dataset=uci frame=uci records=165 digest=c20c7dc6c0ba51ad559465d25a7baa4e167a1bf7b0a0c78ace40b6da577cdbf4 agreement=none
+experiment run=e1 frame=uci holdouts=2 seeds=0-1 removal=none flagged_cell=<55/female/1 training_fraction=1 synthetic_share=1/1 decontaminate=false arms=real,smote,label-bootstrap replica= threshold=20 fill_to=20 budget=3 validity=19/20 spend_ceiling=25.00 criteria=none models=lr,hgb
+share holdout=0 share=1/1 kept=0 dropped=132 dropped_sha256=0b62c290938879061ab1f86cc519c21a6e55c219dc7341c4b9d918612668a829
+split seed=0 train=132 test=33 fingerprint=19eb32c6432e6d726c799203368489ff2f5b5f399101a031936216908aba880c
+quota holdout=0 stratum=<55/female/0 rows=8
+quota holdout=0 stratum=<55/female/1 rows=4
+quota holdout=0 stratum=<55/male/0 rows=20
+quota holdout=0 stratum=<55/male/1 rows=20
+quota holdout=0 stratum=>=55/female/0 rows=20
+quota holdout=0 stratum=>=55/female/1 rows=20
+quota holdout=0 stratum=>=55/male/0 rows=20
+quota holdout=0 stratum=>=55/male/1 rows=20
+flagged holdout=0 cells=<55/female/1
+arm holdout=0 arm=real attempt=1 seed=0 added=132 sha256=4a83a4642a007fe734a89421c05906c083f021d65d11f40b7d09ca692a0ef624 params={}
+arm holdout=0 arm=smote attempt=1 seed=0 added=132 sha256=4cfc960c2332767339918e98b5584fb4636d96e23a145eb85726cfbac9604609 params={"neighbors": {"('<55', 'female', 0)": 5, "('<55', 'female', 1)": 3, "('<55', 'male', 0)": 5, "('<55', 'male', 1)": 5, "('>=55', 'female', 0)": 5, "('>=55', 'female', 1)": 5, "('>=55', 'male', 0)": 5, "('>=55', 'male', 1)": 5}}
+label-bootstrap stratum=<55/female/0 pool=28 rows=8
+label-bootstrap stratum=<55/female/1 pool=24 rows=4
+label-bootstrap stratum=<55/male/0 pool=28 rows=20
+label-bootstrap stratum=<55/male/1 pool=24 rows=20
+label-bootstrap stratum=>=55/female/0 pool=40 rows=20
+label-bootstrap stratum=>=55/female/1 pool=40 rows=20
+label-bootstrap stratum=>=55/male/0 pool=40 rows=20
+label-bootstrap stratum=>=55/male/1 pool=40 rows=20
+arm holdout=0 arm=label-bootstrap attempt=1 seed=0 added=132 sha256=2b1618f04bd460ab79b96c3cdd303ca23b517781a9e91931ed138bca147fb68f params={"pool": {"<55/female/0": 28, "<55/female/1": 24, "<55/male/0": 28, "<55/male/1": 24, ">=55/female/0": 40, ">=55/female/1": 40, ">=55/male/0": 40, ">=55/male/1": 40}}
+test holdout=0 records=33 copied=5 kept=true
+training holdout=0 arm=real fill=gap rows=132 copies=132
+training holdout=0 arm=smote fill=gap rows=132 copies=9
+training holdout=0 arm=label-bootstrap fill=gap rows=132 copies=105
+holdout=0 done=1/2 seconds=X
+share holdout=1 share=1/1 kept=0 dropped=132 dropped_sha256=025f1617054771a58cda1828c45e304f516b0123fedcbff4259e44dc6b5696b3
+split seed=1 train=132 test=33 fingerprint=4c367465dc144b42352da915e6586e4fbd947c68cf38829d67dbccf2c138bb0b
+quota holdout=1 stratum=<55/female/0 rows=8
+quota holdout=1 stratum=<55/female/1 rows=4
+quota holdout=1 stratum=<55/male/0 rows=20
+quota holdout=1 stratum=<55/male/1 rows=20
+quota holdout=1 stratum=>=55/female/0 rows=20
+quota holdout=1 stratum=>=55/female/1 rows=20
+quota holdout=1 stratum=>=55/male/0 rows=20
+quota holdout=1 stratum=>=55/male/1 rows=20
+flagged holdout=1 cells=<55/female/1
+arm holdout=1 arm=real attempt=1 seed=1 added=132 sha256=25d82981417a3b4b378621e0045e4b432c9a09f49c21ef9249598a6b702e9083 params={}
+arm holdout=1 arm=smote attempt=1 seed=1 added=132 sha256=de34e608d07b4fd059822633681033ef6672fbd80b920349d7c90ade110ab876 params={"neighbors": {"('<55', 'female', 0)": 5, "('<55', 'female', 1)": 3, "('<55', 'male', 0)": 5, "('<55', 'male', 1)": 5, "('>=55', 'female', 0)": 5, "('>=55', 'female', 1)": 5, "('>=55', 'male', 0)": 5, "('>=55', 'male', 1)": 5}}
+label-bootstrap stratum=<55/female/0 pool=28 rows=8
+label-bootstrap stratum=<55/female/1 pool=24 rows=4
+label-bootstrap stratum=<55/male/0 pool=28 rows=20
+label-bootstrap stratum=<55/male/1 pool=24 rows=20
+label-bootstrap stratum=>=55/female/0 pool=40 rows=20
+label-bootstrap stratum=>=55/female/1 pool=40 rows=20
+label-bootstrap stratum=>=55/male/0 pool=40 rows=20
+label-bootstrap stratum=>=55/male/1 pool=40 rows=20
+arm holdout=1 arm=label-bootstrap attempt=1 seed=1 added=132 sha256=1522b2482243991efef8b2bc5de216476503eabc46c7b485fc502b2ff943cbbb params={"pool": {"<55/female/0": 28, "<55/female/1": 24, "<55/male/0": 28, "<55/male/1": 24, ">=55/female/0": 40, ">=55/female/1": 40, ">=55/male/0": 40, ">=55/male/1": 40}}
+test holdout=1 records=33 copied=11 kept=true
+training holdout=1 arm=real fill=gap rows=132 copies=132
+training holdout=1 arm=smote fill=gap rows=132 copies=6
+training holdout=1 arm=label-bootstrap fill=gap rows=132 copies=104
+holdout=1 done=2/2 seconds=X
+scores rows=130 sha256=3a85a366634ffeea646c233314f5daac073cc324c9d44fea109a30d061f51085
+fills off

@@ -57,15 +57,17 @@ class Filled:
 
 @dataclass(slots=True)
 class Logged:
-    """One holdout's `split` line and every fill's `Filled`, in the order the harness logs them.
+    """One holdout's `split` line, every fill's `Filled` in log order, and the arms left blank.
 
     Attributes:
         split: The `split` line's message; None until the harness logs it.
         fills: Each returned fill, in fill order.
+        blank: Each arm whose training set fit no classifier, in scoring order.
     """
 
     split: str | None = None
     fills: list[Filled] = field(default_factory=list)
+    blank: list[str] = field(default_factory=list)
 
 
 def fill_arm(
