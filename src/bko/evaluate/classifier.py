@@ -237,8 +237,8 @@ adds each for the run families that name it."""
 FIXED_EPOCHS: Final = frozenset({Model.MLP})
 """Models fit for a fixed iteration count, whose `ConvergenceWarning` is recorded, not raised."""
 
-FORESTS: Final = frozenset({Model.RF, Model.ET})
-"""Models that fit on `Runtime.forest_threads` joblib threads and predict on one."""
+FORESTS: Final = (RandomForestClassifier, ExtraTreesClassifier)
+"""Estimators that fit on `Runtime.forest_threads` joblib threads and predict on one."""
 
 
 def probabilities(
@@ -253,12 +253,12 @@ def probabilities(
     """Fit on `training`, weighted by its `SAMPLE_WEIGHT` column; return each test P(disease).
 
     The fit and the prediction run on one OpenMP thread: the boosting model scores the same on any
-    count, and unbounded threads crawl under the gate's parallel workers. A `FORESTS` model fits on
-    `Runtime.forest_threads` joblib threads, which draw the same trees on any count, and predicts at
-    `n_jobs=1`, since its threads add the trees' probabilities in completion order. A
-    `FIXED_EPOCHS` model's `ConvergenceWarning` is recorded, a given `on_fit` receives its
-    `n_iter_` and whether it
-    converged, and any other warning it raises is re-issued, even when the fit fails.
+    count, and unbounded threads crawl under the gate's parallel workers. A model step that is one
+    of `FORESTS` fits on `Runtime.forest_threads` joblib threads, which draw the same trees on any
+    count, and predicts at `n_jobs=1`, since its threads add the trees' probabilities in completion
+    order. A `FIXED_EPOCHS` model's `ConvergenceWarning` is recorded, a given `on_fit` receives its
+    `n_iter_` and whether it converged, and any other warning it raises is re-issued, even when the
+    fit fails.
 
     Raises:
         EvaluationError: If a model outside `FIXED_EPOCHS` does not converge within its
@@ -269,7 +269,10 @@ def probabilities(
     features = list(frame.features)
     fit_params = {"model__sample_weight": training[SAMPLE_WEIGHT].to_numpy()}
     fit_args = (training.loc[:, features], training[frame.label])
-    if model in FORESTS:
+    forest = isinstance(pipeline, Pipeline) and isinstance(
+        pipeline.named_steps.get("model"), FORESTS
+    )
+    if forest:
         pipeline.set_params(model__n_jobs=RUNTIME.get().forest_threads)
     with threadpool_limits(limits=1, user_api="openmp"):
         if model in FIXED_EPOCHS:
@@ -283,7 +286,7 @@ def probabilities(
                     pipeline.fit(*fit_args, **fit_params)
                 except ConvergenceWarning as exc:
                     raise EvaluationError(_unconverged(pipeline, model)) from exc
-        if model in FORESTS:
+        if forest:
             pipeline.set_params(model__n_jobs=1)
         positive = pipeline.predict_proba(test.loc[:, features])[:, 1]
     return pd.Series(positive, index=test.index, name="probability", dtype="float64")
