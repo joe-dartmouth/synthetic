@@ -12,7 +12,6 @@ unit's `milestone` is `direct-method-research`, the
    [`evaluate-run-queue`](evaluate-run-queue.md),
    [`evaluate-parallel-retries`](evaluate-parallel-retries.md),
    [`generate-direct-pattern-cache`](generate-direct-pattern-cache.md),
-   [`ontology-parse-cache`](ontology-parse-cache.md),
    [`baselines-bayes-net-speed`](baselines-bayes-net-speed.md) and
    [`baselines-torch-speed`](baselines-torch-speed.md) beside them;
    [`evaluate-cross-run-reuse`](evaluate-cross-run-reuse.md) and
@@ -54,7 +53,6 @@ Landing-order constraints that are not dependencies:
 | [`evaluate-run-queue`](evaluate-run-queue.md) | ready | -- | direct-method-research |
 | [`evaluate-parallel-retries`](evaluate-parallel-retries.md) | ready | -- | direct-method-research |
 | [`generate-direct-pattern-cache`](generate-direct-pattern-cache.md) | ready | -- | direct-method-research |
-| [`ontology-parse-cache`](ontology-parse-cache.md) | ready | -- | direct-method-research |
 | [`baselines-bayes-net-speed`](baselines-bayes-net-speed.md) | ready | -- | direct-method-research |
 | [`baselines-torch-speed`](baselines-torch-speed.md) | ready | -- | direct-method-research |
 | [`evaluate-cross-run-reuse`](evaluate-cross-run-reuse.md) | ready | -- | direct-method-research |

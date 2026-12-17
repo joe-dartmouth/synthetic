@@ -2,7 +2,7 @@
 status: accepted
 topic: research
 created: 2026-10-16
-updated: 2026-11-26
+updated: 2026-12-17
 ---
 # The ontology mapping: pinned OBO releases read by pronto, and a typed table of sourced rows
 
@@ -80,6 +80,15 @@ constants in `bko.ontology.mapping`, each row naming its source.**
   fails its pin is removed with it and a re-pinned jar converts again. Later loads reuse it, and
   every load logs its size and sha256. A converted file the loader refuses is a
   `ReleaseFormatError` (exit 3), as for any release.
+- **Parse cache**: `bko.ontology.release_cache` stores each release's parsed `Ontology` as JSON
+  beside the release file, never pickle. Its key is the release file's sha256 as read on disk, the
+  ROBOT jar's sha256, the pronto and fastobo versions and a digest of the loader and reader
+  modules; a cache whose key differs from the current one is rebuilt, and so is one that is
+  corrupt or unreadable, with a warning. A cache is written to a temporary file made with
+  `mkstemp` and moved into place, so processes that start together leave one whole file. A load
+  from the cache replays the `parser` and `release` lines a fresh parse logs, so a hit and a
+  miss log the same, and adds a `release cache` line naming a hit, a miss or a rebuild with the
+  cache's size and sha256.
 - **Loader output**: `bko.ontology.obo` is the only module that imports pronto or fastobo; it
   returns frozen standard-library `Ontology` and `Term` values with sorted tuples and a sorted term
   map. A term keeps each xref's qualifiers, read by a second fastobo pass over the same path since
@@ -251,7 +260,9 @@ attributed in `bko.datasets.sources`); the range checks catch gross errors only;
 presence-only rows, a record check derived from `is_a` alone rejects nothing, so record
 validation leans on the ranges and the codebook; the guideline cutoffs, the Detrano readings and
 the team-specified bounds await clinician review (RESEARCH, Represent); an ICD-9 xref asserts no
-equivalence, so the choice among a category's holders is the team's; load time has no budget; the
+equivalence, so the choice among a category's holders is the team's; a parse cache is a derived
+file beside each release, rebuilt on any key change, so the first load after a re-pin, a library
+upgrade or an edit to the loader parses in full; the
 ELK comparison needs a JDK and a 16 GB Java heap (`bko.ontology.elk.ELK_MEMORY_GB`), and the gate
 cannot catch a change in ROBOT's or ELK's output; a converted OWL release is not guaranteed to
 load, and its OBO is keyed by the OWL's and the jar's sha256s and has none of its own. Measured on
@@ -298,6 +309,8 @@ term's `def:` whose xref is written `Pathbase: Curation`).
 | Leaving out an item whose only naming term is obsolete | The release names the live successor in `replaced_by`; see Rationale | 2026-11-26 |
 | Tertiles over every record of the published file | They take in records the frame drops and values it does not code, so the cuts are not those of the records they code | 2026-11-26 |
 | Reading a physiologically implausible recorded 0 as measured | It shows a finding, such as Hypotension from a mean arterial pressure of 0, from no measurement | 2026-11-26 |
+| Parsing every release on every load | Every `bko.evaluate` process pays the parse before its first holdout, and a batch starts many such processes | 2026-12-17 |
+| A pickle cache | Reading a pickle runs code the file names, and a pickle ties the cache to class layouts; JSON holds the same standard-library values and is read as data | 2026-12-17 |
 
 ## Enforcement
 
@@ -333,6 +346,9 @@ a search of `tasks/` for one.
 
 **A clinician's verdicts replace the team's choices when a clinician reviews the table**; this
 record and the rows are then edited.
+
+**The parse cache is removed when a cache hit's `Ontology` differs from a fresh parse in any
+field**; the check is `bko.ontology.release_cache`'s tests, which compare the two field by field.
 
 **A converted OBO gains its own pin when two machines log different sha256s for one OWL release
 under the pinned ROBOT jar**; the check is the converted release's log line on each machine.

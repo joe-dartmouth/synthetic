@@ -37,7 +37,9 @@ repository root, which `.gitignore` ignores, and only
 `python -m bko.ontology elk` keeps under `data/elk/` ([ELK comparison](#elk-comparison)) and what
 converting an OWL-only release writes beside its OWL ([Ontologies](#ontologies)): the OBO, written
 as a hidden partial file renamed into place, and ROBOT's stderr, kept only when the conversion
-fails. Each download (UCI Heart Disease, UCI Diabetes 130-US Hospitals, SUPPORT2, the ACS
+fails, and the parse cache loading a release writes beside it, a JSON file rebuilt whenever the
+release, the ROBOT jar, the pronto or fastobo version or the loader changes
+([Ontologies](#ontologies)). Each download (UCI Heart Disease, UCI Diabetes 130-US Hospitals, SUPPORT2, the ACS
 Massachusetts file, the NHANES component files, the NHAMCS 2022 ED file, the PhysioNet 2012
 files, the CRC excerpts' bundle (`CRC_EXCERPTS_2_3_0`), the Synthea jar, the MONDO, HPO and DO
 releases, OccO's OWL file, and the OWL files and ROBOT jar the `elk` command reads) is pinned by
@@ -2154,6 +2156,10 @@ inside `.venv`:
 - **What it logs**: stderr gets the parser's version, each release's snapshot identity (as in
   [Data](#data)), the `data-version` its header names, its term counts, one warning per
   disagreeing row, and a warning for each OWL-only release left unconverted for want of a JDK.
+  Each release also logs a `release cache` line: a hit, a miss or a rebuild, with the cache file's
+  size and sha256. A hit replays the `parser` and `release` lines a fresh parse logs, so the two
+  differ in the `release cache` line only; a corrupt or unreadable cache logs a warning and
+  rebuilds.
 - **Exit codes**: 0 every row agrees; 1 an unexpected error, with its traceback; 2 the command
   could not run; 3 a release contradicts its pin or is not OBO the loader reads, nor a CWE XML
   catalog or VERIS labels file its reader reads (stdout is empty); 4 a row disagrees with its
@@ -3386,6 +3392,8 @@ A targeted run while working:
   edit fakes a coverage miss below the edit point.
 - **Do not run two covered gates at once.** They consume each other's `.coverage.*` fragments.
   Check `pgrep -f "pytest -n auto"` first and delete leftover `.coverage.*` files.
+- **The gate's tests load releases with the parse cache off.** Only the cache's own tests turn it
+  on, in `tmp_path`, so no other test reads or writes a cache file.
 - **Paid and release tests are opt-in, each behind its own flag.** A test marked `live` calls a
   paid API and is skipped unless `--live` is passed; a test marked `releases` reads the pinned
   releases in `data/` and is skipped unless `--releases` is passed. No `-m` expression selects
