@@ -12,6 +12,7 @@ import pandas as pd
 import pytest
 from sklearn.base import BaseEstimator, ClassifierMixin
 from sklearn.ensemble import ExtraTreesClassifier, RandomForestClassifier
+from sklearn.ensemble._forest import ForestClassifier
 from sklearn.exceptions import ConvergenceWarning
 from sklearn.pipeline import Pipeline
 from threadpoolctl import threadpool_info, threadpool_limits
@@ -489,10 +490,10 @@ def test_a_panel_models_non_convergence_names_the_model_holdout_and_arm():
             TRAIN,
             factory=_stingy,
             frame=UCI_FRAME,
-            model=Model.NB,
+            model=Model.RF,
         )
     assert str(raised.value) == (
-        "holdout 3's smote arm: the nb classifier did not converge in 1 iterations"
+        "holdout 3's smote arm: the rf classifier did not converge in 1 iterations"
     )
 
 
@@ -527,28 +528,24 @@ def test_a_constant_column_bins_and_scores():
     assert probability.notna().all()
 
 
-class _RecordingRF(RandomForestClassifier):
+class _Recording(ForestClassifier):
+    """A forest mixin that records its `n_jobs` at each fit and each prediction."""
+
+    def fit(self, features, labels, sample_weight=None):
+        self.fit_jobs_ = [*getattr(self, "fit_jobs_", []), self.n_jobs]
+        return super().fit(features, labels, sample_weight=sample_weight)
+
+    def predict_proba(self, *args, **kwargs):
+        self.predict_jobs_ = [*getattr(self, "predict_jobs_", []), self.n_jobs]
+        return super().predict_proba(*args, **kwargs)
+
+
+class _RecordingRF(_Recording, RandomForestClassifier):
     """A random forest that records its `n_jobs` at each fit and each prediction."""
 
-    def fit(self, features, labels, sample_weight=None):
-        self.fit_jobs_ = [*getattr(self, "fit_jobs_", []), self.n_jobs]
-        return super().fit(features, labels, sample_weight=sample_weight)
 
-    def predict_proba(self, X):  # ruff: ignore[invalid-argument-name]
-        self.predict_jobs_ = [*getattr(self, "predict_jobs_", []), self.n_jobs]
-        return super().predict_proba(X)
-
-
-class _RecordingET(ExtraTreesClassifier):
+class _RecordingET(_Recording, ExtraTreesClassifier):
     """Extra trees that record their `n_jobs` at each fit and each prediction."""
-
-    def fit(self, features, labels, sample_weight=None):
-        self.fit_jobs_ = [*getattr(self, "fit_jobs_", []), self.n_jobs]
-        return super().fit(features, labels, sample_weight=sample_weight)
-
-    def predict_proba(self, X):  # ruff: ignore[invalid-argument-name]
-        self.predict_jobs_ = [*getattr(self, "predict_jobs_", []), self.n_jobs]
-        return super().predict_proba(X)
 
 
 FORESTS = {Model.RF: (build_rf, _RecordingRF), Model.ET: (build_et, _RecordingET)}
@@ -569,14 +566,15 @@ def test_fit_sees_the_count_and_predict_runs_at_n_jobs_1(model):
         probabilities(
             TRAIN.assign(sample_weight=1.0), GRADED, factory=factory, frame=UCI_FRAME, model=model
         )
-        assert builder(UCI_FRAME).named_steps["model"].n_jobs == 1
+    assert spy.n_jobs == 1
     assert spy.fit_jobs_ == [3]
     assert spy.predict_jobs_ == [1]
 
 
-def _awkward():
+def _awkward(weighted: bool):
     """A training set with few positives, NaN in measured columns and duplicate rows whose labels
-    conflict, and a test set with NaN of its own."""
+    conflict, and a test set with NaN of its own; `weighted` gives the training set the
+    `class-weight` arm's weights, and unit weights otherwise."""
     label = UCI_FRAME.label
     training = pd.concat([TRAIN[TRAIN[label] == 0], TRAIN[TRAIN[label] == 1].head(6)])
     training.loc[training.index[::4], "chol"] = np.nan
@@ -585,12 +583,16 @@ def _awkward():
     training = pd.concat([training, twins, training.head(8)], ignore_index=True)
     test = GRADED.copy()
     test.loc[test.index[::3], "chol"] = np.nan
-    return training.assign(sample_weight=1.0), test
+    if not weighted:
+        return training.assign(sample_weight=1.0), test
+    baseline = augment(training, Method.CLASS_WEIGHT, Request(frame=UCI_FRAME))
+    return training.assign(sample_weight=baseline.weights), test
 
 
+@pytest.mark.parametrize("weighted", [False, True], ids=["unit", "class-weight"])
 @pytest.mark.parametrize("model", list(FORESTS), ids=str)
-def test_forest_probabilities_byte_equal_at_1_2_and_more_than_cores(model):
-    training, test = _awkward()
+def test_forest_probabilities_byte_equal_at_1_2_and_more_than_cores(model, weighted):
+    training, test = _awkward(weighted)
 
     def scored(threads):
         with running(Runtime(forest_threads=threads)):
@@ -600,7 +602,9 @@ def test_forest_probabilities_byte_equal_at_1_2_and_more_than_cores(model):
 
     one = scored(1).tobytes()
     for threads in (2, (os.cpu_count() or 1) + 4):
-        assert all(scored(threads).tobytes() == one for _ in range(5)), threads
+        assert all(scored(threads).tobytes() == one for _ in range(5)), (
+            f"{model} at {threads} fit threads differs from 1"
+        )
 
 
 class _ParamsSpy(Pipeline):

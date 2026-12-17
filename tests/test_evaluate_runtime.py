@@ -22,6 +22,14 @@ from tests.test_evaluate_shared import FORMAT
 pytestmark = pytest.mark.filterwarnings("error::FutureWarning")
 
 
+REFUSALS = {
+    "0": "must be at least 1, not 0",
+    "-1": "must be at least 1, not -1",
+    "two": "not a whole number: 'two'",
+}
+"""What the parser says after `argument --<flag>: ` for each refused count."""
+
+
 def _runtime_line(messages: list[str]) -> str:
     """The command's one `runtime` message, which follows its `versions` message."""
     found = [i for i, m in enumerate(messages) if m.startswith("runtime ")]
@@ -95,7 +103,7 @@ def test_a_count_below_1_is_refused(argv: list[str], value: str, capsys):
     with pytest.raises(SystemExit) as exited:
         parser(None).parse_args([*argv, "--distance-threads", value])
     assert exited.value.code == 2
-    assert "--distance-threads" in capsys.readouterr().err
+    assert f"argument --distance-threads: {REFUSALS[value]}" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize("value", ["0", "-1", "two"])
@@ -105,13 +113,27 @@ def test_a_forest_count_below_1_is_refused(value: str, capsys):
             ["panel", "--folder", "f", "--rows", "s", "--forest-threads", value]
         )
     assert exited.value.code == 2
-    assert "--forest-threads" in capsys.readouterr().err
+    assert f"argument --forest-threads: {REFUSALS[value]}" in capsys.readouterr().err
 
 
-def test_only_panel_takes_the_forest_count():
+def test_panel_takes_the_forest_count():
     assert parser(None).parse_args(["panel", "--folder", "f", "--rows", "s"]).forest_threads == 1
-    with pytest.raises(SystemExit):
-        parser(None).parse_args(["rows", "--folder", "f", "--rows", "s", "--forest-threads", "2"])
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["score"],
+        ["rows", "--folder", "f", "--rows", "s"],
+        ["shared", "--folder", "f"],
+        ["privacy", "--rows", "s"],
+    ],
+)
+def test_only_panel_takes_the_forest_count(argv: list[str], capsys):
+    with pytest.raises(SystemExit) as exited:
+        parser(None).parse_args([*argv, "--forest-threads", "2"])
+    assert exited.value.code == 2
+    assert "unrecognized arguments: --forest-threads" in capsys.readouterr().err
 
 
 def test_a_command_without_the_flags_gets_the_defaults():
