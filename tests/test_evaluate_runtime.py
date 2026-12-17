@@ -42,28 +42,41 @@ def test_default_is_1_and_logged_once_on_its_own_line(tmp_path, caplog, monkeypa
     caplog.set_level(logging.INFO)
     out = io.StringIO()
     assert main(["score", *data], context=ctx, out=out) == 0
-    assert _runtime_line(caplog.messages) == "runtime distance_threads=1 block=2048"
+    assert (
+        _runtime_line(caplog.messages) == "runtime distance_threads=1 block=2048 forest_threads=1"
+    )
     (folder / "scores.csv").write_text(out.getvalue(), encoding="utf-8")
     log = "".join(FORMAT.format(record) + "\n" for record in caplog.records)
     (folder / "scores.log").write_text(log, encoding="utf-8")
     caplog.clear()
     argv = ["rows", "--folder", str(folder), "--rows", str(store), *data]
     assert main([*argv, "--distance-threads", "3"], context=ctx, out=io.StringIO()) == 0
-    assert _runtime_line(caplog.messages) == "runtime distance_threads=3 block=2048"
+    assert (
+        _runtime_line(caplog.messages) == "runtime distance_threads=3 block=2048 forest_threads=1"
+    )
     caplog.clear()
     argv = ["panel", "--folder", str(folder), "--rows", str(store), *data]
     panel_ctx = dataclasses.replace(ctx, panel=FAST_PANEL)
-    assert main([*argv, "--distance-threads", "2"], context=panel_ctx, out=io.StringIO()) == 0
-    assert _runtime_line(caplog.messages) == "runtime distance_threads=2 block=2048"
+    flags = ["--distance-threads", "2", "--forest-threads", "3"]
+    assert main([*argv, *flags], context=panel_ctx, out=io.StringIO()) == 0
+    assert (
+        _runtime_line(caplog.messages) == "runtime distance_threads=2 block=2048 forest_threads=3"
+    )
     caplog.clear()
     assert main(["shared", "--folder", str(folder), *data], context=ctx, out=io.StringIO()) == 0
-    assert _runtime_line(caplog.messages) == "runtime distance_threads=1 block=2048"
+    assert (
+        _runtime_line(caplog.messages) == "runtime distance_threads=1 block=2048 forest_threads=1"
+    )
     caplog.clear()
     assert privacy(tmp_path, store)[0] == 0
-    assert _runtime_line(caplog.messages) == "runtime distance_threads=1 block=2048"
+    assert (
+        _runtime_line(caplog.messages) == "runtime distance_threads=1 block=2048 forest_threads=1"
+    )
     caplog.clear()
     assert privacy(tmp_path, store, flags=("--distance-threads", "2"))[0] == 0
-    assert _runtime_line(caplog.messages) == "runtime distance_threads=2 block=2048"
+    assert (
+        _runtime_line(caplog.messages) == "runtime distance_threads=2 block=2048 forest_threads=1"
+    )
     assert RUNTIME.get() == Runtime()
 
 
@@ -85,9 +98,26 @@ def test_a_count_below_1_is_refused(argv: list[str], value: str, capsys):
     assert "--distance-threads" in capsys.readouterr().err
 
 
+@pytest.mark.parametrize("value", ["0", "-1", "two"])
+def test_a_forest_count_below_1_is_refused(value: str, capsys):
+    with pytest.raises(SystemExit) as exited:
+        parser(None).parse_args(
+            ["panel", "--folder", "f", "--rows", "s", "--forest-threads", value]
+        )
+    assert exited.value.code == 2
+    assert "--forest-threads" in capsys.readouterr().err
+
+
+def test_only_panel_takes_the_forest_count():
+    assert parser(None).parse_args(["panel", "--folder", "f", "--rows", "s"]).forest_threads == 1
+    with pytest.raises(SystemExit):
+        parser(None).parse_args(["rows", "--folder", "f", "--rows", "s", "--forest-threads", "2"])
+
+
 def test_a_command_without_the_flags_gets_the_defaults():
-    assert from_args(argparse.Namespace()) == Runtime(distance_threads=1)
+    assert from_args(argparse.Namespace()) == Runtime(distance_threads=1, forest_threads=1)
     assert from_args(argparse.Namespace(distance_threads=4)) == Runtime(distance_threads=4)
+    assert from_args(argparse.Namespace(forest_threads=4)) == Runtime(forest_threads=4)
 
 
 def test_running_holds_the_settings_for_its_block_only():

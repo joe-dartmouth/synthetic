@@ -8,8 +8,10 @@ rows hold; the regression and the perceptron also standardise measured predictor
 split on as they are. Naive Bayes bins measured predictors and reads coded ones as ordinals over
 their codebook. The fields and codebook are the frame's, which every builder requires. The weights
 reach the model only, as `class_weight="balanced"` would. Every fit runs on one OpenMP thread;
-`bko.evaluate.panel` bounds every other thread pool too. `BENCH_MODELS` holds TabPFN, which runs
-outside the lock and joins `panel` only for the run families that name it.
+`bko.evaluate.panel` bounds every other thread pool too. The forests fit on
+`Runtime.forest_threads` joblib threads, which no thread-pool limit bounds, and predict on one.
+`BENCH_MODELS` holds TabPFN, which runs outside the lock and joins `panel` only for the run
+families that name it.
 ADRs `research/e1-evaluation-protocol` and `research/classifier-panel` record why.
 """
 
@@ -39,6 +41,7 @@ from threadpoolctl import threadpool_limits
 from bko.datasets.frames import SAMPLE_WEIGHT, FrameSpec
 from bko.evaluate.bench_classifier import BenchClassifier
 from bko.evaluate.errors import EvaluationError
+from bko.evaluate.runtime import RUNTIME
 
 
 MAX_ITER: Final = 1000
@@ -234,6 +237,9 @@ adds each for the run families that name it."""
 FIXED_EPOCHS: Final = frozenset({Model.MLP})
 """Models fit for a fixed iteration count, whose `ConvergenceWarning` is recorded, not raised."""
 
+FORESTS: Final = frozenset({Model.RF, Model.ET})
+"""Models that fit on `Runtime.forest_threads` joblib threads and predict on one."""
+
 
 def probabilities(
     training: pd.DataFrame,
@@ -247,8 +253,11 @@ def probabilities(
     """Fit on `training`, weighted by its `SAMPLE_WEIGHT` column; return each test P(disease).
 
     The fit and the prediction run on one OpenMP thread: the boosting model scores the same on any
-    count, and unbounded threads crawl under the gate's parallel workers. A `FIXED_EPOCHS` model's
-    `ConvergenceWarning` is recorded, a given `on_fit` receives its `n_iter_` and whether it
+    count, and unbounded threads crawl under the gate's parallel workers. A `FORESTS` model fits on
+    `Runtime.forest_threads` joblib threads, which draw the same trees on any count, and predicts at
+    `n_jobs=1`, since its threads add the trees' probabilities in completion order. A
+    `FIXED_EPOCHS` model's `ConvergenceWarning` is recorded, a given `on_fit` receives its
+    `n_iter_` and whether it
     converged, and any other warning it raises is re-issued, even when the fit fails.
 
     Raises:
@@ -260,6 +269,8 @@ def probabilities(
     features = list(frame.features)
     fit_params = {"model__sample_weight": training[SAMPLE_WEIGHT].to_numpy()}
     fit_args = (training.loc[:, features], training[frame.label])
+    if model in FORESTS:
+        pipeline.set_params(model__n_jobs=RUNTIME.get().forest_threads)
     with threadpool_limits(limits=1, user_api="openmp"):
         if model in FIXED_EPOCHS:
             n_iter, converged = _fit_fixed(pipeline, fit_args, fit_params)
@@ -272,6 +283,8 @@ def probabilities(
                     pipeline.fit(*fit_args, **fit_params)
                 except ConvergenceWarning as exc:
                     raise EvaluationError(_unconverged(pipeline, model)) from exc
+        if model in FORESTS:
+            pipeline.set_params(model__n_jobs=1)
         positive = pipeline.predict_proba(test.loc[:, features])[:, 1]
     return pd.Series(positive, index=test.index, name="probability", dtype="float64")
 
