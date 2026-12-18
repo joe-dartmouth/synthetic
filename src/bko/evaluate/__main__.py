@@ -2,7 +2,7 @@
 
 The subcommands are `score`, `compare`, `merge`, `shared`, `rows`, `panel`, `privacy`, `truth`,
 `representativeness`, `likelihood`, `contradictions`, `trace`, `attribution`, `syntheval`,
-`accuracy`, `paired`, `means`, `launch` and `supervise`.
+`sdnist`, `accuracy`, `paired`, `means`, `launch`, `supervise` and `queue`.
 
 `score` loads the named run's dataset (`bko.evaluate.data`; for UCI it fetches UCI Heart Disease
 into the data root if it is absent), runs every arm of E1 on each of its holdouts and writes the
@@ -67,6 +67,9 @@ held-out ratio of the run's scores file.
 `means RUN SCORES --measure M... --scope S... [--source SOURCE]...` writes each arm's mean and
 sample standard deviation of each source, measure and scope over its defined holdouts, counting
 the blank ones, to stdout as CSV, with no verdict and no API call (`bko.evaluate.means`).
+`queue run TAG RUN=ID... --cpus N --gpus N` runs each named free whole run's stages as jobs under
+`runs/queue/TAG/`, resuming the tag when it exists, and exits 0 when every job is complete, else
+2; `queue status TAG` prints the tag's jobs as CSV (`bko.evaluate.queue`).
 `likelihood [RUN] --candidates FILE...` reads one run's candidates files, one per slice of a sliced
 run, as one, and logs G7's gate (`bko.evaluate.likelihood`).
 `score --in-flight N` keeps at most N BKO calls in flight at once (`bko.generate.flight`).
@@ -212,7 +215,8 @@ def main(
     Returns:
         0 done, 2 the command could not run, 3 an input contradicts its contract; `supervise`
         returns its last segment's exit code, 128 plus the signal's number for a child a signal
-        killed, or 2 when it cannot run or a resume cannot. Any other exception propagates, so the
+        killed, or 2 when it cannot run or a resume cannot; `queue run` returns 2 when any job
+        ends other than complete, a stop among the causes. Any other exception propagates, so the
         process exits 1 with its traceback.
     """
     context = context or Context()

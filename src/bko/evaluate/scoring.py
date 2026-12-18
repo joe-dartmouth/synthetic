@@ -54,7 +54,8 @@ CHUNK: Final = 1 << 20
 """Bytes of the candidates file read at a time to hash it."""
 
 TERMINATING: Final = (signal.SIGTERM, signal.SIGHUP)
-"""The signals `score` turns into `KeyboardInterrupt`, beside `SIGINT`, which already is one."""
+"""The signals `interrupted_by_termination` turns into `KeyboardInterrupt`, beside `SIGINT`, which
+already is one; `__main__.main` wraps every command in it."""
 
 
 @contextmanager

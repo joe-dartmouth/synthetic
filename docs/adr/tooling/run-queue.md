@@ -36,21 +36,30 @@ We will add a queue to `bko.evaluate`, run as `queue run` and `queue status`.
   `contradictions --rows`). The operator names each requested run's first folder id, as the
   register allocates ids; the queue allocates none. A request is a whole run, never a slice.
 - **State.** Per-machine state lives under `runs/queue/<tag>/`; `runs/queue/` is not a run folder.
-  A job is queued, running, complete, failed, skipped after a failed dependency, or refused.
+  A job is queued, running, complete, failed, skipped after a failed or refused dependency, or
+  refused, and its record says why in a `reason` where its exit code does not.
 - **One runner per tag.** The runner holds an `flock` on the tag's lock file and passes its
   descriptor to every job, so a live job of a dead runner still holds the lock and a second runner
   is refused until it exits. A lock held by live processes cannot go stale.
 - **Jobs.** Each job is a documented command as an argument list, never through a shell, with its
-  share of the machine's cores set as the runtime flags the command already takes.
+  share of the machine's cores set as the runtime flags the command already takes. It runs under
+  the one-thread pin of `bko.core.child.THREADS` with only `PATH`, `HOME`, `TMPDIR`, `JAVA_HOME`
+  and `PYTHONPATH` from the runner's environment, so the share is the flags alone and no
+  credential reaches it.
 - **Admission.** A job starts when its declared weight fits the free cores, or when the measured
   load shows room, with the jobs started in the last minutes counted at their declared weight
   because the load average has not caught up with them. A GPU job also needs a free GPU slot.
 - **Output commit.** Each job runs in a stage directory and writes its outputs under a folder of
   its final name there. On success the runner records a completion marker, then moves the outputs
-  into `runs/` with calls that refuse an existing target. A resume repeats a stage with no marker,
+  into `runs/`: a whole folder by a rename onto a target it checks is absent first, each file of a
+  reading by a link, which refuses an existing target. A resume repeats a stage with no marker,
   finishes the moves of one with a marker, and refuses a target holding other bytes.
+- **Stop.** SIGTERM, SIGINT or SIGHUP sends SIGTERM to each running job's process group, then
+  SIGKILL to every group after a grace, and a job's group is killed once its leader exits.
 - **Refusals.** The queue refuses a paid run, a slice named as a request, a worktree at another
-  commit than the tag's, a dirty tree, and a GPU job beyond `--gpus`.
+  commit than the tag's, a dirty tree, and a tag whose recorded requests, cores, GPU slots or data
+  root differ. A GPU job beyond `--gpus`, and every job that would start after the checkout moves
+  off the tag's commit or dirties, is marked `refused` and its dependants skipped.
 
 ## Rationale
 
@@ -60,9 +69,11 @@ registry the one home of what a family is. The operator names each first folder 
 register allocates ids, and an id taken from the folders present would reuse one the register
 holds for a run that left no folder.
 
-Staging outputs as folders makes the commit a rename of a folder or a link of a file, both of which
-fail on an existing target. The marker precedes the moves so a crash between them is finished on
-resume, not repeated.
+Staging outputs as folders makes the commit a rename of a folder or a link of a file. A link fails
+on an existing target. A rename replaces an empty folder, so the runner checks the target is
+absent first; an empty folder another writer makes between the check and the rename is replaced,
+which a queue that owns its planned folders accepts. The marker precedes the moves so a crash
+between them is finished on resume, not repeated.
 
 Admission by declared weight alone leaves cores idle while a job is in a single-threaded stretch.
 Admission by measured load alone admits too much: the one-minute load average shows about two
@@ -74,8 +85,9 @@ Counting recent starts at their declared weight and capping the declared total f
 **Gained**: a family runs to its end with one command per machine, resumes after a kill, and
 writes the bytes the hand-run commands write.
 **Accepted**: a family stays on one machine and commit; a job killed with SIGKILL can leave a
-comparator's child process running, since those children run in their own sessions; two readings
-the operator might want in a batch are not queued (those that take operator-chosen arguments).
+comparator's child process running, since those children run in their own sessions; the readings
+that take operator-chosen arguments are not queued (`paired`, `means`, `compare`, `trace`,
+`syntheval`, `sdnist`, `shared`, `likelihood`, `accuracy` and `attribution`).
 
 ## Ruled Out
 
@@ -84,18 +96,22 @@ the operator might want in a batch are not queued (those that take operator-chos
 | A networked queue | Each machine runs its own queue over its own clone; a family stays on one machine, so nothing needs to cross | 2026-12-18 |
 | A Make or shell pipeline | No state to resume from, no dependency on a failed job's output, no admission by load | 2026-12-18 |
 | A `mkstemp` file per output with a marker last | The stores refuse an existing path and a log records the paths it was given, so outputs are staged as folders and the marker precedes the moves | 2026-12-18 |
-| `os.replace` for the moves | It overwrites silently; the moves use calls that refuse an existing target | 2026-12-18 |
+| `os.replace` for the moves | It overwrites a file silently; a file move is a link, which refuses an existing target, and the folder rename checks its target is absent first ([Rationale](#rationale)) | 2026-12-18 |
 | A pid-file lock | An `flock` held by live processes cannot go stale, so there is nothing stale to refuse | 2026-12-18 |
 | Allocating folder ids from the folders present | It would reuse ids the register holds for runs that left no folder | 2026-12-18 |
 | `ROLES` entries for queue state | Queue state is not a run's artifact, and `runs/queue/` is not a run folder | 2026-12-18 |
 | Queueing paid runs | A paid run needs `launch`'s supervision, ceiling and resume protocol | 2026-12-18 |
-| Readings that take operator-chosen arguments (`paired`, `means`, `compare`, `trace`, `syntheval`, `sdnist`) | Their arguments are the operator's choice, which a registered graph cannot hold | 2026-12-18 |
+| Readings that take operator-chosen arguments (`paired`, `means`, `compare`, `trace`, `syntheval`, `sdnist`, `shared`, `likelihood`, `accuracy`, `attribution`) | Their arguments (pairs, measures, holdouts, compared folders, candidates, scores or trace files) are the operator's choice, which a registered graph cannot hold | 2026-12-18 |
 | Admission by declared weights alone | Cores idle while a job is in a single-threaded stretch | 2026-12-18 |
 | Admission by measured load alone | The one-minute load average shows about two thirds of a new job's load a minute after it starts, so jobs started together would all pass | 2026-12-18 |
 
 ## Enforcement
-- Owner: the `bko.evaluate` queue modules under src/bko/evaluate (queue, queue_jobs, queue_state, queue_runner)
-- Pinned by: the queue's tests, tests/test_evaluate_queue_jobs.py and the tests/test_evaluate_queue_*.py files
+- Owner: `src/bko/evaluate/queue.py`, `src/bko/evaluate/queue_jobs.py`,
+  `src/bko/evaluate/queue_state.py`, `src/bko/evaluate/queue_runner.py`,
+  `src/bko/evaluate/queue_admission.py`, `src/bko/evaluate/queue_stop.py`
+- Pinned by: `tests/test_evaluate_queue_jobs.py`, `tests/test_evaluate_queue_admission.py`,
+  `tests/test_evaluate_queue_guards.py`, `tests/test_evaluate_queue_resume.py`,
+  `tests/test_evaluate_queue_runner.py`, `tests/test_evaluate_queue_stop.py`
 
 ## Reversal Conditions
 A family's slices land with differing `versions` lines under the queue; a unit's acceptance names

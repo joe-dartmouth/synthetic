@@ -262,7 +262,7 @@ synthetic/
 ├── AGENTS.md / CLAUDE.md / GEMINI.md / README.md / LICENSE / Makefile / pyproject.toml / uv.lock
 ├── ruff.toml / ty.toml / pyrightconfig.json
 ├── data/        # downloaded datasets, gitignored, written by `bko.datasets`
-├── runs/        # one folder per run of record, gitignored (docs/DEVELOPMENT.md#runs)
+├── runs/        # run folders and queue/ state, gitignored (docs/DEVELOPMENT.md#runs)
 ├── docs/        # research plan, background, architecture, roadmap, evidence, ADRs (index below)
 ├── papers/      # the team's source PDFs, gitignored and local only
 ├── tasks/       # the open task sets: one unit per PR (tasks/<set>-index.md)

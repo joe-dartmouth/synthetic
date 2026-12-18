@@ -73,7 +73,6 @@ a GB10 one.
 - Bayesian network oracle: run `bayes_net` on the frames the Mac item names, at seeds 0, 1 and
   2, on the GB10 machine, against the pre-change commit there (the frozen oracle,
   `tests/_bayes_net_oracle.py`), and compare the learned edges and the drawn rows by sha256.
-
 - Run queue: run one registered family that has a bench arm through `queue run` with `--gpus 1`
   on the GB10 machine, kill one job and resume it, then check that no bench child process is left
   (the comparators' children run in their own sessions, so a SIGKILL can leave one), and compare
