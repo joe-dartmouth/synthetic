@@ -2,7 +2,7 @@
 status: accepted
 topic: research
 created: 2026-11-22
-updated: 2026-11-22
+updated: 2026-12-18
 ---
 # TabDDPM is an in-repo baseline on the locked torch, at the authors' base configuration with its steps fixed by validation loss
 
@@ -112,6 +112,9 @@ are used on every frame.
 | Drawing labels at the quota's shares | Not how the authors sample; rows are kept by their own values, as every generator here keeps them | 2026-11-22 |
 | Early stopping on validation loss | A fit's length would move with its seed and data; the steps are fixed once instead | 2026-11-22 |
 | Training on MPS | The baselines run on the CPU at one thread so a seed gives equal rows | 2026-11-22 |
+| More torch threads per fit | Faster per fit but less work per core, and it changes the logged `torch_threads` and, at more threads, the rows | 2026-12-18 |
+| The MPS device | Slower at this model size, its rows differ from the CPU's, and the model would need code changes to run there | 2026-12-18 |
+| Drawing under `torch.inference_mode()` | Equal rows and no measurable gain | 2026-12-18 |
 | TabSyn | A latent-diffusion successor with its own VAE; the IDEAS entry keeps it | 2026-11-22 |
 
 ## Enforcement
@@ -124,7 +127,8 @@ are used on every frame.
 
 The 1% rule over the same grid picks another step count when rerun under the locked torch on the
 same split; or synthcity resolves on the project's Python, so the published implementation can
-replace this one.
+replace this one; or the speed study, rerun on a machine that fits these arms, shows a
+row-preserving setting at least 10 % faster, or a device at least 1.5 times faster per core used.
 
 ## Related
 

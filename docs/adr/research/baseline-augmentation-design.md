@@ -2,7 +2,7 @@
 status: accepted
 topic: research
 created: 2026-10-15
-updated: 2026-11-24
+updated: 2026-12-18
 ---
 # The baselines: each method fills a given quota of added rows, stratum by stratum
 
@@ -177,6 +177,9 @@ BUSL-1.1 (ADR `tooling/gpl-3-license`).
 | Label bootstrap from the whole label group regardless of band | The rows leave the cell's age band, so the request's strata are not met | 2026-11-24 |
 | Refusing label strata for the label bootstrap | Every other method fills them; the pool is the label group | 2026-11-24 |
 | Joining `METHOD_ARMS` (`bko.evaluate.experiment`) | E1 and E3 keep their arms; the bootstrap is a control read beside `bko-direct` | 2026-11-24 |
+| More torch threads per fit | Slower for CTGAN and TVAE, and the rows change at some counts; the same cores run more single-thread fits for more work | 2026-12-18 |
+| The MPS device | Slower than the CPU at these model sizes, and its rows differ from the CPU's | 2026-12-18 |
+| Drawing under `torch.inference_mode()` | Equal rows and no measurable gain | 2026-12-18 |
 
 ## Enforcement
 
@@ -197,6 +200,8 @@ label**; this record is then edited.
 record and `bko.baselines.synthesizers` change together.
 
 **The fit stops being seeded through the global generators if SDV's synthesizers accept a fit seed.**
+
+**The CPU at one torch thread changes if the speed study, rerun on a machine that fits these arms, shows a row-preserving setting at least 10 % faster, or a device at least 1.5 times faster per core used.**
 
 ## Related
 
