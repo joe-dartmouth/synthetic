@@ -21,9 +21,10 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Final
 
+from bko.evaluate.classifier import Model
 from bko.evaluate.criteria import Interval, Key, corrected_interval, series_of
 from bko.evaluate.errors import EvaluationError
-from bko.evaluate.scores import Measure, Scope, Score, Source, is_held_out
+from bko.evaluate.scores import Measure, Scope, Score, Source, is_held_out, suffixed
 
 
 _UTILITY: Final = tuple(
@@ -40,8 +41,10 @@ PAIRED: Final = (
         (Source.REPLICA, measure, Scope.ALL)
         for measure in (Measure.QUALITY, Measure.COLUMN_SHAPES, Measure.COLUMN_PAIR_TRENDS)
     ),
+    *((Source.AUGMENTED, suffixed(measure, Model.HGB), scope) for measure, scope in _UTILITY),
 )
-"""The series a reading pairs, in the order it reads them."""
+"""The series a reading pairs, in the order it reads them: the regression's, then the boosting
+model's augmented utility, which a replica's utility does not read."""
 
 
 @dataclass(frozen=True, slots=True)

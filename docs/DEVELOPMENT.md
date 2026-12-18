@@ -656,7 +656,10 @@ the one home of the exact rule. The other
 shared holdouts are counted as excluded, split into copied and mismatched; a holdout whose flagged
 cells differ counts as mismatched. Fewer than two paired holdouts, or an arm either file lacks, is
 refused before the table is written, so a refusal leaves stdout empty. A series either arm lacks,
-or that fewer than two paired holdouts define, is skipped with a `beside skip` line.
+or that fewer than two paired holdouts define, is skipped with a `beside skip` line. The
+augmented utility series are read for the regression and for the boosting model (`recall-hgb`,
+`auc-pr-hgb`); the boosting model's contrast decides nothing (ADR
+[`research/share-based-quota`](adr/research/share-based-quota.md), Decision 11).
 
 `shared` rescores a run's folder on the test split that no arm of it or of any `--with` folder
 copies, so `--beside` can pair holdouts a copy would exclude (ADR

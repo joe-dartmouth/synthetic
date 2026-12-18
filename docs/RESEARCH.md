@@ -994,7 +994,8 @@ model. It is `below` if either model's interval is, `above` or `equivalent` only
 are, and `inconclusive` otherwise; for Brier, `above` and `below` swap as the table's do. The
 0.0480 margin applies to each model's recall. The endpoint choice from the `prior-shift` contrast
 needs both models at confidence 0.975 at a fraction. A contrast read across two runs (E22) is
-branched on the regression alone, since no reader pairs the boosting model across runs.
+branched on the regression alone, the rule its reading fixed; the boosting model's contrast
+across runs, which `compare --beside` reads, is reported and decides nothing.
 
 ### Matched-control reading
 
