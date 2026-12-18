@@ -132,7 +132,10 @@ links to where its blocker is tracked.
 
   and the same over `runs/e22-{81..90}/scores.log`, `bko-direct 106 59 63`. So the contrast mixes
   the automatic table with the widened pool. Deferred because separating the two needs new compute or
-  new code, outside the docs change that found it.
+  new code, outside the docs change that found it. The positivity in
+  [RESEARCH.md](../docs/RESEARCH.md#support-deficiency)'s assumption (T) rules widening out, but
+  that subsection is docs only and runs nothing, so only a unit that runs the widening can pay
+  this.
 
   **What discharges it:** a widening-off control run of the `codes-auto-local` and `codes-hand`
   families at 0.985, or a reading that splits each fill's widened records from its unwidened ones,
