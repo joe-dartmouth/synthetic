@@ -235,7 +235,10 @@ whole-split AUC-PR sat near 0.91, which leaves a 10% gain no room.
   runs several of a fill's attempts at once, and the attempt kept is the one the sequential loop
   keeps: attempt 1 runs in the calling process and each later attempt in a non-daemonic spawned
   process of its own, the decision reads them in attempt order, and an attempt it does not read
-  is stopped. The attempts at once are bounded by the fill's attempts, the cores and memory.
+  is stopped. Each fill is one warnings session at every `--parallel-attempts`: it starts with
+  every module's warning registry stale, and a warning line the fill has already logged, live or
+  replayed from a child attempt, is not logged again, so a fill's warning lines are the same at
+  every window. The attempts at once are bounded by the fill's attempts, the cores and memory.
   Paid, replaying, stored and bench runners stay sequential.
 - **One fit per identical classifier input in a holdout.** Arms of one holdout whose ordered
   training rows, weights, test rows, model, settings, seed and thread pin are equal share the
@@ -421,8 +424,9 @@ large; combining would mainly average out the generated rows' draw-to-draw noise
 
 Running a free arm's attempts at once saves the wall time of its refused attempts and changes
 no fill the run keeps, since the decision still reads every attempt in order and keeps the first
-it would keep alone. What it writes is otherwise the same but for the log's replayed warning
-lines, which can differ from a sequential run's (`cleanup:evaluate/replayed-warning-dedupe`).
+it would keep alone. A fill's warning lines are a function of the fill alone, so they are the
+same at every window, slicing and resume; the cost is that a warning logs once in every fill
+that raises it.
 Paid arms stay sequential because the call-log replay pairs calls by dispatch order (ADR
 `research/call-log-replay`), and a call made out of order would not pair; replaying and stored
 arms read that order or a stored fill, and a bench comparator fits once per run and draws on
@@ -460,6 +464,8 @@ per arm and holdout.
 
 | Idea | Why ruled out | When |
 |------|---------------|------|
+| A process-wide warnings session, as Python's registry gives | A spawned child's registry starts empty and a fit's `warnings.catch_warnings` clears the parent's, so the warning lines depend on arm order, slicing and resumes | 2026-12-18 |
+| Capturing in-process attempts' warnings as children's are | The parent's registry still drops what a child shows, and live lines are held back until the attempt ends | 2026-12-18 |
 | Sharing fits across holdouts or runs | Holdouts differ in test rows and seed, which every key holds, so no key repeats across them; a memo kept across runs would be a store outside the run folder that no reading checks | 2026-12-18 |
 | Memoizing the bench models | Each bench fit writes its own line to the `--fits` file and runs in a child process the memo cannot replay | 2026-12-18 |
 | Stopping a fill after its first row-limit retry | Changes the kept fill's bytes on every holdout where a later attempt fills; a confirmatory run would choose it at registration, not a speed change | 2026-12-17 |
@@ -536,8 +542,8 @@ per arm and holdout.
   `shared`, `trace`, `privacy`, `syntheval`, `--replay` and `--rehearse` over a partial replica,
   and a replica naming `short` without the field reading as before),
   `tests/test_evaluate_parallel_attempts.py` (parallel attempts: the kept fill and lines equal
-  the sequential loop's, unread attempts stopped, and paid, stored and replaying runners
-  sequential), `tests/test_evaluate_fit_memo.py` (shared fits: equal inputs fit once with the
+  the sequential loop's, warning lines equal within and across fills at every window, unread
+  attempts stopped, and paid, stored and replaying runners sequential), `tests/test_evaluate_fit_memo.py` (shared fits: equal inputs fit once with the
   rows and the log lines and warnings a fit per arm gives, any difference fitting again, and the
   bench models never shared)
 

@@ -1536,7 +1536,8 @@ sent, leaves the queued jobs queued for the resume, and exits 2.
   run with exit code 2. A child attempt that raises an exception outside `BaselineError` stops
   the run with a `ChildCrash` whose message holds the child's traceback, so the command ends as
   `main` ends on a crash, where the sequential loop raises the exception itself. Child log lines
-  are replayed in attempt order, only for attempts the decision reads. The `parallel` and
+  are replayed in attempt order, only for attempts the decision reads. A `py.warnings` message
+logs once per fill, at every window. The `parallel` and
   `stopped` lines sit outside the `data`, `versions` and `experiment` lines, so `merge` joins
   slices scored at different N. Parallel attempts save wall time only on idle cores. `launch` and
   `supervise` forward the flag when given.
