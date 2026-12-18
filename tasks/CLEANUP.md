@@ -128,8 +128,8 @@ links to where its blocker is tracked.
   `runs/e21-147/criteria.log` to `runs/e21-158/criteria.log` names a `-hgb` measure
   (`grep beside runs/e21-147/criteria.log | grep -c hgb` prints 0), though each merged
   `scores.csv` holds `recall-hgb` rows. Deferred because a reading of record runs at a merged
-  commit, so the reread follows the change that added the series, and the contrast decides
-  nothing under Decision 11.
+  commit, so the reread waits for the change that adds the series to merge; the contrast
+  decides nothing under Decision 11.
 
   **What discharges it:** E21's readings are reread with `compare --beside` into new run
   folders, and E21's Result reports the boosting model's `beside` contrasts from them.

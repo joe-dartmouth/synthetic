@@ -726,10 +726,10 @@ before it, which a reader refuses as incomplete (ADR
 a `--rows` path that exists, or whose directory does not, exits 2 before any file is read. A
 partial replica the folder's `fills.jsonl` does not hold is re-drawn through the harness's own
 fill, so its rows hash to its `arm` line's sha256 and the draw's `shortfall` lines are logged
-again; a kept partial fill logs none. The panel's shortfall WARNING lines are not reproduced,
+again, with any `given-up` lines; a kept partial fill logs neither. The panel's shortfall WARNING lines are not reproduced,
 because a stored fill does not run the generator again.
 
-Its `scores.log` holds `shared`'s lines, less a kept fill's `shortfall` lines and `retry`
+Its `scores.log` holds `shared`'s lines, less a kept fill's `shortfall` and `given-up` lines and `retry`
 WARNINGs, and these, at INFO unless named:
 
 - `rows fills path=%s lines=%d sha256=%s`, first, when the folder holds `fills.jsonl`: its path,
@@ -825,7 +825,7 @@ refused, exit 3, naming the holdout, the arm and the measure. Every `panel` read
 redirect's `scores.csv`, empty or partial, which the `test ! -e` guard then refuses: rerun into a
 new folder.
 
-Its `scores.log` holds `shared`'s lines, less `shortfall` lines since a stored fill runs no
+Its `scores.log` holds `shared`'s lines, less `shortfall` and `given-up` lines since a stored fill runs no
 generator, `rows`' `rows differing` lines, and these, at INFO:
 
 - `panel rows=%s sha256=%s`, first: the store's path and sha256.

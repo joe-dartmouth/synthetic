@@ -6,7 +6,8 @@ accuracy, which the scores do not hold. With recall `r`, precision `p` and the t
 so accuracy is `1 - pi + r * pi * (2 - 1/p)`, and the false positives can be no more than the
 negatives, `1 - pi`. No record called (recall 0, precision NaN) reads
 `1 - pi`; records called with none correct (recall and precision 0) leave the false positives
-unknown, so accuracy is undefined (ADR `research/tableshift-comparison`, Decision 9).
+unknown, so accuracy is undefined, as it is for a blank holdout (recall and precision NaN),
+which a training set of one label leaves (ADR `research/tableshift-comparison`, Decision 9).
 """
 
 from __future__ import annotations

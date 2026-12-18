@@ -43,8 +43,8 @@ PAIRED: Final = (
     ),
     *((Source.AUGMENTED, suffixed(measure, Model.HGB), scope) for measure, scope in _UTILITY),
 )
-"""The series a reading pairs, in the order it reads them: the regression's, then the boosting
-model's augmented utility, which a replica's utility does not read."""
+"""The series a reading pairs, in the order it reads them: the model-free and regression series,
+then the boosting model's augmented utility, which a replica's utility does not read."""
 
 
 @dataclass(frozen=True, slots=True)

@@ -208,11 +208,13 @@ def test_a_series_one_file_lacks_is_skipped_as_absent():
 
 def test_the_boosting_contrast_reads_its_own_scores():
     ours, theirs = scores(range(4), shifts={"bko": 0.1}), scores(range(4))
-    for holdout in range(4):
-        new = value(holdout, len(PAIRED) - 4) + 0.3
-        ours = replaced(ours, holdout, "bko", Source.AUGMENTED, Measure.RECALL_HGB, new)
+    shifts = (0.3, 0.4, 0.5, 0.6)
+    for offset, ((source, measure, scope), shift) in enumerate(zip(BOOSTING, shifts, strict=True)):
+        for holdout in range(4):
+            new = value(holdout, len(PAIRED) - 4 + offset) + shift
+            ours = replaced(ours, holdout, "bko", source, measure, new, scope)
     found = {(b.source, b.measure, b.scope): b for b in readings(read(ours, theirs))}
-    assert found[BOOSTING[0]].interval.mean == pytest.approx(0.3)
+    assert [found[series].interval.mean for series in BOOSTING] == pytest.approx(list(shifts))
     assert found[Source.AUGMENTED, Measure.RECALL, Scope.ALL].interval.mean == pytest.approx(0.1)
 
 

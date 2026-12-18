@@ -151,9 +151,8 @@ variance. The diagnosis columns carry no ontology concept.
   run, the slices partitioning its holdouts in pairs at ceilings summing to its own),
   `tests/test_evaluate_accuracy.py` (accuracy equal to the confusion matrix's and scikit-learn's,
   `1 - prevalence` with no record called, undefined with none correct, a blank holdout counted
-  as undefined, a prevalence outside
-  (0, 1) refused, prevalence read from the held records, a seed-split run refused, every model
-  the scores hold derived),
+  as undefined, a prevalence outside (0, 1) refused, prevalence read from the held records, a
+  seed-split run refused, every model the scores hold derived),
   `tests/test_datasets_diabetes_pinned.py`
 
 ## Reversal Conditions
