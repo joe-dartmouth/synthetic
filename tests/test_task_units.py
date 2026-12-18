@@ -132,7 +132,7 @@ def unit_problems(
     Args:
         tasks: The directory holding the units and their indexes.
         milestones: The anchors a unit's `milestone` may name.
-        adr_root: The directory whose subdirectories are the ADR topics.
+        adr_root: The directory whose subdirectories are the ADR topics, each holding its ADRs.
 
     Returns:
         The problems found, sorted, empty when every unit holds.

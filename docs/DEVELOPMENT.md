@@ -3273,17 +3273,19 @@ The commands in [Evaluation](#evaluation), [Generation](#generation) and
   writable link empties the register's artifact before the command runs.
 - **Another machine**: a run shows there only after its folder is copied into that machine's `runs/`.
 
-Every file [EVIDENCE.md](EVIDENCE.md) cites by sha256 in a Runs cell is checked against the run
-folders by one opt-in test (ADR
+Each file [EVIDENCE.md](EVIDENCE.md) cites by sha256 in a Runs cell is checked by one opt-in
+test (ADR
 [`tooling/evidence-hash-check`](adr/tooling/evidence-hash-check.md)):
 
     uv run --no-sync pytest tests/test_evidence_hashes.py --evidence -q -p no:cacheprovider --no-cov </dev/null
 
 A cited file name or path must match a candidate file's sha256 in the folders of the run ids its
-cell names, their suffixed siblings and their `rehearsal/`; a `scratchpad/` path is read through
-its linked folder, and a token that is neither, such as `replay`, is a label and is not checked.
-Without `--evidence` the gate skips the test. It reads `runs/`, runs no command the register
-quotes, and writes nothing.
+cell names, their suffixed siblings and their `rehearsal/`, or in a `scratchpad/` directory the
+cell names a file in; a `scratchpad/` path is read where it says and through its linked folder,
+and a token that is neither, such as `replay`, or that holds a placeholder, is a label and is not
+checked.
+Without `--evidence` the gate skips the test. It reads `runs/` and `scratchpad/`, runs no
+command the register quotes, and writes nothing.
 
 ## App
 

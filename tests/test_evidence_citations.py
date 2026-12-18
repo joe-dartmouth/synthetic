@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from tests._evidence import Citation, candidates, citations, run_ids, verdict
+from tests._evidence import Citation, candidates, citations, folder_index, run_ids, verdict
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -153,3 +153,51 @@ def test_an_escaped_table_pipe_does_not_split_a_cell() -> None:
         ("E21", "criteria.log", second),
     ]
     assert all(c.ids == {"e21-1"} for c in found)
+
+
+@pytest.mark.parametrize("between", ["", "sha256 ", "(sha256 "])
+def test_a_digest_after_sha256_is_cited(between: str) -> None:
+    digest = "d" * 64
+    [citation] = citations(f"## E1. Toy\n\n| Runs | `e1-3`: `scores.csv` {between}`{digest}` |\n")
+    assert (citation.name, citation.sha256) == ("scores.csv", digest)
+
+
+def test_ids_inside_run_paths_and_letter_suffixes_are_candidates() -> None:
+    cell = "`runs/e6-51/attribution.csv`; `e6-1b-16000`; `e6-1c`; `runs/e7-4-judged/x.log`"
+    assert run_ids(cell) == {"e6-51", "e6-1b", "e6-1c", "e7-4"}
+
+
+def test_a_file_name_is_read_in_the_scratch_directory_its_cell_names(tmp_path: Path) -> None:
+    runs = tmp_path / "runs"
+    runs.mkdir()
+    held = _file(tmp_path / "scratchpad" / "rerun" / "out.txt", b"o")
+    text = (
+        "## E1. Toy\n\n| Runs | by `scratchpad/rerun/run.zsh`, which wrote `out.txt` (sha256 "
+        f"`{_sha(b'o')}`) |\n"
+    )
+    [citation] = citations(text)
+    assert citation.scratch == {"scratchpad/rerun"}
+    assert candidates(runs, citation) == [held]
+    assert verdict(runs, citation) == "verified"
+
+
+def test_a_scratch_path_out_of_scratchpad_is_left_out(tmp_path: Path) -> None:
+    runs = tmp_path / "runs"
+    runs.mkdir()
+    (tmp_path / "scratchpad").mkdir()
+    _file(tmp_path / "secret.txt", b"s")
+    citation = Citation("E1", frozenset(), "secret.txt", _sha(b"s"), frozenset({"scratchpad/.."}))
+    assert candidates(runs, citation) == []
+
+
+@pytest.mark.parametrize("name", ["runs/g3-<n>/criteria.csv", "runs/e1-{1..3}/scores.csv"])
+def test_a_placeholder_path_is_a_label(tmp_path: Path, name: str) -> None:
+    assert verdict(tmp_path, _cited(name, b"held")) == "label"
+
+
+def test_the_folder_index_files_suffixed_folders_under_their_run(tmp_path: Path) -> None:
+    for name in ("e1-3", "e1-3-replay", "e1-30"):
+        (tmp_path / name).mkdir()
+    index = folder_index(tmp_path)
+    assert [folder.name for folder in index["e1-3"]] == ["e1-3", "e1-3-replay"]
+    assert [folder.name for folder in index["e1-30"]] == ["e1-30"]

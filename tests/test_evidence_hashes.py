@@ -1,7 +1,8 @@
-"""Every file `docs/EVIDENCE.md` cites by sha256 still holds those bytes under `runs/`.
+"""Every file a Runs cell of `docs/EVIDENCE.md` cites by sha256 still holds those bytes.
 
 `runs/` is gitignored and present only on the machine that ran each run, so the gate skips this
-and `--evidence` runs it (ADR `tooling/evidence-hash-check`). It reads `runs/` and writes nothing.
+and `--evidence` runs it (ADR `tooling/evidence-hash-check`). It reads `runs/` and `scratchpad/`
+and writes nothing.
 """
 
 from __future__ import annotations
@@ -11,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from tests._evidence import candidates, citations, sha256_of, verdict
+from tests._evidence import candidates, citations, folder_index, sha256_of, verdict
 
 
 pytestmark = [pytest.mark.evidence, pytest.mark.integration]
@@ -24,10 +25,11 @@ def test_every_cited_file_holds_its_sha256() -> None:
     assert runs.is_dir(), f"{runs} is absent: the check needs the machine that ran the runs"
     digest = cache(sha256_of)
     found = citations((ROOT / "docs" / "EVIDENCE.md").read_text(encoding="utf-8"))
-    verdicts = [(c, verdict(runs, c, digest)) for c in found]
+    index = folder_index(runs)
+    verdicts = [(c, verdict(runs, c, digest, index)) for c in found]
     mismatched = [
         f"{c.entry} {c.name} {c.sha256} ids={sorted(c.ids)} held="
-        + (", ".join(f"{path}={digest(path)}" for path in candidates(runs, c)) or "none")
+        + (", ".join(f"{path}={digest(path)}" for path in candidates(runs, c, index)) or "none")
         for c, v in verdicts
         if v == "mismatch"
     ]

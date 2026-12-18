@@ -15,7 +15,8 @@ stays unnoticed until a reader recomputes it by hand.
 
 ## Decision Drivers
 
-* **Must prove every cited file still holds its cited bytes**, on the machine that holds the runs.
+* **Must prove every file a Runs cell cites still holds its cited bytes**, on the machine that
+  holds the runs.
 * **Must keep the gate free of `runs/`**, which other machines lack.
 * **Must run no text of the register**: its quoted commands hold placeholders and redirects.
 
@@ -24,19 +25,23 @@ stays unnoticed until a reader recomputes it by hand.
 1. The check is opt-in, under the `evidence` marker and the `--evidence` flag, as paid and
    release tests are.
 2. A citation is a backticked name followed by a backticked 64-hex digest inside an entry's
-   Runs cell. The cell runs from the row's first column bar to its last, so an escaped `\|` in a
+   Runs cell, bare or after `sha256 ` or `(sha256 `. A digest outside a Runs cell is not read. The cell runs from the row's first column bar to its last, so an escaped `\|` in a
    quoted command does not end it.
 3. A citation is attributed at the cell. Its candidates are the files of its name in the folder of
-   every run id the cell names (single ids, `` `x-1` to `x-9` `` ranges and `runs/x-{1..9}`
-   braces), in each id's `-<suffix>` siblings and in each one's `rehearsal/`. A name holding `/` is
-   read under `runs/`. A `scratchpad/` path is read through its base name in those folders, which
-   hold the run's hard-linked copy (`docs/DEVELOPMENT.md`, Runs); a base name matches less
+   every run id the cell names (single ids, ids in `runs/` paths, `` `x-1` to `x-9` `` ranges and
+   `runs/x-{1..9}` braces), in each id's `-<suffix>` siblings and in each one's `rehearsal/`. A
+   name holding `/` is read under `runs/`. A row that names `scratchpad/` keeps its artifacts where
+   it says (`docs/DEVELOPMENT.md`, Runs), so a file name is also read in each `scratchpad/`
+   directory the cell names a file in, and a `scratchpad/` path where it says and through its base
+   name in the run folders, which hold the latest run's hard-linked copy; a base name matches less
    narrowly than a path.
 4. A citation whose name is a file name (a base and an extension, with no glob character) or
    holds `/` must match one candidate's sha256, or the test fails and lists it with the run ids
    and each candidate's digest. Any other token, such as `replay`, `-cllm` or `criteria-*.csv`,
-   is a label and is not checked.
-5. A candidate whose real path, links followed, leaves `runs/` is left out.
+   is a label and is not checked, and so is a name holding a placeholder or glob character, such
+   as `runs/g3-<n>/criteria.csv`.
+5. A candidate whose real path, links followed, leaves `runs/`, or `scratchpad/` for a scratch
+   candidate, is left out.
 6. No command quoted in `docs/EVIDENCE.md` is run. A Result figure is not checked here; unit
    `evidence-figures-check` holds that work.
 
