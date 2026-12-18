@@ -46,6 +46,7 @@ from bko.evaluate.experiment import (
     replica_request,
 )
 from bko.evaluate.filling import Filled, Logged, fill_arm, log_arm
+from bko.evaluate.fit_memo import FitMemo
 from bko.evaluate.parallel_attempts import MethodArm
 from bko.evaluate.prepare import (
     Prepared,
@@ -213,7 +214,9 @@ def score_holdout(  # ruff: ignore[too-many-arguments]  (the data's rows and nam
     `TREE_ARM`, each arm writes `Measure.CODE_SHARE_ERROR` over the tree fields of `rows`, the
     dataset's field rows, against the rows the removal took, NaN for a fill with no rows. The gap
     request reads `rows` and `source_name`, the dataset's source name, under a share-based quota
-    rule (`gap_request`).
+    rule (`gap_request`). The holdout's arms share one `FitMemo`, so arms whose classifier inputs
+    are equal share one fit, and the holdout ends with its `fit memo holdout=%d fits=%d hits=%d`
+    line: the fits the memo made and the fits it shared.
 
     Raises:
         EvaluationError: If `models` lacks `Model.LR`, the experiment holds `TREE_ARM` and `rows`
@@ -228,7 +231,7 @@ def score_holdout(  # ruff: ignore[too-many-arguments]  (the data's rows and nam
     _require_tree(rows, experiment, frame)
     ready = prepared(parts, experiment, axes=frame.cell_axes)
     ablated = ready.ablated
-    train, test, seed = ablated.train, ablated.test, ablated.seed
+    train, seed = ablated.train, ablated.seed
     logged = Logged() if logged is None else logged
     logged.split, logged.fills, logged.blank = split_line(ablated), [], []
     logger.info("%s", logged.split)
@@ -278,7 +281,7 @@ def score_holdout(  # ruff: ignore[too-many-arguments]  (the data's rows and nam
         name: drains[name](seed, Source.REPLICA_CANDIDATES) for name in replicas if name in drains
     }
     clean = _scored_split(
-        test,
+        ablated.test,
         [*(fill.added for fill in fills.values()), *(fill.added for fill in replicas.values())],
         keep_copies=not experiment.decontaminate,
         holdout=seed,
@@ -295,13 +298,14 @@ def score_holdout(  # ruff: ignore[too-many-arguments]  (the data's rows and nam
         Source.HELD_OUT,
         {
             Measure.HELD_OUT_RATIO: held_out_ratio(ready.sized, axes=frame.cell_axes),
-            **distances(test, train, frame=frame),
+            **distances(ablated.test, train, frame=frame),
             Measure.FLAGGED_FINGERPRINT: fingerprint(cells),
             **({} if experiment.decontaminate else {Measure.COPIES_KEPT: 1.0}),
             **({} if exclude is None else marker(clean)),
         },
     )
     removed = _removed_shares(ready.removed, rows, experiment, frame)
+    memo = FitMemo(clean, frame, seed)
     for name in experiment.arms:
         scores += _arm_scores(
             seed,
@@ -318,6 +322,7 @@ def score_holdout(  # ruff: ignore[too-many-arguments]  (the data's rows and nam
             share_error=removed,
             roc=experiment.flagged_cell is not None,
             blank=logged.blank,
+            memo=memo,
         )
         if name in replicas:
             scores += _replica_scores(
@@ -336,6 +341,7 @@ def score_holdout(  # ruff: ignore[too-many-arguments]  (the data's rows and nam
             scores += _rows(seed, name, Source.CANDIDATES, gap_counts[name])
         if name in replica_counts:
             scores += _rows(seed, name, Source.REPLICA_CANDIDATES, replica_counts[name])
+    logger.info("fit memo holdout=%d fits=%d hits=%d", seed, memo.fits, memo.hits)
     return scores
 
 

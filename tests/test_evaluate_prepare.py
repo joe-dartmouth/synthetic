@@ -57,8 +57,8 @@ def test_every_stage_reads_the_subsample(caplog):
     assert {size for _, size in seen} == {len(SIZED)}
     assert len(seen) == len(HALF.arms) + len(HALF.replica_arms)
     # Every classifier fit reads the subsample's rows, plus the rows an arm adds.
-    assert all(len(model.seen[0]) >= len(SIZED) for model in spy.models)
-    assert min(len(model.seen[0]) for model in spy.models) == len(SIZED)
+    assert all(len(model.seen[0]) >= len(SIZED) for model in spy.fitted)
+    assert min(len(model.seen[0]) for model in spy.fitted) == len(SIZED)
     assert f"split seed=0 train={len(SIZED)} test={len(PARTS.test)} " in "\n".join(caplog.messages)
     assert (
         f"subsample holdout=0 fraction=1/2 train={len(PARTS.train)} kept={len(SIZED)} "

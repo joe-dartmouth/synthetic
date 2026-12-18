@@ -194,7 +194,7 @@ def test_class_weights_reach_the_fit_through_the_harness():
         rows=(),
         source_name="",
     )
-    labels, weights = spy.models[0].seen
+    labels, weights = spy.fitted[0].seen
     total, positives = len(labels), int(labels.sum())
     expected = np.where(labels == 1, total / (2 * positives), total / (2 * (total - positives)))
     assert weights == pytest.approx(expected)

@@ -2,7 +2,7 @@
 status: accepted
 topic: research
 created: 2026-10-15
-updated: 2026-12-17
+updated: 2026-12-18
 ---
 # E1's evaluation: repeated holdouts, one judged classifier, separation judged on paired intervals
 
@@ -237,6 +237,11 @@ whole-split AUC-PR sat near 0.91, which leaves a 10% gain no room.
   process of its own, the decision reads them in attempt order, and an attempt it does not read
   is stopped. The attempts at once are bounded by the fill's attempts, the cores and memory.
   Paid, replaying, stored and bench runners stay sequential.
+- **One fit per identical classifier input in a holdout.** Arms of one holdout whose ordered
+  training rows, weights, test rows, model, settings, seed and thread pin are equal share the
+  first arm's fit (`bko.evaluate.fit_memo`), which writes the bytes a fit per arm writes; each arm
+  still logs its `fit` line and its fit's warnings in their order. The bench models, the
+  out-of-fold folds and replica fits are never shared, and no fit crosses holdouts.
 - **A partial replica under a field.** `Experiment.partial_replica`, false by default, lets a
   replica fill still short at its row limit on the last attempt fill partially as a gap fill does
   (Rationale), with its `shortfall` lines and the `short` params in its `arm` line; attempts
@@ -446,13 +451,15 @@ gain, not a minimum size, and the zero margin, also fixed with baseline dry runs
 result, makes met easier to reach; a configuration may be chosen with an earlier configuration's
 results in view, so each verdict is one look at its configuration, and every run stays in the
 register so how many configurations were tried is visible; the boosting model's measures are
-reported, never judged, so a gain only it shows moves no verdict, and it costs one more fit per arm
-and holdout.
+reported, never judged, so a gain only it shows moves no verdict, and it costs at most one more fit
+per arm and holdout.
 
 ## Ruled Out
 
 | Idea | Why ruled out | When |
 |------|---------------|------|
+| Sharing fits across holdouts or runs | Holdouts differ in test rows and seed, which every key holds, so no key repeats across them; a memo kept across runs would be a store outside the run folder that no reading checks | 2026-12-18 |
+| Memoizing the bench models | Each bench fit writes its own line to the `--fits` file and runs in a child process the memo cannot replay | 2026-12-18 |
 | Stopping a fill after its first row-limit retry | Changes the kept fill's bytes on every holdout where a later attempt fills; a confirmatory run would choose it at registration, not a speed change | 2026-12-17 |
 | The `workers` pool for parallel attempts | Its workers are daemonic, and a daemonic process cannot start the joblib workers CTGAN's transform uses | 2026-12-17 |
 | A replica fill that always refuses | Stops P1's runs on holdout 0, where TVAE's replica lacks TableShift's rare cells after 1,000,000 drawn rows; under `Experiment.partial_replica` the fill keeps its rows and a `replica-short` row marks it | 2026-11-26 |
@@ -512,7 +519,8 @@ and holdout.
 
 ## Enforcement
 
-- Owner: `src/bko/evaluate/`, parallel attempts in `src/bko/evaluate/parallel_attempts.py`
+- Owner: `src/bko/evaluate/`, parallel attempts in `src/bko/evaluate/parallel_attempts.py`, the
+  shared fits in `src/bko/evaluate/fit_memo.py`
 - Pinned by: `tests/test_evaluate_criteria.py`, `tests/test_evaluate_experiment.py`,
   `tests/test_evaluate_run.py`, `tests/test_evaluate_classifier.py`,
   `tests/test_evaluate_utility.py`, `tests/test_evaluate_fidelity.py`,
@@ -527,7 +535,9 @@ and holdout.
   and a replica naming `short` without the field reading as before),
   `tests/test_evaluate_parallel_attempts.py` (parallel attempts: the kept fill and lines equal
   the sequential loop's, unread attempts stopped, and paid, stored and replaying runners
-  sequential)
+  sequential), `tests/test_evaluate_fit_memo.py` (shared fits: equal inputs fit once with the
+  rows and the log lines and warnings a fit per arm gives, any difference fitting again, and the
+  bench models never shared)
 
 ## Reversal Conditions
 
