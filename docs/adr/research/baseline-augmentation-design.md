@@ -24,7 +24,7 @@ record's share, so it misses a requested count. SDV's CTGAN and TVAE cannot cond
 seed their sampling after every fit, and seed no fit.
 
 The torch arms' speed is a planning measurement, by a script kept outside the repository; the
-script, loop and full output are in PR #TBD's description. Measured 2026-12-18 at commit
+script, loop and full output are in PR #196's description. Measured 2026-12-18 at commit
 `9badbe09a` on an Apple M5 Max (arm64), torch 2.14.1, under
 `VECLIB_MAXIMUM_THREADS=1 OMP_NUM_THREADS=1` unless a row says otherwise, on `e12-thina` holdout
 0's training set (54,177 rows, 34 columns) and gap request. Each figure is one fit and draw in a
