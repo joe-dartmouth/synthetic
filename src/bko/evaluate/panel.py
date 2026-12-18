@@ -27,14 +27,18 @@ from typing import Final
 from threadpoolctl import threadpool_limits
 
 from bko.baselines.methods import Runner
+from bko.datasets.run_folders import runs_dir_argument
 from bko.evaluate import runtime
 from bko.evaluate.classifier import BENCH_MODELS, MODELS, PANEL, Factory, Model
 from bko.evaluate.data import Data
+from bko.evaluate.errors import EvaluationError
 from bko.evaluate.experiment import Experiment
 from bko.evaluate.fill_store import REGENERATED, StoredBaseline, kept_arm
 from bko.evaluate.filling import Logged
 from bko.evaluate.named_run import NamedRun
-from bko.evaluate.named_runs import DEFAULT_RUN, wholes_of
+from bko.evaluate.named_runs import DEFAULT_RUN, RUNS, wholes_of
+from bko.evaluate.reuse import Reuse, ReuseFiles, model_settings, reading_line
+from bko.evaluate.reuse_source import opened
 from bko.evaluate.rows import ScoreKey, compare_holdout, folder_scores, held_out, subsampled
 from bko.evaluate.rows_read import Rows, bind
 from bko.evaluate.run_folder import Folder
@@ -114,7 +118,7 @@ def runners(
     return found
 
 
-def panel(
+def panel(  # ruff: ignore[too-many-arguments]  (the reuse source beside the reading's inputs)
     folder: Folder,
     rows: Rows,
     *,
@@ -125,22 +129,44 @@ def panel(
     arms: Mapping[str, Runner],
     models: Mapping[Model, Factory] = PANEL,
     uci: bool,
+    reuse: ReuseFiles | None = None,
+    root: Path | None = None,
+    runs: Mapping[str, NamedRun] = RUNS,
 ) -> str:
     """Score `folder`'s run under `models`, with calibration, from `rows`; return the scores CSV.
 
-    `rows` is the store read from `store`. It logs `panel rows=%s sha256=%s` first, a
+    `rows` is the store read from `store`. It logs `panel rows=%s sha256=%s` first, then the
+    `panel reading` line (`bko.evaluate.reuse.reading_line`), each model's settings digest
+    computed once (`bko.evaluate.reuse.model_settings`), a
     `panel holdout=%d differing=%d partial=%d subsampled=true|false` line per holdout once its
     strict check 7 passes (`partial=` the fills whose `arm` line logs a shortfall), and
-    `panel done holdouts=%d` after the last.
+    `panel done holdouts=%d` after the last. A given `reuse` names an earlier reading's folder,
+    the store it read and the `--reused` file to create: the source, opened under the runs root
+    `root` and the registered `runs`, gives each model's rows whose inputs are equal
+    (`bko.evaluate.reuse.Reuse`), and the CSV keeps the bytes of a full reading. The `--reused`
+    file is written once the last holdout passes, before the
+    `panel reuse reused=%d computed=%d` line, so a refused reading leaves none.
 
     Raises:
-        IdentityError: As `bind`, `folder_scores`, `rescore` and `compare_holdout`.
-        EvaluationError, BaselineError: As `rescore`.
+        IdentityError: As `bind`, `folder_scores`, `rescore`, `compare_holdout` and
+            `bko.evaluate.reuse_source.opened`.
+        EvaluationError: If `reuse` comes without `root`, or as `rescore`.
+        BaselineError: As `rescore`.
+        FileExistsError: If the `--reused` file exists.
     """
+    if reuse is not None and root is None:
+        msg = "panel reads a reuse source's folder under a runs root, so it needs one"
+        raise EvaluationError(msg)
     sha = hashlib.sha256(store.read_bytes()).hexdigest()
     logger.info("panel rows=%s sha256=%s", store, sha)
+    settings = model_settings(models, data.frame)
+    logger.info("%s", reading_line(settings))
     bind(rows, folder, data.frame, run=run, data=data.digest)
     theirs = folder_scores(folder)
+    reusing = None
+    if reuse is not None and root is not None:
+        source = opened(reuse.reading, reuse.rows, root=root, data=data, runs=runs)
+        reusing = Reuse(source, experiment, data.frame, settings=settings, sink=reuse.sink)
 
     def after(holdout: int, logged: Logged, scored: Sequence[Score]) -> None:
         sampled = subsampled(logged.split)
@@ -169,7 +195,11 @@ def panel(
             after=after,
             calibration=True,
             extend_models=True,
+            reuse=reusing,
         )
+    if reusing is not None:
+        reusing.write()
+        logger.info("panel reuse reused=%d computed=%d", reusing.reused, reusing.computed)
     logger.info("panel done holdouts=%d", len(experiment.holdout_seeds))
     return text
 
@@ -187,7 +217,22 @@ def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
     reading.add_argument(
         "--data-dir", type=Path, default=None, help="the data root; default: the repository's"
     )
+    reading.add_argument(
+        "--runs-dir",
+        type=runs_dir_argument,
+        default=None,
+        help="the root a --reuse source's folder sits under; default: runs/ beside the code",
+    )
     runtime.add_arguments(reading, "distance_threads", "forest_threads")
+    reading.add_argument(
+        "--reuse", type=Path, default=None, help="an earlier panel reading's folder to copy from"
+    )
+    reading.add_argument(
+        "--reuse-rows", type=Path, default=None, help="the store that earlier reading read"
+    )
+    reading.add_argument(
+        "--reused", type=Path, default=None, help="the file each copied model's rows are listed in"
+    )
     reading.add_argument(
         "--fits",
         type=Path,

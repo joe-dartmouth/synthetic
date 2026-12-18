@@ -193,6 +193,11 @@ def _column_bytes(column: pd.Series) -> list[bytes]:
     ]
 
 
+def training_columns(frame: FrameSpec) -> list[str]:
+    """The columns a training frame is digested by: the features, the label, `SAMPLE_WEIGHT`."""
+    return [*frame.features, frame.label, SAMPLE_WEIGHT]
+
+
 def frame_digest(frame: pd.DataFrame, columns: Sequence[str]) -> str:
     """The sha256 of `frame`'s `columns`, in that order, by name, dtype and values; not its index.
 
@@ -278,9 +283,7 @@ class FitMemo:
     def _trained(self, training: pd.DataFrame) -> str:
         """`training`'s digest, kept for the last frame asked, so an arm's models hash it once."""
         if self._training is None or self._training[0] is not training:
-            frame = self._frame
-            columns = [*frame.features, frame.label, SAMPLE_WEIGHT]
-            self._training = (training, frame_digest(training, columns))
+            self._training = (training, frame_digest(training, training_columns(self._frame)))
         return self._training[1]
 
     def key(self, training: pd.DataFrame, model: Model, factory: Factory) -> str:

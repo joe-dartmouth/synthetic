@@ -7,7 +7,7 @@ blocks: --
 parallel_safe: true
 milestone: direct-method-research
 paid: false
-adrs: --
+adrs: research/cross-run-reuse
 ---
 
 # Check each landed runtime unit against recorded bytes before a big run reads with it
@@ -59,6 +59,9 @@ a GB10 one.
   draw, and TabDDPM's timer includes its encoding. The PR states each arm's fit seconds alone and
   under the queue beside the sha256 pairs, as the record of what running fits together costs each
   fit.
+- Cross-run reuse: read `e12-thina`'s `panel` at the landed commit as a source; run
+  `b6-arf-thina`'s `panel` in full and with `--reuse`; the two `scores.csv` sha256s are equal;
+  record the seconds saved beside the slice's whole `panel` time (measure the remaining gain).
 
 **Linux GB10 machine.**
 
@@ -78,6 +81,8 @@ a GB10 one.
   (the comparators' children run in their own sessions, so a SIGKILL can leave one), and compare
   the family's `scores.csv`, `fills.jsonl` and reading CSVs by sha256 with the same family run by
   hand against the pre-change commit there.
+- Cross-run reuse: the Mac item on the GB10 machine, with its own source reading there; a Mac
+  sha256 is never compared with a GB10 one.
 
 Each later runtime unit appends its items to these lists in its own PR.
 

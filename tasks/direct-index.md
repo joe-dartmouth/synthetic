@@ -8,26 +8,20 @@ unit's `milestone` is `direct-method-research`, the
 
 ## Order of work
 
-1. The runtime unit [`evaluate-cross-run-reuse`](evaluate-cross-run-reuse.md), the smallest gain.
-   It keeps the bytes of every CSV and fill it writes and may add log lines of its own. A
-   reading checks no commit, so a reading run at its commit can read a folder scored before it,
-   but `merge` refuses slices whose `versions` lines differ, so a family's slices are scored at
-   one commit. The unit blocks no unit; the GPU fits of
-   [`paper-baselines-results`](paper-baselines-results.md) start without it.
-2. E18's share 1: [`evaluate-share-one-results`](evaluate-share-one-results.md) runs share 1 at
+1. E18's share 1: [`evaluate-share-one-results`](evaluate-share-one-results.md) runs share 1 at
    a commit with the runtime units landed. It blocks no unit.
-3. The composite chain:
+2. The composite chain:
    [`evaluate-composite-dev-results`](evaluate-composite-dev-results.md) is ready, with
    [E21](../docs/EVIDENCE.md#e21-share-based-quota-sweep-on-the-diabetes-130-removal)'s
    supported rule recorded.
-4. The comparators: [`paper-baselines-results`](paper-baselines-results.md) is ready, with
+3. The comparators: [`paper-baselines-results`](paper-baselines-results.md) is ready, with
    [E19](../docs/EVIDENCE.md#e19-matched-knowledge-controls-on-the-diabetes-130-removal)'s
    decision recorded, and runs the comparators' registered runs, B5's slice `a` of `empty` and
    `synthea` alone; `evaluate-confirmatory-registration` waits for it and the composite chain.
    [`paper-baselines-llm-rest`](paper-baselines-llm-rest.md) runs the rest of B5 after it and
    blocks no unit.
-5. [`paper-novelty`](paper-novelty.md) is ready.
-6. [`evaluate-runtime-validation`](evaluate-runtime-validation.md) is ready: it holds what a run
+4. [`paper-novelty`](paper-novelty.md) is ready.
+5. [`evaluate-runtime-validation`](evaluate-runtime-validation.md) is ready: it holds what a run
    waits for before it uses a landed runtime setting above 1 or reused rows, or reads through a
    landed change with no setting on a frame its items name. It blocks no unit.
 
@@ -36,12 +30,6 @@ Landing-order constraints that are not dependencies:
 - A unit that adds `RUNS` entries inserts them before `p1-id`.
 
 ## Graph and status
-
-### Runtime
-
-| Unit | Status | Depends on | Milestone |
-|---|---|---|---|
-| [`evaluate-cross-run-reuse`](evaluate-cross-run-reuse.md) | ready | -- | direct-method-research |
 
 ### Published comparisons
 
