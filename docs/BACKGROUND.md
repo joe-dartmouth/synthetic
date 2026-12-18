@@ -447,8 +447,8 @@ preference pair sets a real row against the same row with its label resampled or
 perturbed, and in its shift "models are trained on a majority subgroup and evaluated on a minority
 subgroup", with the split column removed, so it cannot be asked for a stratum. AugMask masks
 entries missing completely at random or at random, at ratios from 0.1 to 0.9, fits per-feature
-LightGBM models on the observed entries, and its LightGBM stage "is run once offline". Cai and Ye define
-the shift as a change between times in the feature law, the label law, the label given the
+LightGBM models on the observed entries, and its LightGBM stage "is run once offline". Cai and Ye
+define the shift as a change between times in the feature law, the label law, the label given the
 features, or the spaces themselves, embed each record's timestamp as a Fourier series, and read
 three classification tasks by AUC and five regression tasks by RMSE. RoVTL's pre-training drops a
 random subset of a record's attributes, and its evaluation averages over 0% to 100% of attributes

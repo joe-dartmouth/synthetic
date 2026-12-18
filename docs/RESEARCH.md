@@ -556,15 +556,21 @@ inner's codes lie inside the outer's and no record shows the inner without the o
 
 - **(T) Transport across G given Y, factor by factor.** Age follows the band's label-1 records;
   each concept factor follows the label group's, so a single concept's share is
-  $`s_k = P(z_k = 1 \mid Y = 1)`$, the population value of the ADR's $`p_g`$; each block given
-  its concepts, and each free field, follows the label group. Positivity is part of (T): the band
-  holds label-1 records, and every concept pattern of a block that the concept factors give
-  positive probability has label-group records, so every conditional on the right is defined and
-  no draw widens (Decision 5).
+  $`s_k = P(z_k = 1 \mid Y = 1)`$ at $`f = 1`$, the label group's share outside the cell and
+  the population value of the ADR's $`p_g`$ there; each block given its concepts, and each free
+  field, follows the label group. Positivity is part of (T): the band holds label-1 records, and
+  every concept pattern of a block that the concept factors give positive probability has
+  label-group records, so every conditional on the right is defined and no draw widens
+  (Decision 5).
 - **(D) Dependence.** Under the cell's law, age, the concept factors, the blocks given their
   concepts and the free fields are mutually independent (Decisions 2 and 7). The right side of (D)
   is then a law, so the factors give no probability to a concept pattern no $`x_B`$ can show,
-  such as the nested pair's inner present with its outer absent.
+  such as the nested pair's inner present with its outer absent. A block holding two concepts
+  that cannot co-occur, each of positive share, breaks (D) and (T)'s positivity by the frame's
+  structure alone, so the sampler widens there whatever the cell holds;
+  [E22](EVIDENCE.md#e22-automatic-mappings-on-the-diabetes-130-removal) counts its runs' widened
+  draws, and `cleanup:evaluate/e22-widening-confound` in
+  [`tasks/CLEANUP.md`](../tasks/CLEANUP.md) tracks their confound.
 - **(K) Knowledge.** Each concept indicator is the function of its block that its mapping rows
   state, the blocks are Decision 5's field groups, and a field K leaves out is a singleton
   block, a free field of Decision 6.
@@ -588,21 +594,22 @@ P(z_o = 1 \mid z_i = 0, 1) = \frac{s_o - s_i}{1 - s_i}
 \end{aligned}
 ```
 
-$`\tilde Q`$ is the constructed law: the law of one `bko-direct` record of the cell when the
-sampler reads $`P`$ in place of the training split, with Decision 5's widening wherever a block's
-drawn pattern has no label-group record. Where no draw widens it is the product above, and the
-nested pair's factor is Decision 2's draw: the inner at its share $`s_i`$, and the outer, of share
-$`s_o`$, present with the inner, else at $`(s_o - s_i) / (1 - s_i)`$. Substituting (T) into (D),
-with (K) fixing the factors and (T)'s positivity ruling out widening, gives
-$`Q_c = \tilde Q`$: under (A0), (T), (D) and (K) the constructed law equals the cell's law. At
-$`f`$ below 1, (A0) leaves the cell's own records a uniform sample of $`Q_c`$, so $`Q_c`$ is
-identified and the question is estimation.
-Decision 1's share, written $`\hat s_k`$ here for the ADR's $`s(c)`$, is then a shrinkage
-estimator: with $`n_c`$ cell records, weight $`w`$ and the ADR's $`p_g`$ at its population value
-$`s_k`$, its bias toward the label group is the transport gap scaled by $`w / (n_c + w)`$.
+$`\tilde Q`$ is the constructed law: the law of one `bko-direct` record of the cell at $`f = 1`$
+when the sampler reads $`P`$ in place of the training split, with Decision 5's widening wherever a
+block's drawn pattern has no label-group record. Where no draw widens it is the product above, and
+the nested pair's factor is Decision 2's draw: the inner at its share $`s_i`$, and the outer, of
+share $`s_o`$, present with the inner, else at $`(s_o - s_i) / (1 - s_i)`$. Substituting (T) into
+(D), with (K) fixing the factors and (T)'s positivity ruling out widening, gives $`Q_c = \tilde Q`$:
+under (A0), (T), (D) and (K) the constructed law equals the cell's law. At $`f`$ below 1, (A0)
+leaves the cell's own records a uniform sample of $`Q_c`$, so $`Q_c`$ is identified and the question
+is estimation. Decision 1's share, written $`\hat s_k`$ here for the ADR's $`s(c)`$, is then a
+shrinkage estimator. With $`n_c`$ cell records and weight $`w`$, and $`\lambda`$ the cell's share of
+the label group under $`P`$, the ADR's $`p_g`$ has population value
+$`(1 - \lambda) s_k + \lambda q_k`$, since the label group holds the cell's remaining records; so
+the bias toward the label group is the transport gap scaled by $`w (1 - \lambda) / (n_c + w)`$.
 
 ```math
-\mathbb{E}\, \hat s_k - q_k = \frac{w}{n_c + w}\,\bigl(s_k - q_k\bigr),
+\mathbb{E}\, \hat s_k - q_k = \frac{w}{n_c + w}\,(1 - \lambda)\,\bigl(s_k - q_k\bigr),
 \qquad q_k = Q(z_k = 1 \mid c)
 ```
 
@@ -627,8 +634,8 @@ probability 0, as it does every pattern no $`x_B`$ can show, the block's conditi
 and $`Q_c^K`$ draws the block given that pattern as $`\tilde Q`$ does. Under (D),
 $`Q_c^K = Q_c`$. By the triangle inequality and the telescoping bound, $`\varepsilon`$ is at
 most the distance from the cell's law to $`Q_c^K`$ (dependence) plus the per-factor distances
-(transport). Each block's distance is averaged over its concept pattern under $`Q_c^K`$ and taken against
-$`\tilde Q(x_B \mid z_B)`$, $`\tilde Q`$'s draw of the block given its pattern, which is
+(transport). Each block's distance is averaged over its concept pattern under $`Q_c^K`$ and taken
+against $`\tilde Q(x_B \mid z_B)`$, $`\tilde Q`$'s draw of the block given its pattern, which is
 $`P(x_B \mid z_B, 1)`$ wherever the label group shows the pattern. A single concept's distance is
 $`|q_k - s_k|`$.
 
@@ -636,10 +643,12 @@ $`|q_k - s_k|`$.
 \begin{aligned}
 \varepsilon \le{}& \underbrace{\mathrm{TV}(Q_c, Q_c^K)}_{\text{dependence}}
 + \underbrace{\mathrm{TV}\bigl(Q(a \mid c), P(a \mid b, 1)\bigr)
-+ \sum_k \mathrm{TV}\bigl(Q(z_k \mid c), P(z_k \mid 1)\bigr)}_{\text{transport: age and concepts}}\\
++ \sum_k \mathrm{TV}\bigl(Q(z_k \mid c), P(z_k \mid 1)\bigr)}_{
+  \text{transport: age and concepts}}\\
 & + \underbrace{\sum_B \mathbb{E}_{Q_c^K}\,
 \mathrm{TV}\bigl(Q(x_B \mid z_B, c), \tilde Q(x_B \mid z_B)\bigr)
-+ \sum_j \mathrm{TV}\bigl(Q(x_j \mid c), P(x_j \mid 1)\bigr)}_{\text{transport: blocks and free fields}}
++ \sum_j \mathrm{TV}\bigl(Q(x_j \mid c), P(x_j \mid 1)\bigr)}_{
+  \text{transport: blocks and free fields}}
 \end{aligned}
 ```
 
@@ -667,30 +676,32 @@ block pattern no label-group donor shows, while $`\varepsilon`$ stays at most 1.
 $`\varepsilon`$ nor its terms is identified from $`P`$ at $`f = 1`$, so the bound is a
 sensitivity analysis.
 
-A reading draws from the sampler run on the training split, whose law $`\hat Q`$ is
-$`\tilde Q`$ with the split's shares and donor pools in place of the population's, its widened
-draws included. With $`h`$ fixed, recall on $`m`$ fresh draws of $`\hat Q`$, widened by
-$`\varepsilon`$ and the Hoeffding term $`t`$ and clipped to the unit interval, covers $`R(h)`$
-with probability at least $`1 - \alpha`$ given the split whenever $`\varepsilon`$ is at least
-$`\mathrm{TV}(Q_c, \tilde Q) + \delta`$, where
-$`\delta = |\mathbb{E}_{\tilde Q} h - \mathbb{E}_{\hat Q} h|`$ is the sampler's estimation error
-for $`h`$. A contrast against `none`,
-the ablated split ([section 2](#2-intended-users-and-evaluation-setting)), uses the same draws, a
-$`2\varepsilon`$ widening and the Hoeffding term $`t_2`$ for a range of 2, and covers when
-$`2\varepsilon`$ is at least $`2\,\mathrm{TV}(Q_c, \tilde Q)`$ plus the same error for
+A reading draws from the sampler run on the training split, whose law $`\hat Q`$ is $`\tilde Q`$
+with the split's shares and donor pools in place of the population's, its widened draws included.
+The reading's sensitivity parameter is $`\bar\varepsilon`$. With $`h`$ fixed, recall on $`m`$ fresh
+draws of $`\hat Q`$, widened by $`\bar\varepsilon`$ and the Hoeffding term $`t`$ and clipped to the
+unit interval, covers $`R(h)`$ with probability at least $`1 - \alpha`$ given the split whenever
+$`\bar\varepsilon \ge \varepsilon + \delta`$, where
+$`\delta = |\mathbb{E}_{\tilde Q} h - \mathbb{E}_{\hat Q} h|`$ is the sampler's estimation error for
+$`h`$. A contrast against `none`, the ablated split
+([section 2](#2-intended-users-and-evaluation-setting)), uses the same draws, a
+$`2\bar\varepsilon`$ widening and the Hoeffding term $`t_2`$ for a range of 2, and covers when
+$`2\bar\varepsilon`$ is at least $`2\varepsilon`$ plus the same error for
 $`h_{\text{direct}} - h_{\text{none}}`$. Each interval holds at $`1 - \alpha`$ on its own, not
-jointly with the other. The contrast is read as a curve over $`\varepsilon`$, and its tipping
-point $`\varepsilon^{*}`$ is the $`\varepsilon`$ at which its lower end reaches 0, or 0 when it
-starts at or below 0. That lower end uses the two-sided $`t_2`$, so the tipping point is
-conservative against a one-sided reading at the same $`\alpha`$.
+jointly with the other. The contrast is read as a curve over $`\bar\varepsilon`$, and its
+tipping point $`\bar\varepsilon^{*}`$ is the $`\bar\varepsilon`$ at which its lower end
+reaches 0, or 0 when it starts at or below 0. That lower end uses the two-sided $`t_2`$, so the
+tipping point is conservative against a one-sided reading at the same $`\alpha`$.
 
 ```math
 \begin{aligned}
 \hat R &= \frac{1}{m} \sum_{i=1}^{m} h(\hat X_i),\quad \hat X_i \overset{\text{iid}}{\sim} \hat Q,
-\qquad R(h) \in \bigl[\max(0, \hat R - \varepsilon - t),\ \min(1, \hat R + \varepsilon + t)\bigr],
+\qquad R(h) \in \bigl[\max(0, \hat R - \bar\varepsilon - t),\
+\min(1, \hat R + \bar\varepsilon + t)\bigr],
 \qquad t = \sqrt{\log(2/\alpha) / (2m)}\\
-\hat\Delta &= \frac{1}{m} \sum_{i=1}^{m} \bigl(h_{\text{direct}}(\hat X_i) - h_{\text{none}}(\hat X_i)\bigr),
-\qquad \varepsilon^{*} = \max\Bigl(0,\ \frac{\hat\Delta - t_2}{2}\Bigr),
+\hat\Delta &= \frac{1}{m} \sum_{i=1}^{m}
+\bigl(h_{\text{direct}}(\hat X_i) - h_{\text{none}}(\hat X_i)\bigr),
+\qquad \bar\varepsilon^{*} = \max\Bigl(0,\ \frac{\hat\Delta - t_2}{2}\Bigr),
 \qquad t_2 = \sqrt{2 \log(2/\alpha) / m}
 \end{aligned}
 ```
@@ -708,7 +719,8 @@ conditioned on the cell, the label and the mapped fields, so it acts on the free
 the dependence term, through a conditional that is itself transported. `bko-pool-all` (ADR
 [`research/matched-knowledge-controls`](adr/research/matched-knowledge-controls.md)) draws each
 field but age and sex alone from its own donor, the label group's at $`f = 1`$, so each field is
-its own block: it drops all within-record dependence and keeps one transport term per field. The
+its own block: it drops all within-record dependence and keeps one transport term for age, drawn
+from the banded label group as `bko-nomap` draws it, and one per field. The
 label bootstrap (ADR
 [`research/baseline-augmentation-design`](adr/research/baseline-augmentation-design.md)) copies a
 whole record of the band's label-1 records with its sex set to the cell's, so it has no dependence
@@ -729,16 +741,16 @@ bound is attained; $`r = 2`$ is XOR.
 = \bigl|\mathbb{E}_{Q_c} h - \mathbb{E}_{\tilde Q} h\bigr|
 ```
 
-Transport: a concept whose share in the cell differs from the label group's gives
-$`\varepsilon`$ at least the gap between $`q_k`$ and $`s_k`$, since marginalizing cannot raise
-total variation, and the concept's own indicator attains that gap. A covariate outside
-$`G`$: in [P1](EVIDENCE.md#p1-tableshift-readmission-split) the out-of-domain records differ by
-admission source, which $`G`$ does not name, so the shift removes no cell and (A0) and (T) do not
-describe it; P1 holds what its runs show.
+Transport: where no draw widens, a concept whose share in the cell differs from the label group's
+gives $`\varepsilon`$ at least the gap between $`q_k`$ and $`s_k`$, since marginalizing cannot raise
+total variation, and the concept's own indicator attains that gap. A covariate outside $`G`$: in
+[P1](EVIDENCE.md#p1-tableshift-readmission-split) the out-of-domain records differ by admission
+source, which $`G`$ does not name, so the shift removes no cell and (A0) and (T) do not describe it;
+P1 holds what its runs show.
 [E19](EVIDENCE.md#e19-matched-knowledge-controls-on-the-diabetes-130-removal) reads K's choice of
 blocks against a random choice under the [matched-control reading](#matched-control-reading), and
-[E21](EVIDENCE.md#e21-share-based-quota-sweep-on-the-diabetes-130-removal) runs the
-`expected-size` rule beside the other counts; each entry holds its own decision and runs.
+[E21](EVIDENCE.md#e21-share-based-quota-sweep-on-the-diabetes-130-removal) runs the `expected-size`
+rule beside the other counts; each entry holds its own decision and runs.
 
 ### Candidate
 
