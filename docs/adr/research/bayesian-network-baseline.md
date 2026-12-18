@@ -2,7 +2,7 @@
 status: accepted
 topic: research
 created: 2026-10-31
-updated: 2026-11-08
+updated: 2026-12-17
 ---
 # The Bayesian network baseline: GreedyBayes structure, BDeu tables and donor values, in-house
 
@@ -52,13 +52,17 @@ We will build **an in-house GreedyBayes learner, `bko.baselines.bayes_net`**, ru
   "bayes-net"))`, and each field's value is copied from a uniformly chosen training row whose state
   for that field is the drawn one; `fill` keeps each stratum's first matching rows, as for every
   generator. The draw reads the generator as a row-by-row draw would: one `random` double per row
-  per node in the learned order, then one bounded integer per row per field in frame order; the
-  oracle `_scalar_draw` in `tests/test_baselines_bayes_net.py` pins that row-by-row draw. So
+  per node in the learned order, then one bounded integer per row per field in frame order. So
   grouping rows by parent configuration and by state leaves the rows byte-identical under the
   locked numpy.
-- **Learn speedups** leave the learner's output byte-identical: the same order, edges and
-  tables, so the draw is unchanged. `learn` computes each mutual information once per field and
-  parent set, and counts each table with `np.bincount`.
+- **Speedups** leave the learner's order, edges and tables and the draw's rows and generator
+  state byte-identical. `learn` computes each mutual information once per field and parent set,
+  and counts each table with `np.bincount`. Mutual information is counted from mixed-radix integer
+  codes in first-occurrence order and summed by the same Python `sum`. The draw groups parent
+  configurations by mixed-radix code, each parent node's arity its radix, and reads donor copies
+  through a per-field stable order of states. Mutual information, the tables and the draw refuse
+  mixed-radix codes whose radices multiply past `2**62`, which no frame's states reach, and the draw
+  refuses a parent's drawn state at or past that parent's arity.
 - **Params.** The `arm` line names the request's seed, the first field, `k`, `BINS`, the
   equivalent sample size, each field's number of states and the learned edges as `[parent, child]`
   in drawing order; a `fit holdout=%d fill=%s method=bayes-net seconds=` line times the binning and the search.
@@ -91,7 +95,10 @@ prior where it reads noisy marginals; the in-house learner is ours to keep corre
 
 ## Enforcement
 - Owner: `src/bko/baselines/bayes_net.py`
-- Pinned by: `tests/test_baselines_bayes_net.py`
+- Pinned by: `tests/test_baselines_bayes_net.py`, whose oracle `_scalar_draw` pins the row-by-row
+  draw's rows and generator state; `tests/test_baselines_bayes_net_oracle.py`, whose frozen copy
+  `tests/_bayes_net_oracle.py` of commit cf26f5c2f pins the byte equality of the bins, the mutual
+  information, the learned network, the draw's rows and generator state, and the donor copies
 
 ## Reversal Conditions
 A study that reads the privacy cost of release reopens PrivBayes' noise; a frame large enough that
