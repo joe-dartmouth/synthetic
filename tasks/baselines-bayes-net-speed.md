@@ -24,8 +24,7 @@ and parent set and counts with `np.bincount`, and the draw is grouped against a 
 
 **Findings from planning.** Read on 2026-12-16 from the log timestamps of the `e12-thin` slices
 (`runs/e12-1` to `runs/e12-10`, `scores.log`): `bayes-net` took the most time of any arm per
-holdout, part of it in its four row-limit retries (see
-[`evaluate-parallel-retries`](evaluate-parallel-retries.md)). Its code has not been profiled.
+holdout, part of it in its four row-limit retries. Its code has not been profiled.
 
 ## Scope
 

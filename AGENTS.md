@@ -59,7 +59,7 @@ import it (ADR `tooling/agent-config-single-home`).
 - `uv run --no-sync python -m bko.baselines <method> [--rows N]`: build one comparison method's
   training set from the UCI training split and print it as CSV
   ([`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md#baselines)).
-- `uv run --no-sync python -m bko.evaluate score [--in-flight N] [--distance-threads N] --log runs/<run-id>/calls.jsonl --candidates runs/<run-id>/holdout-candidates.jsonl --fills runs/<run-id>/fills.jsonl > runs/<run-id>/scores.csv`,
+- `uv run --no-sync python -m bko.evaluate score [--in-flight N] [--distance-threads N] [--parallel-attempts N] --log runs/<run-id>/calls.jsonl --candidates runs/<run-id>/holdout-candidates.jsonl --fills runs/<run-id>/fills.jsonl > runs/<run-id>/scores.csv`,
   then `uv run --no-sync python -m bko.evaluate compare runs/<run-id>/scores.csv`: score every E1 arm
   on E1's holdouts, keeping every candidate a BKO arm generates per holdout and every fill a kept
   arm draws in `fills.jsonl`, then judge `bko`
@@ -148,7 +148,7 @@ import it (ADR `tooling/agent-config-single-home`).
   scope and source of a run's scores, counting the blank ones, with no verdict, refusing scores
   whose holdouts or arms are not the run's. It makes no API call
   ([`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md#evaluation) holds the paragraph).
-- `uv run --no-sync python -m bko.evaluate launch <run-id> [<run>] [--runs-dir DIR] [--dry-run] [--in-flight N] [--retries R] [--rehearse | --resume <calls.jsonl> [--ceiling USD]]`:
+- `uv run --no-sync python -m bko.evaluate launch <run-id> [<run>] [--runs-dir DIR] [--dry-run] [--in-flight N] [--parallel-attempts N] [--retries R] [--rehearse | --resume <calls.jsonl> [--ceiling USD]]`:
   start a new paid `score` run detached, kept awake and refused on battery power, into
   `runs/<run-id>/`, `<run>` defaulting to the run id's entry, passing `--fits` for a run with a
   bench arm; it spends money. It supervises the

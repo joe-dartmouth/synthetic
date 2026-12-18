@@ -409,7 +409,7 @@ spends nothing. Inside `.venv`, writing to the run's folder under the gitignored
 ([Runs](#runs)):
 
     mkdir -p runs/<run-id>
-    test ! -e runs/<run-id>/calls.jsonl && test ! -e runs/<run-id>/holdout-candidates.jsonl && test ! -e runs/<run-id>/fills.jsonl && test ! -e runs/<run-id>/scores.csv && test ! -e runs/<run-id>/scores.log && uv run --no-sync python -m bko.evaluate score --log runs/<run-id>/calls.jsonl --candidates runs/<run-id>/holdout-candidates.jsonl --fills runs/<run-id>/fills.jsonl [--data-dir <dir>] [--distance-threads N] > runs/<run-id>/scores.csv 2> runs/<run-id>/scores.log
+    test ! -e runs/<run-id>/calls.jsonl && test ! -e runs/<run-id>/holdout-candidates.jsonl && test ! -e runs/<run-id>/fills.jsonl && test ! -e runs/<run-id>/scores.csv && test ! -e runs/<run-id>/scores.log && uv run --no-sync python -m bko.evaluate score --log runs/<run-id>/calls.jsonl --candidates runs/<run-id>/holdout-candidates.jsonl --fills runs/<run-id>/fills.jsonl [--data-dir <dir>] [--distance-threads N] [--parallel-attempts N] > runs/<run-id>/scores.csv 2> runs/<run-id>/scores.log
     mkdir -p runs/<run-id>-replay && test ! -e runs/<run-id>-replay/calls.jsonl && test ! -e runs/<run-id>-replay/holdout-candidates.jsonl && test ! -e runs/<run-id>-replay/fills.jsonl && test ! -e runs/<run-id>-replay/scores.csv && test ! -e runs/<run-id>-replay/scores.log && uv run --no-sync python -m bko.evaluate score --replay runs/<run-id>/calls.jsonl --log runs/<run-id>-replay/calls.jsonl --candidates runs/<run-id>-replay/holdout-candidates.jsonl --fills runs/<run-id>-replay/fills.jsonl [--data-dir <dir>] [--distance-threads N] > runs/<run-id>-replay/scores.csv 2> runs/<run-id>-replay/scores.log
     uv run --no-sync python -m bko.evaluate compare [<run>] runs/<run-id>/scores.csv [--candidate <arm>] [--beside <scores> [--beside-arm <arm>]]
 
@@ -887,8 +887,8 @@ judged run keeps `compare`'s stdout and stderr in its folder:
 **The paid-run protocol.** A new paid run starts with `launch`, which a Runs row cites instead of
 the `score --log` command above; a resume and a rehearsal start with it too:
 
-    uv run --no-sync python -m bko.evaluate launch <run-id> [<run>] [--runs-dir <dir>] [--data-dir <dir>] [--in-flight N] [--retries R] [--dry-run]
-    uv run --no-sync python -m bko.evaluate launch <new-run-id> [<run>] --resume runs/<last-segment>/calls.jsonl [--ceiling <usd>] [--runs-dir <dir>] [--data-dir <dir>] [--in-flight N]
+    uv run --no-sync python -m bko.evaluate launch <run-id> [<run>] [--runs-dir <dir>] [--data-dir <dir>] [--in-flight N] [--parallel-attempts N] [--retries R] [--dry-run]
+    uv run --no-sync python -m bko.evaluate launch <new-run-id> [<run>] --resume runs/<last-segment>/calls.jsonl [--ceiling <usd>] [--runs-dir <dir>] [--data-dir <dir>] [--in-flight N] [--parallel-attempts N]
     uv run --no-sync python -m bko.evaluate launch <run-id> [<run>] --rehearse [--runs-dir <dir>] [--data-dir <dir>]
 
 `<run>` defaults to the run id's entry and must share it: a run registered as `g3-cell` launches
@@ -907,7 +907,7 @@ projected_usd=%.4f` line (the ceiling it accepted and the stopped log's spend an
 power reading, the keep-awake and the command to `launch.log`, and starts `supervise <run-id> <run>
 --retries R --runs-dir <runs>` in its own session, held awake by `caffeinate -i -s` on macOS, with
 stdout and stderr in those two files; `--data-dir` is forwarded as an absolute path, and
-`--in-flight` when given. `supervise` is internal to `launch`: it runs `score <run> --log
+`--in-flight` and `--parallel-attempts` when given. `supervise` is internal to `launch`: it runs `score <run> --log
 <folder>/calls.jsonl --candidates <folder>/holdout-candidates.jsonl --fills <folder>/fills.jsonl`,
 with `--fits <folder>/fits.jsonl` for a run with a bench arm, as its child, with the same stdout and stderr (supervision, below). It appends the process id to `launch.log` as `pid=` and
 prints the command that watches the folder (`tail -f <runs>/<run-id>/scores.log`, its path absolute;
@@ -1187,9 +1187,9 @@ start or the supervisor cannot run.
   `versions` line (the checkout's commit and whether its tree is dirty, `unknown` when a git
   command cannot start, times out or fails, after a `versions commit unknown:` warning naming the
   command and why, then Python, the platform, the evaluation stack, the SDK and the ontology parser), then a `runtime` line,
-  `runtime distance_threads=%d block=%d forest_threads=%d processes=%d` (the threads of the
-  distance kernel, its row block, the panel's forest fits and the processes `privacy` reads
-  holdouts in; a command uses the defaults of `bko.evaluate.runtime.Runtime` unless given a
+  `runtime distance_threads=%d block=%d forest_threads=%d processes=%d parallel_attempts=%d` (the
+  threads of the distance kernel, its row block, the panel's forest fits, the processes `privacy`
+  reads holdouts in and the attempts of a holdout's free arm that run at once; a command uses the defaults of `bko.evaluate.runtime.Runtime` unless given a
   number, `--help` lists each flag, and `merge` does not compare the line), with `--resume`
   a `resume` line (`log=`, `sha256=`, `answered=`, `dropped=`, `carried_usd=`) before any call,
   and for a resumed ceiling or projection stop a
@@ -1220,7 +1220,8 @@ start or the supervisor cannot run.
   comma-separated, one `arm` line per fill
   (a replica fill is named `<arm>-replica`) with the attempt, the seed, the added rows' sha256 and
   the method's parameters (the reference arm `real` logs attempt 1, the gap request's seed and
-  `params={}`), a `retry` warning for each refused attempt before the last, a
+  `params={}`), a `retry` warning for each refused attempt before the last (at `--parallel-attempts` above 1, see
+  the bullet on that flag below for the lines a free arm's attempts add), a
   `shortfall holdout=%d arm=%s attempt=%d cell=%s short=%d quota=%d` warning per short cell
   when a rejection sampler (CTGAN, TVAE, TabDDPM, the Gaussian copula, CART or the Bayesian network)
   still lacks rows of a gap fill at `MAX_DRAWN_ROWS` drawn on the last attempt, or SMOTE or ADASYN
@@ -1376,6 +1377,20 @@ start or the supervisor cannot run.
   the match attack's one-hot product, not these threads. `launch` and `supervise` do not forward
   the flag, so a run started through `launch` reads at the default of
   `bko.evaluate.runtime.Runtime`.
+- **What `--parallel-attempts N` does**: at N above 1, the attempts of a free arm's fill at one
+  holdout start together in spawned processes, the N lowest unfinished attempts at a time, and the
+  loop reads them in attempt order, so the kept fill, the `arm` and `retry` lines and the
+  shortfall decision are the sequential loop's; the CSV and fill bytes do not depend on N. At 1 the
+  loop runs in-process. A free arm is a runner in-process and determined by its training rows and
+  seed alone; paid, replaying, stored and bench runners stay sequential. A holdout's arm logs one
+  `parallel holdout=%d arm=%s started=%d kept=%d stopped=%d window=%d seconds=%.1f` line, an
+  attempt the decision does not read is terminated and logged as `stopped holdout=%d arm=%s
+  attempt=%d`, and a child that dies without a result logs the ERROR `died holdout=%d arm=%s
+  attempt=%d exitcode=%d`. Child log lines are replayed in attempt order, only for attempts the
+  decision reads. Each attempt can draw up to `MAX_DRAWN_ROWS` rows, so memory bounds N. The
+  `parallel` and `stopped` lines sit outside the `data`, `versions` and `experiment` lines, so
+  `merge` joins slices scored at different N. Parallel attempts save wall time only on idle cores.
+  `launch` and `supervise` forward the flag when given.
 - **Where the configuration lives**: `bko.evaluate.named_runs.RUNS`. It holds `E1` as `e1`, `G2`
   as `g2` ([EVIDENCE.md](EVIDENCE.md#g2-direct-generation-from-the-fused-bkb)), each
   guidance-level run as `g3-<level>` ([EVIDENCE.md](EVIDENCE.md#g3-guidance-level)), each

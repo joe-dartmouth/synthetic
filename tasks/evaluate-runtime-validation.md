@@ -47,6 +47,13 @@ a GB10 one.
 - Privacy processes: run one recorded run family's `privacy` at `--processes` 1 and at 4 on the
   GB10 machine, against the pre-change commit there, and compare the CSVs by sha256.
 
+**This project's Mac, parallel attempts.**
+
+- Parallel attempts: score one free `e12-thin` slice at `--parallel-attempts` 1 and at 4 at one
+  commit, and compare `scores.csv`, `fills.jsonl` and the masked logs by sha256 and
+  `python -m tests._log_masks`. `runs/e12-1/scores.log` is a second comparison for an arm whose
+  code `git diff 481f910 HEAD -- src/bko/baselines` leaves unchanged.
+
 Each later runtime unit appends its items to these lists in its own PR.
 
 ## Acceptance
