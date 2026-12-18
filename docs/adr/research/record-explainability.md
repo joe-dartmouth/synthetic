@@ -2,7 +2,7 @@
 status: accepted
 topic: research
 created: 2026-11-05
-updated: 2026-12-14
+updated: 2026-12-18
 ---
 # A record's explanation is the stored or re-derivable facts that determine it
 
@@ -150,7 +150,10 @@ reading claims is attribution to knowledge facts, which only a direct draw that 
 table makes; donor attribution is not unique to the direct arms, since a nomap draw names a donor
 for every copied field, so knowledge takes precedence over donor. A source id names a training
 record, which can be a real patient's row; the explanation is useful with it and the download does
-not need it.
+not need it. A baseline's line names its method and seed alone because the harness records no
+per-record source for a comparison method: the method draws inside its library, so method and seed
+are all a run pins about how any of its records was made, and reading its rows from `fills.jsonl`
+would add values to the trace without adding a source.
 
 ## Consequences
 

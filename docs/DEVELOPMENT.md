@@ -1144,11 +1144,11 @@ smaller of `WIDTH` in `bko.evaluate.queue_jobs` and `--cpus`, a bench arm's `sco
 weigh its tool's threads, and `privacy` takes `--processes` and weighs the whole `--cpus`. Each
 job runs under `OMP_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1` with only `PATH`, `HOME`, `TMPDIR`,
 `JAVA_HOME` and `PYTHONPATH` from the runner's environment. The share is then the queue's flags
-alone, no credential reaches a job, and a frozen worktree's jobs import the worktree's code. A
-thread count changes no byte a command writes (`runtime`). `--gpus` counts slots and pins no device:
-no job gets `CUDA_VISIBLE_DEVICES`. A job starts by one of two paths: its declared weight fits the
-free cores, or the measured load average plus the declared weight of recent starts leaves room, up
-to a cap on the declared total. The job's `state=running` line names the path (`admitted=declared`
+alone, no credential variable reaches a job (`HOME` does), and a frozen worktree's jobs import
+the worktree's code. A thread count changes no byte a command writes (`runtime`). `--gpus` counts
+slots and pins no device: no job gets `CUDA_VISIBLE_DEVICES`. A job starts by one of two paths:
+its declared weight fits the free cores, or the measured load average plus the declared weight of
+recent starts leaves room, up to a cap on the declared total. The job's `state=running` line names the path (`admitted=declared`
 or `admitted=measured`), and a job that waits logs one `waiting` line with the busy weight, the load
 and the free GPU slots. When a job's leader exits, the runner kills the job's process group.
 

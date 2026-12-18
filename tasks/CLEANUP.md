@@ -65,22 +65,6 @@ links to where its blocker is tracked.
   **Trigger:** unit [`paper-scarcity`](paper-scarcity.md), whose mapping perturbation draws
   through the same widening.
 
-- **`cleanup:evaluate/trace-baseline-kept-fills`: `trace` names a baseline's method and seed
-  instead of reading its records from a folder's `fills.jsonl`.** `rows` and `shared` answer each
-  kept arm from the folder's `fills.jsonl` through `kept_runners`
-  (`src/bko/evaluate/fill_store.py`). `trace` reaches a baseline through `trace_baseline`
-  (`src/bko/evaluate/trace_lines.py`), one line naming its method and seed with no draw, so it
-  fits nothing, and re-draws only `DIRECT_ARMS` fills, which `kept_arm` keeps out of
-  `fills.jsonl`; it has nothing to read from the file until it traces a baseline's records.
-  Deferred because no reading traces a baseline's records yet.
-
-  **What discharges it:** `trace` reads a baseline's records from `fills.jsonl` when it comes to
-  trace them, with a test that no baseline is fit; or the ADR
-  [`research/record-explainability`](../docs/adr/research/record-explainability.md) states why a
-  baseline's line names its method and seed alone.
-
-  **Trigger:** the next change to how `trace` reads a baseline fill.
-
 - **`cleanup:evaluate/queue-run-evidence-unlogged`: `queue run` logs neither its power reading
   nor its keep-awake, and its docs name no way to start it detached.** `run`
   (`src/bko/evaluate/queue_runner.py`) reads the power once and logs it only when it could not be
