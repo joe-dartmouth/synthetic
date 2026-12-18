@@ -5,15 +5,25 @@ for the parsed file with `.parsed.json` added, beside it. Its key holds the rele
 parsed file's sha256, the ROBOT jar's sha256 for a converted release, the pronto and fastobo
 versions, and `code_digest` of the code a parse runs; a file whose key differs from the load's,
 whose schema is not `SCHEMA`, or that does not decode is rebuilt with a WARNING. The key never
-reads a modification time. A hit replays the `bko.ontology` records the parse logged, so a hit
-logs what the parse did, plus one `release cache hit` line.
+reads a modification time. A key that cannot be built (a missing package version, an unreadable
+module) logs a WARNING and the load returns the plain parse, writing nothing.
 
-A cache is written into a hidden temporary file beside it and renamed into place, so processes
-that miss together leave one whole file. A cache that cannot be written leaves none, logs a
-WARNING, and the load returns the parse. A parse is cached only while `bko.ontology` logs at INFO
-and `logging.logThreads` is true, since the capture tells this thread's records by their thread,
-so a cache never lacks a line a hit would replay. A decode that cannot rebuild a `Term` rebuilds
-the cache with reason `shape`. `ENABLED` turns the cache off: the gate's
+A hit replays the `bko.ontology` records the parse logged, plus one `release cache hit` line. The
+replay holds only the records that passed `bko.ontology`'s level when the cache was written, and
+a replayed record's funcName and lineno are the cache's, not the parser's. The capture is one
+handler on `bko.ontology` that keeps the calling thread's records only, so a line a parse logs
+from a worker thread is never replayed, and a record of a child logger with `propagate=False`, or
+one the child's own level drops, is not captured. A decode refuses, with reason `shape`, a
+record whose logger is outside `bko.ontology` or whose level is not a standard one, so a cache
+file cannot log as another logger.
+
+A cache is written into a hidden temporary file beside it, given the parsed file's mode, and
+renamed into place, so processes that miss together leave one whole file. A cache that cannot be
+encoded or written leaves none, logs a WARNING, and the load returns the parse. A parse is cached
+only while `bko.ontology` logs at INFO and `logging.logThreads` is true, since the capture tells
+this thread's records by their thread, so a cache never lacks a line a hit would replay; a parse
+outside those conditions logs a `release cache skipped` WARNING. A decode that cannot rebuild a
+`Term` rebuilds the cache with reason `shape`. `ENABLED` turns the cache off: the gate's
 `tests/conftest.py` does, so no test reads or writes one unless it turns it back on.
 """
 
@@ -29,7 +39,7 @@ import os
 import tempfile
 import threading
 from collections.abc import Callable, Sequence
-from importlib.metadata import version
+from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from types import MappingProxyType
 from typing import Final
@@ -54,6 +64,11 @@ SUFFIX: Final = ".parsed.json"
 
 _CAPTURED: Final = "bko.ontology"
 """The logger whose records a parse emits and a hit replays."""
+
+_LEVELS: Final = frozenset(
+    {logging.DEBUG, logging.INFO, logging.WARNING, logging.ERROR, logging.CRITICAL}
+)
+"""The levels a replayed record may carry."""
 
 _TERM_FIELDS: Final = tuple(field.name for field in dataclasses.fields(Term))
 
@@ -112,7 +127,7 @@ def cached(
         source: The release; its name is part of the key and of each line.
         path: The file `parse` reads.
         robot_sha256: The ROBOT jar's sha256 for a release converted from OWL, else None.
-        parse: Parses `path`; called only on a miss.
+        parse: Parses `path`; called only on a miss or when the key cannot be built.
 
     Returns:
         The release, equal field by field to what `parse` returns.
@@ -123,7 +138,11 @@ def cached(
     if not ENABLED:
         return parse()
     cache = path.with_name(path.name + SUFFIX)
-    key = _key(source, path, robot_sha256)
+    try:
+        key = _key(source, path, robot_sha256)
+    except (OSError, ValueError, PackageNotFoundError) as exc:
+        logger.warning("release cache unkeyed release=%s path=%s error=%s", source.name, cache, exc)
+        return parse()
     reason = None
     if cache.exists():
         held, reason = _read(cache, key)
@@ -147,13 +166,24 @@ def cached(
     finally:
         captured.removeHandler(capture)
     if not logging.logThreads or not captured.isEnabledFor(logging.INFO):
-        return ontology
-    body = _encode(key, capture.records, ontology)
-    try:
-        _write(cache, body)
-    except OSError as exc:
         logger.warning(
-            "release cache unwritten release=%s path=%s error=%s", source.name, cache, exc
+            "release cache skipped release=%s path=%s reason=%s cause=%s",
+            source.name,
+            cache,
+            reason or "miss",
+            "level" if logging.logThreads else "threads",
+        )
+        return ontology
+    try:
+        body = _encode(key, capture.records, ontology)
+        _write(cache, body, path.stat().st_mode & 0o777)
+    except (OSError, ValueError) as exc:
+        logger.warning(
+            "release cache unwritten release=%s path=%s reason=%s error=%s",
+            source.name,
+            cache,
+            reason or "miss",
+            exc,
         )
         return ontology
     digest = hashlib.sha256(body).hexdigest()
@@ -193,12 +223,12 @@ def _key(source: Source, path: Path, robot_sha256: str | None) -> dict[str, str 
 type _Held = tuple[Ontology, list[tuple[str, int, str]], int, str]
 
 
-def _read(cache: Path, key: dict[str, str | None]) -> tuple[_Held | None, str]:
-    """The cache's release, records, size and sha256, or None and why it is rebuilt."""
+def _read(cache: Path, key: dict[str, str | None]) -> tuple[_Held, None] | tuple[None, str]:
+    """The cache's release, records, size and sha256 and None, or None and why it is rebuilt."""
     try:
         body = cache.read_bytes()
         held: object = json.loads(body)
-    except OSError, ValueError:
+    except OSError, ValueError, RecursionError:
         return None, "unreadable"
     if not isinstance(held, dict):
         return None, "shape"
@@ -210,7 +240,7 @@ def _read(cache: Path, key: dict[str, str | None]) -> tuple[_Held | None, str]:
         ontology, logged = _decode(held)
     except _ShapeError, KeyError, TypeError, ValueError:
         return None, "shape"
-    return (ontology, logged, len(body), hashlib.sha256(body).hexdigest()), ""
+    return (ontology, logged, len(body), hashlib.sha256(body).hexdigest()), None
 
 
 def _encode(key: dict[str, str | None], logged: list[list[str | int]], ontology: Ontology) -> bytes:
@@ -228,20 +258,27 @@ def _encode(key: dict[str, str | None], logged: list[list[str | int]], ontology:
             ],
         },
     }
-    return json.dumps(held, ensure_ascii=False, separators=(",", ":")).encode()
+    return json.dumps(held, separators=(",", ":")).encode()
 
 
-def _write(cache: Path, body: bytes) -> None:
-    """Write `body` to a hidden file beside `cache`, then rename it into place."""
+def _write(cache: Path, body: bytes, mode: int) -> None:
+    """Write `body` to a hidden file of `mode` beside `cache`, then rename it into place."""
     handle, name = tempfile.mkstemp(dir=cache.parent, prefix=".")
+    temporary = Path(name)
     try:
-        with os.fdopen(handle, "wb") as out:
+        try:
+            out = os.fdopen(handle, "wb")
+        except BaseException:
+            os.close(handle)
+            raise
+        with out:
+            os.fchmod(out.fileno(), mode)
             out.write(body)
             out.flush()
             os.fsync(out.fileno())
-        Path(name).replace(cache)
+        temporary.replace(cache)
     finally:
-        Path(name).unlink(missing_ok=True)
+        temporary.unlink(missing_ok=True)
 
 
 def _decode(held: dict[object, object]) -> tuple[Ontology, list[tuple[str, int, str]]]:
@@ -271,7 +308,11 @@ def _record(item: object) -> tuple[str, int, str]:
     if len(values) != 3 or not isinstance(values[1], int) or isinstance(values[1], bool):
         msg = f"record {item!r}"
         raise _ShapeError(msg)
-    return _text(values[0]), values[1], _text(values[2])
+    name, levelno = _text(values[0]), values[1]
+    if not (name == _CAPTURED or name.startswith(f"{_CAPTURED}.")) or levelno not in _LEVELS:
+        msg = f"record {item!r}"
+        raise _ShapeError(msg)
+    return name, levelno, _text(values[2])
 
 
 def _term(item: object) -> Term:
@@ -325,7 +366,7 @@ def _list(item: object) -> list[object]:
     if not isinstance(item, list):
         msg = f"not a list: {item!r}"
         raise _ShapeError(msg)
-    return list(item)
+    return item
 
 
 def _text(item: object) -> str:

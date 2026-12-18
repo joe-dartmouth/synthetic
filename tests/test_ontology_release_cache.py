@@ -48,6 +48,15 @@ JAVA: Final = Path("/opt/jdk/bin/java")
 ROBOT: Final = b"robot" * 50
 OWL: Final = b'<?xml version="1.0"?>\n<rdf:RDF><owl:Ontology rdf:about="hpo"/></rdf:RDF>\n'
 CACHE_LINE: Final = "release cache "
+ANNOTATED: Final = """
+[Term]
+id: MONDO:9999996
+name: annotated test term
+synonym: "annotated term" EXACT []
+synonym: "test term with notes" RELATED []
+property_value: OCCO:00000008 "11-1011.00" xsd:string
+"""
+"""An invented stanza with synonyms and a kept annotation, so the round trip carries both."""
 
 
 @dataclasses.dataclass(frozen=True)
@@ -77,7 +86,7 @@ def on(monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> Non
 
 @pytest.fixture
 def four(tmp_path: Path) -> Fixture:
-    obo_body = MONDO_TEXT.encode()
+    obo_body = (MONDO_TEXT + ANNOTATED).encode()
     obo = dataclasses.replace(pin(obo_body, "toy-obo"), filename="toy.obo")
     owl = dataclasses.replace(pin(OWL, "toy-owl"), filename="toy.owl")
     cwe_body = archive(CWE_LADDER, member="cwec_v5.0.xml")
@@ -186,6 +195,9 @@ def test_the_cache_read_back_equals_the_parse_field_by_field(
     assert list(again) == list(fresh)
     for prefix, ontology in fresh.items():
         _same(ontology, again[prefix])
+    annotated = again["MONDO"].terms["MONDO:9999996"]
+    assert annotated.annotations == (("OCCO:00000008", "11-1011.00"),)
+    assert annotated.synonyms == (("EXACT", "annotated term"), ("RELATED", "test term with notes"))
 
 
 def _differ_file(path: Path, monkeypatch: pytest.MonkeyPatch) -> str | None:
@@ -314,12 +326,24 @@ def _spoil(cache: Path, how: str) -> None:
             cache.write_bytes(cache.read_bytes()[: cache.stat().st_size // 2])
         case "not utf-8":
             cache.write_bytes(b"\xff\xfe{")
+        case "nested":
+            cache.write_bytes(b"[" * 200_000)
         case _:
             cache.chmod(0)
 
 
-@pytest.mark.skipif(os.geteuid() == 0, reason="root reads a file of mode 0")
-@pytest.mark.parametrize("how", ["truncated", "not utf-8", "unreadable"])
+@pytest.mark.parametrize(
+    "how",
+    [
+        "truncated",
+        "not utf-8",
+        "nested",
+        pytest.param(
+            "unreadable",
+            marks=pytest.mark.skipif(os.geteuid() == 0, reason="root reads a file of mode 0"),
+        ),
+    ],
+)
 def test_a_truncated_cache_rebuilds_with_a_warning(
     tmp_path: Path, on: None, caplog: pytest.LogCaptureFixture, how: str
 ) -> None:
@@ -357,12 +381,52 @@ def _shaped(held: dict[str, object], where: str) -> object:
             return held | {"ontology": ontology | {"terms": [first, *terms[1:]]}}
         case "logged":
             return held | {"logged": [["bko.ontology.obo", "INFO"]]}
+        case "a logger outside":
+            return held | {"logged": [["bko.evaluate", logging.INFO, "a line"]]}
+        case "a logger sharing the prefix":
+            return held | {"logged": [["bko.ontologyx", logging.INFO, "a line"]]}
+        case "a level not standard":
+            return held | {"logged": [["bko.ontology.obo", 25, "a line"]]}
+        case "out of order" | "duplicate curies":
+            terms = ontology["terms"]
+            assert isinstance(terms, list)
+            moved = (
+                [terms[1], terms[0], *terms[2:]] if where == "out of order" else [*terms, terms[-1]]
+            )
+            return held | {"ontology": ontology | {"terms": moved}}
+        case "obsolete not a bool" | "a pair of one":
+            terms = ontology["terms"]
+            assert isinstance(terms, list)
+            first = list(terms[0])
+            if where == "obsolete not a bool":
+                first[_FIELD["obsolete"]] = 0
+            else:
+                first[_FIELD["matches"]] = [["skos:exactMatch"]]
+            return held | {"ontology": ontology | {"terms": [first, *terms[1:]]}}
         case _:
             return held | {"ontology": None}
 
 
+_FIELD: Final = {field.name: index for index, field in enumerate(dataclasses.fields(Term))}
+
+
 @pytest.mark.parametrize(
-    "where", ["not an object", "term_fields", "a term", "a parent", "logged", "ontology"]
+    "where",
+    [
+        "not an object",
+        "term_fields",
+        "a term",
+        "a parent",
+        "logged",
+        "a logger outside",
+        "a logger sharing the prefix",
+        "a level not standard",
+        "out of order",
+        "duplicate curies",
+        "obsolete not a bool",
+        "a pair of one",
+        "ontology",
+    ],
 )
 def test_a_wrong_shape_cache_rebuilds(
     tmp_path: Path, on: None, caplog: pytest.LogCaptureFixture, where: str
@@ -414,7 +478,9 @@ def test_no_cache_is_written_without_thread_ids(
     assert counted.calls == 2
     assert [r.getMessage() for r in caplog.records].count("toy parse line") == 2
     assert _left(tmp_path) == ["toy.obo"]
-    assert _lines(caplog) == []
+    skipped = f"release cache skipped release=toy path={_cache_of(path)} reason=miss cause=threads"
+    assert _lines(caplog) == [skipped, skipped]
+    assert {r.levelno for r in caplog.records if r.getMessage() == skipped} == {logging.WARNING}
 
 
 def _records(caplog: pytest.LogCaptureFixture) -> list[tuple[str, int, str]]:
@@ -460,12 +526,8 @@ def _left(directory: Path) -> list[str]:
     return sorted(path.name for path in directory.iterdir())
 
 
-def test_processes_started_together_leave_one_whole_cache(
-    tmp_path: Path, on: None, spawned: ProcessPoolExecutor
-) -> None:
-    threads_dir = tmp_path / "threads"
-    threads_dir.mkdir()
-    path = write_obo(threads_dir, LADDER_MONDO, "toy.obo")
+def test_threads_that_miss_together_leave_one_whole_cache(tmp_path: Path, on: None) -> None:
+    path = write_obo(tmp_path, LADDER_MONDO, "toy.obo")
     barrier = threading.Barrier(4)
 
     def parse() -> Ontology:
@@ -481,19 +543,28 @@ def test_processes_started_together_leave_one_whole_cache(
     assert len(found) == 4
     for ontology in found[1:]:
         _same(found[0], ontology)
-    assert _left(threads_dir) == ["toy.obo", "toy.obo.parsed.json"]
-    _same(found[0], _load(path, Counted(path)))
+    assert _left(tmp_path) == ["toy.obo", "toy.obo.parsed.json"]
+    again = Counted(path)
+    _same(found[0], _load(path, again))
+    assert again.calls == 0
 
-    children_dir = tmp_path / "children"
-    children_dir.mkdir()
-    child_path = write_obo(children_dir, LADDER_MONDO, "toy.obo")
+
+def test_spawned_processes_that_miss_together_leave_one_whole_cache(
+    tmp_path: Path, on: None, spawned: ProcessPoolExecutor
+) -> None:
+    child_path = write_obo(tmp_path, LADDER_MONDO, "toy.obo")
     results = list(spawned.map(cache_child, [str(child_path)] * 2))
     assert results[0] == results[1]
-    assert results[0][2] == dict(found[0].terms)
-    assert _left(children_dir) == ["toy.obo", "toy.obo.parsed.json"]
+    assert results[0][2] == dict(parse_obo(child_path, name="toy").terms)
+    assert _left(tmp_path) == ["toy.obo", "toy.obo.parsed.json"]
     never = Counted(child_path)
     _load(child_path, never)
     assert never.calls == 0
+
+
+def _refuse_replace(self: Path, target: object) -> Path:
+    msg = f"refused {self} -> {target}"
+    raise OSError(msg)
 
 
 def test_a_failed_replace_leaves_no_cache_and_no_temp(
@@ -501,16 +572,14 @@ def test_a_failed_replace_leaves_no_cache_and_no_temp(
 ) -> None:
     path = write_obo(tmp_path, LADDER_MONDO, "toy.obo")
 
-    def refuse(source: object, target: object) -> None:
-        msg = f"refused {source} -> {target}"
-        raise OSError(msg)
-
-    monkeypatch.setattr(release_cache.os, "replace", refuse)
+    monkeypatch.setattr(Path, "replace", _refuse_replace)
     ontology = _load(path, Counted(path))
     _same(parse_obo(path, name="toy"), ontology)
     assert _left(tmp_path) == ["toy.obo"]
     [line] = _lines(caplog)
-    assert line.startswith(f"release cache unwritten release=toy path={_cache_of(path)} error=")
+    assert line.startswith(
+        f"release cache unwritten release=toy path={_cache_of(path)} reason=miss error=refused "
+    )
     assert caplog.records[-1].levelno == logging.WARNING
 
 
@@ -610,3 +679,175 @@ def test_disabled_reads_and_writes_nothing(
     assert _cache_of(path).read_bytes() == b"not json"
     assert _left(tmp_path) == ["toy.obo", "toy.obo.parsed.json"]
     assert _lines(caplog) == []
+
+
+def test_a_converted_release_is_keyed_by_the_pinned_robot_jar(four: Fixture, on: None) -> None:
+    four.load()
+    keys = {
+        held["key"]["release"]: held["key"]["robot_sha256"]
+        for held in (json.loads(cache.read_bytes()) for cache in _caches(four.data_dir))
+    }
+    assert keys == {
+        "cwe": None,
+        "toy-obo": None,
+        "toy-owl": releases.ROBOT_JAR.sha256,
+        "veris-vcdb": None,
+    }
+
+
+def test_a_parse_that_raises_writes_nothing_and_removes_its_handler(
+    tmp_path: Path, on: None
+) -> None:
+    path = write_obo(tmp_path, LADDER_MONDO, "toy.obo")
+    before = list(logging.getLogger("bko.ontology").handlers)
+
+    def parse() -> Ontology:
+        msg = "toy parse failed"
+        raise RuntimeError(msg)
+
+    with pytest.raises(RuntimeError, match="toy parse failed"):
+        _load(path, parse)
+    assert logging.getLogger("bko.ontology").handlers == before
+    assert _left(tmp_path) == ["toy.obo"]
+
+
+def test_above_info_a_miss_writes_nothing_and_a_cache_still_hits(
+    tmp_path: Path, on: None, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.WARNING, logger="bko.ontology")
+    path = write_obo(tmp_path, LADDER_MONDO, "toy.obo")
+    parse = Counted(path)
+    _load(path, parse)
+    _load(path, parse)
+    assert parse.calls == 2
+    assert _left(tmp_path) == ["toy.obo"]
+    skipped = f"release cache skipped release=toy path={_cache_of(path)} reason=miss cause=level"
+    assert _lines(caplog) == [skipped, skipped]
+    caplog.set_level(logging.INFO, logger="bko.ontology")
+    fresh = _load(path, parse)
+    assert parse.calls == 3
+    caplog.set_level(logging.WARNING, logger="bko.ontology")
+    _same(fresh, _load(path, parse))
+    assert parse.calls == 3
+
+
+def _version_missing(name: str) -> str:
+    raise release_cache.PackageNotFoundError(name)
+
+
+def _code_unreadable() -> str:
+    msg = "a module vanished"
+    raise OSError(msg)
+
+
+@pytest.mark.parametrize(
+    ("target", "replacement"),
+    [("version", _version_missing), ("code_digest", _code_unreadable)],
+    ids=["package version", "code digest"],
+)
+def test_a_key_that_cannot_be_built_returns_the_parse_and_writes_nothing(
+    tmp_path: Path,
+    on: None,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    target: str,
+    replacement: Callable[..., str],
+) -> None:
+    path = write_obo(tmp_path, LADDER_MONDO, "toy.obo")
+    monkeypatch.setattr(release_cache, target, replacement)
+    parse = Counted(path)
+    _same(parse_obo(path, name="toy"), _load(path, parse))
+    assert parse.calls == 1
+    assert _left(tmp_path) == ["toy.obo"]
+    [line] = _lines(caplog)
+    assert line.startswith(f"release cache unkeyed release=toy path={_cache_of(path)} error=")
+    assert caplog.records[-1].levelno == logging.WARNING
+
+
+def test_a_failed_rebuild_names_its_reason(
+    tmp_path: Path, on: None, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    path = write_obo(tmp_path, LADDER_MONDO, "toy.obo")
+    _load(path, Counted(path))
+    _cache_of(path).write_bytes(b"not json")
+    monkeypatch.setattr(Path, "replace", _refuse_replace)
+    caplog.clear()
+    _load(path, Counted(path))
+    [line] = _lines(caplog)
+    assert line.startswith(
+        f"release cache unwritten release=toy path={_cache_of(path)} reason=unreadable error="
+    )
+    assert _cache_of(path).read_bytes() == b"not json"
+
+
+def test_the_cache_takes_the_parsed_files_mode(tmp_path: Path, on: None) -> None:
+    path = write_obo(tmp_path, LADDER_MONDO, "toy.obo")
+    for mode in (0o640, 0o604):
+        path.chmod(mode)
+        _cache_of(path).unlink(missing_ok=True)
+        _load(path, Counted(path))
+        assert _cache_of(path).stat().st_mode & 0o777 == mode
+
+
+def test_a_lone_surrogate_round_trips(tmp_path: Path, on: None) -> None:
+    path = write_obo(tmp_path, LADDER_MONDO, "toy.obo")
+    term = Term(
+        curie="TOY:1",
+        name="half \ud800 pair",
+        parents=(),
+        xrefs=(),
+        matches=(),
+        obsolete=False,
+        replaced_by=(),
+    )
+    held = Ontology(name="toy", version="v", terms=MappingProxyType({"TOY:1": term}))
+
+    _load(path, lambda: held)
+    assert _left(tmp_path) == ["toy.obo", "toy.obo.parsed.json"]
+    never = Counted(path)
+    _same(held, _load(path, never))
+    assert never.calls == 0
+
+
+def test_a_cache_that_cannot_be_encoded_is_unwritten(
+    tmp_path: Path, on: None, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    path = write_obo(tmp_path, LADDER_MONDO, "toy.obo")
+
+    def refuse(*_: object) -> bytes:
+        msg = "cannot encode"
+        raise UnicodeEncodeError("utf-8", "\ud800", 0, 1, msg)
+
+    monkeypatch.setattr(release_cache, "_encode", refuse)
+    _same(parse_obo(path, name="toy"), _load(path, Counted(path)))
+    assert _left(tmp_path) == ["toy.obo"]
+    [line] = _lines(caplog)
+    assert line.startswith(
+        f"release cache unwritten release=toy path={_cache_of(path)} reason=miss"
+    )
+
+
+def test_each_cache_holds_only_its_own_threads_lines(tmp_path: Path, on: None) -> None:
+    barrier = threading.Barrier(2)
+    paths: dict[str, Path] = {}
+    for tag in ("left", "right"):
+        (tmp_path / tag).mkdir()
+        paths[tag] = write_obo(tmp_path / tag, LADDER_MONDO, "toy.obo")
+
+    def parse(tag: str) -> Ontology:
+        barrier.wait(timeout=60)
+        logging.getLogger("bko.ontology.obo").info("parse line %s", tag)
+        barrier.wait(timeout=60)
+        return parse_obo(paths[tag], name="toy")
+
+    workers = [
+        threading.Thread(target=_load, args=(path, partial(parse, tag)))
+        for tag, path in paths.items()
+    ]
+    for worker in workers:
+        worker.start()
+    for worker in workers:
+        worker.join(timeout=120)
+    for tag, path in paths.items():
+        logged = json.loads(_cache_of(path).read_bytes())["logged"]
+        assert logged == [["bko.ontology.obo", logging.INFO, f"parse line {tag}"]]
