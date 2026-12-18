@@ -1,8 +1,9 @@
 """What one cell's direct draws read, and the field-group patterns a draw copies records by.
 
 `Sources` holds a cell's shares and the records each field may come from, and `showing` the
-records showing a tree field's placed leaf. `pattern` says whether a record shows exactly a field
-group's drawn concepts and `concepts_shown` which of them it shows; `matching` gives the cell's and
+records showing a tree field's placed leaf. `pattern` says whether a record, or with `shown` a
+source read through the `Sources`' cache, shows exactly a field group's drawn concepts, and
+`concepts_shown` which of them a record shows; `matching` gives the cell's and
 the label group's records that show a group's draw, `widen` the pool a group reads when neither
 does, `swap` what a widened pick changes, and `log_fallback` writes a cell's `fallback` and
 `widen` lines (ADR `research/bkb-direct-generation`, Decision 5). `matching` and `widen` filter
@@ -19,6 +20,7 @@ import logging
 from collections import Counter
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
+from typing import overload
 
 import numpy as np
 
@@ -50,9 +52,11 @@ class Sources:
 
     `everyone` gives every training record, read only when a field group widens (`widen`).
     `matched` and `widened` keep `matching`'s and `widen`'s pools per field group and drawn
-    pattern, and `shown` each record's concepts by its id: every concept some mapping row of
-    which applies to it. A `Sources` is read under one plan's mapping rows and built per cell per
-    draw, so nothing it keeps goes stale or crosses draws.
+    pattern, and `shown` each record's concepts by its id: every concept with a mapping row that
+    applies to it. A `Sources` is read under one plan's mapping rows and built per cell per
+    `sample` call, so nothing it keeps crosses cells or calls. A record's id is its training
+    frame's index label, so the cache needs that index unique: the splits refuse a duplicate
+    index (`bko.datasets.split`).
     """
 
     cell: Cell
@@ -108,16 +112,32 @@ def showing(
     return tree.own.get(leaf, []), tree.group.get(leaf, [])
 
 
+@overload
+def pattern(
+    group: FieldGroup, present: Collection[str], rows: ByConcept, shown: None = None
+) -> Callable[[Mapping[str, float]], bool]: ...
+
+
+@overload
+def pattern(
+    group: FieldGroup, present: Collection[str], rows: ByConcept, shown: dict[int, frozenset[str]]
+) -> Callable[[_Source], bool]: ...
+
+
 def pattern(
     group: FieldGroup,
     present: Collection[str],
     rows: ByConcept,
     shown: dict[int, frozenset[str]] | None = None,
-) -> Callable[..., bool]:
+) -> Callable[[Mapping[str, float]], bool] | Callable[[_Source], bool]:
     """Whether a record shows exactly the group's drawn concepts: an absent one by no row.
 
     Without `shown`, the predicate reads a record. With it, the predicate reads a `_Source` and
     compares the group's concepts among the source's cached ones (`_shown`) with the drawn set.
+
+    Raises:
+        KeyError: With `shown`, at once, if a group concept has no entry in `rows`; without it,
+            when the predicate reads a record.
     """
     if shown is None:
 
@@ -129,6 +149,9 @@ def pattern(
 
         return shows
     concepts = frozenset(group.concepts)
+    missing = concepts.difference(rows)
+    if missing:
+        raise KeyError(min(missing))
     held = concepts.intersection(present)
 
     def cached(source: _Source) -> bool:
