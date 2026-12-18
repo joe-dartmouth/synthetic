@@ -118,8 +118,8 @@ needs no run.
 **Accepted**: rates such as 1/2 and 1/3 are not clinical, so `bko-logic`'s records show
 combinations at frequencies no data supports, and its utility can fall below `none`; a component
 above the bound stops the run before any arm fits, and a forced pattern no record matches widens,
-as `bko-direct`'s does, and its `widened` counts say how often; label-only concepts keep the label's rule in both arms, so neither
-arm tests them.
+as `bko-direct`'s does, and its `widened` counts say how often; label-only concepts keep the
+label's rule in both arms, so neither arm tests them.
 
 ## Ruled Out
 

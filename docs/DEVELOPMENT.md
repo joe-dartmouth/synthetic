@@ -1148,9 +1148,9 @@ alone, no credential variable reaches a job (`HOME` does), and a frozen worktree
 the worktree's code. A thread count changes no byte a command writes (`runtime`). `--gpus` counts
 slots and pins no device: no job gets `CUDA_VISIBLE_DEVICES`. A job starts by one of two paths:
 its declared weight fits the free cores, or the measured load average plus the declared weight of
-recent starts leaves room, up to a cap on the declared total. The job's `state=running` line names the path (`admitted=declared`
-or `admitted=measured`), and a job that waits logs one `waiting` line with the busy weight, the load
-and the free GPU slots. When a job's leader exits, the runner kills the job's process group.
+recent starts leaves room, up to a cap on the declared total. The job's `state=running` line names
+the path (`admitted=declared` or `admitted=measured`), and a job that waits logs one `waiting` line
+with the busy weight, the load and the free GPU slots. When a job's leader exits, the runner kills the job's process group.
 
 The runner logs `queue start tag=<tag> commit=<sha> jobs=N cpus=N gpus=N runner=<pid>
 resumed=<jobs already complete>` first and `queue done complete=N failed=N skipped=N refused=N
@@ -3141,8 +3141,8 @@ Inside `.venv`:
   holdout as the run did. The training set is the prepared training split for `none`, the
   un-ablated split for `real`, and the split plus the arm's stored fill for any other arm; a run
   whose experiment decontaminates is refused, since the test split is scored whole, and so is a
-  run with a synthetic share, whose training set is the split less its dropped rows plus the
-  fill. It verifies
+  run with a synthetic share, since its split still holds the rows each fill replaces and the
+  split plus the fill would train on both. It verifies
   every weight file's sha256 before the load, loads the model in BF16 on MPS, and writes the
   adapter to `data/models/slm-adapters/<folder-id>/<h>-<arm>/`, refusing a path that exists:
   `adapter_config.json`, `adapter_model.safetensors` and `adapter_meta.json`, which names the

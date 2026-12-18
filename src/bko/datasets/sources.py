@@ -42,8 +42,8 @@ class Agreement:
         """
         if self.sending is not None and CLAUSE.fullmatch(self.sending) is None:
             msg = (
-                f"agreement {self.name!r}: sending {self.sending!r} names no clause, "
-                f"such as 'clause 4.2'"
+                f"agreement {self.name!r}: sending {self.sending!r} names no clause, such as "
+                f"'clause 4.2', 'section 7' or 'article 3.1(b)'"
             )
             raise ValueError(msg)
 

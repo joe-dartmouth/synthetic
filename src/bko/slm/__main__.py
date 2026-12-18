@@ -4,7 +4,8 @@
 fine-tunes a LoRA adapter on one holdout's training set for one arm of a recorded run, read from
 the run's folder and its `rows` store: `none` the prepared training split, `real` the un-ablated
 split, any other arm the split plus its stored fill; it refuses a run whose experiment
-decontaminates, since it scores the test split whole. It writes the adapter under
+decontaminates, since it scores the test split whole, and a run with a synthetic share, whose
+split still holds the rows each fill replaces. It writes the adapter under
 `data/models/slm-adapters/<folder>/<holdout>-<arm>/`, with an `adapter_meta.json` naming the run,
 folder, store sha256, holdout, arm and base revision, and refuses a path that exists. `score`
 writes each test record's P(yes) as CSV to stdout, from the adapter of `--arm` or the base model
@@ -154,8 +155,10 @@ def read_holdout(
         msg = f"run {request.run!r} decontaminates its test split, which `bko.slm` scores whole"
         raise EvaluationError(msg)
     if named.experiment.synthetic_share is not None:
-        msg = f"run {request.run!r} sets a synthetic share, whose dropped rows "
-        msg += "`bko.slm` would train on"
+        msg = (
+            f"run {request.run!r} sets a synthetic share, "
+            f"so `bko.slm` would train on its dropped rows"
+        )
         raise EvaluationError(msg)
     reached = replace(base, experiment=named.experiment, dataset=named.dataset)
     data = load(named.dataset, data_dir, reached)

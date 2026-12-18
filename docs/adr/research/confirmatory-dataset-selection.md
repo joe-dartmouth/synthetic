@@ -28,8 +28,8 @@ figure, it records what the page does state.
 Each dataset's `Source` pin (`bko.datasets.sources`) carries an `agreement`: `None` for open data,
 which `permits_sending` lets go to a third-party API, or an `Agreement(name, sending)`, which
 `permits_sending` lets go only when `sending` names a clause (ADR
-[`research/cllm-arm-design`](cllm-arm-design.md), Egress). Each chosen dataset's frame ADR records
-its pin;
+[`research/cllm-arm-design`](cllm-arm-design.md), Egress). Each chosen dataset's frame ADR
+records its pin;
 point 4 fixes the value each pin carries.
 
 ## Decision Drivers

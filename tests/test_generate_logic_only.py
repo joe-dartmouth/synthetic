@@ -247,4 +247,6 @@ def test_a_forced_pattern_no_record_shows_widens_instead_of_refusing():
         spec=DrawSpec(presence=Presence.LOGIC),
     )[YOUNG_WOMEN_1]
     assert len(drawn) == 200
-    assert any({"cp", "exang"} & d.fallback for d in drawn)
+    widened = [d for d in drawn if {"cp", "exang"} & d.fallback]
+    assert widened
+    assert all({"cp", "exang"} <= d.fallback for d in widened)
