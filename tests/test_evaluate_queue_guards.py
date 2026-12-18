@@ -10,6 +10,7 @@ import re
 import signal
 import subprocess
 from collections.abc import Collection, Iterator, Sequence
+from contextlib import nullcontext
 from pathlib import Path
 
 import pytest
@@ -204,6 +205,16 @@ def test_battery_power_is_refused_and_an_unchecked_reading_proceeds(
     assert not (tmp_path / "runs").exists()
     assert _go(tmp_path, QUICK, power=lambda: None) == 0
     assert "queue power=unchecked" in caplog.messages
+
+
+def test_the_runner_logs_its_power_reading_and_what_holds_it_awake(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.INFO, logger="bko.evaluate.queue")
+    held = "caffeinate -i -s -w 1"
+    assert _go(tmp_path, QUICK, power=lambda: False, awake=lambda: nullcontext(held)) == 0
+    assert "queue power=mains" in caplog.messages
+    assert f"queue awake={held}" in caplog.messages
 
 
 def test_main_and_a_termination_guard_inside_it_restore_the_handlers_they_found(

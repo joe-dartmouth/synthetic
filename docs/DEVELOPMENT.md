@@ -1152,15 +1152,20 @@ recent starts leaves room, up to a cap on the declared total. The job's `state=r
 the path (`admitted=declared` or `admitted=measured`), and a job that waits logs one `waiting` line
 with the busy weight, the load and the free GPU slots. When a job's leader exits, the runner kills the job's process group.
 
-The runner logs `queue start tag=<tag> commit=<sha> jobs=N cpus=N gpus=N runner=<pid>
-resumed=<jobs already complete>` first and `queue done complete=N failed=N skipped=N refused=N
-queued=N stopped=yes|no` last. Hazards: a family stays on one machine and commit, since `merge`
+The runner logs `queue power=mains` (or `unchecked` where no reading exists) first, then
+`queue awake=<what holds it>` (on macOS the `caffeinate` command that holds the machine awake
+while its jobs run, elsewhere `none`), then `queue start tag=<tag> commit=<sha> jobs=N cpus=N
+gpus=N runner=<pid> resumed=<jobs already complete>`, and `queue done complete=N failed=N
+skipped=N refused=N queued=N stopped=yes|no` last. Hazards: a family stays on one machine and commit, since `merge`
 refuses slices whose `versions` lines differ; a job killed with SIGKILL can leave a comparator's
 child process running, since those children run in their own sessions, so check for one before a
 resume on a machine with bench arms. On SIGTERM, SIGINT or SIGHUP the runner logs
 `queue stop signal=<name>`, sends SIGTERM to each running job's process group, then SIGKILL to
 every group after a grace period, records each job `failed`, reason `stopped`, with the signals it
-sent, leaves the queued jobs queued for the resume, and exits 2.
+sent, leaves the queued jobs queued for the resume, and exits 2. So `nohup` does not keep a
+runner alive when its terminal closes; start a tag in its own session, with its log in a file:
+
+    mkdir -p scratchpad && screen -dmS <tag> sh -c 'uv run --no-sync python -m bko.evaluate queue run <tag> <run>=<first-folder-id>... --cpus N --gpus N 2>> scratchpad/queue-<tag>.log </dev/null'
 
 - **What `score` does**: the named run's dataset (`bko.evaluate.named_run.NamedRun.dataset`)
   decides what it loads, as one `bko.evaluate.data.Data` every stage reads; for UCI it fetches UCI

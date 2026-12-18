@@ -36,39 +36,3 @@ passes close enough to pay it.
 `tests/test_cleanup_backlog.py` enforces the key form, the topic set, unique keys, that every cited
 key resolves, that each entry names what discharges it and its trigger, and that a blocked entry
 links to where its blocker is tracked.
-
-## evaluate
-
-- **`cleanup:evaluate/queue-run-evidence-unlogged`: `queue run` logs neither its power reading
-  nor its keep-awake, and its docs name no way to start it detached.** `run`
-  (`src/bko/evaluate/queue_runner.py`) reads the power once and logs it only when it could not be
-  read, then holds the machine awake and drops what holds it:
-
-  ```
-      if battery is None:
-          logger.info("queue power=unchecked")
-  ```
-
-  ```
-          with machine.awake():
-              return runner.loop()
-  ```
-
-  `fit_log.held_awake` yields what holds the machine, the `caffeinate` command on macOS, and
-  `launch` writes `power=` and `awake=` lines to `launch.log`; a queue tag's log holds neither,
-  so a run of record started through the queue has no line saying it ran on mains power and was
-  held awake. The runner's exit code reaches no log either when the runner dies before its
-  `queue done` line.
-  `queue_stop.stopping` installs a handler for each of `stopping.SIGNALS`, SIGHUP among them, in
-  place of the one it finds, so a runner started under `nohup` still stops when its terminal
-  closes, and the queue paragraph of [`docs/DEVELOPMENT.md`](../docs/DEVELOPMENT.md#evaluation)
-  says nothing on keep-awake or on starting the runner in its own session. Deferred because it
-  is queue code outside the entries the change that found it pays.
-
-  **What discharges it:** `queue run` logs `power=` and `awake=` lines as `launch` does, with a
-  test, and the queue paragraph says what holds the machine awake and names a detached session,
-  such as `screen -dmS`, as the way to start a long tag.
-
-  **Trigger:** before the next `queue run` of record, which
-  [`evaluate-composite-dev-results`](evaluate-composite-dev-results.md) or
-  [`evaluate-share-one-results`](evaluate-share-one-results.md) starts.
