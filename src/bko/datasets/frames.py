@@ -24,7 +24,15 @@ from itertools import pairwise
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Final
 
-from bko.datasets.cells import LABEL, LABEL_CODES, SEXES, BandedAxis, CellAxes, person_axes
+from bko.datasets.cells import (
+    LABEL,
+    LABEL_CODES,
+    SEXES,
+    BandedAxis,
+    CellAxes,
+    init_arguments,
+    person_axes,
+)
 from bko.datasets.errors import ContractError
 
 
@@ -218,6 +226,13 @@ class FrameSpec:
                 self._refuse(f"range field {bound.field} is not numeric")
             if bound.low > bound.high:
                 self._refuse(f"range of {bound.field} runs from {bound.low:g} to {bound.high:g}")
+
+    def __reduce__(self) -> tuple[type[FrameSpec], tuple[object, ...]]:
+        """Pickle as the constructor's arguments, each mapping a plain dict, to cross processes.
+
+        The copy is rebuilt through the constructor, so it is checked and snapshotted again.
+        """
+        return (FrameSpec, init_arguments(self))
 
     @property
     def columns(self) -> tuple[str, ...]:

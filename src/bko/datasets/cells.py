@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import itertools
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, fields
 from types import MappingProxyType
 from typing import Final
 
@@ -21,6 +21,26 @@ import numpy as np
 import pandas as pd
 
 from bko.datasets.errors import ContractError
+
+
+def init_arguments(instance: object) -> tuple[object, ...]:
+    """A dataclass instance's constructor arguments in field order, each read-only mapping a dict.
+
+    A `MappingProxyType` does not pickle, so a frozen dataclass that snapshots its mappings
+    pickles as these arguments and is rebuilt, and checked again, through its constructor.
+    """
+    return tuple(
+        _plain(getattr(instance, field.name))
+        for field in fields(instance)  # ty: ignore[invalid-argument-type]
+        if field.init
+    )
+
+
+def _plain(value: object) -> object:
+    """`value` with each `MappingProxyType` in it, nested ones included, a dict."""
+    if isinstance(value, MappingProxyType):
+        return {key: _plain(item) for key, item in value.items()}
+    return value
 
 
 LABEL: Final = "target"
@@ -144,6 +164,10 @@ class CodedAxis:
         if len(set(labels)) != len(labels):
             msg = f"axis {self.name}: labels {labels} repeat"
             raise ValueError(msg)
+
+    def __reduce__(self) -> tuple[type[CodedAxis], tuple[object, ...]]:
+        """Pickle as the constructor's arguments, `codes` a plain dict, so it crosses processes."""
+        return (CodedAxis, init_arguments(self))
 
     def __hash__(self) -> int:
         """A hash consistent with `==`, which compares `codes` whatever their order."""

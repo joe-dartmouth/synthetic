@@ -11,6 +11,7 @@ import argparse
 import logging
 from collections.abc import Mapping
 from contextlib import nullcontext
+from dataclasses import replace
 
 from bko.evaluate import fit_log
 from bko.evaluate.added_contradictions import run_added
@@ -31,7 +32,7 @@ from bko.evaluate.rows_read import RowsLine, read_rows
 from bko.evaluate.run_context import named as named_run
 from bko.evaluate.run_context import runs_root
 from bko.evaluate.run_folder import KEPT_FILLS, read_folder
-from bko.evaluate.runtime import log_runtime
+from bko.evaluate.runtime import RUNTIME, log_runtime, running
 from bko.evaluate.scoring import data_dir
 from bko.evaluate.shared import refuse_partial_replica, rescore
 from bko.evaluate.truth import truth
@@ -172,8 +173,18 @@ def _privacy(args: argparse.Namespace, context: Context) -> str:
     """Read the run's privacy from its `--rows` stores, whose folders sit under the runs root.
 
     A run with an arm of `DONOR_ARMS` loads the pinned releases of the data's mapped concepts,
-    which its fills are re-drawn under.
+    which its fills are re-drawn under. Above one process each worker's distance kernel runs at
+    one thread, and the `runtime` line says so.
     """
+    settings = RUNTIME.get()
+    if settings.processes > 1:
+        with running(replace(settings, distance_threads=1)):
+            return _read_privacy(args, context)
+    return _read_privacy(args, context)
+
+
+def _read_privacy(args: argparse.Namespace, context: Context) -> str:
+    """`_privacy` under the runtime it runs at."""
     log_versions()
     log_runtime()
     named = named_run(args.run, context)

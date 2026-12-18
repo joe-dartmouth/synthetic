@@ -1187,10 +1187,10 @@ start or the supervisor cannot run.
   `versions` line (the checkout's commit and whether its tree is dirty, `unknown` when a git
   command cannot start, times out or fails, after a `versions commit unknown:` warning naming the
   command and why, then Python, the platform, the evaluation stack, the SDK and the ontology parser), then a `runtime` line,
-  `runtime distance_threads=%d block=%d forest_threads=%d` (the threads of the distance kernel,
-  its row block and the panel's forest fits; a command uses the defaults of
-  `bko.evaluate.runtime.Runtime` unless given a number, `--help` lists each flag, and `merge` does
-  not compare the line), with `--resume`
+  `runtime distance_threads=%d block=%d forest_threads=%d processes=%d` (the threads of the
+  distance kernel, its row block, the panel's forest fits and the processes `privacy` reads
+  holdouts in; a command uses the defaults of `bko.evaluate.runtime.Runtime` unless given a
+  number, `--help` lists each flag, and `merge` does not compare the line), with `--resume`
   a `resume` line (`log=`, `sha256=`, `answered=`, `dropped=`, `carried_usd=`) before any call,
   and for a resumed ceiling or projection stop a
   `resume ceiling=%.2f inherited=true` line after it for a resume under the raised ceiling its
@@ -1370,6 +1370,8 @@ start or the supervisor cannot run.
   [EVIDENCE.md](EVIDENCE.md#how-to-read-an-entry).
 - **What `--distance-threads N` does**: it runs the distance kernel's row blocks
   (`bko.evaluate.distance_kernel`) on N Python threads; the CSV and fill bytes do not depend on N.
+  `privacy` above one process runs the kernel at one thread in each worker (its `--processes`
+  paragraph in [Evaluation](#evaluation)).
   The `VECLIB_MAXIMUM_THREADS=1 OMP_NUM_THREADS=1` pin of the guarded commands bounds BLAS work,
   the match attack's one-hot product, not these threads. `launch` and `supervise` do not forward
   the flag, so a run started through `launch` reads at the default of
@@ -1604,7 +1606,7 @@ overlap or leave a holdout of the named run out. In zsh, `$(printf -- '--rows %s
 expands a list of store paths, or a brace range of them, into the repeated flags. It makes no API
 call:
 
-    mkdir -p runs/<run-id> && test ! -e runs/<run-id>/privacy.csv && env VECLIB_MAXIMUM_THREADS=1 OMP_NUM_THREADS=1 uv run --no-sync python -m bko.evaluate privacy <run> [--runs-dir DIR] $(printf -- '--rows %s ' runs/<store-id>-rows/rows.jsonl <more>...) [--distance-threads N] > runs/<run-id>/privacy.csv 2> runs/<run-id>/privacy.log </dev/null
+    mkdir -p runs/<run-id> && test ! -e runs/<run-id>/privacy.csv && env VECLIB_MAXIMUM_THREADS=1 OMP_NUM_THREADS=1 uv run --no-sync python -m bko.evaluate privacy <run> [--runs-dir DIR] $(printf -- '--rows %s ' runs/<store-id>-rows/rows.jsonl <more>...) [--distance-threads N] [--processes N] > runs/<run-id>/privacy.csv 2> runs/<run-id>/privacy.log </dev/null
 
 It reads each arm's gap fill alone, so a replica, a partial one included, never enters it. Per
 holdout and arm, it reads the attack in each scope the ADR fixes (AUC, and TPR at FPR 0.01 and
@@ -1634,7 +1636,7 @@ p95=%.2f seconds=%.1f`, `max` and `p95` the values the CSV holds and `seconds` t
 per arm, `privacy holdout=%d arm=%s added=%d` (WARNING for an arm that adds no row) and a WARNING
 `privacy holdout=%d arm=%s scope=%s undefined ...` line for an arm with rows whose distance attack
 is undefined in a scope (INFO for a cell scope with no member); and last `privacy holdout=%d
-done=%d/%d seconds=%.1f elapsed=%.1f`. Then, per scope, arm and measure, one `privacy arm=` line
+done=%d/%d seconds=%.1f elapsed=%.1f`, `seconds` the holdout's own time. Then, per scope, arm and measure, one `privacy arm=` line
 with the mean, the contrast against the run family's reference arm, set in `REFERENCE` of
 `bko.evaluate.reference` (a slice reads its run's), its corrected interval, its family, the holdouts
 read, the holdouts `undefined` (NaN contrasts), and `leaks_more=`: `true` when an attack statistic's
@@ -1646,6 +1648,22 @@ descriptive, and where the cell keeps no training record (f = 1.0) its scope rea
 every value NaN. `mi-tpr001` and `match-tpr001` have no line, nor do the donor measures. The last
 line is `privacy rows=%d sha256=%s readings=%d undefined=%d seconds=%.1f`, `undefined` counting the
 readings with no interval. `leaks_more` is a reading rule and no criterion.
+
+`--processes N`, default that of `bko.evaluate.runtime.Runtime`, reads the holdouts in N spawned
+worker processes. The CSV's bytes do not depend on N. Each worker returns its holdout's CSV rows
+and log lines, and the parent writes them in holdout order, so the `done=` lines stay in holdout
+order; at every process count a holdout's lines appear when the holdout finishes. As each holdout
+finishes, at every process count, a `privacy progress holdout=%d finished=%d/%d seconds=%.1f
+elapsed=%.1f` line is written, or a WARNING `privacy progress holdout=%d failed seconds=%.1f
+elapsed=%.1f` line for a holdout that fails; `finished` counts both. Above 1 each worker's
+distance kernel runs at one thread, so the `runtime` line logs `processes=N` and
+`distance_threads=1`; the log differs from a one-process run's in that line, the timing fields and
+the progress lines' order. A failing holdout gives the error and exit code the one-process run
+gives, with its `privacy holdout=%d failed` line for an `EvaluationError`, and the command writes
+nothing to stdout. A worker that dies, or an input that cannot cross to a worker, breaks the pool:
+the command logs `pool broken pending=%s error=%s` at ERROR, naming the unfinished holdouts by
+their place in holdout order, and exits 1 with a traceback. `launch` and `supervise` do not
+forward the flag.
 
 Each store's folder is the header's folder name directly under the runs root, `--runs-dir DIR`
 (resolved to an absolute path; an empty value is refused) or else `runs/` beside the code; a name
@@ -3412,6 +3430,11 @@ A targeted run while working:
   `streamlit.testing`, so every pytest run also needs the `app` extra. A request from an AppTest
   script thread is refused too: the refusal kills the script thread, so the test fails on what
   AppTest's `run` raises, and the guard's message goes to the thread's exception hook.
+- **Process pools use `spawn` on every platform.** `bko.evaluate.workers` fixes the start method
+  and sets up each child, so a pool's behavior does not depend on the machine. A pool test passes
+  its fakes as module-level objects in an importable module, since a spawned child imports a
+  worker by name and receives every input by pickle; a test's monkeypatch, the session guard's
+  included, does not reach it.
 - **A `live` run spends money.** `--live` lifts the guard for each `live` test's body and leaves
   subprocesses unguarded. Never set `ANTHROPIC_LOG=debug`: the SDK then logs prompts, training
   records included for a CLLM arm. Importing `bko.generate.api` holds the SDK's `anthropic` logger

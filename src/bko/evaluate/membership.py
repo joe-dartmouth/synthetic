@@ -45,7 +45,7 @@ import pandas as pd
 from bko.baselines.request import Stratum
 from bko.datasets.frames import FrameSpec
 from bko.datasets.run_folders import runs_dir_argument
-from bko.evaluate import runtime
+from bko.evaluate import privacy_pool, runtime
 from bko.evaluate.attack_stats import (
     RATES,
     SCOPE_FPRS,
@@ -56,33 +56,25 @@ from bko.evaluate.attack_stats import (
 from bko.evaluate.data import Data
 from bko.evaluate.donor_attacks import (
     DONOR_ARMS,
-    DONOR_MEASURES,
     match,
-    match_groups,
-    match_measures,
-    read_donors,
 )
 from bko.evaluate.errors import EvaluationError
-from bko.evaluate.experiment import Experiment, gap_request
+from bko.evaluate.experiment import Experiment
 from bko.evaluate.named_runs import DEFAULT_RUN, NamedRun
 from bko.evaluate.prepare import Prepared, held_out_ratio
 from bko.evaluate.privacy import distances_and_nndr, nearest_both, nearest_from, summarized
 from bko.evaluate.privacy_rule import Group, log_readings, readings
 from bko.evaluate.privacy_stores import (
     SHOWN,  # ruff: ignore[unused-import]  (re-exported)
-    Store,
     _child,  # ruff: ignore[unused-import]  (re-exported)
     _shown,  # ruff: ignore[unused-import]  (re-exported)
-    checked,
     read,
-    read_fills,
 )
 from bko.evaluate.reference import (
     REFERENCE,  # ruff: ignore[unused-import]  (re-exported)
     reference_of,
 )
 from bko.evaluate.scores import HELD_OUT_ARM, Measure, Scope, Score, Source, render
-from bko.evaluate.trace_lines import Fill
 from bko.ontology.terms import Ontology
 
 
@@ -254,13 +246,16 @@ def privacy(
     store lines, `privacy read stores=%d holdouts=%d`, then per holdout `match_measures`'
     `undefined` lines, `read_donors`' `privacy donor` line per arm of `DONOR_ARMS`,
     `holdout_scores`' lines and a `privacy holdout=%d done=%d/%d seconds=%.1f elapsed=%.1f`
-    line (`privacy holdout=%d failed` at ERROR before a holdout's error); then each `Reading`'s
-    line, then `privacy rows=%d sha256=%s readings=%d undefined=%d seconds=%.1f`, `undefined`
-    counting the readings with no interval.
+    line (`privacy holdout=%d failed` at ERROR before a holdout's error), the holdouts read over
+    the runtime's `processes` (`bko.evaluate.privacy_pool.scored`, which also logs a `privacy
+    progress` line as each finishes); then each `Reading`'s line, then `privacy rows=%d
+    sha256=%s readings=%d undefined=%d seconds=%.1f`, `undefined` counting the readings with no
+    interval.
 
     Raises:
         EvaluationError: If the run names an arm of `DONOR_ARMS` and `ontologies` is None, or as
-            `reference_of`, `holdout_scores` and `read_donors`.
+            `reference_of`, `holdout_scores` and `read_donors`; above one process a holdout's
+            exception is rebuilt (`bko.evaluate.workers.rebuilt`).
         IdentityError: As `read` and `read_donors`, or if a holdout's `split` line is not the
             one its data prepares, or as `frame_of`, naming the store.
     """
@@ -283,25 +278,18 @@ def privacy(
     )
     held = read(run, stores, data, experiment=experiment, runs=runs, root=root)
     logger.info("privacy read stores=%d holdouts=%d", len(stores), len(held))
-    scores: list[Score] = []
-    for done, seed in enumerate(experiment.holdout_seeds, start=1):
-        started = time.perf_counter()
-        try:
-            scores += _holdout(
-                seed, held[seed], data, experiment=experiment, cell=cell, ontologies=ontologies
-            )
-        except EvaluationError:
-            logger.error("privacy holdout=%d failed", seed)  # ruff: ignore[error-instead-of-exception]
-            raise
-        now = time.perf_counter()
-        logger.info(
-            "privacy holdout=%d done=%d/%d seconds=%.1f elapsed=%.1f",
-            seed,
-            done,
-            total,
-            now - started,
-            now - begun,
-        )
+    settings = runtime.RUNTIME.get()
+    spec = privacy_pool.specified(
+        held,
+        data,
+        experiment=experiment,
+        cell=cell,
+        ontologies=ontologies,
+        root=root,
+        distance_threads=settings.distance_threads,
+        processes=settings.processes,
+    )
+    scores = privacy_pool.scored(spec, processes=settings.processes, begun=begun, held=held)
     found = readings(scores, GROUPS, arms=experiment.arms, reference=reference)
     log_readings(found)
     text = render(scores)
@@ -315,66 +303,6 @@ def privacy(
         time.perf_counter() - begun,
     )
     return text
-
-
-def _holdout(
-    seed: int,
-    store: Store,
-    data: Data,
-    *,
-    experiment: Experiment,
-    cell: Stratum,
-    ontologies: Mapping[str, Ontology] | None,
-) -> list[Score]:
-    """Holdout `seed`'s scores from `store`, once its split line matches the data's.
-
-    Raises:
-        EvaluationError: As `holdout_scores` and `read_donors`, or if no cell is flagged.
-        IdentityError: If the split line differs, or as `frame_of`, naming the store, or as
-            `read_donors`.
-    """
-    frame = data.frame
-    ready = checked(seed, store, data, experiment)
-    fills = read_fills(seed, store, experiment.arms, frame)
-    train, groups = ready.ablated.train, match_groups(data.field_rows, frame=frame)
-    request = None
-    if DONOR_ARMS & set(fills):
-        request = gap_request(
-            train,
-            experiment,
-            seed=seed,
-            frame=frame,
-            rows=data.field_rows,
-            source_name=data.name,
-            log=False,
-        )
-    extra: dict[str, dict[Measure, float]] = {}
-    for arm, added in fills.items():
-        found = match_measures(
-            added,
-            train=train,
-            test=ready.ablated.test,
-            cell=cell,
-            frame=frame,
-            groups=groups,
-            holdout=seed,
-            arm=arm,
-        )
-        donors = dict.fromkeys(DONOR_MEASURES, math.nan)
-        if request is not None and arm in DONOR_ARMS:
-            donors = read_donors(
-                Fill(seed, arm, store.folder.arms[seed, arm]),
-                added,
-                train,
-                request,
-                lines=store.folder.lines.get((seed, arm, "gap"), ()),
-                data=data,
-                ontologies=ontologies or {},
-                budget=experiment.budget,
-                groups=groups,
-            )
-        extra[arm] = found | donors
-    return holdout_scores(ready, fills, cell=cell, frame=frame, extra=extra)
 
 
 def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
@@ -401,4 +329,4 @@ def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
         default=None,
         help="the root the stores' folders sit under; default: runs/ beside the code",
     )
-    runtime.add_arguments(reading, "distance_threads")
+    runtime.add_arguments(reading, "distance_threads", "processes")

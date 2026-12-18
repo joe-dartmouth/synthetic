@@ -44,6 +44,8 @@ a GB10 one.
 - Forest threads: run the `e10-pilot-thin` `panel` (both holdouts) from `runs/e10-38` with its
   rows store at `--forest-threads` 1 and at 4 on the GB10 machine, against the pre-change commit
   there, and compare the scores CSVs by sha256.
+- Privacy processes: run one recorded run family's `privacy` at `--processes` 1 and at 4 on the
+  GB10 machine, against the pre-change commit there, and compare the CSVs by sha256.
 
 Each later runtime unit appends its items to these lists in its own PR.
 

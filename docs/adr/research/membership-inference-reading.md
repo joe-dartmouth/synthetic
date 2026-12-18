@@ -2,7 +2,7 @@
 status: accepted
 topic: research
 created: 2026-11-05
-updated: 2026-11-24
+updated: 2026-12-17
 ---
 # Membership inference, verbatim matches and NNDR read an arm's added rows against a null arm, outside the removed cell
 
@@ -121,7 +121,15 @@ to that record stays large, and one record can lend its values to many rows.
   them, and its stored rows must match their draws outside the unmapped fields. A fill with rows
   but no donation reads `donor-max` 0 and `donor-p95` NaN, over no donor; a fill with no rows,
   and an arm that is neither direct nor perturbation, read NaN for both.
+- **Process pool.** The holdouts are read in worker processes at the `--processes` count, 1 by
+  default. The pool starts its workers by `spawn` alone, on every platform; it yields the holdouts
+  in holdout order whatever order they finish in; each worker's distance kernel runs at one
+  thread; and a failing holdout is raised, with its log lines, as a one-process reading raises
+  it, so the CSV and the log, apart from timing fields, the `runtime` line and the progress lines,
+  are a one-process reading's.
 - **Command.** `bko.evaluate.membership` holds the distance attack and the reading,
+  `bko.evaluate.privacy_pool` each holdout's reading and its process pool,
+  `bko.evaluate.workers` the spawn pools, their log replay and their rebuilt errors,
   `bko.evaluate.attack_stats` the scopes and statistics every attack shares,
   `bko.evaluate.donor_attacks` the match attack and donor reuse, and `bko.evaluate.privacy_rule`
   the rule; the `privacy` command of `python -m bko.evaluate` reads each run's rows stores and writes
@@ -174,6 +182,11 @@ percentile over all of them would read 0 for most fills.
 records, as E1's criteria do; the reading passes the same value, the largest across the holdouts
 (ADR `research/e1-evaluation-protocol`).
 
+**Workers start by `spawn`.** A spawned worker imports its function and initializer by name and
+receives every input by pickle, so it holds no copy of the parent's threads, locks or state, and
+it starts the same on macOS and Linux. A forked worker inherits the parent's memory at the fork,
+held locks included, and the kernel's or a library's threads are not copied with it.
+
 **Answer to the `DCROverfittingProtection` ruling.** E1 rules out that measure because its value
 depends on the training and test sizes (ADR `research/e1-evaluation-protocol`, Ruled Out). AUC is
 a rank statistic and does not change with the sizes of its two groups, and the contrast with
@@ -206,12 +219,16 @@ pinned releases and is refused for a fill whose re-draw fails `trace`'s identity
 | Match measures inside the distance attack's families | Changes those families' `k`, and so every interval read before | 2026-11-24 |
 | Field groups alone as the match attack's units | An arm on a frame with no mapped field would have no unit to read | 2026-11-24 |
 | A density-ratio attack | Needs a density model fit per arm and holdout, beyond this reading's no-new-fit scope, as the reference-model attack does | 2026-11-24 |
+| Workers started by `fork` | A child inherits the parent's held locks and state without its threads, so a fork after threads start can deadlock (Rationale) | 2026-12-17 |
+| Workers started by `forkserver` | Each worker forks from a server whose imports it inherits, and macOS defaults to `spawn`, so the two machines would start workers two ways | 2026-12-17 |
 
 ## Enforcement
 
 - Owner: `src/bko/evaluate/privacy.py` (the distances and NNDR),
   `src/bko/evaluate/distance_kernel.py` (the blocks and threads the distances are computed in),
   `src/bko/evaluate/membership.py` (the distance attack and the `privacy` command's reading),
+  `src/bko/evaluate/privacy_pool.py` (each holdout's reading and its process pool),
+  `src/bko/evaluate/workers.py` (the spawn pools, their log replay and their rebuilt errors),
   `src/bko/evaluate/attack_stats.py`
   (the scopes and the statistics every attack reads), `src/bko/evaluate/donor_attacks.py` (the
   match attack and donor reuse), `src/bko/evaluate/reference.py`
@@ -224,7 +241,11 @@ pinned releases and is refused for a fill whose re-draw fails `trace`'s identity
   slices a store's run may name; `tests/test_evaluate_distance_kernel.py` for the kernel's bytes
   against the frozen oracle at each block size and thread count;
   `tests/test_evaluate_membership_kernel.py` for the match attack's scores against the oracle
-  across chunk boundaries; `tests/test_evaluate_privacy_golden.py` for the `privacy` CSV's bytes
+  across chunk boundaries; `tests/test_evaluate_privacy_golden.py` for the `privacy` CSV's bytes;
+  `tests/test_evaluate_privacy_pool.py` for the CSV and log at one process and above, a failing
+  holdout's exit and lines, and the store checks a worker makes; `tests/test_evaluate_workers.py`
+  for the spawn-only pool, its holdout-order results, its log replay, its rebuilt errors and a
+  broken pool
 
 ## Reversal Conditions
 

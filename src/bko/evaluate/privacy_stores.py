@@ -2,7 +2,8 @@
 
 `read` returns the store that holds each holdout of a run, refusing stores of another run, a
 folder outside the runs directory, overlapping or missing holdouts, and fills that are not the
-experiment's arms'.
+experiment's arms', and logs each store's line. `load` reads one store back under the same
+one-store checks and logs nothing, for a worker that reads a store the parent has read.
 """
 
 from __future__ import annotations
@@ -65,22 +66,18 @@ def read(
     found: dict[int, Store] = {}
     for path in stores:
         rows = read_rows(path)
-        name, folder_name = rows.header.get("run"), rows.header.get("folder")
+        name = rows.header.get("run")
         if not isinstance(name, str) or (name != run and run not in wholes_of(name, runs)):
             msg = f"the store {path} is run {_shown(name)}'s, which is not a slice of {run!r}"
             raise IdentityError(msg)
-        if not isinstance(folder_name, str) or not _child(root, folder_name):
-            msg = f"the store {path} names the folder {_shown(folder_name)}, not a folder"
-            msg += f" directly under {root}"
-            raise IdentityError(msg)
-        folder = read_folder(root / folder_name)
-        bind(rows, folder, data.frame, run=name, data=data.digest)
+        store = _bound(path, rows, root=root, data=data)
+        folder = store.folder
         logger.info(
             "%s store=%s run=%s folder=%s log_sha256=%s holdouts=%s sha256=%s",
             verb,
             path,
             name,
-            folder_name,
+            rows.header["folder"],
             folder.log_sha256,
             ",".join(str(seed) for seed in sorted(folder.splits)),
             rows.sha256,
@@ -89,7 +86,7 @@ def read(
         if overlap:
             msg = f"the store {path}'s holdouts {overlap} are another store's too"
             raise IdentityError(msg)
-        found |= dict.fromkeys(folder.splits, Store(path, rows, folder))
+        found |= dict.fromkeys(folder.splits, store)
     if set(found) != set(experiment.holdout_seeds):
         msg = f"the stores' holdouts {sorted(found)} are not run {run!r}'s"
         msg += f" {sorted(experiment.holdout_seeds)}"
@@ -102,6 +99,40 @@ def read(
             msg += f" {sorted(expected)}"
             raise IdentityError(msg)
     return found
+
+
+def load(path: Path, *, root: Path, data: Data) -> Store:
+    """The store at `path`, bound to its folder under `root`, logging nothing.
+
+    It makes `read`'s checks of one store but the run's: the folder is a direct child of `root`
+    and the store binds to it (`bind`).
+
+    Raises:
+        OSError: If the store or its folder cannot be read.
+        IdentityError: On any check above.
+    """
+    return _bound(path, read_rows(path), root=root, data=data)
+
+
+def _bound(path: Path, rows: Rows, *, root: Path, data: Data) -> Store:
+    """`rows`, read from `path`, bound to the folder its header names under `root`.
+
+    Raises:
+        OSError: If the folder cannot be read.
+        IdentityError: If the header names no run, or a folder that is not a direct child of
+            `root`, or as `bind`.
+    """
+    name, folder_name = rows.header.get("run"), rows.header.get("folder")
+    if not isinstance(name, str):
+        msg = f"the store {path} names the run {_shown(name)}, not a run"
+        raise IdentityError(msg)
+    if not isinstance(folder_name, str) or not _child(root, folder_name):
+        msg = f"the store {path} names the folder {_shown(folder_name)}, not a folder"
+        msg += f" directly under {root}"
+        raise IdentityError(msg)
+    folder = read_folder(root / folder_name)
+    bind(rows, folder, data.frame, run=name, data=data.digest)
+    return Store(path, rows, folder)
 
 
 def checked(seed: int, store: Store, data: Data, experiment: Experiment) -> Prepared:
