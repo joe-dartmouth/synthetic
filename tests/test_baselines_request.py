@@ -5,9 +5,11 @@ from __future__ import annotations
 import dataclasses
 import importlib
 import inspect
+import pickle  # ruff: ignore[suspicious-pickle-import]
 import pkgutil
 from collections.abc import Callable
 from types import MappingProxyType
+from typing import cast
 
 import numpy as np
 import pytest
@@ -150,6 +152,22 @@ def _frame_functions() -> list[tuple[str, Callable[..., object]]]:
             ):
                 found.append((f"{info.name}.{name}", function))
     return found
+
+
+def test_request_round_trips_pickle():
+    grid = Strata.CELL.grid(axes=UCI_FRAME.cell_axes)
+    request = Request(quota={grid[3]: 2, grid[1]: 5}, seed=7, frame=UCI_FRAME)
+    copy = pickle.loads(pickle.dumps(request))  # ruff: ignore[suspicious-pickle-usage]
+    assert isinstance(copy.quota, MappingProxyType)
+    assert list(copy.quota.items()) == list(request.quota.items())
+    assert (copy.strata, copy.seed) == (request.strata, request.seed)
+    fields = [field.name for field in dataclasses.fields(UCI_FRAME)]
+    assert [getattr(copy.frame, name) for name in fields] == [
+        getattr(UCI_FRAME, name) for name in fields
+    ]
+    rebuild, (_, *rest) = request.__reduce__()
+    with pytest.raises(ValueError, match="not a positive row count"):
+        cast("Callable[..., object]", rebuild)({grid[3]: 0}, *rest)
 
 
 def test_the_scan_finds_the_known_frame_functions():

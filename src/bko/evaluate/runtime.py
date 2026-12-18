@@ -33,11 +33,14 @@ class Runtime:
             each predicts on one.
         processes: The worker processes `privacy` reads holdouts in; above 1 each worker's
             distance kernel runs at one thread.
+        parallel_attempts: The attempts of a free arm's fill that `score` runs at once, each
+            after the first in a process of its own (`bko.evaluate.parallel_attempts`).
     """
 
     distance_threads: int = 1
     forest_threads: int = 1
     processes: int = 1
+    parallel_attempts: int = 1
 
 
 DEFAULTS: Final = Runtime()
@@ -57,6 +60,10 @@ _HELP: Final = {
     "processes": (
         "the worker processes the holdouts are read in, each running the distance kernel at one"
         f" thread above 1; default: {DEFAULTS.processes}"
+    ),
+    "parallel_attempts": (
+        "the attempts of a free arm's fill run at once, above 1 the first in this process and"
+        f" each later one in a process of its own; default: {DEFAULTS.parallel_attempts}"
     ),
 }
 
@@ -92,13 +99,12 @@ def add_arguments(parser: argparse.ArgumentParser, *fields: str) -> None:
 
 
 def from_args(args: argparse.Namespace) -> Runtime:
-    """The settings `args` names, each field it lacks at its default."""
-    return Runtime(
-        **{
-            field.name: getattr(args, field.name, getattr(DEFAULTS, field.name))
-            for field in dataclasses.fields(Runtime)
-        }
-    )
+    """The settings `args` names, each field it lacks or holds as None at its default.
+
+    `launch` and `supervise` hold `parallel_attempts` as None unless given, to forward it.
+    """
+    given = {field.name: getattr(args, field.name, None) for field in dataclasses.fields(Runtime)}
+    return Runtime(**{name: value for name, value in given.items() if value is not None})
 
 
 @contextlib.contextmanager
@@ -114,13 +120,15 @@ def running(runtime: Runtime) -> Generator[None]:
 def log_runtime() -> None:
     """Log the settings in effect at INFO.
 
-    The line is `runtime distance_threads=%d block=%d forest_threads=%d processes=%d`.
+    The line is
+    `runtime distance_threads=%d block=%d forest_threads=%d processes=%d parallel_attempts=%d`.
     """
     settings = RUNTIME.get()
     logger.info(
-        "runtime distance_threads=%d block=%d forest_threads=%d processes=%d",
+        "runtime distance_threads=%d block=%d forest_threads=%d processes=%d parallel_attempts=%d",
         settings.distance_threads,
         BLOCK,
         settings.forest_threads,
         settings.processes,
+        settings.parallel_attempts,
     )

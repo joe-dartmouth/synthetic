@@ -9,6 +9,8 @@ from __future__ import annotations
 
 from typing import ClassVar
 
+from bko.baselines.errors import BaselineError
+
 
 class EvaluationError(Exception):
     """The harness could not score or judge the arms it was given."""
@@ -55,3 +57,11 @@ class StopRuleError(EvaluationError):
         super().__init__(message)
         self.stop_rule = stop_rule
         self.retryable = retryable
+
+
+class ReplayError(BaselineError):
+    """A stored arm's refusal of an attempt before its stored one, which the run refused too.
+
+    `bko.evaluate.filling.fill_arm` retries it as any refusal but logs it as an INFO `replay`
+    line, not a `retry` warning, since no generator ran.
+    """

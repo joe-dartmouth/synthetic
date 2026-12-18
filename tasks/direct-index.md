@@ -9,7 +9,6 @@ unit's `milestone` is `direct-method-research`, the
 ## Order of work
 
 1. The runtime units: [`evaluate-run-queue`](evaluate-run-queue.md),
-   [`evaluate-parallel-retries`](evaluate-parallel-retries.md),
    [`baselines-bayes-net-speed`](baselines-bayes-net-speed.md) and
    [`baselines-torch-speed`](baselines-torch-speed.md) beside them;
    [`evaluate-cross-run-reuse`](evaluate-cross-run-reuse.md) and
@@ -49,7 +48,6 @@ Landing-order constraints that are not dependencies:
 | Unit | Status | Depends on | Milestone |
 |---|---|---|---|
 | [`evaluate-run-queue`](evaluate-run-queue.md) | ready | -- | direct-method-research |
-| [`evaluate-parallel-retries`](evaluate-parallel-retries.md) | ready | -- | direct-method-research |
 | [`baselines-bayes-net-speed`](baselines-bayes-net-speed.md) | ready | -- | direct-method-research |
 | [`baselines-torch-speed`](baselines-torch-speed.md) | ready | -- | direct-method-research |
 | [`evaluate-cross-run-reuse`](evaluate-cross-run-reuse.md) | ready | -- | direct-method-research |

@@ -41,7 +41,7 @@ KINDS = (
     "SamplingError",
     "StopRuleError",
     "ShortfallError",
-    "filling.ReplayError",
+    "evaluate.ReplayError",
     "generate.ReplayError",
     "FileNotFoundError",
     "ValueError",
@@ -302,11 +302,11 @@ def test_rebuilt_gives_the_serial_exception_or_its_exit_code(
 def test_both_replay_errors_keep_their_own_exit_codes(
     child_failures: dict[str, workers.Failure],
 ) -> None:
-    stored = workers.rebuilt(child_failures["filling.ReplayError"])
+    stored = workers.rebuilt(child_failures["evaluate.ReplayError"])
     logged = workers.rebuilt(child_failures["generate.ReplayError"])
 
     assert (type(stored).__module__, type(logged).__module__) == (
-        "bko.evaluate.filling",
+        "bko.evaluate.errors",
         "bko.generate.errors",
     )
     assert (stored.exit_code, logged.exit_code) == (2, 3)  # ty: ignore[unresolved-attribute]

@@ -78,8 +78,8 @@ SPEND_STOP: Final = (
 )
 """The WARNING after a ceiling or projection stop's segment line: the stopped log's spend, its
 finished holdouts and projection (`none` when unrecorded), and the command that resumes it with
-the run's runs root, and its data root and the segment's in-flight when set, each path quoted for
-a POSIX shell."""
+the run's runs root, and its data root, the segment's in-flight and the run's parallel attempts
+when set, each path quoted for a POSIX shell."""
 
 REASONS: Final = (
     "complete",
@@ -168,6 +168,7 @@ def supervise(  # ruff: ignore[too-many-arguments]
     resume: Path | None = None,
     ceiling: float | None = None,
     in_flight: int | None = None,
+    parallel_attempts: int | None = None,
     retries: int,
     holdouts: int | None = None,
     segment: Segment = run_segment,
@@ -192,6 +193,8 @@ def supervise(  # ruff: ignore[too-many-arguments]
         resume: The stopped call log the first segment resumes, or None for a new run.
         ceiling: The ceiling raised for that resume, forwarded to the first segment alone.
         in_flight: The calls `score` keeps in flight, or None for its default.
+        parallel_attempts: A free arm's attempts `score` runs at once, forwarded to every
+            segment, or None for its default.
         retries: The resumes made at most; 0 runs one segment.
         holdouts: The named run's holdouts, which a spend stop's projection scales to, or None.
         segment: Runs one segment's command to its exit.
@@ -224,6 +227,7 @@ def supervise(  # ruff: ignore[too-many-arguments]
         operator=operator,
         settings=settings,
         holdouts=holdouts,
+        parallel_attempts=parallel_attempts,
     )
     with operator.installed():
         return _supervise(plan, resume, in_flight, ceiling)
@@ -248,6 +252,7 @@ class _Plan:
         operator: The operator's stop.
         settings: The named run's generator settings.
         holdouts: The named run's holdouts, or None.
+        parallel_attempts: A free arm's attempts run at once, or None.
     """
 
     run_id: str
@@ -264,6 +269,7 @@ class _Plan:
     operator: OperatorStop
     settings: Settings
     holdouts: int | None
+    parallel_attempts: int | None = None
 
     @property
     def first(self) -> Path:
@@ -289,6 +295,7 @@ class _Plan:
                 resume=source,
                 ceiling=ceiling,
                 in_flight=flight,
+                parallel_attempts=self.parallel_attempts,
             ),
         )
 
@@ -301,6 +308,11 @@ class _Plan:
         flags = f" --runs-dir {shlex.quote(str(self.root))}"
         flags += "" if self.data_dir is None else f" --data-dir {shlex.quote(str(self.data_dir))}"
         flags += "" if flight is None else f" --in-flight {flight}"
+        flags += (
+            ""
+            if self.parallel_attempts is None
+            else f" --parallel-attempts {self.parallel_attempts}"
+        )
         line = SPEND_STOP % (
             found.stop,
             found.usd or 0.0,

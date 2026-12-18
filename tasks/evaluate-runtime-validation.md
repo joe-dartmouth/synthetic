@@ -35,6 +35,10 @@ a GB10 one.
   (`runs/p1-2`, `p1-ood`) once the TableShift archive is under `data/`, and for `crc-ma`,
   `crc-tx` and `crc-national` once a run of each is recorded. The cache has no setting to gate,
   so a big run drawing `bko-direct` on a TableShift or CRC frame waits for this item.
+- Parallel attempts: score one free `e12-thin` slice at `--parallel-attempts` 1 and at 4 at one
+  commit, and compare `scores.csv`, `fills.jsonl` and the masked logs by sha256 and
+  `python -m tests._log_masks`. `runs/e12-1/scores.log` is a second comparison for an arm whose
+  code `git diff 481f910 HEAD -- src/bko/baselines` leaves unchanged.
 
 **Linux GB10 machine.**
 

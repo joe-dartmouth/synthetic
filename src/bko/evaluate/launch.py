@@ -155,6 +155,7 @@ def launch(  # ruff: ignore[too-many-arguments]
     resume: Path | None = None,
     raised: Raised | None = None,
     in_flight: int | None = None,
+    parallel_attempts: int | None = None,
     retries: int = RETRIES,
     power: Power = on_battery,
     start: Spawn = spawn,
@@ -178,6 +179,8 @@ def launch(  # ruff: ignore[too-many-arguments]
             (`resumable`), forwarded as `--ceiling`; None for any other.
         in_flight: The calls `score` keeps in flight, forwarded as `--in-flight`; None forwards
             nothing, so `score`'s default holds.
+        parallel_attempts: A free arm's attempts `score` runs at once, forwarded as
+            `--parallel-attempts`; None forwards nothing.
         retries: The resumes the supervisor makes at most, forwarded as `--retries`.
         power: Whether the machine runs on battery.
         start: Starts the command detached.
@@ -229,6 +232,7 @@ def launch(  # ruff: ignore[too-many-arguments]
         *(["--data-dir", str(data_dir.absolute())] if data_dir is not None else []),
         *(["--rehearse"] if rehearse else []),
         *(["--in-flight", str(in_flight)] if in_flight is not None else []),
+        *(["--parallel-attempts", str(parallel_attempts)] if parallel_attempts is not None else []),
     )
     folder.mkdir(parents=True, exist_ok=True)
     out, err = folder / "scores.csv", folder / "scores.log"
@@ -270,6 +274,7 @@ def score_command(
     resume: Path | None = None,
     ceiling: float | None = None,
     in_flight: int | None = None,
+    parallel_attempts: int | None = None,
 ) -> tuple[str, ...]:
     """The `score` command that runs `run` into `folder`, its paths absolute where given.
 
@@ -284,6 +289,7 @@ def score_command(
         resume: The call log of a stopped run to resume, or None.
         ceiling: The ceiling raised for that resume, forwarded as `--ceiling`, or None.
         in_flight: The calls in flight, or None for `score`'s default.
+        parallel_attempts: A free arm's attempts run at once, or None for `score`'s default.
 
     Returns:
         The command, starting with the interpreter.
@@ -306,6 +312,7 @@ def score_command(
         *(["--data-dir", str(data_dir.absolute())] if data_dir is not None else []),
         *(["--rehearse"] if rehearse else []),
         *(["--in-flight", str(in_flight)] if in_flight is not None else []),
+        *(["--parallel-attempts", str(parallel_attempts)] if parallel_attempts is not None else []),
     )
 
 

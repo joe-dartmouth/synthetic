@@ -11,29 +11,35 @@ from __future__ import annotations
 import dataclasses
 import json
 import logging
+import time
+from collections.abc import Generator, Sequence
+from contextlib import closing
 from dataclasses import dataclass, field
 
 import pandas as pd
 
-from bko.baselines.errors import BaselineError, OutputContractError, ToolError
-from bko.baselines.fills import CURRENT_FILL, Fill, FillKind
+from bko.baselines.errors import BaselineError
+from bko.baselines.fills import Fill, FillKind
 from bko.baselines.methods import Runner
 from bko.baselines.records import Baseline, derived_seed
 from bko.baselines.request import Request
 from bko.evaluate.data import digest
-from bko.evaluate.errors import EvaluationError
+from bko.evaluate.errors import EvaluationError, ReplayError
+from bko.evaluate.parallel_attempts import (
+    Outcome,
+    Tally,
+    call,
+    free,
+    kind_of,
+    outcomes,
+    returned,
+    window,
+)
 from bko.evaluate.shortfall import partial_fill, shortfall_kept, structural
+from bko.evaluate.workers import rebuilt, replay
 
 
 logger = logging.getLogger("bko.evaluate.run")
-
-
-class ReplayError(BaselineError):
-    """A stored arm's refusal of an attempt before its stored one, which the run refused too.
-
-    `fill_arm` retries it as any refusal but logs it as an INFO `replay` line, not a `retry`
-    warning, since no generator ran.
-    """
 
 
 @dataclass(frozen=True, slots=True)
@@ -80,6 +86,7 @@ def fill_arm(
     name: str,
     kind: FillKind,
     partial: bool = False,
+    at_once: int = 1,
 ) -> Filled:
     """Fill `request`, retrying a refusal with a derived seed; a contract break is never retried.
 
@@ -96,66 +103,170 @@ def fill_arm(
     The runner gets a copy of `train` on every attempt, so one that changes its input changes
     nothing the harness reads. `CURRENT_FILL` names the holdout and `kind` around each call.
 
+    With `at_once` above 1, a free runner (`bko.evaluate.parallel_attempts.free`) runs its
+    attempts `parallel_attempts.window` at a time (`parallel_attempts.outcomes`), or in this
+    process when the window is 1. The decision reads them in attempt order, replaying each read
+    child attempt's records before its own line and never an unread one's, so it keeps the fill
+    and logs the lines the loop at 1 does, then one `parallel holdout=%d arm=%s started=%d
+    kept=%d stopped=%d window=%d seconds=%.1f` line, `kept` 0 when no attempt filled.
+
     Returns:
         The returned fill, with the `arm` line it logged.
 
     Raises:
         BaselineError: The last refusal, if every attempt is refused, a contract break or a
             `ToolError`.
-        EvaluationError: If `attempts` is below 1.
+        EvaluationError: If `attempts` is below 1, or a child attempt dies without a result.
+        workers.ChildCrash: If a child attempt raises an exception outside `BaselineError`.
     """
-    first = request.seed
     thin = structural(train, request) if kind == "gap" else frozenset()
-    for attempt in range(1, attempts + 1):
+    decided = Decision(train, holdout, attempts, name, kind, partial, thin)
+    requests = [attempt_request(request, attempt) for attempt in range(1, attempts + 1)]
+    fill = Fill(holdout, kind)
+    if at_once == 1 or not free(runner):
+        return _decided(_in_process(runner, train, requests, fill, Tally()), requests, decided)
+    tally, width, began = Tally(), window(at_once, attempts, train), time.monotonic()
+    try:
+        results = (
+            _in_process(runner, train, requests, fill, tally)
+            if width == 1
+            else outcomes(runner, train, requests, fill=fill, width=width, name=name, tally=tally)
+        )
+        with closing(results):
+            return _decided(results, requests, decided, tally)
+    finally:
+        logger.info(
+            "parallel holdout=%d arm=%s started=%d kept=%d stopped=%d window=%d seconds=%.1f",
+            holdout,
+            name,
+            tally.started,
+            tally.kept,
+            tally.stopped,
+            width,
+            time.monotonic() - began,
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class Decision:
+    """What `_decide` reads of one fill beside the attempt: `fill_arm`'s arguments."""
+
+    train: pd.DataFrame
+    holdout: int
+    attempts: int
+    name: str
+    kind: FillKind
+    partial: bool
+    thin: frozenset[str]
+
+
+def _in_process(
+    runner: Runner, train: pd.DataFrame, requests: Sequence[Request], fill: Fill, tally: Tally
+) -> Generator[Outcome | BaselineError]:
+    """Each attempt's result from a call in this process, as `outcomes` gives attempt 1's."""
+    for request in requests:
+        tally.started += 1
         try:
-            baseline = _call(runner, train, request, Fill(holdout, kind))
-        except OutputContractError:
-            # The context only; the caller logs the error itself, without a traceback.
-            logger.error(  # ruff: ignore[error-instead-of-exception]
-                "contract holdout=%d arm=%s attempt=%d", holdout, name, attempt
-            )
-            raise
-        except ToolError as exc:
-            # A comparator outside the lock broke its contract; a retry would refit for days.
-            logger.error(  # ruff: ignore[error-instead-of-exception]
-                "tool holdout=%d arm=%s attempt=%d error=%s", holdout, name, attempt, exc
-            )
-            raise
+            result: Outcome | BaselineError = returned(call(runner, train, request, fill))
         except BaselineError as exc:
-            last = attempt == attempts and (kind == "gap" or partial)
-            kept = shortfall_kept(exc)
-            if kept is not None and (last or (thin and set(kept[1]) <= thin)):
-                baseline = partial_fill(*kept, train, request, fill=(holdout, name, attempt))
-                line = log_arm(
-                    baseline, holdout=holdout, name=name, attempt=attempt, seed=request.seed
-                )
-                return Filled(name, kind, attempt, baseline, line)
-            if attempt == attempts:
-                logger.error(  # ruff: ignore[error-instead-of-exception]
-                    "refused holdout=%d arm=%s attempts=%d", holdout, name, attempts
-                )
-                raise
-            if isinstance(exc, ReplayError):
-                logger.info("replay holdout=%d arm=%s attempt=%d", holdout, name, attempt)
-            else:
-                logger.warning(
-                    "retry holdout=%d arm=%s attempt=%d reason=%s", holdout, name, attempt, exc
-                )
-            request = dataclasses.replace(request, seed=derived_seed(first, "attempt", attempt))
-            continue
-        line = log_arm(baseline, holdout=holdout, name=name, attempt=attempt, seed=request.seed)
-        return Filled(name, kind, attempt, baseline, line)
-    msg = f"attempts {attempts}: an arm needs at least one attempt"
+            result = exc
+        yield result
+
+
+def _decided(
+    results: Generator[Outcome | BaselineError],
+    requests: Sequence[Request],
+    decided: Decision,
+    tally: Tally | None = None,
+) -> Filled:
+    """The fill `_decide` keeps of `results`, read in attempt order, recorded in `tally`.
+
+    Raises:
+        EvaluationError: If `results` yields nothing, as for `attempts` below 1.
+    """
+    warned: set[str] = set()
+    for attempt, result in enumerate(results, start=1):
+        if isinstance(result, Outcome):
+            replay(result.records, warned)
+        filled = _decide(attempt, result, requests[attempt - 1], decided)
+        if filled is not None:
+            if tally is not None:
+                tally.kept = attempt
+            return filled
+    msg = f"attempts {decided.attempts}: an arm needs at least one attempt"
     raise EvaluationError(msg)
 
 
-def _call(runner: Runner, train: pd.DataFrame, request: Request, fill: Fill) -> Baseline:
-    """`runner` on a copy of `train`, with `CURRENT_FILL` set to `fill` for the call alone."""
-    token = CURRENT_FILL.set(fill)
-    try:
-        return runner(train.copy(), request)
-    finally:
-        CURRENT_FILL.reset(token)
+def attempt_request(first: Request, attempt: int) -> Request:
+    """Attempt `attempt`'s request, from 1: `first`, its seed derived from `first`'s on a retry."""
+    if attempt == 1:
+        return first
+    return dataclasses.replace(first, seed=derived_seed(first.seed, "attempt", attempt - 1))
+
+
+def _decide(
+    attempt: int, result: BaselineError | Outcome, request: Request, decided: Decision
+) -> Filled | None:
+    """One attempt's fate under `fill_arm`'s rule: its fill, None for a retry, or the error raised.
+
+    `result` is the refusal this process caught, raised again as itself, or an attempt's
+    `Outcome`, whose failure is raised as `bko.evaluate.workers.rebuilt` of it. Logs the lines
+    `fill_arm` logs for the attempt.
+
+    Raises:
+        BaselineError: A contract break, a `ToolError`, or the last refusal; or, for an
+            `Outcome`, `rebuilt` of its failure, which an exception outside `BaselineError` gives
+            without a line.
+        EvaluationError: If an `Outcome` neither returned a fill nor holds a failure.
+    """
+    holdout, name, attempts = decided.holdout, decided.name, decided.attempts
+    if isinstance(result, BaselineError):
+        error: Exception = result
+        failed, kept, replayed = (
+            kind_of(result),
+            shortfall_kept(result),
+            isinstance(result, ReplayError),
+        )
+    elif result.kind == "returned" and result.baseline is not None:
+        return _kept(result.baseline, attempt, request, decided)
+    elif result.failure is None:
+        msg = f"outcome {result.kind} of arm {name} attempt {attempt} holds no failure"
+        raise EvaluationError(msg)
+    else:
+        error, failed, replayed = rebuilt(result.failure), result.kind, result.replay
+        has_rows = result.short is not None and result.baseline is not None
+        kept = (result.baseline, result.short) if has_rows else None
+    if failed == "error":
+        raise error
+    if failed == "contract":
+        # The context only; the caller logs the error itself, without a traceback.
+        logger.error("contract holdout=%d arm=%s attempt=%d", holdout, name, attempt)
+        raise error
+    if failed == "tool":
+        # A comparator outside the lock broke its contract; a retry would refit for days.
+        logger.error("tool holdout=%d arm=%s attempt=%d error=%s", holdout, name, attempt, error)
+        raise error
+    last = attempt == attempts and (decided.kind == "gap" or decided.partial)
+    if kept is not None and (last or (decided.thin and set(kept[1]) <= decided.thin)):
+        baseline = partial_fill(*kept, decided.train, request, fill=(holdout, name, attempt))
+        return _kept(baseline, attempt, request, decided)
+    if attempt == attempts:
+        logger.error("refused holdout=%d arm=%s attempts=%d", holdout, name, attempts)
+        raise error
+    if replayed:
+        logger.info("replay holdout=%d arm=%s attempt=%d", holdout, name, attempt)
+    else:
+        logger.warning(
+            "retry holdout=%d arm=%s attempt=%d reason=%s", holdout, name, attempt, error
+        )
+    return None
+
+
+def _kept(baseline: Baseline, attempt: int, request: Request, decided: Decision) -> Filled:
+    """`baseline` as attempt `attempt`'s fill, its `arm` line logged."""
+    holdout, name = decided.holdout, decided.name
+    line = log_arm(baseline, holdout=holdout, name=name, attempt=attempt, seed=request.seed)
+    return Filled(name, decided.kind, attempt, baseline, line)
 
 
 def arm_line(baseline: Baseline, *, holdout: int, name: str, attempt: int, seed: int) -> str:

@@ -27,9 +27,9 @@ from bko.baselines.fills import CURRENT_FILL
 from bko.baselines.methods import Runner
 from bko.baselines.records import Baseline, unit_weights
 from bko.baselines.request import Method, Request
-from bko.evaluate.errors import EvaluationError, IdentityError
+from bko.evaluate.errors import EvaluationError, IdentityError, ReplayError
 from bko.evaluate.experiment import PRIOR_SHIFT_ARM, REAL_ARM
-from bko.evaluate.filling import Logged, ReplayError
+from bko.evaluate.filling import Logged
 from bko.evaluate.rows import RowsFile
 from bko.evaluate.rows_read import SCHEMA, Rows, RowsLine, frame_of, read_rows
 from bko.evaluate.run_folder import BKO, KEPT_FILLS, SCORES_LOG, Folder, base, fill_key

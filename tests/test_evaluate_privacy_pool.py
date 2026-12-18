@@ -472,7 +472,10 @@ def test_workers_run_the_kernel_at_one_thread_and_the_runtime_line_says_so(
     monkeypatch.setattr(privacy_pool, "initialize", fixtures.spying_initialize)
     code, _, messages = _read(tmp_path, caplog, family, 3, "--distance-threads", "4")
     assert code == 0
-    assert "runtime distance_threads=1 block=2048 forest_threads=1 processes=3" in messages
+    assert (
+        "runtime distance_threads=1 block=2048 forest_threads=1 processes=3 parallel_attempts=1"
+        in messages
+    )
     kernel = [m for m in messages if m.startswith("kernel ")]
     assert kernel
     assert all(m.endswith(" threads=1 runtime=1") for m in kernel)
@@ -508,7 +511,10 @@ def test_one_process_keeps_the_distance_threads(tmp_path, caplog, family, monkey
         monkeypatch.setattr(distance_kernel, name, spy)
     code, _, messages = _read(tmp_path, caplog, family, 1, "--distance-threads", "4")
     assert code == 0
-    assert "runtime distance_threads=4 block=2048 forest_threads=1 processes=1" in messages
+    assert (
+        "runtime distance_threads=4 block=2048 forest_threads=1 processes=1 parallel_attempts=1"
+        in messages
+    )
     assert threads
     assert set(threads) == {4}
 
