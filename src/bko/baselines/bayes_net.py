@@ -10,6 +10,7 @@ its parents is the BDeu posterior mean at equivalent sample size `ESS`, so a par
 no training row shows gets the uniform prior. A record is drawn field by field in that order, and
 each field's value is copied from a training row whose state for that field is the drawn one. ADR
 `research/bayesian-network-baseline` records the choices and where they depart from PrivBayes.
+`tests/test_baselines_bayes_net_oracle.py` holds the rows and the generator against a frozen oracle.
 """
 
 from __future__ import annotations
@@ -56,9 +57,11 @@ class Bins:
         cuts: Each measured field's cut points, ascending; a value's state is the number of cuts at
             or below it.
         codes: Each coded field's codes; a value's state is its code's position.
-        states: The training rows' states, one integer column per field, on their index.
+        states: The training rows' states, one integer column per field, on their index. They
+            must not change after construction: `donors` is read from them once.
         donors: Each field's rows in a stable order of their states, and each state's offset into
-            it: state `s` holds rows `order[start[s]:start[s + 1]]`, in row order.
+            it: state `s` holds rows `order[start[s]:start[s + 1]]`, in row order, and `start`
+            spans every state the field's arity names. Both arrays are read-only.
     """
 
     cuts: Mapping[str, tuple[float, ...]]
@@ -71,8 +74,12 @@ class Bins:
         donors: dict[str, tuple[np.ndarray, np.ndarray]] = {}
         for name in self.states.columns:
             held = self.states[name].to_numpy(dtype=np.int64)
-            start = np.concatenate(([0], np.cumsum(np.bincount(held)))).astype(np.int64)
-            donors[name] = (np.argsort(held, kind="stable"), start)
+            counts = np.bincount(held, minlength=self.arity(name))
+            start = np.concatenate(([0], np.cumsum(counts))).astype(np.int64)
+            order = np.argsort(held, kind="stable")
+            order.flags.writeable = False
+            start.flags.writeable = False
+            donors[name] = (order, start)
         object.__setattr__(self, "donors", MappingProxyType(donors))
 
     def arity(self, field: str) -> int:
@@ -156,9 +163,7 @@ def mutual_information(states: pd.DataFrame, field: str, parents: Sequence[str])
         return 0.0
     columns = [states[name].to_numpy(dtype=np.int64) for name in (*parents, field)]
     radices = [int(column.max()) + 1 for column in columns]
-    if math.prod(radices) > 2**62:
-        msg = f"the states of {field} and {list(parents)} need more than 2**62 codes"
-        raise ValueError(msg)
+    _refuse_overflow(radices, f"{field} and {list(parents)}")
     code = np.zeros(rows, dtype=np.int64)
     for column, radix in zip(columns, radices, strict=True):
         code = code * radix + column
@@ -233,19 +238,21 @@ def _copy_donors(
 ) -> pd.DataFrame:
     """Each field's value from a uniformly chosen training donor in its drawn state."""
     out = pd.DataFrame(index=range(rows))
-    for name in frame.columns:
-        order, start = bins.donors[name]
+    for field in frame.columns:
+        order, start = bins.donors[field]
         held = np.diff(start)
-        states = np.asarray(drawn[name], dtype=np.int64)
+        states = np.asarray(drawn[field], dtype=np.int64)
         empty = [
-            int(state) for state in np.unique(states) if state >= len(held) or held[state] == 0
+            int(state)
+            for state in np.unique(states)
+            if state < 0 or state >= len(held) or held[state] == 0
         ]
         if empty:
-            msg = f"field {name} has no training donor in drawn state {empty}"
+            msg = f"field {field} has no training donor in drawn state {empty}"
             raise ValueError(msg)
         sizes = held[states].astype(np.int64)
         picks = rng.integers(0, sizes, dtype=np.int64)
-        out[name] = train[name].to_numpy()[order[start[states] + picks]]
+        out[field] = train[field].to_numpy()[order[start[states] + picks]]
     return out.astype(dict(frame.dtypes))
 
 
@@ -264,8 +271,9 @@ def draw(
     leaves it.
 
     Raises:
-        ValueError: A node's chances are not finite and non-negative with a positive sum, or a
-            drawn state has no training donor.
+        ValueError: A node's chances are not finite and non-negative with a positive sum, a
+            parent's drawn state reaches that parent's arity, the product of a node's parent
+            arities passes 2**62, or a drawn state has no training donor.
     """
     drawn: dict[str, np.ndarray] = {}
     arity = {node.field: node.arity for node in network.nodes}
@@ -276,8 +284,16 @@ def draw(
             # Each row's parent states as one mixed-radix code, each parent node's arity its radix,
             # so ascending codes order the configurations as a lexicographic sort would.
             radices = [arity[parent] for parent in node.parents]
+            _refuse_overflow(radices, f"{node.field}'s parents {list(node.parents)}")
             code = np.zeros(rows, dtype=np.int64)
             for parent, radix in zip(node.parents, radices, strict=True):
+                past = drawn[parent][drawn[parent] >= radix]
+                if past.size:
+                    msg = (
+                        f"node {node.field}'s parent {parent} drew state {int(past.min())}, "
+                        f"at or past its arity {radix}"
+                    )
+                    raise ValueError(msg)
                 code = code * radix + drawn[parent]
             present = np.unique(code)
             which = np.searchsorted(present, code)
@@ -285,7 +301,6 @@ def draw(
         else:
             which = np.zeros(rows, dtype=int)
             keys = [()]
-        which = which.reshape(-1)
         for index, key in enumerate(keys):
             cdf = _cdf(node, key)
             mask = which == index
@@ -390,12 +405,32 @@ def _whole(column: pd.Series, field: str) -> np.ndarray:
     return pd.to_numeric(column).to_numpy(dtype=np.int64)
 
 
+def _refuse_overflow(radices: Sequence[int], what: str) -> None:
+    """Refuse mixed-radix codes over `radices` that could pass 2**62, naming `what` they code.
+
+    Raises:
+        ValueError: If the product of `radices` passes 2**62.
+    """
+    product = math.prod(radices)
+    if product > 2**62:
+        msg = (
+            f"the states of {what} need more than 2**62 codes: radices {list(radices)}, "
+            f"product {product}"
+        )
+        raise ValueError(msg)
+
+
 def _node(bins: Bins, field: str, parents: tuple[str, ...]) -> Node:
-    """`field`'s BDeu posterior mean given `parents`, over every configuration the rows show."""
+    """`field`'s BDeu posterior mean given `parents`, over every configuration the rows show.
+
+    Raises:
+        ValueError: If the product of the parents' arities and the field's passes 2**62.
+    """
     arity = bins.arity(field)
     configurations = math.prod(bins.arity(parent) for parent in parents)
     prior = ESS / (configurations * arity)
     radices = [bins.arity(parent) for parent in parents]
+    _refuse_overflow([*radices, arity], f"{field} and {list(parents)}")
     # Each row's parent configuration as one mixed-radix index, the last parent varying fastest.
     index = np.zeros(len(bins.states), dtype=np.int64)
     for parent, radix in zip(parents, radices, strict=True):

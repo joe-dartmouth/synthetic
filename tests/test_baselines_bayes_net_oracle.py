@@ -14,6 +14,7 @@ from __future__ import annotations
 import ast
 import functools
 import itertools
+import re
 from pathlib import Path
 from types import ModuleType
 
@@ -34,6 +35,8 @@ from tests._baselines_fixtures import EDGE, full_records
 
 SEEDS = range(5)
 DRAWN = 300
+MODULES: tuple[ModuleType, ...] = (live, oracle)
+"""The live network, then the oracle, typed alike so a loop calls either."""
 
 
 def _range(field: str, low: float, high: float) -> RangeConstraint:
@@ -286,3 +289,79 @@ def test_the_oracle_imports_nothing_from_bko():
     names += [n.module or "" for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)]
     assert names
     assert not any(name.split(".")[0] in {"bko", "tests"} for name in names)
+
+
+@pytest.mark.parametrize("state", [-1, 4])
+def test_a_negative_or_unheld_donor_state_is_refused(state: int):
+    train, frame, _ = _cases(0)["uci"]
+    rows = 6
+    drawn = {field: np.zeros(rows, dtype=int) for field in frame.columns}
+    drawn["ca"] = np.array([0, state, 1, state, 2, 3])
+    messages = []
+    for module in MODULES:
+        bins = module.discretize(train, frame)
+        assert bins.arity("ca") == 4
+        with pytest.raises(ValueError, match="has no training donor") as caught:
+            module._copy_donors(drawn, bins, train, rows, np.random.default_rng(0), frame)
+        messages.append(str(caught.value))
+    assert messages[0] == messages[1] == f"field ca has no training donor in drawn state [{state}]"
+
+
+def test_information_codes_up_to_two_to_the_62nd():
+    top = 2**31 - 1
+    states = pd.DataFrame({"a": [0, top, 5], "b": [top, 0, 5]})
+    got = live.mutual_information(states, "b", ["a"])
+    assert float(got).hex() == float(oracle.mutual_information(states, "b", ["a"])).hex()
+    states.loc[2, "b"] = top + 1
+    radices = [2**31, 2**31 + 1]
+    msg = (
+        f"the states of b and ['a'] need more than 2**62 codes: radices {radices}, "
+        f"product {radices[0] * radices[1]}"
+    )
+    with pytest.raises(ValueError, match=re.escape(msg)):
+        live.mutual_information(states, "b", ["a"])
+
+
+def _given(arities: dict[str, int], table: dict[str, tuple[float, ...]]) -> live.Network:
+    """`MIXED`'s fields as roots at state 0, but `arities` and `table`, then `target` given both."""
+    nodes = [
+        live.Node(field, (), {(): table.get(field, (1.0,))}, arities.get(field, 1))
+        for field in MIXED.columns
+        if field != MIXED.label
+    ]
+    return live.Network((*nodes, live.Node(MIXED.label, tuple(arities), {}, 2)))
+
+
+def test_draw_codes_parent_states_up_to_two_to_the_62nd():
+    train, frame, _ = _cases(0)["mixed"]
+    bins = live.discretize(train, frame)
+    rng = np.random.default_rng(0)
+    rows = live.draw(_given({"sex": 2**31, "dup_a": 2**31}, {}), bins, train, 5, rng, frame)
+    assert len(rows) == 5
+    over = _given({"sex": 2**31, "dup_a": 2**31 + 1}, {})
+    with pytest.raises(ValueError, match=r"target's parents .* need more than 2\*\*62 codes"):
+        live.draw(over, bins, train, 5, np.random.default_rng(0), frame)
+
+
+def test_draw_refuses_a_parent_state_at_its_arity():
+    train, frame, _ = _cases(0)["mixed"]
+    bins = live.discretize(train, frame)
+    network = _given({"sex": 1, "dup_a": 3}, {"sex": (0.0, 1.0)})
+    msg = "node target's parent sex drew state 1, at or past its arity 1"
+    with pytest.raises(ValueError, match=msg):
+        live.draw(network, bins, train, 5, np.random.default_rng(0), frame)
+
+
+def test_donors_hold_each_states_rows_in_order():
+    states = pd.DataFrame({"x": [2, 0, 2, 1, 0, 2, 0], "y": [0, 1, 0, 1, 1, 0, 0]})
+    bins = live.Bins({}, {"x": (5, 6, 7, 8, 9), "y": (1, 2, 3)}, states)
+    order, start = bins.donors["x"]
+    assert order.tolist() == [1, 4, 6, 3, 0, 2, 5]
+    assert start.tolist() == [0, 3, 4, 7, 7, 7]
+    order, start = bins.donors["y"]
+    assert order.tolist() == [0, 2, 5, 6, 1, 3, 4]
+    assert start.tolist() == [0, 4, 7, 7]
+    for array in (*bins.donors["x"], *bins.donors["y"]):
+        assert not array.flags.writeable
+        with pytest.raises(ValueError, match="read-only"):
+            array[0] = 1
