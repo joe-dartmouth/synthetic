@@ -142,12 +142,10 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Final, TextIO
 
-from bko.baselines.errors import BaselineError
 from bko.baselines.synthesizers import QUIET_LOGGERS
-from bko.bkb.errors import BKBError
 from bko.core.logs import configure
-from bko.datasets.errors import DatasetError
 from bko.datasets.run_folders import RUN_ID
+from bko.evaluate import workers
 from bko.evaluate.accuracy import run_accuracy
 from bko.evaluate.arguments import parser
 from bko.evaluate.attribution import run_attribution
@@ -183,7 +181,6 @@ from bko.evaluate.supervise import supervise
 from bko.evaluate.syntheval_reading import run_syntheval
 from bko.evaluate.trace import run_trace
 from bko.generate.api import HTTP_LOGGERS
-from bko.generate.errors import GenerationError
 from bko.generate.resume_guard import Ceiling
 
 
@@ -223,13 +220,13 @@ def main(
             if args.command != "score":
                 return _other(args, context, sink)
             text = score(args, named_run(args.run, context))
-    except (EvaluationError, BaselineError, DatasetError, GenerationError, BKBError) as exc:
+    except workers.FAMILIES as exc:
         # The message is the diagnosis; a traceback would read as a crash.
         logger.error("%s", exc)  # ruff: ignore[error-instead-of-exception]
         return exc.exit_code
     except OSError as exc:
         logger.error("%s", exc)  # ruff: ignore[error-instead-of-exception]
-        return 2
+        return workers.OS_ERROR_EXIT
     sink.write(text)
     return 0
 

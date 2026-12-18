@@ -11,6 +11,7 @@ import multiprocessing
 import os
 import pickle  # ruff: ignore[suspicious-pickle-import]
 import signal
+import threading
 import types
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import fields
@@ -167,7 +168,13 @@ def test_frame_spec_and_ontology_round_trip_pickle(frame: object) -> None:
     for name, codes in copy.codebook.items():
         _same_mappings(frame.codebook[name], codes)  # ty: ignore[unresolved-attribute]
     if copy.axes is not None:
-        _same_mappings(frame.axes.second.codes, copy.axes.second.codes)  # ty: ignore[unresolved-attribute]
+        axis = frame.axes.second  # ty: ignore[unresolved-attribute]
+        for field in fields(axis):
+            held, read = getattr(axis, field.name), getattr(copy.axes.second, field.name)
+            if isinstance(held, types.MappingProxyType):
+                _same_mappings(held, read)
+            else:
+                assert read == held, field.name
 
     terms = {
         "MONDO:1": Term("MONDO:1", "one", (), ("ICD9:1",), (), obsolete=False, replaced_by=()),
@@ -216,18 +223,25 @@ def test_the_in_process_path_leaves_fd_1_signals_and_logging_unchanged(
 
 
 @pytest.mark.usefixtures("spawning")
-def test_child_setup_in_a_child_pins_threads_and_points_fd_1_at_fd_2() -> None:
+def test_child_setup_in_a_child_pins_threads_and_points_fd_1_at_fd_2(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    for name in THREADS:
+        monkeypatch.delenv(name, raising=False)
+
     (child,) = _run(fixtures.state, [0])
 
+    assert {name: os.environ.get(name) for name in THREADS} == dict.fromkeys(THREADS)
     assert isinstance(child, dict)
     assert child["pid"] != os.getpid()
     assert child["fd1_is_fd2"] is True
     assert child["signals"] == [True, True, True]
+    assert child["environ_at_import"] == dict(THREADS)
     assert child["environ"] == dict(THREADS)
     threads = child["threads"]
     assert isinstance(threads, list)
-    assert set(threads) <= {1}
-    assert child["held"] == 1
+    assert threads
+    assert set(threads) == {1}
     assert child["handlers"] == ["Capture"]
     assert child["level"] == logging.INFO
     assert child["quiet"] == [logging.WARNING] * len(workers.QUIET)
@@ -403,3 +417,51 @@ def test_finished_hears_each_task_before_it_is_yielded_in_process() -> None:
     assert heard == [0]
     assert list(results) == [fixtures.MARK]
     assert heard == [0, 1]
+
+
+@pytest.mark.usefixtures("spawning")
+def test_a_child_that_dies_breaks_the_pool_into_a_child_crash(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.INFO)
+
+    with pytest.raises(workers.ChildCrash, match=r"^pool broken pending=0,1 error=") as raised:
+        _run(fixtures.die, [0, 1])
+
+    errors = [r.getMessage() for r in caplog.records if r.levelno == logging.ERROR]
+    assert errors == [str(raised.value)]
+    assert multiprocessing.active_children() == []
+
+
+@pytest.mark.usefixtures("spawning")
+def test_a_task_that_fails_to_pickle_breaks_the_pool_into_a_child_crash() -> None:
+    with pytest.raises(workers.ChildCrash, match=r"^pool broken pending=0 error=.*pickle"):
+        _run(fixtures.echo, [threading.Lock()])
+
+
+@pytest.mark.usefixtures("spawning")
+def test_an_initializer_argument_that_fails_to_pickle_breaks_the_pool() -> None:
+    results = workers.ordered(
+        fixtures.marked,
+        [0, 1],
+        processes=2,
+        initializer=fixtures.remember,
+        initargs=(threading.Lock(),),
+    )
+
+    with pytest.raises(workers.ChildCrash, match=r"^pool broken pending=0,1 error=.*pickle"):
+        list(results)
+
+
+def test_main_catches_the_families_workers_rebuild(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    for family in workers.FAMILIES:
+        assert _main_on(family("reported"), monkeypatch, caplog) == (
+            family.exit_code,
+            ["reported"],
+        )
+    assert _main_on(OSError("unreadable"), monkeypatch, caplog) == (
+        workers.OS_ERROR_EXIT,
+        ["unreadable"],
+    )

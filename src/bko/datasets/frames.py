@@ -24,7 +24,15 @@ from itertools import pairwise
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Final
 
-from bko.datasets.cells import LABEL, LABEL_CODES, SEXES, BandedAxis, CellAxes, person_axes
+from bko.datasets.cells import (
+    LABEL,
+    LABEL_CODES,
+    SEXES,
+    BandedAxis,
+    CellAxes,
+    init_arguments,
+    person_axes,
+)
 from bko.datasets.errors import ContractError
 
 
@@ -224,27 +232,7 @@ class FrameSpec:
 
         The copy is rebuilt through the constructor, so it is checked and snapshotted again.
         """
-        return (
-            FrameSpec,
-            (
-                self.name,
-                self.features,
-                self.numeric,
-                self.fractional,
-                self.fraction_digits,
-                self.categorical,
-                {name: dict(codes) for name, codes in self.codebook.items()},
-                dict(self.descriptions),
-                self.ranges,
-                self.label_codes,
-                dict(self.label_meanings),
-                self.edges,
-                self.study,
-                self.cohort,
-                self.label,
-                self.axes,
-            ),
-        )
+        return (FrameSpec, init_arguments(self))
 
     @property
     def columns(self) -> tuple[str, ...]:

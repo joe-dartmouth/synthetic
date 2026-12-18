@@ -12,10 +12,16 @@ import time
 import warnings
 from pathlib import Path
 
+from bko.core.child import THREADS
 from bko.evaluate import workers
 
 
 logger = logging.getLogger("tests.pool")
+
+IMPORT_ENVIRON = {name: os.environ.get(name) for name in THREADS}
+"""The thread caps in this process's environment when it imported this module: in a spawned
+child, before `workers.child_setup` runs."""
+
 
 MARK = "module"
 """A value the parent may change at run time; a spawned child sees the module's own."""
@@ -57,6 +63,16 @@ def wait_or_flag(task: tuple[int, str, str]) -> int:
     elif role == "flag":
         path.write_text("done", encoding="utf-8")
     return index
+
+
+def die(task: int) -> int:
+    """End this process at once, as a crash would, with no result sent back."""
+    os._exit(1)
+
+
+def echo(value: object) -> object:
+    """`value`, back across the process boundary."""
+    return value
 
 
 def print_marks(task: int) -> int:
@@ -104,8 +120,12 @@ def fail_at(task: tuple[int, int]) -> int:
 
 
 def state(task: int) -> dict[str, object]:
-    """What `child_setup` set in this process: descriptors, signals, logging and threads."""
+    """What `child_setup` set in this process: descriptors, signals, logging and threads.
+
+    It loads scikit-learn's OpenMP, so the thread pools it reports are not empty.
+    """
     import numpy as np
+    import sklearn.ensemble  # ruff: ignore[unused-import]  (loads OpenMP)
     from threadpoolctl import threadpool_info
 
     np.ones(2) @ np.ones(2)
@@ -117,11 +137,9 @@ def state(task: int) -> dict[str, object]:
             signal.getsignal(signum) == signal.SIG_DFL
             for signum in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
         ],
-        "environ": {
-            name: os.environ.get(name) for name in ("OMP_NUM_THREADS", "VECLIB_MAXIMUM_THREADS")
-        },
+        "environ": {name: os.environ.get(name) for name in THREADS},
+        "environ_at_import": IMPORT_ENVIRON,
         "threads": [pool["num_threads"] for pool in threadpool_info()],
-        "held": len(workers._HELD),
         "handlers": [type(handler).__name__ for handler in root.handlers],
         "level": root.level,
         "quiet": [logging.getLogger(name).level for name in workers.QUIET],
