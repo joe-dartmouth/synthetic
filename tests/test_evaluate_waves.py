@@ -22,7 +22,8 @@ import re
 import sys
 from collections.abc import Awaitable, Callable, Mapping
 from pathlib import Path
-from typing import Final
+from types import SimpleNamespace
+from typing import Final, cast
 
 import pytest
 
@@ -30,6 +31,7 @@ from bko.evaluate.__main__ import main
 from bko.evaluate.attempts import Attempt
 from bko.evaluate.experiment import SKELETON_ARM
 from bko.evaluate.rehearse import RECORD_LINE
+from bko.evaluate.waves import give_up
 from bko.generate.calls import Batch
 from bko.generate.messages import Call, Reply
 from bko.generate.skeleton import Skeleton
@@ -352,3 +354,20 @@ def test_score_holds_each_call_to_the_experiments_idle_limit(tmp_path: Path, cap
     end = json.loads(log.read_text(encoding="utf-8").splitlines()[-1])
     assert end["stop"] == "idle"
     assert "stop rule=idle call=1 limit_seconds=0.5" in caplog.messages
+
+
+def test_a_given_up_cell_logs_no_shortfall_line(caplog) -> None:
+    cell, other = ("<55", "female", 1), (">=55", "female", 1)
+    attempt = cast(
+        "Attempt",
+        SimpleNamespace(
+            request=SimpleNamespace(quota={cell: 2, other: 2}, seed=7),
+            asked_in={cell: 5, other: 1},
+        ),
+    )
+    caplog.set_level(logging.INFO, logger="bko.evaluate")
+    assert give_up(attempt, {cell: 2, other: 1}, name="bko", budget=3) == {cell: 2}
+    assert caplog.messages == [
+        "given-up arm=bko seed=7 cell=<55/female/1 short=2 quota=2 asked=5 limit=6"
+    ]
+    assert not any(m.startswith("shortfall ") for m in caplog.messages)

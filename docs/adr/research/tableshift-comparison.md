@@ -2,7 +2,7 @@
 status: accepted
 topic: research
 created: 2026-11-24
-updated: 2026-11-27
+updated: 2026-12-18
 ---
 # TableShift's readmission split, rebuilt in numpy on the pinned Diabetes 130 archive as two datasets
 
@@ -86,7 +86,8 @@ split per run.
    run's. Accuracy at the 0.5 cutoff is derived from recall, precision and the test prevalence by
    the `accuracy` reader, `1 - prevalence + recall * prevalence * (2 - 1/precision)` per holdout,
    arm, source and model: `1 - prevalence` where no record is called, undefined where records are
-   called and none is correct.
+   called and none is correct, and undefined where recall and precision are both blank, as an arm
+   whose training set held one label leaves; `accuracy` counts each undefined holdout.
 
 **Differences from TableShift.** No tuning on validation; our classifiers and encodings; one-hot
 coding without its 0.01 frequency floor (`PreprocessorConfig(min_frequency=0.01)`); partition
@@ -149,9 +150,9 @@ variance. The diagnosis columns carry no ontology concept.
   `tests/test_named_runs_slices.py` (the run names in order, each P1 slice mapping to its partial
   run, the slices partitioning its holdouts in pairs at ceilings summing to its own),
   `tests/test_evaluate_accuracy.py` (accuracy equal to the confusion matrix's and scikit-learn's,
-  `1 - prevalence` with no record called, undefined with none correct, a prevalence outside
-  (0, 1) refused, prevalence read from the held records, a seed-split run refused, every model
-  the scores hold derived),
+  `1 - prevalence` with no record called, undefined with none correct, a blank holdout counted
+  as undefined, a prevalence outside (0, 1) refused, prevalence read from the held records, a
+  seed-split run refused, every model the scores hold derived),
   `tests/test_datasets_diabetes_pinned.py`
 
 ## Reversal Conditions

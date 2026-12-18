@@ -94,30 +94,6 @@ links to where its blocker is tracked.
 
 ## evaluate
 
-- **`cleanup:evaluate/shortfall-line-two-formats`: two log lines share the prefix `shortfall `
-  with different keys.** `partial_fill` (`src/bko/evaluate/shortfall.py:63`) writes
-
-  ```
-  "shortfall holdout=%d arm=%s attempt=%d cell=%s short=%d quota=%d",
-  ```
-
-  and `give_up` (`src/bko/evaluate/waves.py:150`) writes
-
-  ```
-  "shortfall arm=%s seed=%d cell=%s short=%d quota=%d asked=%d limit=%d",
-  ```
-
-  so a reader that parses `shortfall` lines by prefix meets two key sets. Deferred because no
-  reader under `src/bko/` parses a `shortfall` line today; `panel` reads a shortfall from the
-  `arm` line's params. The `shortfall`-line tests of `tests/test_evaluate_partial_replica.py` and
-  `tests/test_evaluate_partial_replica_readers.py` assert one format, the `partial_fill` key set,
-  and do not discharge this entry.
-
-  **What discharges it:** one of the two lines takes its own prefix, or a reader states which
-  format it reads, with a test that a line of the other format is not misread.
-
-  **Trigger:** the first reader that parses a `shortfall` line.
-
 - **`cleanup:evaluate/e22-widening-confound`: E22's one `above` branch coincides with widened
   draws.** `codes-auto-local` minus hand on `bko-direct`'s removed-cell recall at 0.985 is
   `above`, +0.031924 [+0.012023, +0.051826]
@@ -144,22 +120,21 @@ links to where its blocker is tracked.
   **Trigger:** unit [`paper-scarcity`](paper-scarcity.md), whose mapping perturbation draws
   through the same widening.
 
-- **`cleanup:evaluate/beside-boosting-contrast`: `compare --beside` reads the regression only,
-  so no command reads the boosting model's contrast against another scores file.** ADR
+- **`cleanup:evaluate/beside-boosting-contrast`: E21's Result reports the boosting model's
+  contrast as not read, though `compare --beside` reads it.** ADR
   [`research/share-based-quota`](../docs/adr/research/share-based-quota.md) Decision 11 says
-  "The boosting model's contrast is reported beside the regression's and decides nothing", and
-  E21's Result reports it as not read: no `beside` line of `runs/e21-147/criteria.log` to
-  `runs/e21-158/criteria.log` names a `-hgb` measure (`grep beside runs/e21-147/criteria.log |
-  grep -c hgb` prints 0), though each merged `scores.csv` holds `recall-hgb` rows.
-  `_log_beside` (`src/bko/evaluate/compare.py:229`) logs each series `pair` returns. Deferred
-  because the contrast decides nothing under Decision 11 and E21's verdict stands without it.
+  "The boosting model's contrast is reported beside the regression's and decides nothing".
+  The logs E21's Result quotes hold no such line: no `beside` line of
+  `runs/e21-147/criteria.log` to `runs/e21-158/criteria.log` names a `-hgb` measure
+  (`grep beside runs/e21-147/criteria.log | grep -c hgb` prints 0), though each merged
+  `scores.csv` holds `recall-hgb` rows. Deferred because a reading of record runs at a merged
+  commit, so the reread waits for the change that adds the series to merge; the contrast
+  decides nothing under Decision 11.
 
-  **What discharges it:** `compare --beside`, or another reading, logs the boosting model's
-  `beside` contrasts, with a test, and E21's Result reports them; or Decision 11 drops the
-  sentence in its own PR.
+  **What discharges it:** E21's readings are reread with `compare --beside` into new run
+  folders, and E21's Result reports the boosting model's `beside` contrasts from them.
 
-  **Trigger:** the next change to `compare`'s beside reading, or the next run read with
-  `--beside` whose ADR reports the boosting model.
+  **Trigger:** the merge of the change that adds the boosting series to `compare --beside`.
 
 - **`cleanup:evaluate/trace-baseline-kept-fills`: `trace` names a baseline's method and seed
   instead of reading its records from a folder's `fills.jsonl`.** `rows` and `shared` answer each
@@ -176,20 +151,6 @@ links to where its blocker is tracked.
   baseline's line names its method and seed alone.
 
   **Trigger:** the next change to how `trace` reads a baseline fill.
-
-- **`cleanup:evaluate/compare-refuses-blank-training`: `compare` and `accuracy` refuse a run
-  with an arm whose training set was undefined at a holdout.** `criteria.py:178-181` raises
-  `an interval needs 2 or more finite contrasts` when any contrast is not finite, so one blank
-  holdout stops it however many finite contrasts remain, and `accuracy.py` raises on a NaN recall.
-  A one-label training set scores blank and the run goes on, so either reading of such a run stops
-  instead of reading it. Deferred because E18 reads through `paired`, which skips a pair with a
-  non-finite value and so excludes the blank holdout (`paired.py:157-158`), and `means`, which
-  counts it as blank.
-
-  **What discharges it:** `compare` and `accuracy` exclude a blank holdout from the contrasts they
-  read, as `paired` does, or their docs state the refusal, with a test.
-
-  **Trigger:** the first run with an undefined training read by either.
 
 - **`cleanup:evaluate/queue-run-evidence-unlogged`: `queue run` logs neither its power reading
   nor its keep-awake, and its docs name no way to start it detached.** `run`

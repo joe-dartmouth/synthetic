@@ -2,7 +2,7 @@
 status: accepted
 topic: research
 created: 2026-11-26
-updated: 2026-12-05
+updated: 2026-12-18
 ---
 # A flagged cell's quota can be read from its fused shares and its neighbours' label split, beside the fixed fill
 
@@ -96,7 +96,10 @@ splits one call's rows across a field's values and never sets how many rows a ce
     runs' holdouts, read from the `quota-rule` lines of their slices' `score` logs (one line per
     holdout, since E6 flags one cell, `asked=0` included; a `shared` rescore's log is not read);
     a tie goes to the rule listed first in Decision 5. When no rule passes, none is supported and the composite arm keeps `fill-to`.
-    The boosting model's contrast is reported beside the regression's and decides nothing.
+    The boosting model's contrast, `recall-hgb` on `flagged-subgroups` as `compare --beside`
+    reads it, is reported beside the regression's and decides nothing. A reading whose `beside`
+    line counts an undefined holdout is not read: `beside` leaves an undefined pair out of its
+    interval, where a judged criterion refuses one.
 
 ## Rationale
 
@@ -177,8 +180,9 @@ floor rather than the fixed fill's gap (Ruled Out).
   a row-adding arm's in-cell rows, the cell share beside `real`'s, each arm's recall and a
   missing one, the swapped or missing `scores.csv`, the store and run refusals),
   `tests/test_evaluate_quota_runs.py` (E21's runs, their slices, no paid arm and the reference
-  arm), `tests/test_generate_direct.py` (`DRAW_DIGEST`) and `tests/test_evaluate_direct.py`
-  (`ADDED_DIGEST`), the fixed fill's draw unchanged
+  arm), `tests/test_evaluate_beside.py` (the series a `--beside` reading pairs, the boosting
+  model's among them), `tests/test_generate_direct.py` (`DRAW_DIGEST`) and
+  `tests/test_evaluate_direct.py` (`ADDED_DIGEST`), the fixed fill's draw unchanged
 - Decision 11 is applied by hand in E21's Result in `docs/EVIDENCE.md`; no code computes it and
   no test pins it
 

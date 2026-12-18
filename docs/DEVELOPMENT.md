@@ -656,7 +656,10 @@ the one home of the exact rule. The other
 shared holdouts are counted as excluded, split into copied and mismatched; a holdout whose flagged
 cells differ counts as mismatched. Fewer than two paired holdouts, or an arm either file lacks, is
 refused before the table is written, so a refusal leaves stdout empty. A series either arm lacks,
-or that fewer than two paired holdouts define, is skipped with a `beside skip` line.
+or that fewer than two paired holdouts define, is skipped with a `beside skip` line. The
+augmented utility series are read for the regression and for the boosting model (`recall-hgb`,
+`auc-pr-hgb`); the boosting model's contrast decides nothing (ADR
+[`research/share-based-quota`](adr/research/share-based-quota.md), Decision 11).
 
 `shared` rescores a run's folder on the test split that no arm of it or of any `--with` folder
 copies, so `--beside` can pair holdouts a copy would exclude (ADR
@@ -723,10 +726,10 @@ before it, which a reader refuses as incomplete (ADR
 a `--rows` path that exists, or whose directory does not, exits 2 before any file is read. A
 partial replica the folder's `fills.jsonl` does not hold is re-drawn through the harness's own
 fill, so its rows hash to its `arm` line's sha256 and the draw's `shortfall` lines are logged
-again; a kept partial fill logs none. The panel's shortfall WARNING lines are not reproduced,
+again, with any `given-up` lines; a kept partial fill logs neither. The panel's shortfall WARNING lines are not reproduced,
 because a stored fill does not run the generator again.
 
-Its `scores.log` holds `shared`'s lines, less a kept fill's `shortfall` lines and `retry`
+Its `scores.log` holds `shared`'s lines, less a kept fill's `shortfall` and `given-up` lines and `retry`
 WARNINGs, and these, at INFO unless named:
 
 - `rows fills path=%s lines=%d sha256=%s`, first, when the folder holds `fills.jsonl`: its path,
@@ -822,7 +825,7 @@ refused, exit 3, naming the holdout, the arm and the measure. Every `panel` read
 redirect's `scores.csv`, empty or partial, which the `test ! -e` guard then refuses: rerun into a
 new folder.
 
-Its `scores.log` holds `shared`'s lines, less `shortfall` lines since a stored fill runs no
+Its `scores.log` holds `shared`'s lines, less `shortfall` and `given-up` lines since a stored fill runs no
 generator, `rows`' `rows differing` lines, and these, at INFO:
 
 - `panel rows=%s sha256=%s`, first: the store's path and sha256.
@@ -1255,7 +1258,8 @@ sent, leaves the queued jobs queued for the resume, and exits 2.
   arm it is set against, the measure, and the contrast's mean, interval, the upper bound at the
   family-wise level that `not met` reads (`refuting_high`), and holdout counts. It refuses a scores
   file whose holdouts are not `E1`'s, and one where a series it judges misses a holdout or holds an
-  empty value. `--candidate` judges another row-adding arm, a dry run whose verdict is not E1's. It
+  empty value, as an arm whose training set held one label leaves; `paired` and `means` read such
+  a run. `--candidate` judges another row-adding arm, a dry run whose verdict is not E1's. It
   also judges validity from the `candidates` and `replica-candidates` rows, the gap and replica
   fills' counts: the candidate's `passed` summed over `generated` summed over both fills, met at
   `E1.validity` or above. It logs each arm's mean recall and AUC-PR over the holdouts, both
@@ -1358,8 +1362,8 @@ sent, leaves the queued jobs queued for the resume, and exits 2.
   missing rows under `short` in the params, and the arm scores the rows it kept; a short replica
   fill still refuses, unless the run sets `Experiment.partial_replica`, when a replica fill short
   on its last attempt fills partially the same way, `arm=` naming `<arm>-replica`, and takes no
-  partial fill on structural cells,
-  and the BKO arms' own `shortfall arm=` line below is a different line), and a
+  partial fill on structural cells; a curating arm's given-up cell logs the `given-up arm=`
+  line below), and a
   `holdout` line with the progress and seconds, then the CSV's row count and sha256 and a
   `candidates path=%s lines=%d sha256=%s` line for the candidates file it wrote, read in chunks
   after the scores are rendered (a file it cannot read gets a `candidates path=%s unread error=%s:
@@ -1393,7 +1397,7 @@ sent, leaves the queued jobs queued for the resume, and exits 2.
   minus infinity counts its rows there alone. Its `arm` line's params carry `over_ask` when it is
   above 1. A curating arm gives each cell its own budget, its budget times the cell's quota:
   once a cell's records asked could not cover its rows still short, the cell is given up with a
-  `shortfall arm=%s seed=%d cell=%s short=%d quota=%d asked=%d limit=%d` line (the cell's
+  `given-up arm=%s seed=%d cell=%s short=%d quota=%d asked=%d limit=%d` line (the cell's
   quota, its records asked and its limit) and the other cells go on; an attempt that leaves a
   cell short returns the rows it kept, with outcome `partial`, instead of refusing, its params
   carry `short` (each such cell's missing rows), and its rows are checked against its quota less
@@ -2220,7 +2224,8 @@ the prevalence as the label mean over the fixed test split that scoring reads
 model whose `recall` and `precision` the file holds in scope `all`, writes
 `1 - prevalence + recall * prevalence * (2 - 1/precision)`: `1 - prevalence` where precision is
 empty and recall 0 (no record called), and empty where both are 0 (records called, none
-correct). It makes no API call:
+correct). A holdout whose recall and precision are both empty, as an arm whose training set held
+one label leaves, derives no accuracy and is counted in `undefined`. It makes no API call:
 
     mkdir -p runs/<run-id> && test ! -e runs/<run-id>/accuracy.csv && test ! -e runs/<run-id>/accuracy.log && uv run --no-sync python -m bko.evaluate accuracy <run> runs/<scores-id>/scores.csv [--data-dir DIR] > runs/<run-id>/accuracy.csv 2> runs/<run-id>/accuracy.log </dev/null
 
@@ -2238,10 +2243,10 @@ correct). It makes no API call:
   outside the held-out rows, an arm the run lacks, scores with no recall and precision to derive
   from, a missing scores file, or a prevalence outside (0, 1); 3 a scores file that is not UTF-8
   or breaks its format, a model with a recall but no precision or the reverse, or a recall and
-  precision no calls give (a recall that is empty or outside [0, 1], a recall above 0 beside an
-  empty, 0 or above-1 precision, a recall of 0 beside a precision above 0, or false positives,
-  `recall * prevalence * (1/precision - 1)`, above the negatives, `1 - prevalence`); a format
-  error names its holdout, arm, source and model.
+  precision no calls give (a recall that is empty beside a precision or is outside [0, 1], a
+  recall above 0 beside an empty, 0 or above-1 precision, a recall of 0 beside a precision above
+  0, or false positives, `recall * prevalence * (1/precision - 1)`, above the negatives,
+  `1 - prevalence`); a format error names its holdout, arm, source and model.
 
 **`means`** writes each arm's mean of any measure, scope and source of a run's `scores.csv`, as a
 description with no verdict. It checks that the file's holdouts are the run's and its arms among

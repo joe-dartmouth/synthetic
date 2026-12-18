@@ -32,8 +32,15 @@ PAIRED = (
     (Source.ADDED, Measure.DCR_P5, Scope.ALL),
     *((Source.REPLICA, measure, scope) for measure, scope in UTILITY),
     *((Source.REPLICA, measure, Scope.ALL) for measure in FIDELITY),
+    (Source.AUGMENTED, Measure.RECALL_HGB, Scope.ALL),
+    (Source.AUGMENTED, Measure.RECALL_HGB, Scope.FLAGGED),
+    (Source.AUGMENTED, Measure.AUC_PR_HGB, Scope.ALL),
+    (Source.AUGMENTED, Measure.AUC_PR_HGB, Scope.FLAGGED),
 )
 """Every series `pair` reads, in the order it reads them."""
+
+BOOSTING = PAIRED[-4:]
+"""The boosting model's series."""
 
 
 def value(holdout, series, shift=0.0):
@@ -197,6 +204,26 @@ def test_a_series_one_file_lacks_is_skipped_as_absent():
     found = read(ours, theirs)
     assert found[4] == Skipped(Source.ADDED, Measure.DCR_P5, Scope.ALL, "absent", 0)
     assert len(readings(found)) == len(PAIRED) - 1
+
+
+def test_the_boosting_contrast_reads_its_own_scores():
+    ours, theirs = scores(range(4), shifts={"bko": 0.1}), scores(range(4))
+    shifts = (0.3, 0.4, 0.5, 0.6)
+    for offset, ((source, measure, scope), shift) in enumerate(zip(BOOSTING, shifts, strict=True)):
+        for holdout in range(4):
+            new = value(holdout, len(PAIRED) - 4 + offset) + shift
+            ours = replaced(ours, holdout, "bko", source, measure, new, scope)
+    found = {(b.source, b.measure, b.scope): b for b in readings(read(ours, theirs))}
+    assert [found[series].interval.mean for series in BOOSTING] == pytest.approx(list(shifts))
+    assert found[Source.AUGMENTED, Measure.RECALL, Scope.ALL].interval.mean == pytest.approx(0.1)
+
+
+def test_a_file_without_the_boosting_rows_skips_those_series():
+    ours = scores(range(3), shifts={"bko": 0.1})
+    theirs = [s for s in scores(range(3)) if not s.measure.endswith("-hgb")]
+    found = read(ours, theirs)
+    assert list(found[-4:]) == [Skipped(*series, "absent", 0) for series in BOOSTING]
+    assert [b.interval.mean for b in readings(found)] == [pytest.approx(0.1)] * (len(PAIRED) - 4)
 
 
 def test_a_series_defined_on_fewer_than_two_holdouts_is_skipped_as_undefined():

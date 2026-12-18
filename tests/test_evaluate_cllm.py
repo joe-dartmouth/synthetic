@@ -320,7 +320,7 @@ def test_a_curated_arm_returns_the_rows_it_kept_when_its_budget_runs_out(tmp_pat
     budget = MESSAGES_ARMS[CLLM_ARM].budget or 0
     cap = QUOTA * budget
     expected = (
-        f"shortfall arm=cllm seed=0 cell=<55/female/1 short=2 quota={QUOTA} asked={cap} limit={cap}"
+        f"given-up arm=cllm seed=0 cell=<55/female/1 short=2 quota={QUOTA} asked={cap} limit={cap}"
     )
     assert expected in caplog.messages
     assert any(
@@ -385,9 +385,7 @@ def test_a_cell_the_curator_rejects_is_given_up_at_its_own_budget(tmp_path, capl
     assert baseline.params["short"] == {"<55/female/1": 2}
     assert len(baseline.added) == 2
     cap = budget * 2
-    expected = (
-        f"shortfall arm=cllm seed=0 cell=<55/female/1 short=2 quota=2 asked={cap} limit={cap}"
-    )
+    expected = f"given-up arm=cllm seed=0 cell=<55/female/1 short=2 quota=2 asked={cap} limit={cap}"
     assert expected in caplog.messages
 
 
@@ -463,7 +461,7 @@ def test_a_cell_short_by_one_record_asks_a_full_call_within_its_cap(tmp_path, ca
     assert 0 < limit % per_call < per_call
     assert baseline.params["short"] == {"<55/female/1": 1}
     expected = (
-        f"shortfall arm=cllm seed=0 cell=<55/female/1 short=1 quota={QUOTA} "
+        f"given-up arm=cllm seed=0 cell=<55/female/1 short=1 quota={QUOTA} "
         f"asked={limit} limit={limit}"
     )
     assert expected in caplog.messages
@@ -515,7 +513,7 @@ def test_two_cells_given_up_in_different_rounds_are_each_logged_once(tmp_path, c
     )
     with log:
         baseline = built(train(), request)
-    lines = [m for m in caplog.messages if m.startswith("shortfall ")]
+    lines = [m for m in caplog.messages if m.startswith("given-up ")]
     assert [m.split()[3] for m in lines] == ["cell=<55/female/1", "cell=>=55/female/1"]
     assert baseline.params["short"] == {"<55/female/1": 2, ">=55/female/1": 2}
 
