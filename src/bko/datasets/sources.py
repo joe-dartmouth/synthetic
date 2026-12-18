@@ -8,8 +8,16 @@ closed until someone re-pins it on purpose.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from typing import Final
+
+
+CLAUSE: Final = re.compile(
+    r"(?:clause|section|article) [1-9][0-9]*(?:\.[0-9]+)*(?:\([a-z0-9]+\))?",
+    re.ASCII | re.IGNORECASE,
+)
+"""The shape of a `sending` permission: the clause of the agreement that grants it."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -18,21 +26,35 @@ class Agreement:
 
     Attributes:
         name: The agreement's name.
-        sending: Where it permits sending records to a third-party API (a clause or a written
-            permission); None when it grants no such permission.
+        sending: The clause that permits sending records to a third-party API, such as
+            `clause 4.2`; None when it grants no such permission.
     """
 
     name: str
     sending: str | None = None
 
+    def __post_init__(self) -> None:
+        """Refuse a `sending` that names no clause.
+
+        Raises:
+            ValueError: If `sending` is not None and is not a clause as `CLAUSE` reads one, a
+                blank or a placeholder such as `TBD` included.
+        """
+        if self.sending is not None and CLAUSE.fullmatch(self.sending) is None:
+            msg = (
+                f"agreement {self.name!r}: sending {self.sending!r} names no clause, "
+                f"such as 'clause 4.2'"
+            )
+            raise ValueError(msg)
+
 
 def permits_sending(agreement: Agreement | None) -> bool:
     """Whether records held under `agreement` may go to a third-party API.
 
-    Open data may; data under an agreement may only when its `sending` names a permission that is
-    not blank.
+    Open data may; data under an agreement may only when its `sending` names the clause that
+    permits it.
     """
-    return agreement is None or bool((agreement.sending or "").strip())
+    return agreement is None or agreement.sending is not None
 
 
 @dataclass(frozen=True, slots=True)

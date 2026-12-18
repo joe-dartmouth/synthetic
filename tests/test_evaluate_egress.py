@@ -94,7 +94,7 @@ def test_every_pinned_source_is_open_data():
 
 @pytest.mark.parametrize("dataset", [Dataset.UCI, Dataset.DIABETES])
 def test_load_carries_each_sources_agreement(tmp_path, dataset):
-    agreement = Agreement("toy DUA", sending="ok")
+    agreement = Agreement("toy DUA", sending="clause 4.2")
     archive = toy_archive()
     uci = dataclasses.replace(UCI_PIN, agreement=agreement)
     diabetes = dataclasses.replace(pin(archive, "uci-diabetes-130"), agreement=agreement)

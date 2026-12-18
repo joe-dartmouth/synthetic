@@ -59,24 +59,6 @@ links to where its blocker is tracked.
 
   **Trigger:** the next run that writes a per-arm `compare` output.
 
-## datasets
-
-- **`cleanup:datasets/agreement-sending-placeholder`: any non-blank `sending` text permits
-  sending.** `permits_sending` (`src/bko/datasets/sources.py`) reads:
-
-  ```
-  return agreement is None or bool((agreement.sending or "").strip())
-  ```
-
-  so a placeholder such as `TBD` passes as a permission to send records to a third-party API.
-  Deferred because the fix is code, outside the docs change that plans the direct set's dataset
-  units, and no pinned `Source` carries an `Agreement` with `sending` text yet.
-
-  **What discharges it:** `permits_sending` refuses a `sending` value that is not a recognisable
-  permission (a placeholder included), with a test that a placeholder is refused.
-
-  **Trigger:** the first dataset unit that pins a `Source` with an `Agreement`.
-
 ## docs
 
 - **`cleanup:docs/e10-sleep-evidence-vacuous`: E10's Runs cites an empty sleep check.** E10's

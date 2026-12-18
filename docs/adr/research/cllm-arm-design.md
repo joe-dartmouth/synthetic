@@ -178,7 +178,9 @@ prompt (their section 2.2).
   `bko.datasets.sources` names the data use agreement it is held under
   (`bko.datasets.sources.Agreement(name, sending)`), None for open data, and every pinned source's
   is None: UCI Heart Disease and UCI Diabetes 130-US Hospitals are CC BY 4.0 with no other term.
-  `bko.datasets.sources.permits_sending` reads a blank `sending` as no permission.
+  An `Agreement` whose `sending` does not name a clause, as `clause 4.2` does, cannot be built,
+  a blank or a placeholder such as `TBD` included, so `bko.datasets.sources.permits_sending`
+  reads any `sending` an agreement holds as a permission.
   `bko.evaluate.data.Data.agreement` carries it into `score` and the app, and
   `bko.evaluate.guided_run.guided_arms` refuses data whose agreement permits no sending, for every
   Messages arm, with an `EvaluationError` naming the agreement, before the call log or the
@@ -289,12 +291,15 @@ an agreement that grants no permission to send them.
 | A map from dataset to its terms | A second home for a dataset's terms beside its source | 2026-10-29 |
 | A guard on the CLLM arms alone | RESEARCH section 6 binds the BKO arms' bounds and percentiles too | 2026-10-29 |
 | Adding `cllm` to E1's comparators | Changes RESEARCH section 4's comparison set first | 2026-10-29 |
+| Any non-blank `sending` text as a permission | `TBD` would pass as leave to send records to a third-party API | 2026-12-18 |
+| A written permission that names no clause as a `sending` value | Free text cannot be told from a placeholder; a grant outside the agreement's clauses widens the rule in its own change | 2026-12-18 |
 
 ## Enforcement
 
 - Owner: `src/bko/evaluate/`
 - Pinned by: `tests/test_evaluate_cllm.py`, `tests/test_evaluate_curation.py`,
-  `tests/test_evaluate_egress.py`, `tests/test_generate_imports.py`,
+  `tests/test_evaluate_egress.py`, `tests/test_datasets_sources.py` (a `sending` that names no
+  clause refused), `tests/test_generate_imports.py`,
   `tests/test_generate_skeleton.py` (curation's place among the drop reasons),
   `tests/test_evaluate_experiment.py`, `tests/test_generate_prompt.py`,
   `tests/test_generate_guidance.py`, `tests/test_generate_api.py` (the SDK logger held at INFO),

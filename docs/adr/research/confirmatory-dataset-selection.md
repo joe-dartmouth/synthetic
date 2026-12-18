@@ -2,7 +2,7 @@
 status: accepted
 topic: research
 created: 2026-11-24
-updated: 2026-11-25
+updated: 2026-12-18
 ---
 # Confirmatory datasets are chosen by a fixed rule before any record is loaded, and each choice's terms are quoted from its primary page
 
@@ -27,9 +27,9 @@ figure, it records what the page does state.
 
 Each dataset's `Source` pin (`bko.datasets.sources`) carries an `agreement`: `None` for open data,
 which `permits_sending` lets go to a third-party API, or an `Agreement(name, sending)`, which
-`permits_sending` lets go only when `sending` holds non-blank text; any such text passes
-(`cleanup:datasets/agreement-sending-placeholder` in
-[`tasks/CLEANUP.md`](../../../tasks/CLEANUP.md)). Each chosen dataset's frame ADR records its pin;
+`permits_sending` lets go only when `sending` names a clause (ADR
+[`research/cllm-arm-design`](cllm-arm-design.md), Egress). Each chosen dataset's frame ADR records
+its pin;
 point 4 fixes the value each pin carries.
 
 ## Decision Drivers
