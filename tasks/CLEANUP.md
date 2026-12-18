@@ -120,22 +120,6 @@ links to where its blocker is tracked.
   **Trigger:** unit [`paper-scarcity`](paper-scarcity.md), whose mapping perturbation draws
   through the same widening.
 
-- **`cleanup:evaluate/beside-boosting-contrast`: E21's Result reports the boosting model's
-  contrast as not read, though `compare --beside` reads it.** ADR
-  [`research/share-based-quota`](../docs/adr/research/share-based-quota.md) Decision 11 says
-  "The boosting model's contrast is reported beside the regression's and decides nothing".
-  The logs E21's Result quotes hold no such line: no `beside` line of
-  `runs/e21-147/criteria.log` to `runs/e21-158/criteria.log` names a `-hgb` measure
-  (`grep beside runs/e21-147/criteria.log | grep -c hgb` prints 0), though each merged
-  `scores.csv` holds `recall-hgb` rows. Deferred because a reading of record runs at a merged
-  commit, so the reread waits for the change that adds the series to merge; the contrast
-  decides nothing under Decision 11.
-
-  **What discharges it:** E21's readings are reread with `compare --beside` into new run
-  folders, and E21's Result reports the boosting model's `beside` contrasts from them.
-
-  **Trigger:** the merge of the change that adds the boosting series to `compare --beside`.
-
 - **`cleanup:evaluate/trace-baseline-kept-fills`: `trace` names a baseline's method and seed
   instead of reading its records from a folder's `fills.jsonl`.** `rows` and `shared` answer each
   kept arm from the folder's `fills.jsonl` through `kept_runners`
