@@ -232,7 +232,7 @@ def launch(  # ruff: ignore[too-many-arguments]
         *(["--data-dir", str(data_dir.absolute())] if data_dir is not None else []),
         *(["--rehearse"] if rehearse else []),
         *(["--in-flight", str(in_flight)] if in_flight is not None else []),
-        *([] if parallel_attempts is None else ["--parallel-attempts", str(parallel_attempts)]),
+        *(["--parallel-attempts", str(parallel_attempts)] if parallel_attempts is not None else []),
     )
     folder.mkdir(parents=True, exist_ok=True)
     out, err = folder / "scores.csv", folder / "scores.log"
@@ -312,7 +312,7 @@ def score_command(
         *(["--data-dir", str(data_dir.absolute())] if data_dir is not None else []),
         *(["--rehearse"] if rehearse else []),
         *(["--in-flight", str(in_flight)] if in_flight is not None else []),
-        *([] if parallel_attempts is None else ["--parallel-attempts", str(parallel_attempts)]),
+        *(["--parallel-attempts", str(parallel_attempts)] if parallel_attempts is not None else []),
     )
 
 

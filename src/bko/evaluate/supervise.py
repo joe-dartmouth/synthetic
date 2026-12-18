@@ -78,8 +78,8 @@ SPEND_STOP: Final = (
 )
 """The WARNING after a ceiling or projection stop's segment line: the stopped log's spend, its
 finished holdouts and projection (`none` when unrecorded), and the command that resumes it with
-the run's runs root, and its data root and the segment's in-flight when set, each path quoted for
-a POSIX shell."""
+the run's runs root, and its data root, the segment's in-flight and the run's parallel attempts
+when set, each path quoted for a POSIX shell."""
 
 REASONS: Final = (
     "complete",
@@ -308,6 +308,11 @@ class _Plan:
         flags = f" --runs-dir {shlex.quote(str(self.root))}"
         flags += "" if self.data_dir is None else f" --data-dir {shlex.quote(str(self.data_dir))}"
         flags += "" if flight is None else f" --in-flight {flight}"
+        flags += (
+            ""
+            if self.parallel_attempts is None
+            else f" --parallel-attempts {self.parallel_attempts}"
+        )
         line = SPEND_STOP % (
             found.stop,
             found.usd or 0.0,

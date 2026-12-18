@@ -128,6 +128,7 @@ def _supervise(
     platform: str = "darwin",
     holdouts: int | None = None,
     data_dir: Path | None = None,
+    parallel_attempts: int | None = None,
 ) -> tuple[int, list[float]]:
     """Supervise `run_id` under `tmp_path` through `segments`; return its code and its waits."""
     folder = tmp_path / run_id / REHEARSAL if rehearse else tmp_path / run_id
@@ -140,6 +141,7 @@ def _supervise(
         data_dir=data_dir,
         rehearse=rehearse,
         in_flight=in_flight,
+        parallel_attempts=parallel_attempts,
         retries=retries,
         segment=segments,
         sleep=waits.append,
@@ -457,6 +459,15 @@ def test_a_spend_stops_resume_hint_carries_the_runs_flags(tmp_path):
     assert warning.endswith(
         f"--resume {tmp_path / 'e1-4' / 'calls.jsonl'} --runs-dir {tmp_path} --data-dir {data} "
         "--in-flight 4 --ceiling <USD above projected_usd>"
+    )
+
+
+def test_a_spend_stops_resume_hint_carries_parallel_attempts_when_given(tmp_path):
+    _supervise(tmp_path, Segments(CEILING), in_flight=4, parallel_attempts=3)
+    warning = _record(tmp_path)[-2]
+    assert warning.endswith(
+        f"--runs-dir {tmp_path} --in-flight 4 --parallel-attempts 3 "
+        "--ceiling <USD above projected_usd>"
     )
 
 
