@@ -9,6 +9,7 @@ import pickle  # ruff: ignore[suspicious-pickle-import]
 import pkgutil
 from collections.abc import Callable
 from types import MappingProxyType
+from typing import cast
 
 import numpy as np
 import pytest
@@ -160,8 +161,13 @@ def test_request_round_trips_pickle():
     assert isinstance(copy.quota, MappingProxyType)
     assert list(copy.quota.items()) == list(request.quota.items())
     assert (copy.strata, copy.seed) == (request.strata, request.seed)
-    assert copy.frame.name == UCI_FRAME.name
-    assert copy.frame.cell_axes == UCI_FRAME.cell_axes
+    fields = [field.name for field in dataclasses.fields(UCI_FRAME)]
+    assert [getattr(copy.frame, name) for name in fields] == [
+        getattr(UCI_FRAME, name) for name in fields
+    ]
+    rebuild, (_, *rest) = request.__reduce__()
+    with pytest.raises(ValueError, match="not a positive row count"):
+        cast("Callable[..., object]", rebuild)({grid[3]: 0}, *rest)
 
 
 def test_the_scan_finds_the_known_frame_functions():
