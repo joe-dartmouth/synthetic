@@ -39,32 +39,6 @@ links to where its blocker is tracked.
 
 ## evaluate
 
-- **`cleanup:evaluate/e22-widening-confound`: E22's one `above` branch coincides with widened
-  draws.** `codes-auto-local` minus hand on `bko-direct`'s removed-cell recall at 0.985 is
-  `above`, +0.031924 [+0.012023, +0.051826]
-  ([E22](../docs/EVIDENCE.md#e22-automatic-mappings-on-the-diabetes-130-removal), Read against).
-  Its fills widened 5970 draws, 4.8% of the 125000 rows drawn, against 165 for the hand table's:
-  per arm, draws widened to either label, to the nearest pattern, and fills with any, from
-
-  ```
-  $ awk '$5=="widened"{split($6,a,"=");split($10,e,"=");split($11,n,"=");E[a[2]]+=e[2];N[a[2]]+=n[2];W[a[2]]+=(e[2]+n[2]>0)}END{for(k in E)print k,E[k],N[k],W[k]}' runs/e22-{121..130}/scores.log
-  bko-direct 2886 3084 100
-  ```
-
-  and the same over `runs/e22-{81..90}/scores.log`, `bko-direct 106 59 63`. So the contrast mixes
-  the automatic table with the widened pool. Deferred because separating the two needs new compute or
-  new code, outside the docs change that found it. The positivity in
-  [RESEARCH.md](../docs/RESEARCH.md#support-deficiency)'s assumption (T) rules widening out, but
-  that subsection is docs only and runs nothing, so only a unit that runs the widening can pay
-  this.
-
-  **What discharges it:** a widening-off control run of the `codes-auto-local` and `codes-hand`
-  families at 0.985, or a reading that splits each fill's widened records from its unwidened ones,
-  with E22's entry restated from it.
-
-  **Trigger:** unit [`paper-scarcity`](paper-scarcity.md), whose mapping perturbation draws
-  through the same widening.
-
 - **`cleanup:evaluate/queue-run-evidence-unlogged`: `queue run` logs neither its power reading
   nor its keep-awake, and its docs name no way to start it detached.** `run`
   (`src/bko/evaluate/queue_runner.py`) reads the power once and logs it only when it could not be
