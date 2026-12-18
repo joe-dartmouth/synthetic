@@ -20,8 +20,7 @@ unit's `milestone` is `direct-method-research`, the
    `synthea` alone; `evaluate-confirmatory-registration` waits for it and the composite chain.
    [`paper-baselines-llm-rest`](paper-baselines-llm-rest.md) runs the rest of B5 after it and
    blocks no unit.
-4. [`paper-novelty`](paper-novelty.md) is ready.
-5. [`evaluate-runtime-validation`](evaluate-runtime-validation.md) is ready: it holds what a run
+4. [`evaluate-runtime-validation`](evaluate-runtime-validation.md) is ready: it holds what a run
    waits for before it uses a landed runtime setting above 1 or reused rows, or reads through a
    landed change with no setting on a frame its items name. It blocks no unit.
 
@@ -71,11 +70,10 @@ from the composite chain.
 
 | Unit | Status | Depends on | Milestone |
 |---|---|---|---|
-| [`paper-novelty`](paper-novelty.md) | ready | -- | direct-method-research |
 | [`paper-baselines-results`](paper-baselines-results.md) | ready | -- | direct-method-research |
 | [`paper-scarcity`](paper-scarcity.md) | blocked | evaluate-confirmatory-registration | direct-method-research |
 | [`paper-scarcity-results`](paper-scarcity-results.md) | blocked | paper-scarcity, evaluate-confirmatory-results | direct-method-research |
-| [`paper-manuscript`](paper-manuscript.md) | blocked | paper-novelty, paper-scarcity-results | direct-method-research |
+| [`paper-manuscript`](paper-manuscript.md) | blocked | paper-scarcity-results | direct-method-research |
 
 ```mermaid
 flowchart LR
@@ -84,7 +82,6 @@ flowchart LR
     p3x[paper-baselines-results] --> u30
     p3x --> p3y[paper-baselines-llm-rest]
     p4[paper-scarcity] --> p5[paper-scarcity-results]
-    p0[paper-novelty] --> p6[paper-manuscript]
     p5[paper-scarcity-results] --> p6[paper-manuscript]
     u29[evaluate-composite-dev-results] --> u30
     u30 --> u31[evaluate-confirmatory-results]

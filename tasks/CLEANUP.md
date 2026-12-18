@@ -92,21 +92,6 @@ links to where its blocker is tracked.
 
   **Trigger:** the next change that edits E10's entry.
 
-- **`cleanup:docs/e22-auto-local-full-removal-inferred`: E22 reads no mapping effect for
-  `auto-local` at full removal on E6's frame without tracing it.** E22's Read against in
-  [`docs/EVIDENCE.md`](../docs/EVIDENCE.md#e22-automatic-mappings-on-the-diabetes-130-removal)
-  says "`auto-local`'s rows on E6's frame each name one field's state, so by the same construction
-  its 1.0 contrasts, against hand and against `bko-nomap`, read none either; that is an inference
-  from the table, not a traced draw". Unlike `auto-lexical`, whose fills equal `bko-nomap`'s by
-  sha256, no artifact shows `auto-local`'s 1.0 draw. Deferred because the review that found it
-  edits docs only, and a `trace` is a new run.
-
-  **What discharges it:** a `trace` of one `auto-local` 1.0 fill (`e22-auto-local-empty`) showing
-  that its draw is `bko-nomap`'s distribution, or the claim narrowed in E22's entry.
-
-  **Trigger:** the next change that edits E22's entry, or unit
-  [`paper-novelty`](paper-novelty.md).
-
 ## evaluate
 
 - **`cleanup:evaluate/shortfall-line-two-formats`: two log lines share the prefix `shortfall `
@@ -153,9 +138,8 @@ links to where its blocker is tracked.
   families at 0.985, or a reading that splits each fill's widened records from its unwidened ones,
   with E22's entry restated from it.
 
-  **Trigger:** unit [`paper-novelty`](paper-novelty.md), or unit
-  [`paper-scarcity`](paper-scarcity.md), whose mapping perturbation draws through the same
-  widening, whichever lands first.
+  **Trigger:** unit [`paper-scarcity`](paper-scarcity.md), whose mapping perturbation draws
+  through the same widening.
 
 - **`cleanup:evaluate/beside-boosting-contrast`: `compare --beside` reads the regression only,
   so no command reads the boosting model's contrast against another scores file.** ADR

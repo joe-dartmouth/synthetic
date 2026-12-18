@@ -2,7 +2,7 @@
 id: paper-manuscript
 title: Prepare the ICML manuscript and submission materials
 status: blocked
-depends_on: paper-novelty, paper-scarcity-results
+depends_on: paper-scarcity-results
 blocks: --
 parallel_safe: false
 milestone: direct-method-research
