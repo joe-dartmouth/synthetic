@@ -14,11 +14,11 @@ each field's value is copied from a training row whose state for that field is t
 
 from __future__ import annotations
 
+import dataclasses
 import itertools
 import logging
 import math
 import time
-from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from operator import itemgetter
@@ -57,11 +57,23 @@ class Bins:
             or below it.
         codes: Each coded field's codes; a value's state is its code's position.
         states: The training rows' states, one integer column per field, on their index.
+        donors: Each field's rows in a stable order of their states, and each state's offset into
+            it: state `s` holds rows `order[start[s]:start[s + 1]]`, in row order.
     """
 
     cuts: Mapping[str, tuple[float, ...]]
     codes: Mapping[str, tuple[int, ...]]
     states: pd.DataFrame
+    donors: Mapping[str, tuple[np.ndarray, np.ndarray]] = dataclasses.field(init=False, repr=False)
+
+    def __post_init__(self) -> None:
+        """Sort each field's rows by state once, so a donor copy reads them without masking."""
+        donors: dict[str, tuple[np.ndarray, np.ndarray]] = {}
+        for name in self.states.columns:
+            held = self.states[name].to_numpy(dtype=np.int64)
+            start = np.concatenate(([0], np.cumsum(np.bincount(held)))).astype(np.int64)
+            donors[name] = (np.argsort(held, kind="stable"), start)
+        object.__setattr__(self, "donors", MappingProxyType(donors))
 
     def arity(self, field: str) -> int:
         """How many states `field` has."""
@@ -131,14 +143,39 @@ def discretize(train: pd.DataFrame, frame: FrameSpec) -> Bins:
 
 
 def mutual_information(states: pd.DataFrame, field: str, parents: Sequence[str]) -> float:
-    """The empirical mutual information, in nats, between `field` and the joint `parents`."""
+    """The empirical mutual information, in nats, between `field` and the joint `parents`.
+
+    Each row's parents and field are one mixed-radix code, each radix the column's largest state
+    plus one; the terms are summed in the order each (parents, field) pair first occurs.
+
+    Raises:
+        ValueError: If the product of the radices passes 2**62.
+    """
     rows = len(states)
-    child = states[field].to_numpy()
-    joint = [tuple(row) for row in states.loc[:, list(parents)].to_numpy()]
-    both = Counter(zip(joint, child, strict=True))
-    left = Counter(joint)
-    right = Counter(child)
-    return sum(n / rows * math.log(n * rows / (left[p] * right[c])) for (p, c), n in both.items())
+    if rows == 0:
+        return 0.0
+    columns = [states[name].to_numpy(dtype=np.int64) for name in (*parents, field)]
+    radices = [int(column.max()) + 1 for column in columns]
+    if math.prod(radices) > 2**62:
+        msg = f"the states of {field} and {list(parents)} need more than 2**62 codes"
+        raise ValueError(msg)
+    code = np.zeros(rows, dtype=np.int64)
+    for column, radix in zip(columns, radices, strict=True):
+        code = code * radix + column
+    pairs, first, counts = np.unique(code, return_index=True, return_counts=True)
+    joint, child = np.divmod(pairs, radices[-1])
+    # Pairs sort by code, so each parent configuration's pairs are adjacent.
+    starts = np.flatnonzero(np.concatenate(([True], joint[1:] != joint[:-1])))
+    sizes = np.diff(np.concatenate((starts, [len(joint)])))
+    left = np.repeat(np.add.reduceat(counts, starts), sizes)
+    right = np.bincount(columns[-1], minlength=radices[-1])[child]
+    order = np.argsort(first)
+    return sum(
+        n / rows * math.log(n * rows / (p * c))
+        for n, p, c in zip(
+            counts[order].tolist(), left[order].tolist(), right[order].tolist(), strict=True
+        )
+    )
 
 
 def learn(bins: Bins, *, k: int = K, first: str) -> Network:
@@ -196,19 +233,19 @@ def _copy_donors(
 ) -> pd.DataFrame:
     """Each field's value from a uniformly chosen training donor in its drawn state."""
     out = pd.DataFrame(index=range(rows))
-    for field in frame.columns:
-        values = train[field].to_numpy()
-        held = bins.states[field].to_numpy()
-        pools = {int(state): values[held == state] for state in np.unique(drawn[field])}
-        empty = sorted(state for state, pool in pools.items() if len(pool) == 0)
-        if empty:
-            msg = f"field {field} has no training donor in drawn state {empty}"
-            raise ValueError(msg)
-        sizes = np.array([len(pools[int(state)]) for state in drawn[field]], dtype=np.int64)
-        picks = rng.integers(0, sizes, dtype=np.int64)
-        out[field] = [
-            pools[int(state)][pick] for state, pick in zip(drawn[field], picks, strict=True)
+    for name in frame.columns:
+        order, start = bins.donors[name]
+        held = np.diff(start)
+        states = np.asarray(drawn[name], dtype=np.int64)
+        empty = [
+            int(state) for state in np.unique(states) if state >= len(held) or held[state] == 0
         ]
+        if empty:
+            msg = f"field {name} has no training donor in drawn state {empty}"
+            raise ValueError(msg)
+        sizes = held[states].astype(np.int64)
+        picks = rng.integers(0, sizes, dtype=np.int64)
+        out[name] = train[name].to_numpy()[order[start[states] + picks]]
     return out.astype(dict(frame.dtypes))
 
 
@@ -231,13 +268,20 @@ def draw(
             drawn state has no training donor.
     """
     drawn: dict[str, np.ndarray] = {}
+    arity = {node.field: node.arity for node in network.nodes}
     for node in network.nodes:
         uniforms = rng.random(rows)
         states = np.empty(rows, dtype=int)
         if node.parents:
-            given = np.column_stack([drawn[parent] for parent in node.parents])
-            configs, which = np.unique(given, axis=0, return_inverse=True)
-            keys = [tuple(int(value) for value in config) for config in configs]
+            # Each row's parent states as one mixed-radix code, each parent node's arity its radix,
+            # so ascending codes order the configurations as a lexicographic sort would.
+            radices = [arity[parent] for parent in node.parents]
+            code = np.zeros(rows, dtype=np.int64)
+            for parent, radix in zip(node.parents, radices, strict=True):
+                code = code * radix + drawn[parent]
+            present = np.unique(code)
+            which = np.searchsorted(present, code)
+            keys = [tuple(int(v) for v in np.unravel_index(at, radices)) for at in present]
         else:
             which = np.zeros(rows, dtype=int)
             keys = [()]
