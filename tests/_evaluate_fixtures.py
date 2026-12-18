@@ -103,3 +103,8 @@ class Spy:
         pipeline = build(frame)
         pipeline.set_params(model=model)
         return pipeline
+
+    @property
+    def fitted(self) -> list[Recording]:
+        """The models it built that were fitted; a fit memo builds one it only reads settings of."""
+        return [model for model in self.models if hasattr(model, "seen")]

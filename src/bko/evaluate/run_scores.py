@@ -11,11 +11,13 @@ from __future__ import annotations
 
 import logging
 import math
+import warnings
 from collections import Counter
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from types import MappingProxyType
 from typing import Final, cast
 
+import numpy as np
 import pandas as pd
 
 from bko.baselines.records import Baseline, training_set
@@ -23,11 +25,12 @@ from bko.baselines.request import Stratum
 from bko.datasets.frames import SAMPLE_WEIGHT, FrameSpec
 from bko.datasets.split import Split
 from bko.evaluate.bench_classifier import SCORED
-from bko.evaluate.classifier import MODELS, Factory, Model, probabilities
+from bko.evaluate.classifier import BENCH_MODELS, MODELS, Factory, Model, probabilities
 from bko.evaluate.copies import copies
 from bko.evaluate.errors import EvaluationError
 from bko.evaluate.experiment import PRIOR_SHIFT_ARM
 from bko.evaluate.fidelity import MEASURES, fidelity
+from bko.evaluate.fit_memo import Fit, FitMemo
 from bko.evaluate.privacy import distances
 from bko.evaluate.scores import Measure, Scope, Score, Source, suffixed
 from bko.evaluate.shift import out_of_fold, shifted
@@ -58,6 +61,7 @@ def _arm_scores(  # ruff: ignore[too-many-arguments]  (the share error beside th
     share_error: Mapping[str, pd.Series] = MappingProxyType({}),
     roc: bool = False,
     blank: list[str] | None = None,
+    memo: FitMemo | None = None,
 ) -> list[Score]:
     """ADDED rows, then copies, then distances when rows were added, then AUGMENTED utility.
 
@@ -77,6 +81,9 @@ def _arm_scores(  # ruff: ignore[too-many-arguments]  (the share error beside th
     A training set of one label, as a short fill at a synthetic share of 1 may leave, fits no
     classifier: the arm's `AUGMENTED` measures are NaN under the keys each model's fit writes,
     after a WARNING naming the labels it holds, and the arm's name is appended to `blank`.
+
+    With `memo`, each model's fit is shared with an earlier arm's of the holdout whose input is
+    equal (`_fitted`); `PRIOR_SHIFT_ARM`'s `out_of_fold` fits never are.
 
     Raises:
         EvaluationError: If the training set holds no row, or `PRIOR_SHIFT_ARM`'s holds one
@@ -130,7 +137,7 @@ def _arm_scores(  # ruff: ignore[too-many-arguments]  (the share error beside th
     )
     for model in ordered:
         fitted = _fitted(
-            seed, name, training, clean, factory=models[model], frame=frame, model=model
+            seed, name, training, clean, factory=models[model], frame=frame, model=model, memo=memo
         )
         if shift_counts is not None:
             token = SCORED.set((seed, name))
@@ -207,6 +214,7 @@ def _fitted(
     factory: Factory,
     frame: FrameSpec,
     model: Model,
+    memo: FitMemo | None = None,
 ) -> pd.Series:
     """`probabilities` of `arm`'s fit at holdout `seed`, logging a fixed-epoch model's fit.
 
@@ -214,6 +222,11 @@ def _fitted(
     record. The log line is `fit holdout=%d arm=%s model=%s n_iter=%d converged=true|false`. A model
     outside `MODELS` that does not converge is refused naming the holdout and the arm; a `MODELS`
     model's refusal keeps its message.
+
+    With `memo`, whose test rows are `clean`, a model outside `BENCH_MODELS` whose input an
+    earlier arm fitted reuses that fit: it logs
+    `fit memo hit holdout=%d arm=%s model=%s first=%s key=%.12s`, then the fit's warnings and its
+    `fit` line again for `arm`. A memoized fit's warnings are issued after it, then its `fit` line.
 
     Raises:
         EvaluationError: As `probabilities`.
@@ -229,6 +242,57 @@ def _fitted(
             "true" if converged else "false",
         )
 
+    if memo is None or model in BENCH_MODELS:
+        return _fit_once(seed, arm, training, clean, factory, frame, model, on_fit)
+
+    def fit() -> Fit:
+        made: list[tuple[int, bool]] = []
+        recorded: list[warnings.WarningMessage] = []
+        try:
+            with warnings.catch_warnings(record=True) as caught:
+                recorded = caught
+                series = _fit_once(
+                    seed,
+                    arm,
+                    training,
+                    clean,
+                    factory,
+                    frame,
+                    model,
+                    lambda *pair: made.append(pair),
+                )
+        except BaseException:
+            Fit(np.empty(0), clean.index, None, tuple(recorded)).replay(on_fit)
+            raise
+        values = np.array(series.to_numpy(), dtype=np.float64, copy=True)
+        return Fit(values, series.index, made[0] if made else None, tuple(recorded))
+
+    key = memo.key(training, model, factory)
+    stored, first = memo.fitted(key, arm, fit)
+    if first is not None:
+        logger.info(
+            "fit memo hit holdout=%d arm=%s model=%s first=%s key=%.12s",
+            seed,
+            arm,
+            model,
+            first,
+            key,
+        )
+    stored.replay(on_fit)
+    return stored.series()
+
+
+def _fit_once(
+    seed: int,
+    arm: str,
+    training: pd.DataFrame,
+    clean: pd.DataFrame,
+    factory: Factory,
+    frame: FrameSpec,
+    model: Model,
+    on_fit: Callable[[int, bool], None],
+) -> pd.Series:
+    """`probabilities` with `(seed, arm)` `SCORED`, a non-`MODELS` refusal naming both."""
     token = SCORED.set((seed, arm))
     try:
         return probabilities(
