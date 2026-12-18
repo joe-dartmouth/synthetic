@@ -125,7 +125,7 @@ def test_slices_differing_only_in_the_runtime_line_merge(tmp_path):
             _slice_logs([HIGH, LOW]),
             (
                 "runtime distance_threads=1 block=2048 forest_threads=1 processes=1",
-                "runtime distance_threads=4 block=2048 forest_threads=4 processes=1",
+                "runtime distance_threads=4 block=2048 forest_threads=4 processes=3",
             ),
             strict=True,
         )

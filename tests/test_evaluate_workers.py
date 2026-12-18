@@ -1,6 +1,6 @@
 """Tests for `bko.evaluate.workers`: spawn pools, ordered results, log replay and rebuilt errors.
 
-Every test that spawns a child runs under a 60 s alarm and leaves no child behind.
+Every test that spawns a child runs under a `GUARD_SECONDS` alarm and leaves no child behind.
 """
 
 from __future__ import annotations
@@ -49,25 +49,11 @@ KINDS = (
 EXIT_CODE_ONLY = ("StopRuleError", "ShortfallError", "FileNotFoundError")
 
 
-class _Alarm(BaseException):
-    """The guard's alarm fired."""
-
-
-def _alarm(signum: int, frame: types.FrameType | None) -> None:
-    raise _Alarm
-
-
 @pytest.fixture
 def spawning() -> Iterator[None]:
-    """Fail a spawning test after 60 s, and fail it if it leaves a child alive."""
-    previous = signal.signal(signal.SIGALRM, _alarm)
-    signal.setitimer(signal.ITIMER_REAL, GUARD_SECONDS)
-    try:
+    """Fail a spawning test after `GUARD_SECONDS`, and fail it if it leaves a child alive."""
+    with fixtures.guarded(GUARD_SECONDS):
         yield
-    finally:
-        signal.setitimer(signal.ITIMER_REAL, 0)
-        signal.signal(signal.SIGALRM, previous)
-    assert multiprocessing.active_children() == []
 
 
 def _run[T, R](function: Callable[[T], R], tasks: Sequence[T], processes: int = 2) -> list[R]:
@@ -264,21 +250,14 @@ def test_the_pool_uses_spawn_whatever_the_default_start_method(
     finally:
         multiprocessing.set_start_method(default, force=True)
 
-    assert workers.CONTEXT.get_start_method() == "spawn"
     assert marks == ["module", "module"]
 
 
 @pytest.fixture(scope="module")
 def child_failures() -> dict[str, workers.Failure]:
     """Each kind raised in one spawned child, as the `Failure` it crosses as."""
-    previous = signal.signal(signal.SIGALRM, _alarm)
-    signal.setitimer(signal.ITIMER_REAL, GUARD_SECONDS)
-    try:
+    with fixtures.guarded(GUARD_SECONDS):
         (caught,) = _run(fixtures.failures, [KINDS])
-    finally:
-        signal.setitimer(signal.ITIMER_REAL, 0)
-        signal.signal(signal.SIGALRM, previous)
-    assert multiprocessing.active_children() == []
     return dict(zip(KINDS, caught, strict=True))
 
 
@@ -384,9 +363,14 @@ def test_the_in_process_path_lets_the_exception_propagate_after_its_records(
 
 @pytest.mark.usefixtures("spawning")
 def test_finished_hears_each_task_as_it_finishes(tmp_path: Path) -> None:
-    flag = str(tmp_path / "flag")
-    tasks = [(0, flag, "wait"), (1, flag, "none"), (2, flag, "flag")]
+    flag = tmp_path / "flag"
+    tasks = [(0, str(flag), "wait"), (1, str(flag), "none"), (2, str(flag), "none")]
     heard: list[tuple[int, int]] = []
+
+    def finished(index: int, value: int) -> None:
+        heard.append((index, value))
+        if index == 2:
+            flag.write_text("done", encoding="utf-8")
 
     results = workers.ordered(
         fixtures.wait_or_flag,
@@ -394,7 +378,7 @@ def test_finished_hears_each_task_as_it_finishes(tmp_path: Path) -> None:
         processes=2,
         initializer=fixtures.nothing,
         initargs=(),
-        finished=lambda index, value: heard.append((index, value)),
+        finished=finished,
     )
 
     assert list(results) == [0, 1, 2]
@@ -417,6 +401,18 @@ def test_finished_hears_each_task_before_it_is_yielded_in_process() -> None:
     assert heard == [0]
     assert list(results) == [fixtures.MARK]
     assert heard == [0, 1]
+
+
+@pytest.mark.usefixtures("spawning")
+def test_closing_the_results_after_the_first_stops_every_child() -> None:
+    results = workers.ordered(
+        fixtures.marked, range(6), processes=2, initializer=fixtures.nothing, initargs=()
+    )
+
+    assert next(results) == "module"
+    results.close()
+
+    assert multiprocessing.active_children() == []
 
 
 @pytest.mark.usefixtures("spawning")

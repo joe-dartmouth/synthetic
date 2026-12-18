@@ -1,6 +1,6 @@
 """`privacy --processes N`: the holdouts read in spawned workers, written as one process writes.
 
-Every test that spawns a child runs under a 120 s alarm and leaves no child behind.
+Every test that spawns a child runs under a `GUARD_SECONDS` alarm and leaves no child behind.
 """
 
 from __future__ import annotations
@@ -12,7 +12,6 @@ import multiprocessing
 import os
 import pickle  # ruff: ignore[suspicious-pickle-import]
 import re
-import signal
 import time
 import traceback
 import types
@@ -23,44 +22,40 @@ from pathlib import Path
 import pytest
 
 import bko.evaluate.reference as reference_module
-from bko.evaluate import membership, privacy_pool, privacy_stores, workers
+from bko.evaluate import distance_kernel, membership, privacy_pool, privacy_stores, workers
 from bko.evaluate.experiment import REAL_ARM
 from bko.evaluate.scores import parse, render
+from bko.ontology.terms import Ontology, Term
 from tests import _privacy_pool_fixtures as fixtures
 from tests._log_masks import masked
 from tests._membership_fixtures import PRIVATE
 from tests._membership_fixtures import privacy as _privacy
+from tests._pool_fixtures import guarded
 from tests.test_evaluate_membership import QUARTET, _header, _rewrite, _sliced_runs, _slices
 from tests.test_evaluate_shared import edit_log
 
 
 pytestmark = [
     pytest.mark.filterwarnings("error::FutureWarning"),
-    pytest.mark.usefixtures("reference"),
+    pytest.mark.usefixtures("reference", "fresh"),
 ]
 
 GUARD_SECONDS = 120
 
 
-class _Alarm(BaseException):
-    """The guard's alarm fired."""
-
-
-def _alarm(signum: int, frame: types.FrameType | None) -> None:
-    raise _Alarm
-
-
 @pytest.fixture
 def spawning() -> Iterator[None]:
     """Fail a spawning test after `GUARD_SECONDS`, and fail it if it leaves a child alive."""
-    previous = signal.signal(signal.SIGALRM, _alarm)
-    signal.setitimer(signal.ITIMER_REAL, GUARD_SECONDS)
-    try:
+    with guarded(GUARD_SECONDS):
         yield
-    finally:
-        signal.setitimer(signal.ITIMER_REAL, 0)
-        signal.signal(signal.SIGALRM, previous)
-    assert multiprocessing.active_children() == []
+
+
+@pytest.fixture
+def fresh() -> Iterator[None]:
+    """Start and end each test with no `Spec` or store kept in this process."""
+    privacy_pool._clear()
+    yield
+    privacy_pool._clear()
 
 
 @pytest.fixture
@@ -166,6 +161,29 @@ def test_the_fixture_familys_spec_round_trips_pickle(tmp_path, caplog, family, m
 
 
 @pytest.mark.usefixtures("spawning")
+def test_a_spec_with_ontologies_crosses_to_a_worker(tmp_path, caplog, family, monkeypatch):
+    spec = _spec(tmp_path, caplog, family, monkeypatch)
+    terms = {
+        "MONDO:1": Term("MONDO:1", "one", (), ("ICD9:1",), (), obsolete=False, replaced_by=()),
+        "MONDO:2": Term("MONDO:2", None, ("MONDO:1",), (), (), obsolete=True, replaced_by=()),
+    }
+    toy = Ontology("mondo", "2026-01-01", types.MappingProxyType(terms))
+    carried = dataclasses.replace(spec, ontologies={"mondo": toy})
+
+    (back,) = workers.ordered(
+        fixtures.kept_ontologies,
+        [0],
+        processes=2,
+        initializer=privacy_pool.initialize,
+        initargs=(carried,),
+    )
+
+    assert back is not None
+    assert (back["mondo"].name, back["mondo"].version) == ("mondo", "2026-01-01")
+    assert dict(back["mondo"].terms) == terms
+
+
+@pytest.mark.usefixtures("spawning")
 def test_csv_and_masked_log_are_equal_at_1_and_3_processes(tmp_path, caplog, family):
     code, text, messages = _read(tmp_path, caplog, family, 1)
     levels = _levels(caplog)
@@ -179,12 +197,15 @@ def test_csv_and_masked_log_are_equal_at_1_and_3_processes(tmp_path, caplog, fam
 
 
 @pytest.mark.usefixtures("spawning")
-def test_an_early_slow_holdout_changes_nothing(tmp_path, caplog, family, flags, monkeypatch):
+def test_an_early_slow_holdout_changes_nothing(
+    tmp_path, caplog, family, flags, flag_on, monkeypatch
+):
     _, text, messages = _read(tmp_path, caplog, family, 1)
     monkeypatch.setattr(privacy_pool, "holdout", fixtures.first_last)
+    flag_on(r"privacy progress holdout=\d finished=3/4 ")
     code, slow, slow_messages = _read(tmp_path, caplog, family, 3)
     assert code == 0
-    assert (flags / "3").exists()
+    assert (flags / "heard").exists()
     assert slow == text
     assert masked(slow_messages) == masked(messages)
     finished = [m for m in slow_messages if m.startswith("privacy progress ")]
@@ -303,9 +324,10 @@ def test_a_value_error_propagates_with_no_failed_line(
 
 @pytest.mark.usefixtures("spawning")
 def test_two_failing_holdouts_raise_the_lower_and_log_both(
-    tmp_path, caplog, family, flags, monkeypatch
+    tmp_path, caplog, family, flag_on, monkeypatch
 ):
     monkeypatch.setattr(privacy_pool, "holdout", fixtures.two_failures)
+    flag_on(r"privacy progress holdout=3 failed ")
     code, text, messages = _read(tmp_path, caplog, family, 3)
     assert (code, text) == (3, "")
     assert _errors(caplog) == [
@@ -375,6 +397,17 @@ def test_one_process_reads_the_parents_stores_and_keeps_nothing_after(
     assert (privacy_pool._spec, privacy_pool._loaded) == ([], {})
 
 
+@pytest.mark.usefixtures("spawning")
+def test_each_spawned_worker_loads_each_store_at_most_once(
+    tmp_path, caplog, family, flags, monkeypatch
+):
+    monkeypatch.setattr(privacy_pool, "initialize", fixtures.counting_initialize)
+    assert _read(tmp_path, caplog, family, 3)[0] == 0
+    loads = (flags / "loads").read_text(encoding="utf-8").splitlines()
+    assert len(loads) == len(set(loads))
+    assert {line.split(" ", 1)[1] for line in loads} == {str(store) for store in family}
+
+
 def test_a_worker_drops_its_store_before_loading_another(tmp_path, caplog, family, monkeypatch):
     spec = _spec(tmp_path, caplog, family, monkeypatch)
     resident: list[int] = []
@@ -393,9 +426,11 @@ def test_a_worker_drops_its_store_before_loading_another(tmp_path, caplog, famil
 
 
 @pytest.mark.usefixtures("spawning")
+@pytest.mark.parametrize("processes", [1, 3])
 def test_a_store_changed_after_the_parents_read_is_refused_by_a_worker(
-    tmp_path, caplog, family, monkeypatch
+    tmp_path, caplog, family, monkeypatch, processes
 ):
+    _, text, _ = _read(tmp_path, caplog, family, 1)
     real = membership.read
 
     def changing(*args, **kwargs) -> dict:
@@ -404,7 +439,10 @@ def test_a_store_changed_after_the_parents_read_is_refused_by_a_worker(
         return held
 
     monkeypatch.setattr(membership, "read", changing)
-    code, found, _ = _read(tmp_path, caplog, family, 3)
+    code, found, _ = _read(tmp_path, caplog, family, processes)
+    if processes == 1:
+        assert (code, found) == (0, text)
+        return
     assert (code, found) == (3, "")
     errors = _errors(caplog)
     assert errors[0] == "privacy holdout=2 failed"
@@ -458,10 +496,21 @@ def test_specified_runs_the_kernel_at_one_thread_above_one_process(
         assert real(*args, **settings).distance_threads == threads  # ty: ignore[invalid-argument-type]
 
 
-def test_one_process_keeps_the_distance_threads(tmp_path, caplog, family):
+def test_one_process_keeps_the_distance_threads(tmp_path, caplog, family, monkeypatch):
+    threads: list[int] = []
+    for name in ("row_minima", "both_minima"):
+        real = getattr(distance_kernel, name)
+
+        def spy(*args, _real=real, **kwargs):
+            threads.append(kwargs["threads"])
+            return _real(*args, **kwargs)
+
+        monkeypatch.setattr(distance_kernel, name, spy)
     code, _, messages = _read(tmp_path, caplog, family, 1, "--distance-threads", "4")
     assert code == 0
     assert "runtime distance_threads=4 block=2048 forest_threads=1 processes=1" in messages
+    assert threads
+    assert set(threads) == {4}
 
 
 @pytest.mark.usefixtures("spawning")
@@ -486,6 +535,25 @@ def test_a_progress_line_follows_each_holdout_at_1_and_3_processes(
 def test_no_worker_is_left_behind(tmp_path, caplog, family):
     _break_split(tmp_path / "a", family[0], 0)
     assert _read(tmp_path, caplog, family, 3)[0] == 3
+    assert multiprocessing.active_children() == []
+
+
+class _Stop(Exception):  # ruff: ignore[error-suffix-on-exception-name]
+    """Raised by a test in `scored`'s loop."""
+
+
+@pytest.mark.usefixtures("spawning")
+def test_scored_stopping_after_the_first_holdout_leaves_no_child(
+    tmp_path, caplog, family, monkeypatch
+):
+    spec = _spec(tmp_path, caplog, family, monkeypatch)
+
+    def stopping(records, warned=None) -> None:
+        raise _Stop
+
+    monkeypatch.setattr(workers, "replay", stopping)
+    with pytest.raises(_Stop):
+        privacy_pool.scored(spec, processes=3, begun=time.perf_counter())
     assert multiprocessing.active_children() == []
 
 

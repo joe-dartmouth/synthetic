@@ -1,15 +1,20 @@
-"""Worker functions `tests/test_evaluate_workers.py` runs in spawned children.
+"""Worker functions `tests/test_evaluate_workers.py` runs in spawned children, and the guard.
 
-They live in an importable module, since a spawned child imports a worker by name.
+They live in an importable module, since a spawned child imports a worker by name. `guarded`
+bounds a spawning test's time and fails it if it leaves a child alive.
 """
 
 from __future__ import annotations
 
 import logging
+import multiprocessing
 import os
 import signal
 import time
+import types
 import warnings
+from collections.abc import Generator
+from contextlib import contextmanager
 from pathlib import Path
 
 from bko.core.child import THREADS
@@ -21,6 +26,27 @@ logger = logging.getLogger("tests.pool")
 IMPORT_ENVIRON = {name: os.environ.get(name) for name in THREADS}
 """The thread caps in this process's environment when it imported this module: in a spawned
 child, before `workers.child_setup` runs."""
+
+
+class Alarm(BaseException):
+    """A guard's alarm fired."""
+
+
+def _alarm(signum: int, frame: types.FrameType | None) -> None:
+    raise Alarm
+
+
+@contextmanager
+def guarded(seconds: float) -> Generator[None]:
+    """Raise `Alarm` if the block runs past `seconds`; then fail if a child is left alive."""
+    previous = signal.signal(signal.SIGALRM, _alarm)
+    signal.setitimer(signal.ITIMER_REAL, seconds)
+    try:
+        yield
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        signal.signal(signal.SIGALRM, previous)
+    assert multiprocessing.active_children() == []
 
 
 MARK = "module"

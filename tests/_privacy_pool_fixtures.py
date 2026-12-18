@@ -13,12 +13,14 @@ import os
 import re
 import time
 import warnings
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from pathlib import Path
 
 from bko.evaluate import distance_kernel, privacy_pool, workers
 from bko.evaluate.errors import IdentityError
+from bko.evaluate.privacy_stores import Store
 from bko.evaluate.runtime import RUNTIME
+from bko.ontology.terms import Ontology
 
 
 FLAGS = "BKO_TEST_PRIVACY_POOL_FLAGS"
@@ -70,13 +72,10 @@ class FlagOn(logging.Handler):
 
 
 def first_last(seed: int) -> privacy_pool.Done | privacy_pool.Failed:
-    """Holdout `seed`, holdout 0 finishing only once holdout 3 has."""
+    """Holdout `seed`, holdout 0 finishing only once the parent has heard three holdouts."""
     if seed == 0:
-        _wait("3")
-    found = _HOLDOUT(seed)
-    if seed == 3:
-        _flag("3").write_text("done", encoding="utf-8")
-    return found
+        _wait("heard")
+    return _HOLDOUT(seed)
 
 
 def _planted(seed: int) -> privacy_pool.Failed:
@@ -86,15 +85,12 @@ def _planted(seed: int) -> privacy_pool.Failed:
 
 
 def two_failures(seed: int) -> privacy_pool.Done | privacy_pool.Failed:
-    """Holdout `seed`, holdouts 1 and 3 failing, holdout 3 first."""
+    """Holdout `seed`, holdouts 1 and 3 failing, 1 only once the parent has heard 3."""
     if seed not in {1, 3}:
         return _HOLDOUT(seed)
     if seed == 1:
-        _wait("3")
-    failed = _planted(seed)
-    if seed == 3:
-        _flag("3").write_text("done", encoding="utf-8")
-    return failed
+        _wait("heard")
+    return _planted(seed)
 
 
 def last_fails(seed: int) -> privacy_pool.Done | privacy_pool.Failed:
@@ -135,6 +131,31 @@ def warning(seed: int) -> privacy_pool.Done | privacy_pool.Failed:
     """Holdout `seed`, each holdout warning the same warning from the same line first."""
     warnings.warn("every holdout warns", UserWarning, stacklevel=1)
     return _HOLDOUT(seed)
+
+
+def counting_initialize(spec: privacy_pool.Spec, held: Mapping[int, Store] | None = None) -> None:
+    """`privacy_pool.initialize`, each `load` recorded as `pid path` in the flag file `loads`.
+
+    It replaces `privacy_pool.load` for the process's life, so it runs in a spawned child only.
+    """
+    real = privacy_pool.load
+
+    def counting(path: Path, **kwargs: object) -> Store:
+        line = f"{os.getpid()} {path}\n".encode()
+        handle = os.open(_flag("loads"), os.O_WRONLY | os.O_APPEND | os.O_CREAT)
+        try:
+            os.write(handle, line)
+        finally:
+            os.close(handle)
+        return real(path, **kwargs)  # ty: ignore[invalid-argument-type]
+
+    privacy_pool.load = counting  # ty: ignore[invalid-assignment]
+    privacy_pool.initialize(spec, held)
+
+
+def kept_ontologies(seed: int) -> Mapping[str, Ontology] | None:
+    """The ontologies of the `Spec` this process keeps."""
+    return privacy_pool._spec[0].ontologies
 
 
 def spying_initialize(spec: privacy_pool.Spec) -> None:
