@@ -39,12 +39,17 @@ a GB10 one.
   commit, and compare `scores.csv`, `fills.jsonl` and the masked logs by sha256 and
   `python -m tests._log_masks`. `runs/e12-1/scores.log` is a second comparison for an arm whose
   code `git diff 481f910 HEAD -- src/bko/baselines` leaves unchanged.
-  The same `e12-thin` slice also reads `bayes-net`, so its rows and logs cover the Bayesian
-  network speedups.
-- Bayesian network frames: compare `bayes-net`'s rows and `arm` line edges, per the baseline
-  rule, on `tableshift-id` and `tableshift-ood` once the TableShift archive is under `data/`.
-  The unit's PR checks the other frames; these two confirmatory frames wait for this item, so a
-  big run drawing `bayes-net` on either waits for it.
+- Bayesian network frames: the speedup's PR compared the frozen oracle
+  (`tests/_bayes_net_oracle.py`, the pre-change code) with `bayes_net` on this Mac, edges and a
+  2,000-row draw's sha256 on holdout 0's training split at seeds 0, 1 and 2, on every frame a
+  registered run scores: `uci`, `synthea`, `diabetes`, `diabetes-codes`, `diabetes-supported`,
+  `tableshift-id`, `crc-ma`, `crc-tx` and `crc-national`, and through them `diabetes-auto-lexical`,
+  `diabetes-auto-local`, `diabetes-permuted`, the three `diabetes-codes` variants and
+  `tableshift-ood`, whose frame and training split equal one of those. All were equal. A frame a
+  later run adds waits for the same comparison before a big run draws `bayes-net` on it.
+- Bayesian network end to end: rerun `score` on one free recorded `e12-thin` slice at the
+  speedup PR's merge parent and at `main` into fresh folders, and compare `scores.csv`,
+  `fills.jsonl` and the masked logs by sha256 and `python -m tests._log_masks`.
 
 **Linux GB10 machine.**
 
@@ -56,15 +61,16 @@ a GB10 one.
   there, and compare the scores CSVs by sha256.
 - Privacy processes: run one recorded run family's `privacy` at `--processes` 1 and at 4 on the
   GB10 machine, against the pre-change commit there, and compare the CSVs by sha256.
-- Bayesian network oracle: on each frame the baselines read, at three seeds, compare the
-  learned edges and the drawn rows of the frozen oracle (`tests/_bayes_net_oracle.py`) against
-  the current `bayes_net` on the GB10 machine.
+- Bayesian network oracle: run `bayes_net` on the frames the Mac item names, at seeds 0, 1 and
+  2, on the GB10 machine, against the pre-change commit there (the frozen oracle,
+  `tests/_bayes_net_oracle.py`), and compare the learned edges and the drawn rows by sha256.
 
 Each later runtime unit appends its items to these lists in its own PR.
 
 ## Acceptance
 
-- Every compared sha256 is equal, and the PR states each pair.
+- Every compared sha256 is equal, every compared edge list is equal, and the PR states each
+  pair.
 - A run uses a setting above 1 only after its item passed on that machine type, and a big run
   reading through a landed change that has no setting, on a frame its item names, only after that
   item passed.
