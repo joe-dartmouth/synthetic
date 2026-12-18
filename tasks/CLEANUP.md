@@ -101,19 +101,6 @@ links to where its blocker is tracked.
 
 ## tests
 
-- **`cleanup:tests/evidence-figures-unguarded`: no check reads an EVIDENCE figure against its run
-  folder.** A Result figure or a Runs sha256 in [`docs/EVIDENCE.md`](../docs/EVIDENCE.md) is
-  checked by no test: `runs/` is gitignored, so the gate cannot read it. With E13's flagged Brier
-  contrast rewritten as `+0.027046 [-0.038030, +0.016062]`, a sign and a bound flipped, every test
-  file under `tests/` that names `EVIDENCE` still passes. Deferred because
-  the gate reads no `runs/` folder by design, and the opt-in check this needs is its own change.
-
-  **What discharges it:** an opt-in check in the style of `--releases` that re-runs each figure's
-  quoted command against its run folder and compares the output with the text, and each sha256
-  with `shasum -a 256` of the file it names.
-
-  **Trigger:** the next change to the results-recording workflow.
-
 - **`cleanup:tests/unit-adrs-existing-adr-unchecked`: the task-unit test checks an `adrs` id's
   topic directory only.** `tests/test_task_units.py:179-188` refuses an id whose topic names no
   directory under `docs/adr/`, and accepts an id whose file does not exist. Deferred because no

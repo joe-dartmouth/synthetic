@@ -207,6 +207,9 @@ import it (ADR `tooling/agent-config-single-home`).
 - `uv run --no-sync pytest tests/test_ontology_pinned_releases.py --releases -q -p no:cacheprovider --no-cov </dev/null`:
   check the table and the fusion reproduction against the pinned releases already in `data/`
   ([`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md#ontologies)).
+- `uv run --no-sync pytest tests/test_evidence_hashes.py --evidence -q -p no:cacheprovider --no-cov </dev/null`:
+  check that every file `docs/EVIDENCE.md` cites by sha256 still holds those bytes under `runs/`
+  ([`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md#runs)).
 - `uv run --no-sync python -m bko.gaps uci`, `uv run --no-sync python -m bko.gaps support2`,
   `uv run --no-sync python -m bko.gaps acs`, `uv run --no-sync python -m bko.gaps nhanes`,
   `uv run --no-sync python -m bko.gaps nhamcs`, `uv run --no-sync python -m bko.gaps physionet2012`,
@@ -316,7 +319,8 @@ synthetic/
   `uv lock`, then `make setup`.
 - **Downloaded data lives under the gitignored `data/`, and the gate never reads it.** Tests build
   their input in `tmp_path`, except the release tests, which run only with `--releases`
-  ([`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md#ontologies));
+  ([`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md#ontologies)), and the run-folder test, which reads
+  `runs/` only with `--evidence`;
   [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md#data) has the commands.
 - **Paid tests need `--live`, and a session guard fails any other test that reaches the API.**
   `tests/conftest.py` refuses an Anthropic request made anywhere but a `live` test's body
