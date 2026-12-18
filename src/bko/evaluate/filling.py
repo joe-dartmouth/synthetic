@@ -12,8 +12,9 @@ import dataclasses
 import json
 import logging
 import time
+import warnings
 from collections.abc import Generator, Sequence
-from contextlib import closing
+from contextlib import closing, contextmanager
 from dataclasses import dataclass, field
 
 import pandas as pd
@@ -108,7 +109,9 @@ def fill_arm(
     process when the window is 1. The decision reads them in attempt order, replaying each read
     child attempt's records before its own line and never an unread one's, so it keeps the fill
     and logs the lines the loop at 1 does, then one `parallel holdout=%d arm=%s started=%d
-    kept=%d stopped=%d window=%d seconds=%.1f` line, `kept` 0 when no attempt filled.
+    kept=%d stopped=%d window=%d seconds=%.1f` line, `kept` 0 when no attempt filled. A fill is
+    one warnings session (`_warnings_session`), so its `py.warnings` lines are the same at every
+    window.
 
     Returns:
         The returned fill, with the `arm` line it logged.
@@ -173,6 +176,45 @@ def _in_process(
         yield result
 
 
+class _Once(logging.Filter):
+    """Passes each message once: a record whose message it has already passed is dropped."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.passed: set[str] = set()
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        """Whether `record`'s message is new to this filter."""
+        message = record.getMessage()
+        if message in self.passed:
+            return False
+        self.passed.add(message)
+        return True
+
+
+@contextmanager
+def _warnings_session() -> Generator[None]:
+    """One fill's warnings session: each `py.warnings` message logs once while the body runs.
+
+    It starts with every module's warning registry stale, as leaving a `warnings.catch_warnings`
+    block makes them, so a warning an earlier fill showed in this process is shown again; a
+    `_Once` on the `py.warnings` logger then drops a message the body already logged, whether
+    this process issued it or a child attempt's record replays it, and whatever warning filter
+    is set. The registries and the logger are the process's: a warning issued between fills can
+    show again after the next session starts, and two sessions open at once would drop each
+    other's messages, so the session relies on a process running one fill at a time, as `score`
+    does.
+    """
+    with warnings.catch_warnings():
+        pass
+    logger, once = logging.getLogger("py.warnings"), _Once()
+    logger.addFilter(once)
+    try:
+        yield
+    finally:
+        logger.removeFilter(once)
+
+
 def _decided(
     results: Generator[Outcome | BaselineError],
     requests: Sequence[Request],
@@ -181,18 +223,20 @@ def _decided(
 ) -> Filled:
     """The fill `_decide` keeps of `results`, read in attempt order, recorded in `tally`.
 
+    The attempts run and replay inside one `_warnings_session`.
+
     Raises:
         EvaluationError: If `results` yields nothing, as for `attempts` below 1.
     """
-    warned: set[str] = set()
-    for attempt, result in enumerate(results, start=1):
-        if isinstance(result, Outcome):
-            replay(result.records, warned)
-        filled = _decide(attempt, result, requests[attempt - 1], decided)
-        if filled is not None:
-            if tally is not None:
-                tally.kept = attempt
-            return filled
+    with _warnings_session():
+        for attempt, result in enumerate(results, start=1):
+            if isinstance(result, Outcome):
+                replay(result.records)
+            filled = _decide(attempt, result, requests[attempt - 1], decided)
+            if filled is not None:
+                if tally is not None:
+                    tally.kept = attempt
+                return filled
     msg = f"attempts {decided.attempts}: an arm needs at least one attempt"
     raise EvaluationError(msg)
 

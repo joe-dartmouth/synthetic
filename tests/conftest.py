@@ -469,3 +469,31 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
             if item.get_closest_marker(marker) is not None:
                 item.add_marker(refuse)
                 break
+
+
+DEFAULT_FILTERS: Final = (
+    ("default", DeprecationWarning, "__main__"),
+    ("ignore", DeprecationWarning, ""),
+    ("ignore", PendingDeprecationWarning, ""),
+    ("ignore", ImportWarning, ""),
+    ("ignore", ResourceWarning, ""),
+)
+"""Python's warning filters when no `-W` option or `PYTHONWARNINGS` is given."""
+
+
+def _default_filters() -> None:
+    warnings.resetwarnings()
+    for action, category, module in reversed(DEFAULT_FILTERS):
+        warnings.filterwarnings(action, category=category, module=module)
+
+
+@pytest.fixture
+def logged_warnings(caplog: pytest.LogCaptureFixture) -> Iterator[pytest.LogCaptureFixture]:
+    """Python's default filters, with each shown warning logged as `bko.core.logs` sets it up."""
+    with warnings.catch_warnings(), caplog.at_level(logging.INFO):
+        _default_filters()
+        logging.captureWarnings(True)
+        try:
+            yield caplog
+        finally:
+            logging.captureWarnings(False)

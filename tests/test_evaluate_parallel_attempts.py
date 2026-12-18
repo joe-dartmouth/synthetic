@@ -8,6 +8,7 @@ import logging
 import multiprocessing
 import os
 import pickle  # ruff: ignore[suspicious-pickle-import]
+import re
 import time
 from collections.abc import Callable, Sequence
 from pathlib import Path
@@ -30,7 +31,14 @@ from bko.evaluate.data import digest
 from bko.evaluate.errors import EvaluationError, IdentityError, ReplayError
 from bko.evaluate.experiment import PRIOR_SHIFT_ARM
 from bko.evaluate.fill_store import KeptOrDrawn, Sources, StoredBaseline
-from bko.evaluate.filling import Decision, Filled, _decide, attempt_request, fill_arm
+from bko.evaluate.filling import (
+    Decision,
+    Filled,
+    _decide,
+    _warnings_session,
+    attempt_request,
+    fill_arm,
+)
 from bko.evaluate.parallel_attempts import MethodArm, Outcome, free, outcome
 from bko.evaluate.run import ARMS, method_arms, score_holdout
 from bko.evaluate.run_folder import Folder
@@ -41,7 +49,7 @@ from tests._baselines_fixtures import cell_list
 from tests._evaluate_fixtures import FAST_ARMS, FAST_METHODS, FLAGGED, GRADED, SMALL
 from tests._log_masks import masked
 from tests._pool_fixtures import guarded
-from tests._retry_fixtures import Pickled, RefuseHere, Scripted
+from tests._retry_fixtures import Pickled, RefuseHere, Scripted, warn
 from tests.test_evaluate_run import shorting
 
 
@@ -360,6 +368,63 @@ def test_kept_fill_and_lines_equal_sequential(pattern, requested, tmp_path, capl
         assert (tmp_path / "at-n" / "done-4").exists()
     if pattern == "fill-at-2-after-contract-at-3":
         assert kept == 2
+
+
+WARNED = {
+    "repeated-within-a-fill": ((("warn:refuse", "warn:refuse", "warn:fill"), ["scripted"]),),
+    "two-messages-in-one-attempt": (
+        (("warnboth:refuse", "warn:refuse", "warn:fill"), ["scripted", "other"]),
+    ),
+    "repeated-across-fills": (
+        (("warn:refuse", "warn:fill"), ["scripted"]),
+        (("warn:refuse", "warn:fill"), ["scripted"]),
+    ),
+    "a-refused-fill-then-a-fill": (
+        (("warn:refuse", "warn:refuse"), ["scripted"]),
+        (("warn:refuse", "refuse", "fill"), ["scripted"]),
+    ),
+    "a-child-then-this-process": (
+        (("refuse", "warn:fill"), ["scripted"]),
+        (("warn:fill", "fill"), ["scripted"]),
+    ),
+    "this-process-then-a-child": (
+        (("warn:fill", "fill"), ["scripted"]),
+        (("refuse", "warn:fill"), ["scripted"]),
+    ),
+}
+"""Each case's fills in order: a fill's script and the warnings its log holds, once each."""
+
+WARNING_TEXT = re.compile(r"UserWarning: (\w+)\n")
+"""A logged warning's text."""
+
+
+@pytest.mark.usefixtures("logged_warnings")
+@pytest.mark.parametrize("requested", [2, 3])
+@pytest.mark.parametrize("case", list(WARNED))
+def test_warning_lines_equal_sequential_within_and_across_fills(case, requested, tmp_path, caplog):
+    def run(at_once: int) -> list[list[str]]:
+        return [
+            _fill(script, at_once, tmp_path / f"at-{at_once}" / str(index), caplog)[1]
+            for index, (script, _) in enumerate(WARNED[case])
+        ]
+
+    sequential, parallel = run(1), run(requested)
+    for (_, shown), lines, parallel_lines in zip(WARNED[case], sequential, parallel, strict=True):
+        assert [text for line in lines for text in WARNING_TEXT.findall(line)] == shown
+        assert masked(parallel_lines) == masked(lines)
+
+
+@pytest.mark.usefixtures("logged_warnings")
+def test_a_session_shows_a_warning_an_earlier_session_showed(caplog):
+    """Nothing between the sessions clears a registry, so only the session's own start can."""
+    shown = []
+    for _ in range(2):
+        caplog.clear()
+        with _warnings_session():
+            warn("scripted")
+            warn("scripted")
+        shown.append([text for r in caplog.records for text in WARNING_TEXT.findall(r.message)])
+    assert shown == [["scripted"], ["scripted"]]
 
 
 def test_an_unexpected_error_stops_the_run_naming_the_childs_exception(tmp_path, caplog):

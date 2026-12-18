@@ -15,6 +15,7 @@ import subprocess
 import sys
 import threading
 import time
+import warnings
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Final
@@ -38,6 +39,15 @@ HANG_SECONDS: Final = 600.0
 """How long a hanging attempt sleeps: past any test's guard."""
 
 
+WARNINGS: Final = {"warn": ("scripted",), "warnboth": ("scripted", "other")}
+"""The warnings a step's leading token has its attempt issue, in order."""
+
+
+def warn(text: str) -> None:
+    """Issue `text` as a `UserWarning` from this one line, in whichever process calls it."""
+    warnings.warn(text, UserWarning, stacklevel=1)
+
+
 def seed_of(first: int, attempt: int) -> int:
     """Attempt `attempt`'s seed, from 1, as `bko.evaluate.filling.attempt_request` derives it."""
     return first if attempt == 1 else derived_seed(first, "attempt", attempt - 1)
@@ -48,7 +58,9 @@ class Scripted:
     """A free runner whose attempt `k` acts as `script[k - 1]` says.
 
     A step is an action after any number of `<flag>:` prefixes, each waiting for the file `flag`
-    in its folder, `wait<k>` standing for attempt `k`'s `done-<k>`. Every attempt writes
+    in its folder, `wait<k>` standing for attempt `k`'s `done-<k>`. A leading `warn:` is no flag:
+    the attempt issues the `UserWarning` `scripted` before it acts, and under `warnboth:` the
+    warning `other` after it. Every attempt writes
     `pid-<k>` as it starts and `done-<k>` as it ends, and logs `attempt <k> <action>` on
     `tests.retry`. Actions: `fill` (the method's fill, its params naming the `CURRENT_FILL`),
     `refuse`, `replay`, `short` (a shortfall of the quota stratum with the fewest training rows),
@@ -91,11 +103,17 @@ class Scripted:
         folder = Path(self.folder)
         (folder / f"pid-{attempt}").write_text(str(os.getpid()), encoding="utf-8")
         *flags, action = self.script[attempt - 1].split(":")
+        texts = WARNINGS.get(flags[0], ()) if flags else ()
+        if misplaced := WARNINGS.keys() & flags[1:]:
+            msg = f"{sorted(misplaced)} must lead its step"
+            raise AssertionError(msg)
         try:
-            for flag in flags:
+            for flag in flags[1:] if texts else flags:
                 waited = f"done-{flag.removeprefix('wait')}" if flag.startswith("wait") else flag
                 _wait_for(folder / waited)
             logger.info("attempt %d %s", attempt, action)
+            for text in texts:
+                warn(text)
             return self._act(action, train, request, attempt)
         finally:
             (folder / f"done-{attempt}").write_text("done", encoding="utf-8")
