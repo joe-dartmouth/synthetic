@@ -192,7 +192,7 @@ def test_the_direct_arm_is_refused_on_a_nesting_chain_before_any_load(tmp_path):
 def test_the_data_line_names_the_agreement(tmp_path, caplog):
     ctx, _ = context(ScriptedSend())
     agreed = dataclasses.replace(
-        ctx, uci=dataclasses.replace(ctx.uci, agreement=Agreement("toy DUA", sending="ok"))
+        ctx, uci=dataclasses.replace(ctx.uci, agreement=Agreement("toy DUA", sending="clause 4.2"))
     )
     with caplog.at_level(logging.INFO, logger="bko.evaluate"):
         load(Dataset.UCI, tmp_path / "open", ctx)

@@ -81,7 +81,7 @@ E3's removal, holdouts and copy rule, so `compare --beside` pairs it with E3's r
 the API, so its $1.00 ceiling is inert."""
 
 E13_CONTROLS: Final = replace(_controls(E3, CONTROL_ARMS), spend_ceiling=1.0)
-"""`E13` without `bko-logic`, whose draw refuses a holdout of E3's removal. It pairs with E3's runs
+"""`E13` without `bko-logic`; E13's Runs in `docs/EVIDENCE.md` say why. It pairs with E3's runs
 under `compare --beside` as `E13` does."""
 
 

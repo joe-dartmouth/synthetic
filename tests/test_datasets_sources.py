@@ -17,7 +17,9 @@ from bko.datasets.sources import (
     NHANES,
     OCCO,
     ROBOT_JAR,
+    Agreement,
     Source,
+    permits_sending,
 )
 from bko.datasets.sources_security import CWE_5_0, NVD, VCDB, VCDB_COMMIT, VERIS_VCDB
 
@@ -178,3 +180,36 @@ def test_the_vcdb_pins_name_one_commit_of_vcdbs_repository() -> None:
         f"https://raw.githubusercontent.com/vz-risk/VCDB/{VCDB_COMMIT}/vcdb-labels.json"
     )
     assert (VCDB.agreement, VERIS_VCDB.agreement) == (None, None)
+
+
+@pytest.mark.parametrize(
+    "sending",
+    [
+        "TBD",
+        "tbd",
+        " TBD ",
+        "",
+        "   ",
+        "ok",
+        "None",
+        "clause TBD",
+        "clause ",
+        "clause 0",
+        "clause 4.2 TBD",
+        "TBD clause 4.2",
+        " clause 4.2",
+        "\u017fection 4.2",
+    ],
+)
+def test_a_sending_that_names_no_clause_is_refused(sending):
+    with pytest.raises(ValueError, match="clause"):
+        Agreement("toy DUA", sending=sending)
+
+
+@pytest.mark.parametrize("sending", ["clause 4.2", "Section 7", "article 3.1(b)"])
+def test_a_sending_that_names_a_clause_permits_sending(sending):
+    assert permits_sending(Agreement("toy DUA", sending=sending))
+
+
+def test_an_agreement_without_sending_permits_none():
+    assert not permits_sending(Agreement("toy DUA"))

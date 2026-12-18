@@ -22,7 +22,14 @@ from bko.generate.presence import Presence
 from bko.ontology.mapping import FIELD_MAPPINGS
 from bko.ontology.terms import Ontology
 from tests._validate_fixtures import planted
-from tests.test_generate_direct import NAME, ONTOLOGIES, YOUNG_WOMEN_0, YOUNG_WOMEN_1, frame
+from tests.test_generate_direct import (
+    LABEL_1_TWO_PATTERNS,
+    NAME,
+    ONTOLOGIES,
+    YOUNG_WOMEN_0,
+    YOUNG_WOMEN_1,
+    frame,
+)
 
 
 pytestmark = pytest.mark.filterwarnings("error::FutureWarning")
@@ -226,3 +233,20 @@ def test_the_logic_draw_is_pinned_by_digest():
     ]
     found = hashlib.sha256(json.dumps(draws, sort_keys=True).encode()).hexdigest()
     assert found == LOGIC_DIGEST
+
+
+def test_a_forced_pattern_no_record_shows_widens_instead_of_refusing():
+    drawn = sample(
+        frame(LABEL_1_TWO_PATTERNS),
+        {YOUNG_WOMEN_1: 200},
+        rows=FIELD_MAPPINGS,
+        ontologies=ONTOLOGIES,
+        name=NAME,
+        seed=0,
+        frame=UCI_FRAME,
+        spec=DrawSpec(presence=Presence.LOGIC),
+    )[YOUNG_WOMEN_1]
+    assert len(drawn) == 200
+    widened = [d for d in drawn if {"cp", "exang"} & d.fallback]
+    assert widened
+    assert all({"cp", "exang"} <= d.fallback for d in widened)

@@ -37,61 +37,6 @@ passes close enough to pay it.
 key resolves, that each entry names what discharges it and its trigger, and that a blocked entry
 links to where its blocker is tracked.
 
-## app
-
-- **`cleanup:app/judged-criteria-arm-files-unnamed`: per-arm `compare` outputs carry no role.**
-  Judged folders hold one `compare` table per candidate arm, named by the arm:
-
-  ```
-  $ ls runs/*-judged/criteria-*.csv | head -3
-  runs/e10-3-judged/criteria-bko-direct-perturbed.csv
-  runs/e10-3-judged/criteria-bko-direct-pram.csv
-  runs/e10-31-judged/criteria-bko-direct-pram.csv
-  ```
-
-  and `ROLES` (`src/bko/app/runs.py`) names `criteria.csv` and `criteria.log` alone, so these
-  files are artifacts that no role names, which is ADR `tooling/run-folders`' reversal
-  condition. Deferred because the change that found it, the `paired` reading, writes no such
-  file.
-
-  **What discharges it:** a role, or a naming rule for per-arm `compare` outputs in `ROLES` and
-  the Runs table of `docs/DEVELOPMENT.md`, with a test that such a file is named.
-
-  **Trigger:** the next run that writes a per-arm `compare` output.
-
-## datasets
-
-- **`cleanup:datasets/agreement-sending-placeholder`: any non-blank `sending` text permits
-  sending.** `permits_sending` (`src/bko/datasets/sources.py`) reads:
-
-  ```
-  return agreement is None or bool((agreement.sending or "").strip())
-  ```
-
-  so a placeholder such as `TBD` passes as a permission to send records to a third-party API.
-  Deferred because the fix is code, outside the docs change that plans the direct set's dataset
-  units, and no pinned `Source` carries an `Agreement` with `sending` text yet.
-
-  **What discharges it:** `permits_sending` refuses a `sending` value that is not a recognisable
-  permission (a placeholder included), with a test that a placeholder is refused.
-
-  **Trigger:** the first dataset unit that pins a `Source` with an `Agreement`.
-
-## docs
-
-- **`cleanup:docs/e10-sleep-evidence-vacuous`: E10's Runs cites an empty sleep check.** E10's
-  Runs in [`docs/EVIDENCE.md`](../docs/EVIDENCE.md) says `pmset -g log` holds no `Sleep`, `Wake`
-  or `DarkWake` event in its window. On the runner, `pmset -g log` records only `Assertions`,
-  `Notification` and `Start` entries over its whole retention (read 2026-12-02), so a zero count
-  shows nothing; E12's and E13's entries were qualified the same way. Deferred because the log's
-  retention no longer covers E10's window, so the replacement evidence (its minute power samples
-  and `caffeinate` assertions) has to be read from E10's own saved artifacts, if any survive.
-
-  **What discharges it:** E10's sentence restated from evidence that covers its window, or
-  qualified as unsupported where none survives.
-
-  **Trigger:** the next change that edits E10's entry.
-
 ## evaluate
 
 - **`cleanup:evaluate/e22-widening-confound`: E22's one `above` branch coincides with widened
@@ -119,38 +64,6 @@ links to where its blocker is tracked.
 
   **Trigger:** unit [`paper-scarcity`](paper-scarcity.md), whose mapping perturbation draws
   through the same widening.
-
-- **`cleanup:evaluate/beside-boosting-contrast`: E21's Result reports the boosting model's
-  contrast as not read, though `compare --beside` reads it.** ADR
-  [`research/share-based-quota`](../docs/adr/research/share-based-quota.md) Decision 11 says
-  "The boosting model's contrast is reported beside the regression's and decides nothing".
-  The logs E21's Result quotes hold no such line: no `beside` line of
-  `runs/e21-147/criteria.log` to `runs/e21-158/criteria.log` names a `-hgb` measure
-  (`grep beside runs/e21-147/criteria.log | grep -c hgb` prints 0), though each merged
-  `scores.csv` holds `recall-hgb` rows. Deferred because a reading of record runs at a merged
-  commit, so the reread waits for the change that adds the series to merge; the contrast
-  decides nothing under Decision 11.
-
-  **What discharges it:** E21's readings are reread with `compare --beside` into new run
-  folders, and E21's Result reports the boosting model's `beside` contrasts from them.
-
-  **Trigger:** the merge of the change that adds the boosting series to `compare --beside`.
-
-- **`cleanup:evaluate/trace-baseline-kept-fills`: `trace` names a baseline's method and seed
-  instead of reading its records from a folder's `fills.jsonl`.** `rows` and `shared` answer each
-  kept arm from the folder's `fills.jsonl` through `kept_runners`
-  (`src/bko/evaluate/fill_store.py`). `trace` reaches a baseline through `trace_baseline`
-  (`src/bko/evaluate/trace_lines.py`), one line naming its method and seed with no draw, so it
-  fits nothing, and re-draws only `DIRECT_ARMS` fills, which `kept_arm` keeps out of
-  `fills.jsonl`; it has nothing to read from the file until it traces a baseline's records.
-  Deferred because no reading traces a baseline's records yet.
-
-  **What discharges it:** `trace` reads a baseline's records from `fills.jsonl` when it comes to
-  trace them, with a test that no baseline is fit; or the ADR
-  [`research/record-explainability`](../docs/adr/research/record-explainability.md) states why a
-  baseline's line names its method and seed alone.
-
-  **Trigger:** the next change to how `trace` reads a baseline fill.
 
 - **`cleanup:evaluate/queue-run-evidence-unlogged`: `queue run` logs neither its power reading
   nor its keep-awake, and its docs name no way to start it detached.** `run`
@@ -186,76 +99,7 @@ links to where its blocker is tracked.
   [`evaluate-composite-dev-results`](evaluate-composite-dev-results.md) or
   [`evaluate-share-one-results`](evaluate-share-one-results.md) starts.
 
-## generate
-
-- **`cleanup:generate/logic-draw-refuses-sparse-cell`: `bko-logic`'s draw stops a run on a sparse
-  cell.** On E13's Synthea removal, `bko-logic`'s gap fill on holdout 8 refused all five attempts
-  and the run stopped (`runs/e13-1/scores.log`):
-
-  ```
-  2026-11-29 17:27:23,850-0500 WARNING bko.evaluate.run: retry holdout=8 arm=bko-logic attempt=4 reason=>=65/female/1 cannot draw stroke_disorder: no training record matches the draw
-  2026-11-29 17:27:23,861-0500 ERROR bko.evaluate.run: refused holdout=8 arm=bko-logic attempts=5
-  ```
-
-  `_pick` (`src/bko/generate/donors.py`) finds no training record that matches the drawn
-  `stroke_disorder` field and raises. Deferred because no registered E13 contrast reads `bko-logic`,
-  and E13 was rerun without it as `e13-controls`.
-
-  **What discharges it:** `bko-logic`'s forced pattern falls back, or refuses the attempt without
-  stopping the run, with a test on a cell that holds no matching donor; or the arm is dropped from
-  the confirmatory ablations.
-
-  **Trigger:** unit [`evaluate-confirmatory-registration`](evaluate-confirmatory-registration.md),
-  which lists `bko-logic` as a confirmatory ablation.
-
-## slm
-
-- **`cleanup:slm/share-run-keeps-dropped-rows`: `bko.slm` trains on a synthetic-share run's
-  dropped rows.** `read_holdout` (`src/bko/slm/__main__.py`) builds an arm's training set as
-
-  ```
-  training = pd.concat([split.train, added])
-  ```
-
-  and under a synthetic share `ready.ablated.train` is the whole training split, the dropped rows
-  included (`Prepared.dropped`). So an E18 fill is added beside the rows it replaces, and at
-  share 1 the adapter trains on twice the split's rows, where `bko.evaluate` trains each
-  classifier on the split less the dropped rows plus the fill. Deferred because the change that
-  added the share made no `bko.slm` edit, and no LoRA run reads an E18 folder yet.
-
-  **What discharges it:** `read_holdout` refuses a run with a synthetic share, or trains on the
-  split less `Prepared.dropped` plus the fill, with a test on a share run's holdout.
-
-  **Trigger:** unit `slm-lora-results`, or the first change that points `bko.slm` at a share run.
-
-  **Blocked on** the LoRA unit, which owns `bko.slm`'s training sets. Tracked in
-  [`slm-lora-results`](slm-lora-results.md).
-
 ## tests
-
-- **`cleanup:tests/pinned-pattern-spy-annotation`: the pinned pattern spy names the wrong
-  argument type.** `counted` and `tally` in `tests/test_generate_direct.py`
-  (`test_a_cells_pattern_filter_runs_once_per_group_and_drawn_pattern`) annotate a predicate of
-  `Mapping[str, float]`:
-
-  ```
-  def counted(*args: Any) -> Callable[[Mapping[str, float]], bool]:
-      ...
-      def tally(record: Mapping[str, float]) -> bool:
-  ```
-
-  while `bko.generate.patterns.pattern`, called with `shown` as `matching` and `widen` call it,
-  returns a predicate of a `_Source`. Deferred because the file is pinned by ADR
-  `research/bkb-direct-generation`, and the pattern-cache change kept every pinned file
-  unchanged.
-
-  **What discharges it:** `counted` returns `Callable[[_Source], bool]` and `tally` takes a
-  `_Source`.
-
-  **Trigger:** the next change to `tests/test_generate_direct.py`.
-
-  **Blocked on** a change allowed to edit a file the ADR pins. Tracked in
-  [the ADR](../docs/adr/research/bkb-direct-generation.md).
 
 - **`cleanup:tests/evidence-figures-unguarded`: no check reads an EVIDENCE figure against its run
   folder.** A Result figure or a Runs sha256 in [`docs/EVIDENCE.md`](../docs/EVIDENCE.md) is

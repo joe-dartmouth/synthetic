@@ -23,7 +23,8 @@ and open each one's artifacts without knowing the command that wrote them.
 ## Decision
 
 We will keep each run of record's artifacts in **`runs/<run-id>/`**, gitignored. Each artifact takes
-a role name from `bko.app.runs.ROLES`, which `docs/DEVELOPMENT.md` (Runs) mirrors in a table. The
+a role name from `bko.app.runs.ROLES`, or, for a per-arm `compare` table, the name
+`bko.app.runs.PER_ARM` gives; `docs/DEVELOPMENT.md` (Runs) mirrors both in a table. The
 guarded commands in `docs/DEVELOPMENT.md` write there. A run folder's name is the run's EVIDENCE id;
 a run that checks or extends another takes that run's id and a suffix, such as `e1-3-replay` or
 `c1-2-closure`; an entry holds named runs, `<entry>` or `<entry>-<word>`, and a run id's entry is

@@ -2,7 +2,7 @@
 status: accepted
 topic: research
 created: 2026-11-05
-updated: 2026-12-01
+updated: 2026-12-18
 ---
 # The logic-only ablation draws each component of mapped concepts uniformly from the assignments the ontology allows
 
@@ -117,9 +117,9 @@ field selection, measures what the data shares add to the logical structure; an 
 needs no run.
 **Accepted**: rates such as 1/2 and 1/3 are not clinical, so `bko-logic`'s records show
 combinations at frequencies no data supports, and its utility can fall below `none`; a component
-above the bound stops the run before any arm fits, and a forced pattern no record matches refuses an
-attempt, counted, not hidden; label-only concepts keep the label's rule in both arms, so neither
-arm tests them.
+above the bound stops the run before any arm fits, and a forced pattern no record matches widens,
+as `bko-direct`'s does, and its `widened` counts say how often; label-only concepts keep the
+label's rule in both arms, so neither arm tests them.
 
 ## Ruled Out
 
@@ -130,6 +130,7 @@ arm tests them.
 | Label-only concepts drawn by the logic rule | The arms would then differ in the label's concepts too, and the label already fixes them | 2026-11-05 |
 | Closure recorded and never read, as in `bko-direct` | The arm would then show a child without its parent's row, which the ontology it reads forbids | 2026-11-05 |
 | A frequency-aware score under logic-only shares | Every cell reads the same share, so the score flags nothing | 2026-11-05 |
+| A forced pattern no record matches refusing the attempt | The group pick widens, as ADR [`research/bkb-direct-generation`](bkb-direct-generation.md) Decision 5 gives it, so a sparse cell does not stop a run | 2026-12-18 |
 
 ## Enforcement
 

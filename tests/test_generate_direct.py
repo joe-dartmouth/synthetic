@@ -19,7 +19,7 @@ from bko.gaps.observe import Cell, by_concept, dataset_fragment, observe_records
 from bko.gaps.shares import GROUP_WEIGHT, SharePart, label_only, nested, share_parts, shares
 from bko.generate import patterns
 from bko.generate.direct import Draw, FieldGroup, draw_line, field_groups, sample
-from bko.generate.donors import _records
+from bko.generate.donors import _records, _Source
 from bko.generate.errors import SamplingError
 from bko.ontology.mapping import FIELD_MAPPINGS
 from bko.ontology.schema import Codes, FieldMapping
@@ -402,10 +402,10 @@ def test_a_cells_pattern_filter_runs_once_per_group_and_drawn_pattern(train, mon
     calls = 0
     pattern = patterns.pattern
 
-    def counted(*args: Any) -> Callable[[Mapping[str, float]], bool]:
+    def counted(*args: Any) -> Callable[[_Source], bool]:
         shows = pattern(*args)
 
-        def tally(record: Mapping[str, float]) -> bool:
+        def tally(record: _Source) -> bool:
             nonlocal calls
             calls += 1
             return shows(record)

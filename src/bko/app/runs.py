@@ -100,6 +100,17 @@ ROLES: Final[Mapping[str, str]] = MappingProxyType(
 )
 """Each artifact's name in a run folder, in reading order, and what writes it."""
 
+PER_ARM: Final[Mapping[str, str]] = MappingProxyType(
+    {
+        "criteria-<arm>.csv": "`python -m bko.evaluate compare --candidate <arm>`'s stdout",
+        "criteria-<arm>.log": "its stderr",
+    }
+)
+"""The per-arm `compare` tables a judged folder holds, one pair per candidate arm."""
+
+_PER_ARM: Final = re.compile(r"criteria-[a-z0-9]+(?:-[a-z0-9]+)*\.(?:csv|log)")
+"""A name `PER_ARM` gives, its `<arm>` an arm's name."""
+
 DIRECTORIES: Final = frozenset({"rehearsal", "pytest"})
 """The roles that are directories; every other role is a regular file."""
 
@@ -127,8 +138,9 @@ class Run:
 def discover(root: Path) -> tuple[Run, ...]:
     """The run folders under `root`, by name; none when `root` does not exist.
 
-    A directory whose name is not a run id, a file whose name is not a role, and a symbolic link
-    are skipped. Names sort by their numbers, so `e1-10` follows `e1-9`.
+    A directory whose name is not a run id, a file whose name is not a role or a `PER_ARM` name,
+    and a symbolic link are skipped; `PER_ARM` names follow the roles, by name. Names sort by
+    their numbers, so `e1-10` follows `e1-9`.
     """
     if not root.is_dir():
         return ()
@@ -138,6 +150,11 @@ def discover(root: Path) -> tuple[Run, ...]:
         if match is None or folder.is_symlink() or not folder.is_dir():
             continue
         roles = {role: folder / role for role in ROLES if _holds(folder / role, role)}
+        roles |= {
+            entry.name: entry
+            for entry in sorted(folder.iterdir(), key=lambda entry: entry.name)
+            if _PER_ARM.fullmatch(entry.name) and _holds(entry, entry.name)
+        }
         found.append(Run(folder.name, match["entry"] or "app", folder, MappingProxyType(roles)))
     return tuple(found)
 

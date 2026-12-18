@@ -2,7 +2,7 @@
 status: accepted
 topic: research
 created: 2026-11-24
-updated: 2026-12-05
+updated: 2026-12-18
 ---
 # One serializer and one LoRA recipe fine-tune a language model per arm, scored on P(yes)
 
@@ -155,7 +155,9 @@ builds them with `enable_gpu=False`, `bko.baselines.diffusion` fits under
    model with no fine-tune, `none` (the training split alone) and `real` (the un-ablated split).
    `prior-shift` adds no rows, so it reads `none`'s adapter with the shift's offset and has no
    fine-tune of its own; the base model is scored once per holdout. The test split is scored
-   whole, so a run whose experiment decontaminates is refused.
+   whole, so a run whose experiment decontaminates is refused. A run with a synthetic share is
+   refused too: its training split still holds the rows each fill replaces, so the split plus the
+   fill would train on both.
 5. **LoRA settings** (`bko.slm.train.LORA`). Rank 16, alpha 32, dropout 0.05, every linear
    layer; AdamW at torch's defaults and learning rate 2e-4, linear warmup over 3% of the steps
    then linear decay; micro-batch 4; one epoch; seed 0. `python -m bko.slm score` scores at the
@@ -217,7 +219,7 @@ of reach and a reading would be descriptive; P(yes) ignores probability mass on 
 | A `Source` pin per weight file | A base model is a set of files at one revision; one pin of the set keeps the revision and the files together | 2026-11-24 |
 | E6's 100 holdouts | No design fits 5 holdouts in one day (Context, Measurement), so 100 cannot | 2026-12-05 |
 | A second seed | Doubles the fine-tunes (Context, Measurement), where one seed fits no design; a fine-tune is bitwise reproducible at one seed (Decision 7) | 2026-12-05 |
-| E18's share mixes in E11 | A mix trains each fine-tune on the training split's size, `rho = 1`'s rows less the fill's (Context, Design rule), and no design near `rho = 1` fits (Context, Measurement); E18 has no run folders, and `cleanup:slm/share-run-keeps-dropped-rows` stands | 2026-12-05 |
+| E18's share mixes in E11 | A mix trains each fine-tune on the training split's size, `rho = 1`'s rows less the fill's (Context, Design rule), and no design near `rho = 1` fits (Context, Measurement); and `bko.slm` refuses a synthetic-share run | 2026-12-05 |
 | OLMo 3 7B at any `F` and `rho` | No combination fits one holdout in the budget (Context, Measurement) | 2026-12-05 |
 | OLMo 2 1B | Fails Q (Context, Measurement); where it fits, too few holdouts for the rule | 2026-12-05 |
 | SmolLM2-360M | Fails ADR `tooling/slm-extra`'s published-training-data driver (Context, Measurement); not probed | 2026-12-05 |
@@ -232,7 +234,8 @@ of reach and a reading would be descriptive; P(yes) ignores probability mass on 
   golden prompt and its training text; `tests/test_slm_train.py` for the answer-only loss, the
   two-logit P(yes) at each prompt's last token, the settings reaching the fit, and the adapter's
   safetensors file, and `test_the_comparison_lora_settings_are_pinned` for `LORA`'s values;
-  `tests/test_slm_holdout.py` for each arm's training set and the refused decontaminating run;
+  `tests/test_slm_holdout.py` for each arm's training set and the refused decontaminating and
+  synthetic-share runs;
   `tests/test_slm_cli.py` for the adapter directory's files and meta
 - Code: `src/bko/slm/serialize.py`, `src/bko/slm/train.py`, `src/bko/slm/__main__.py`
 
