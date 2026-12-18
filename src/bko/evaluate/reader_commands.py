@@ -28,6 +28,7 @@ from bko.evaluate.named_runs import DEFAULT_RUN
 from bko.evaluate.panel import models_of, panel
 from bko.evaluate.provenance import log_versions
 from bko.evaluate.representativeness import representativeness
+from bko.evaluate.reuse import ReuseFiles
 from bko.evaluate.rows import creatable, store
 from bko.evaluate.rows_read import RowsLine, read_rows
 from bko.evaluate.run_context import named as named_run
@@ -127,12 +128,16 @@ def _panel(args: argparse.Namespace, context: Context) -> str:
     runs root (`--runs-dir`), and its run is a registered one or `e1`, the context's own.
 
     Raises:
-        EvaluationError: If the three reuse flags are not given together, or as `_refuse_fits`.
+        EvaluationError: If the three reuse flags are not given together, `--runs-dir` comes
+            without them, or as `_refuse_fits`.
         FileExistsError, FileNotFoundError: As `bko.evaluate.rows.creatable`, for `--reused`.
     """
     flags = (args.reuse, args.reuse_rows, args.reused)
     if any(flag is None for flag in flags) and any(flag is not None for flag in flags):
         msg = "--reuse, --reuse-rows and --reused are given together or not at all"
+        raise EvaluationError(msg)
+    if args.runs_dir is not None and args.reuse is None:
+        msg = "panel reads --runs-dir only for a --reuse source's folder, so it needs --reuse"
         raise EvaluationError(msg)
     if args.reused is not None:
         creatable(args.reused)
@@ -153,7 +158,7 @@ def _panel(args: argparse.Namespace, context: Context) -> str:
             arms=named.arms,
             models=models,
             uci=named.dataset is Dataset.UCI,
-            reuse=None if args.reuse is None else flags,
+            reuse=None if args.reuse is None else ReuseFiles(*flags),
             root=runs_root(args, context),
             runs={**context.runs, DEFAULT_RUN: own},
         )

@@ -31,12 +31,14 @@ from bko.datasets.run_folders import runs_dir_argument
 from bko.evaluate import runtime
 from bko.evaluate.classifier import BENCH_MODELS, MODELS, PANEL, Factory, Model
 from bko.evaluate.data import Data
+from bko.evaluate.errors import EvaluationError
 from bko.evaluate.experiment import Experiment
 from bko.evaluate.fill_store import REGENERATED, StoredBaseline, kept_arm
 from bko.evaluate.filling import Logged
 from bko.evaluate.named_run import NamedRun
 from bko.evaluate.named_runs import DEFAULT_RUN, RUNS, wholes_of
-from bko.evaluate.reuse import Reuse, opened, reading_line
+from bko.evaluate.reuse import Reuse, ReuseFiles, model_settings, reading_line
+from bko.evaluate.reuse_source import opened
 from bko.evaluate.rows import ScoreKey, compare_holdout, folder_scores, held_out, subsampled
 from bko.evaluate.rows_read import Rows, bind
 from bko.evaluate.run_folder import Folder
@@ -127,37 +129,44 @@ def panel(  # ruff: ignore[too-many-arguments]  (the reuse source beside the rea
     arms: Mapping[str, Runner],
     models: Mapping[Model, Factory] = PANEL,
     uci: bool,
-    reuse: tuple[Path, Path, Path] | None = None,
+    reuse: ReuseFiles | None = None,
     root: Path | None = None,
     runs: Mapping[str, NamedRun] = RUNS,
 ) -> str:
     """Score `folder`'s run under `models`, with calibration, from `rows`; return the scores CSV.
 
     `rows` is the store read from `store`. It logs `panel rows=%s sha256=%s` first, then the
-    `panel reading` line (`bko.evaluate.reuse.reading_line`), a
+    `panel reading` line (`bko.evaluate.reuse.reading_line`), each model's settings digest
+    computed once (`bko.evaluate.reuse.model_settings`), a
     `panel holdout=%d differing=%d partial=%d subsampled=true|false` line per holdout once its
     strict check 7 passes (`partial=` the fills whose `arm` line logs a shortfall), and
     `panel done holdouts=%d` after the last. A given `reuse` names an earlier reading's folder,
     the store it read and the `--reused` file to create: the source, opened under the runs root
     `root` and the registered `runs`, gives each model's rows whose inputs are equal
-    (`bko.evaluate.reuse.Reuse`), and the CSV keeps the bytes of a full reading.
+    (`bko.evaluate.reuse.Reuse`), and the CSV keeps the bytes of a full reading. The `--reused`
+    file is written once the last holdout passes, before the
+    `panel reuse reused=%d computed=%d` line, so a refused reading leaves none.
 
     Raises:
         IdentityError: As `bind`, `folder_scores`, `rescore`, `compare_holdout` and
-            `bko.evaluate.reuse.opened`.
-        EvaluationError, BaselineError: As `rescore`.
+            `bko.evaluate.reuse_source.opened`.
+        EvaluationError: If `reuse` comes without `root`, or as `rescore`.
+        BaselineError: As `rescore`.
         FileExistsError: If the `--reused` file exists.
     """
+    if reuse is not None and root is None:
+        msg = "panel reads a reuse source's folder under a runs root, so it needs one"
+        raise EvaluationError(msg)
     sha = hashlib.sha256(store.read_bytes()).hexdigest()
     logger.info("panel rows=%s sha256=%s", store, sha)
-    logger.info("%s", reading_line(list(models), models, data.frame))
+    settings = model_settings(models, data.frame)
+    logger.info("%s", reading_line(settings))
     bind(rows, folder, data.frame, run=run, data=data.digest)
     theirs = folder_scores(folder)
     reusing = None
-    if reuse is not None:
-        reading, source_rows, sink = reuse
-        source = opened(reading, source_rows, root=root or Path(), data=data, runs=runs)
-        reusing = Reuse(source, experiment, data.frame, sink=sink)
+    if reuse is not None and root is not None:
+        source = opened(reuse.reading, reuse.rows, root=root, data=data, runs=runs)
+        reusing = Reuse(source, experiment, data.frame, settings=settings, sink=reuse.sink)
 
     def after(holdout: int, logged: Logged, scored: Sequence[Score]) -> None:
         sampled = subsampled(logged.split)
@@ -188,6 +197,9 @@ def panel(  # ruff: ignore[too-many-arguments]  (the reuse source beside the rea
             extend_models=True,
             reuse=reusing,
         )
+    if reusing is not None:
+        reusing.write()
+        logger.info("panel reuse reused=%d computed=%d", reusing.reused, reusing.computed)
     logger.info("panel done holdouts=%d", len(experiment.holdout_seeds))
     return text
 

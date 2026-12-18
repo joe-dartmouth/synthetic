@@ -7,6 +7,7 @@ import hashlib
 import io
 import logging
 import re
+import stat
 from collections.abc import Mapping
 from fractions import Fraction
 from pathlib import Path
@@ -23,20 +24,14 @@ from bko.evaluate.bench_classifier import SCORED
 from bko.evaluate.classifier import Factory, Model
 from bko.evaluate.context import Context
 from bko.evaluate.data import Data, Dataset, held_split, load
+from bko.evaluate.errors import IdentityError
 from bko.evaluate.experiment import Experiment, Removal, flagged
-from bko.evaluate.fit_memo import frame_digest
+from bko.evaluate.fit_memo import frame_digest, training_columns
 from bko.evaluate.named_run import NamedRun
 from bko.evaluate.named_runs import DEFAULT_RUN
 from bko.evaluate.prepare import prepared, split_line
-from bko.evaluate.reuse import (
-    REUSED_HEADER,
-    Reuse,
-    Source,
-    model_measures,
-    model_rows,
-    opened,
-    settings_of,
-)
+from bko.evaluate.reuse import REUSED_HEADER, Reuse, model_measures, model_rows, model_settings
+from bko.evaluate.reuse_source import UNSTABLE, Source, opened
 from bko.evaluate.rows_read import RowsLine, frame_of
 from bko.evaluate.scores import CALIBRATION_MEASURES, Measure, Scope, Score, suffixed
 from bko.evaluate.scores import Source as ScoreSource
@@ -209,12 +204,19 @@ def test_equal_inputs_copy_rows_and_the_csv_equals_a_full_reading(tmp_path, capl
         assert spy.fitted(arm) == set(FAST_PANEL)
 
 
+RUNS: Mapping[str, NamedRun] = {DEFAULT_RUN: NamedRun(PLAIN)}
+
+
 def plain_source(tmp_path: Path, caplog) -> tuple[Source, Data]:
     """`PLAIN`'s source reading, opened, and its data."""
     panel, store = source_reading(tmp_path, caplog, experiment=PLAIN, arms=PLAIN_ARMS)
     data = load(Dataset.UCI, tmp_path / "data", context(tmp_path, PLAIN, PLAIN_ARMS, FAST_PANEL))
-    source = opened(panel, store, root=tmp_path, data=data, runs={DEFAULT_RUN: NamedRun(PLAIN)})
-    return source, data
+    return opened(panel, store, root=tmp_path, data=data, runs=RUNS), data
+
+
+def read_log(source: Source) -> str:
+    """The source reading's `scores.log`."""
+    return (source.panel / "scores.log").read_text(encoding="utf-8")
 
 
 @dataclasses.dataclass
@@ -225,19 +227,25 @@ class Holdout:
     cells: tuple[Stratum, ...]
     kept: pd.DataFrame
     training: pd.DataFrame
-    settings: str
+    frame: FrameSpec
+    settings: dict[Model, str]
 
 
 def holdout_of(source: Source, data: Data, experiment: Experiment = PLAIN) -> Holdout:
-    """Holdout 0's inputs for `smote` under the HGB model, its added rows read from the store."""
+    """Holdout 0's inputs for `smote`, its added rows read from the store."""
     frame = data.frame
     ready = prepared(held_split(data, 0), experiment, axes=frame.cell_axes)
     cells = flagged(ready.ablated.train, experiment, axes=frame.cell_axes)
     line, logged = source.rows.lines[0, "smote"], source.folder.arms[0, "smote"]
     added = frame_of(line, arm_line=logged, frame=frame)
     training = training_set(ready.kept, Baseline(added, unit_weights(ready.kept), {}), frame=frame)
-    settings = settings_of(Model.HGB, FAST_PANEL[Model.HGB], frame)
-    return Holdout(split_line(ready.ablated), tuple(cells), ready.kept, training, settings)
+    settings = model_settings(FAST_PANEL, frame)
+    return Holdout(split_line(ready.ablated), tuple(cells), ready.kept, training, frame, settings)
+
+
+def reuse_of(source: Source, case: Holdout, sink: Path, experiment: Experiment = PLAIN) -> Reuse:
+    """A `Reuse` of `source` into a reading of `experiment` at `case`'s frame and settings."""
+    return Reuse(source, experiment, case.frame, settings=case.settings, sink=sink)
 
 
 def asked(
@@ -245,21 +253,35 @@ def asked(
 ) -> tuple[Score, ...] | None:
     """`reuse`'s rows of `arm` under `model` at holdout 0 of `case`."""
     reuse.holdout(0, split=case.split, cells=case.cells, kept=case.kept)
-    return reuse.rows(arm, model, training=case.training, settings=case.settings)
+    return reuse.rows(arm, model, training=case.training)
 
 
 CHANGES = {
     "code": "code",
     "pin": "pin",
+    "versions": "versions",
     "removal": "experiment",
     "training_fraction": "experiment",
     "synthetic_share": "experiment",
     "cutoff": "experiment",
+    "roc": "experiment",
+    "holdout": "holdout",
     "split": "split",
     "cells": "cells",
     "settings": "settings",
+    "unstable": "settings",
     "training rows": "training",
 }
+
+
+CHANGED_EXPERIMENTS = {
+    "removal": dataclasses.replace(PLAIN, removal=Removal(("<55", "female", 1), 0.5)),
+    "training_fraction": dataclasses.replace(PLAIN, training_fraction=Fraction(1, 2)),
+    "synthetic_share": dataclasses.replace(PLAIN, synthetic_share=Fraction(1, 2)),
+    "cutoff": dataclasses.replace(PLAIN, cutoff=0.25),
+    "roc": dataclasses.replace(PLAIN, flagged_cell=None),
+}
+"""The reading's experiment for each change to one of its fields."""
 
 
 @pytest.mark.parametrize("changed", list(CHANGES))
@@ -267,59 +289,150 @@ def test_each_input_changed_alone_misses_and_names_it(tmp_path, caplog, monkeypa
     source, data = plain_source(tmp_path, caplog)
     case = holdout_of(source, data)
     caplog.set_level(logging.INFO)
-    hit = asked(Reuse(source, PLAIN, data.frame, sink=tmp_path / "hit.csv"), case)
+    hit = asked(reuse_of(source, case, tmp_path / "hit.csv"), case)
     assert hit
     assert {score.measure for score in hit} == model_measures(Model.HGB)
-    experiment = PLAIN
+    experiment = CHANGED_EXPERIMENTS.get(changed, PLAIN)
     match changed:
         case "code":
             source = dataclasses.replace(source, code="0" * 64)
         case "pin":
             monkeypatch.setenv("OMP_NUM_THREADS", "13")
-        case "removal":
-            experiment = dataclasses.replace(PLAIN, removal=Removal(("<55", "female", 1), 0.5))
-        case "training_fraction":
-            experiment = dataclasses.replace(PLAIN, training_fraction=Fraction(1, 2))
-        case "synthetic_share":
-            experiment = dataclasses.replace(PLAIN, synthetic_share=Fraction(1, 2))
-        case "cutoff":
-            experiment = dataclasses.replace(PLAIN, cutoff=0.25)
+        case "versions":
+            edited = re.sub(r'("scikit-learn": ")[^"]+', r"\g<1>0.0.0", read_log(source))
+            (source.panel / "scores.log").write_text(edited, encoding="utf-8")
+            store = stored_again(tmp_path, source.panel)[1]
+            source = opened(source.panel, store, root=tmp_path, data=data, runs=RUNS)
+            assert source.versions["scikit-learn"] == "0.0.0"
+        case "holdout":
+            source = dataclasses.replace(source, splits={})
         case "split":
             case = dataclasses.replace(case, split=case.split.replace("train=", "train=1"))
         case "cells":
             case = dataclasses.replace(case, cells=(*case.cells, ("<55", "male", 0)))
         case "settings":
-            case = dataclasses.replace(case, settings="0" * 12)
+            case = dataclasses.replace(case, settings={**case.settings, Model.HGB: "0" * 12})
+        case "unstable":
+            case = dataclasses.replace(case, settings={**case.settings, Model.HGB: UNSTABLE})
+            source = dataclasses.replace(source, settings={**source.settings, "hgb": UNSTABLE})
         case "training rows":
             case = dataclasses.replace(case, training=case.training.iloc[:-1])
     caplog.clear()
-    assert asked(Reuse(source, experiment, data.frame, sink=tmp_path / "miss.csv"), case) is None
+    missed = reuse_of(source, case, tmp_path / "miss.csv", experiment)
+    assert asked(missed, case) is None
     assert messages(caplog, "panel computed ") == [
         f"panel computed holdout=0 arm=smote model=hgb differs={CHANGES[changed]}"
     ]
-    assert (tmp_path / "miss.csv").read_text(encoding="utf-8") == REUSED_HEADER
+    assert (missed.reused, missed.computed) == (0, 1)
+    assert not (tmp_path / "miss.csv").exists()
 
 
 def test_excluded_arms_bench_models_and_decontaminated_runs_are_computed(tmp_path, caplog):
     source, data = plain_source(tmp_path, caplog)
     case = holdout_of(source, data)
     caplog.set_level(logging.INFO)
-    sinks = iter(tmp_path / f"sink-{n}.csv" for n in range(10))
-    assert (
-        asked(Reuse(source, PLAIN, data.frame, sink=next(sinks)), case, model=Model.TABPFN) is None
-    )
+    sink = tmp_path / "sink.csv"
+    # The source and the reading hold equal settings for a bench model, so only `bench` stops it.
+    benched = dataclasses.replace(case, settings={**case.settings, Model.TABPFN: "0" * 12})
+    theirs = dataclasses.replace(source, settings={**source.settings, "tabpfn": "0" * 12})
+    assert asked(reuse_of(theirs, benched, sink), benched, model=Model.TABPFN) is None
     for arm in NEVER_COPIED:
-        assert asked(Reuse(source, PLAIN, data.frame, sink=next(sinks)), case, arm=arm) is None
+        assert asked(reuse_of(source, case, sink), case, arm=arm) is None
     decontaminated = dataclasses.replace(PLAIN, decontaminate=True)
-    assert asked(Reuse(source, decontaminated, data.frame, sink=next(sinks)), case) is None
+    assert asked(reuse_of(source, case, sink, decontaminated), case) is None
     theirs = dataclasses.replace(source, experiment=decontaminated)
-    assert asked(Reuse(theirs, PLAIN, data.frame, sink=next(sinks)), case) is None
+    assert asked(reuse_of(theirs, case, sink), case) is None
+    # A source whose panel lacks a model the reading holds.
+    smaller = dataclasses.replace(
+        source, settings={k: v for k, v in source.settings.items() if k != "hgb"}
+    )
+    assert asked(reuse_of(smaller, case, sink), case) is None
+    # A source whose run lacks the arm, as a family with other arms would.
+    fewer = dataclasses.replace(PLAIN, arms=("none", "tvae"), candidate="tvae")
+    assert asked(reuse_of(dataclasses.replace(source, experiment=fewer), case, sink), case) is None
     assert [m.rsplit(" ", 2)[1:] for m in messages(caplog, "panel computed ")] == [
-        ["model=tabpfn", "differs=model"],
+        ["model=tabpfn", "differs=bench"],
         *([["model=hgb", "differs=arm"]] * len(NEVER_COPIED)),
         ["model=hgb", "differs=decontaminate"],
         ["model=hgb", "differs=decontaminate"],
+        ["model=hgb", "differs=model-absent"],
+        ["model=hgb", "differs=arm"],
     ]
+    assert not sink.exists()
+
+
+def test_a_hits_key_is_its_training_frames_digest_and_the_file_is_written_once(tmp_path, caplog):
+    source, data = plain_source(tmp_path, caplog)
+    case = holdout_of(source, data)
+    sink = tmp_path / "reused.csv"
+    reuse = reuse_of(source, case, sink)
+    assert asked(reuse, case)
+    assert not sink.exists()
+    assert reuse.write() == 1
+    digest = frame_digest(case.training, training_columns(case.frame))
+    assert sink.read_bytes() == f"{REUSED_HEADER}0,smote,hgb,source-panel,{digest}\n".encode()
+    assert stat.S_IMODE(sink.stat().st_mode) == 0o600
+    with pytest.raises(FileExistsError):
+        reuse.write()
+
+
+def canaried(tmp_path: Path, caplog, edit) -> tuple[Reuse, tuple[Score, ...]]:
+    """A `Reuse` of `PLAIN`'s source, its `smote` rows at holdout 0 passed through `edit`, whose
+    regression passed every check but `model`; and the source's own rows, as a fit computes them.
+    """
+    source, data = plain_source(tmp_path, caplog)
+    case = holdout_of(source, data)
+    rows = source.scores[0, "smote"]
+    theirs = dataclasses.replace(source, scores={**source.scores, (0, "smote"): edit(rows)})
+    reuse = reuse_of(theirs, case, tmp_path / "reused.csv")
+    caplog.set_level(logging.INFO)
+    caplog.clear()
+    assert asked(reuse, case, model=Model.LR) is None
+    assert messages(caplog, "panel computed ") == [
+        "panel computed holdout=0 arm=smote model=lr differs=model canary=yes"
+    ]
+    return reuse, rows
+
+
+def test_the_canary_logs_the_rows_it_compares(tmp_path, caplog):
+    reuse, rows = canaried(tmp_path, caplog, lambda rows: rows)
+    reuse.canary("smote", rows)
+    assert messages(caplog, "panel canary ") == [
+        f"panel canary holdout=0 arm=smote rows={len(model_rows(rows, Model.LR))}"
+    ]
+
+
+def less_last_regression_row(rows: tuple[Score, ...]) -> tuple[Score, ...]:
+    """`rows` less their last regression row."""
+    last = model_rows(rows, Model.LR)[-1]
+    return tuple(row for row in rows if row is not last)
+
+
+def rescoped(rows: tuple[Score, ...]) -> tuple[Score, ...]:
+    """`rows` with their first regression row's scope changed."""
+    first = model_rows(rows, Model.LR)[0]
+    other = Scope.FLAGGED if first.scope is Scope.ALL else Scope.ALL
+    return tuple(dataclasses.replace(r, scope=other) if r is first else r for r in rows)
+
+
+CANARIES = {
+    "length": (less_last_regression_row, r"the regression's \S+ differs from"),
+    "scope": (rescoped, r"the regression's \S+ differs from"),
+    "no regression row": (
+        lambda rows: tuple(r for r in rows if r not in model_rows(rows, Model.LR)),
+        r"no regression row to compare, though the source reading of \S+source-panel holds",
+    ),
+}
+
+
+@pytest.mark.parametrize("canary", list(CANARIES))
+def test_the_canary_refuses_a_source_whose_regression_rows_differ(tmp_path, caplog, canary):
+    edit, message = CANARIES[canary]
+    reuse, rows = canaried(tmp_path, caplog, edit)
+    computed = edit(rows) if canary == "no regression row" else rows
+    with pytest.raises(IdentityError, match=rf"holdout 0's smote arm: {message}"):
+        reuse.canary("smote", computed)
+    assert not messages(caplog, "panel canary ")
 
 
 def test_excluded_arms_log_their_check_in_a_reading(tmp_path, caplog):
@@ -333,6 +446,7 @@ def test_excluded_arms_log_their_check_in_a_reading(tmp_path, caplog):
     for arm in NEVER_COPIED:
         for model in FAST_PANEL:
             line = f"panel computed holdout=0 arm={arm} model={model} differs=arm"
+            line += " canary=no" if model is Model.LR else ""
             assert line in caplog.messages
 
 
@@ -386,7 +500,7 @@ def test_a_reused_model_logs_one_reused_line_and_no_fit_line(tmp_path, caplog):
         for arm in COPIED:
             reused = messages(caplog, f"panel reused holdout={seed} arm={arm} model=mlp ")
             assert len(reused) == 1
-            assert re.fullmatch(r".* source=source key=[0-9a-f]{12}", reused[0])
+            assert re.fullmatch(r".* source=source-panel key=[0-9a-f]{12}", reused[0])
             assert not messages(caplog, f"fit holdout={seed} arm={arm} model=mlp ")
     assert messages(caplog, "fit holdout=0 arm=class-weight model=mlp ")
 
@@ -408,7 +522,7 @@ def test_reused_csv_lists_each_copied_row_and_is_write_once(tmp_path, caplog):
     }
     assert set(zip(frame["holdout"], frame["arm"], frame["model"], strict=True)) == copied
     assert len(frame) == len(copied)
-    assert set(frame["source"]) == {"source"}
+    assert set(frame["source"]) == {"source-panel"}
     assert all(re.fullmatch(r"[0-9a-f]{64}", key) for key in frame["key"])
     caplog.clear()
     assert read(tmp_path, folder, store, flags=flags(panel, source_store, sink)) == (2, "")

@@ -13,7 +13,7 @@ from bko.evaluate.data import Dataset, load
 from bko.evaluate.errors import IdentityError
 from bko.evaluate.named_run import NamedRun
 from bko.evaluate.named_runs import DEFAULT_RUN
-from bko.evaluate.reuse import opened
+from bko.evaluate.reuse_source import opened
 from tests.test_evaluate_panel import FAST_PANEL
 from tests.test_evaluate_reuse import (
     ARMS,
@@ -47,11 +47,15 @@ def replaced(pattern: str, value: str):
 
 
 REFUSALS = {
-    "no done line": ("scores.log", dropped("panel done "), r"does not end panel done holdouts=2"),
+    "no done line": (
+        "scores.log",
+        dropped("panel done "),
+        r"does not end panel done holdouts=2; its last message is 'scores rows=",
+    ),
     "done short": (
         "scores.log",
         replaced(r"panel done holdouts=(\d+)", "1"),
-        r"does not end panel done holdouts=2",
+        r"does not end panel done holdouts=2; its last message is 'panel done holdouts=1'",
     ),
     "no reading line": ("scores.log", dropped("panel reading "), r"0 distinct panel reading"),
     "dirty tree": (
@@ -74,6 +78,50 @@ REFUSALS = {
         lambda text: text.replace("\n", "\r\n", 1),
         r"scores\.csv's sha256 is not \S+ scores line's \w+",
     ),
+    "no experiment line": ("scores.log", dropped("experiment run="), r"0 distinct experiment"),
+    "no versions line": ("scores.log", dropped("versions "), r"versions lines read dirty=\[\]"),
+    "no panel rows line": ("scores.log", dropped("panel rows="), r"0 distinct panel rows"),
+    "no shared folder line": (
+        "scores.log",
+        dropped("shared folder="),
+        r"0 distinct shared folder role=folder",
+    ),
+    "no scores line": ("scores.log", dropped("scores rows="), r"0 distinct scores lines"),
+    "two reading lines": (
+        "scores.log",
+        lambda text: re.sub(
+            r"^(.*: panel reading .*settings=)(\S+)$",
+            lambda m: f"{m[0]}\n{m[1]}lr:{'0' * 12}",
+            text,
+            flags=re.MULTILINE,
+        ),
+        r"2 distinct panel reading lines, not 1 \(pattern ",
+    ),
+    "malformed settings": (
+        "scores.log",
+        replaced(r"panel reading .* settings=(\S+)", "lr:zz"),
+        r"holds the settings item 'lr:zz', not <model>:<12 hex digits> or <model>:unstable",
+    ),
+    "versions not JSON": (
+        "scores.log",
+        replaced(r"versions commit=\S+ dirty=false (.*)", "{"),
+        r"versions line holds '\{', not JSON",
+    ),
+    "conflicting split lines": (
+        "scores.log",
+        lambda text: re.sub(
+            r"^(.*: split seed=0 .*)$", r"\1\n\1 extra", text, count=1, flags=re.MULTILINE
+        ),
+        r"logs two different lines for 0",
+    ),
+    **{
+        f"folder named {name!r}": (
+            "scores.log",
+            replaced(r"shared folder=(.+) role=folder", name),
+            r"whose name is not a folder directly under",
+        )
+        for name in ("..", "/", ".", "/elsewhere/..")
+    },
 }
 
 

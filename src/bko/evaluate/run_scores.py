@@ -33,7 +33,7 @@ from bko.evaluate.experiment import PRIOR_SHIFT_ARM
 from bko.evaluate.fidelity import MEASURES, fidelity
 from bko.evaluate.fit_memo import Fit, FitMemo, showing
 from bko.evaluate.privacy import distances
-from bko.evaluate.reuse import Reuse, settings_of
+from bko.evaluate.reuse import Reuse
 from bko.evaluate.scores import Measure, Scope, Score, Source, suffixed
 from bko.evaluate.shift import out_of_fold, shifted
 from bko.evaluate.utility import undefined, utility
@@ -141,9 +141,7 @@ def _arm_scores(  # ruff: ignore[too-many-arguments]  (the share error beside th
         else None
     )
     for model in ordered:
-        if reuse is not None and _copied(
-            reuse, scores, name, model, models[model], frame, training
-        ):
+        if reuse is not None and _copied(reuse, scores, name, model, training):
             continue
         fitted = _fitted(
             seed, name, training, clean, factory=models[model], frame=frame, model=model, memo=memo
@@ -183,16 +181,10 @@ def _arm_scores(  # ruff: ignore[too-many-arguments]  (the share error beside th
 
 
 def _copied(
-    reuse: Reuse,
-    scores: list[Score],
-    arm: str,
-    model: Model,
-    factory: Factory,
-    frame: FrameSpec,
-    training: pd.DataFrame,
+    reuse: Reuse, scores: list[Score], arm: str, model: Model, training: pd.DataFrame
 ) -> bool:
     """Whether `reuse` copies `arm`'s rows under `model`, which then join `scores`."""
-    copied = reuse.rows(arm, model, training=training, settings=settings_of(model, factory, frame))
+    copied = reuse.rows(arm, model, training=training)
     if copied is not None:
         scores += copied
     return copied is not None
