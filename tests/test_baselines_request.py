@@ -5,6 +5,7 @@ from __future__ import annotations
 import dataclasses
 import importlib
 import inspect
+import pickle  # ruff: ignore[suspicious-pickle-import]
 import pkgutil
 from collections.abc import Callable
 from types import MappingProxyType
@@ -150,6 +151,17 @@ def _frame_functions() -> list[tuple[str, Callable[..., object]]]:
             ):
                 found.append((f"{info.name}.{name}", function))
     return found
+
+
+def test_request_round_trips_pickle():
+    grid = Strata.CELL.grid(axes=UCI_FRAME.cell_axes)
+    request = Request(quota={grid[3]: 2, grid[1]: 5}, seed=7, frame=UCI_FRAME)
+    copy = pickle.loads(pickle.dumps(request))  # ruff: ignore[suspicious-pickle-usage]
+    assert isinstance(copy.quota, MappingProxyType)
+    assert list(copy.quota.items()) == list(request.quota.items())
+    assert (copy.strata, copy.seed) == (request.strata, request.seed)
+    assert copy.frame.name == UCI_FRAME.name
+    assert copy.frame.cell_axes == UCI_FRAME.cell_axes
 
 
 def test_the_scan_finds_the_known_frame_functions():

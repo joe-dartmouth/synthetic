@@ -140,6 +140,18 @@ class Request:
         """The rows the request adds in all."""
         return sum(self.quota.values())
 
+    def __reduce__(self) -> tuple[object, tuple[object, ...]]:
+        """Pickle as its fields, the quota a plain dict, to cross processes.
+
+        The copy is rebuilt through the constructor, so it is checked and frozen again.
+        """
+        return (_request, (dict(self.quota), self.strata, self.seed, self.frame))
+
+
+def _request(quota: dict[Stratum, int], strata: Strata, seed: int, frame: FrameSpec) -> Request:
+    """The `Request` `Request.__reduce__` pickled."""
+    return Request(quota=quota, strata=strata, seed=seed, frame=frame)
+
 
 def _is_int(value: object) -> bool:
     return isinstance(value, int) and not isinstance(value, bool)

@@ -22,13 +22,12 @@ import math
 import time
 from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
-from functools import partial
 from types import MappingProxyType
 from typing import Final
 
 import pandas as pd
 
-from bko.baselines.methods import METHODS, Runner, augment
+from bko.baselines.methods import METHODS, Runner
 from bko.baselines.records import Baseline, number, unit_weights
 from bko.baselines.request import Method, Request
 from bko.datasets.frames import FrameSpec, require_person
@@ -47,6 +46,7 @@ from bko.evaluate.experiment import (
     replica_request,
 )
 from bko.evaluate.filling import Filled, Logged, fill_arm, log_arm
+from bko.evaluate.parallel_attempts import MethodArm
 from bko.evaluate.prepare import (
     Prepared,
     fingerprint,
@@ -80,18 +80,8 @@ logger = logging.getLogger(__name__)
 
 
 def method_arms(methods: Mapping[Method, Runner] = METHODS) -> dict[str, Runner]:
-    """Every method in `methods` as an arm.
-
-    A control gets an empty request of the request's frame, as `augment` needs.
-    """
-    return {method.value: partial(_method_arm, method, methods) for method in methods}
-
-
-def _method_arm(
-    method: Method, methods: Mapping[Method, Runner], train: pd.DataFrame, request: Request
-) -> Baseline:
-    asked = request if method.adds_rows else Request(frame=request.frame)
-    return augment(train, method, asked, methods=methods)
+    """Every method in `methods` as an arm (`bko.evaluate.parallel_attempts.MethodArm`)."""
+    return {method.value: MethodArm(method, methods) for method in methods}
 
 
 ARMS: Final[Mapping[str, Runner]] = MappingProxyType(
