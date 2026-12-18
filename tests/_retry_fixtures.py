@@ -43,7 +43,7 @@ WARNINGS: Final = {"warn": ("scripted",), "warnboth": ("scripted", "other")}
 """The warnings a step's leading token has its attempt issue, in order."""
 
 
-def _warn(text: str) -> None:
+def warn(text: str) -> None:
     """Issue `text` as a `UserWarning` from this one line, in whichever process calls it."""
     warnings.warn(text, UserWarning, stacklevel=1)
 
@@ -104,13 +104,16 @@ class Scripted:
         (folder / f"pid-{attempt}").write_text(str(os.getpid()), encoding="utf-8")
         *flags, action = self.script[attempt - 1].split(":")
         texts = WARNINGS.get(flags[0], ()) if flags else ()
+        if misplaced := WARNINGS.keys() & flags[1:]:
+            msg = f"{sorted(misplaced)} must lead its step"
+            raise AssertionError(msg)
         try:
             for flag in flags[1:] if texts else flags:
                 waited = f"done-{flag.removeprefix('wait')}" if flag.startswith("wait") else flag
                 _wait_for(folder / waited)
             logger.info("attempt %d %s", attempt, action)
             for text in texts:
-                _warn(text)
+                warn(text)
             return self._act(action, train, request, attempt)
         finally:
             (folder / f"done-{attempt}").write_text("done", encoding="utf-8")

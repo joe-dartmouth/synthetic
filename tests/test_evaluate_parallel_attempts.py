@@ -10,8 +10,7 @@ import os
 import pickle  # ruff: ignore[suspicious-pickle-import]
 import re
 import time
-import warnings
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from types import SimpleNamespace
 from typing import NoReturn, cast
@@ -50,8 +49,7 @@ from tests._baselines_fixtures import cell_list
 from tests._evaluate_fixtures import FAST_ARMS, FAST_METHODS, FLAGGED, GRADED, SMALL
 from tests._log_masks import masked
 from tests._pool_fixtures import guarded
-from tests._retry_fixtures import Pickled, RefuseHere, Scripted, _warn
-from tests.test_evaluate_fit_memo import _default_filters
+from tests._retry_fixtures import Pickled, RefuseHere, Scripted, warn
 from tests.test_evaluate_run import shorting
 
 
@@ -372,18 +370,6 @@ def test_kept_fill_and_lines_equal_sequential(pattern, requested, tmp_path, capl
         assert kept == 2
 
 
-@pytest.fixture
-def warnings_logged() -> Iterator[None]:
-    """Python's default filters, with each shown warning logged as `bko.core.logs` sets it up."""
-    with warnings.catch_warnings():
-        _default_filters()
-        logging.captureWarnings(True)
-        try:
-            yield
-        finally:
-            logging.captureWarnings(False)
-
-
 WARNED = {
     "repeated-within-a-fill": ((("warn:refuse", "warn:refuse", "warn:fill"), ["scripted"]),),
     "two-messages-in-one-attempt": (
@@ -412,7 +398,7 @@ WARNING_TEXT = re.compile(r"UserWarning: (\w+)\n")
 """A logged warning's text."""
 
 
-@pytest.mark.usefixtures("warnings_logged")
+@pytest.mark.usefixtures("logged_warnings")
 @pytest.mark.parametrize("requested", [2, 3])
 @pytest.mark.parametrize("case", list(WARNED))
 def test_warning_lines_equal_sequential_within_and_across_fills(case, requested, tmp_path, caplog):
@@ -428,15 +414,15 @@ def test_warning_lines_equal_sequential_within_and_across_fills(case, requested,
         assert masked(parallel_lines) == masked(lines)
 
 
-@pytest.mark.usefixtures("warnings_logged")
+@pytest.mark.usefixtures("logged_warnings")
 def test_a_session_shows_a_warning_an_earlier_session_showed(caplog):
     """Nothing between the sessions clears a registry, so only the session's own start can."""
     shown = []
     for _ in range(2):
         caplog.clear()
         with _warnings_session():
-            _warn("scripted")
-            _warn("scripted")
+            warn("scripted")
+            warn("scripted")
         shown.append([text for r in caplog.records for text in WARNING_TEXT.findall(r.message)])
     assert shown == [["scripted"], ["scripted"]]
 
