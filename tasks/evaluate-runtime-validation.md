@@ -30,7 +30,10 @@ a GB10 one.
 
 **This project's Mac.**
 
-- None yet.
+- Pattern cache: run `trace` on one recorded `bko-direct` holdout and compare the `arm` line's
+  sha256 with the recorded one, for `tableshift-id` (`runs/p1-1`, `p1-id`) and `tableshift-ood`
+  (`runs/p1-2`, `p1-ood`) once the TableShift archive is under `data/`, and for `crc-ma`,
+  `crc-tx` and `crc-national` once a run of each is recorded.
 
 **Linux GB10 machine.**
 
