@@ -4,21 +4,24 @@ from __future__ import annotations
 
 import logging
 import time
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
 
-from bko.evaluate.queue_runner import OVERCOMMIT, RAMP_SECONDS, admitted, run
+from bko.evaluate.queue_admission import OVERCOMMIT, RAMP_SECONDS, admitted
+from bko.evaluate.queue_runner import run
 from tests._queue_fixtures import (
-    GUARD,
     REQUESTS,
+    Started,
     bounded,
     fifo,
     job,
     job_state,
     machine,
+    reap,
     release,
-    started,
+    running_pid,
     state,
     until,
 )
@@ -27,6 +30,16 @@ from tests._queue_fixtures import (
 NOW = 10_000.0
 OLD = NOW - RAMP_SECONDS - 1
 """A start the load average has caught up with."""
+
+
+@pytest.fixture
+def reaped(tmp_path: Path) -> Iterator[None]:
+    """Kill what a test's runners and jobs left, pass or fail."""
+    yield
+    reap(tmp_path)
+
+
+pytestmark = pytest.mark.usefixtures("reaped")
 
 
 def _admitted(
@@ -43,7 +56,7 @@ def _admitted(
     )
 
 
-def test_a_job_that_fits_by_weight_or_alone_is_admitted_as_declared() -> None:
+def test_declared_admission_takes_a_job_that_fits_by_weight_or_runs_alone_and_no_other() -> None:
     assert _admitted(2, [(2, NOW)], load=99.0) == "declared"
     assert _admitted(9, [], load=99.0) == "declared"
     assert _admitted(9, [(1, OLD)], load=0.0) is None
@@ -56,6 +69,11 @@ def test_a_job_that_does_not_fit_by_weight_starts_when_the_load_shows_room() -> 
 def test_measurement_does_not_admit_while_recent_starts_fill_the_budget() -> None:
     assert _admitted(1, [(4, NOW - 10)], load=0.0) is None
     assert _admitted(1, [(2, OLD), (2, NOW - 10)], load=1.5) is None
+
+
+def test_a_start_exactly_the_ramp_ago_no_longer_counts_as_recent() -> None:
+    assert _admitted(1, [(4, NOW - RAMP_SECONDS)], load=0.0) == "measured"
+    assert _admitted(1, [(4, NOW - RAMP_SECONDS + 1)], load=0.0) is None
 
 
 def test_measurement_does_not_admit_when_the_load_is_high() -> None:
@@ -90,21 +108,24 @@ def test_the_runner_admits_by_measurement_once_the_recent_start_ages(
     ]
     offset = [0.0]
     fake = machine(clock=lambda: time.monotonic() + offset[0], load=lambda: 0.0)
-    thread, result = started(
+    runner = Started(
         lambda: run(
             "t", REQUESTS, cpus=4, gpus=0, runs_dir=runs, planner=lambda _c: jobs, machine=fake
         )
     )
     until(ready.exists, "the heavy job to start")
+    running_pid(runs, "heavy")
     assert job_state(runs, "light") == "queued"
     offset[0] = RAMP_SECONDS + 1.0
     until(lambda: job_state(runs, "light") == "complete", "the light job to be admitted")
     assert job_state(runs, "heavy") == "running"
     release(gate)
-    thread.join(GUARD)
-    assert result == [0]
-    [line] = [message for message in caplog.messages if message.startswith("queue job=light")][:1]
-    assert " admitted=measured load=0.0 " in line
+    assert runner.result() == 0
+    lines = [message for message in caplog.messages if message.startswith("queue job=light")]
+    assert lines[0] == "queue job=light waiting busy=4 load=0.0 free_gpus=0 cpu=1 gpu=0"
+    assert sum(" waiting " in line for line in lines) == 1
+    [started] = [line for line in lines if " state=running " in line]
+    assert " admitted=measured load=0.0 " in started
 
 
 def test_two_gpu_jobs_with_one_slot_never_overlap(tmp_path: Path) -> None:
@@ -129,7 +150,7 @@ def test_two_gpu_jobs_with_one_slot_never_overlap(tmp_path: Path) -> None:
         for name in gates
     ]
     fake = machine()
-    thread, result = started(
+    runner = Started(
         lambda: run(
             "t", REQUESTS, cpus=8, gpus=1, runs_dir=runs, planner=lambda _c: jobs, machine=fake
         )
@@ -137,12 +158,13 @@ def test_two_gpu_jobs_with_one_slot_never_overlap(tmp_path: Path) -> None:
     until(
         lambda: any((tmp_path / f"{name}.ready").exists() for name in gates), "a GPU job to start"
     )
+    [first] = [name for name in gates if (tmp_path / f"{name}.ready").exists()]
+    running_pid(runs, first)
     running = [name for name, record in state(runs).jobs.items() if record.state == "running"]
-    assert len(running) == 1
+    assert running == [first]
     for gate in gates.values():
         release(gate)
-    thread.join(GUARD)
-    assert result == [0]
+    assert runner.result() == 0
     spans = []
     for name in gates:
         lines = (tmp_path / f"{name}.interval").read_text(encoding="utf-8").split()
