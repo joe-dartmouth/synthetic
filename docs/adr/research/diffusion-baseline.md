@@ -37,6 +37,26 @@ At 20000 steps a fit on the whole split took 435.9 seconds and one draw of 10,00
 19 of its 1,269 training rows (derived from E6's removal of 1,250) and rows are kept only by their
 own values, so one fill is 100 draws: a projection, not a measurement, of about 2,742 seconds per holdout and fraction.
 
+TabDDPM's speed under torch settings is part of the speed study ADR
+[`research/baseline-augmentation-design`](baseline-augmentation-design.md)'s Context records
+(2026-12-18, commit `9badbe09a`, same machine and torch), on the same training set and gap
+request, at 500 steps with draws capped at 20,000 rows. Seconds are fit plus draw, with seconds
+per core used in parentheses above one thread; rows are compared as that Context says. MPS was
+not measured: the runner pins the CPU device, so running there is a code change.
+
+| Setting | Seconds | Rows |
+|---|---|---|
+| CPU, 1 torch thread, run twice | 56.1 and 56.2, of which draws 45.1 | repeat |
+| Drawing under `torch.inference_mode()`, two seeds | 55.7 and 55.4 | equal |
+| `torch.set_flush_denormal(True)` | 55.3 | equal |
+| 1 inter-op thread | 55.5 | equal |
+| `VECLIB_MAXIMUM_THREADS` and `OMP_NUM_THREADS` 6, or unset | 56.0 and 56.0 | equal |
+| 2 torch threads | 44.1 (88.2) | equal |
+| 6 torch threads | 36.6 (219.6) | differ |
+
+A profile on 2026-12-17 at commit `cf26f5c2f`, same machine, put the repository's own code at
+1.1% of a TabDDPM fit and draw.
+
 ## Decision Drivers
 
 * **Must add no dependency**, and run on the locked torch.
@@ -111,11 +131,11 @@ are used on every frame.
 | A tuned configuration per dataset | The authors tune per dataset with Optuna; a search here would be a tuning of ours, run against our own results | 2026-11-22 |
 | Drawing labels at the quota's shares | Not how the authors sample; rows are kept by their own values, as every generator here keeps them | 2026-11-22 |
 | Early stopping on validation loss | A fit's length would move with its seed and data; the steps are fixed once instead | 2026-11-22 |
-| Training on MPS | The baselines run on the CPU at one thread so a seed gives equal rows | 2026-11-22 |
-| More torch threads per fit | Faster per fit but less work per core, and it changes the logged `torch_threads` and, at more threads, the rows | 2026-12-18 |
-| The MPS device | Slower at this model size, its rows differ from the CPU's, and the model would need code changes to run there | 2026-12-18 |
-| Drawing under `torch.inference_mode()` | Equal rows and no measurable gain | 2026-12-18 |
 | TabSyn | A latent-diffusion successor with its own VAE; the IDEAS entry keeps it | 2026-11-22 |
+| Training on MPS | The baselines run on the CPU at one thread so a seed gives equal rows; the runner pins the CPU device, so running there is a code change (Context), and MPS was slower than the CPU for CTGAN and TVAE (ADR `research/baseline-augmentation-design`) | 2026-12-18 |
+| More torch threads per fit | Faster per fit but more seconds per core used, and the drawn rows change at some thread counts (Context); a thread change also changes the `torch_threads` param on the `arm` line | 2026-12-18 |
+| Drawing under `torch.inference_mode()` | Equal rows and no measurable gain (Context) | 2026-12-18 |
+| Speeding up the repository's own code around the fit | The planning profile found it a small share of an attempt (Context) | 2026-12-18 |
 
 ## Enforcement
 
@@ -127,8 +147,8 @@ are used on every frame.
 
 The 1% rule over the same grid picks another step count when rerun under the locked torch on the
 same split; or synthcity resolves on the project's Python, so the published implementation can
-replace this one; or the speed study, rerun on a machine that fits these arms, shows a
-row-preserving setting at least 10 % faster, or a device at least 1.5 times faster per core used.
+replace this one; or a rerun of the speed study meets the condition for the torch arms in ADR
+`research/baseline-augmentation-design`'s Reversal Conditions.
 
 ## Related
 

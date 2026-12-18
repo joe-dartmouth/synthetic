@@ -6,6 +6,5 @@ Each method reads the training split `bko.datasets` computes and fills exactly t
 it is asked for, so methods given one request meet equal row counts stratum by stratum; the controls
 add no rows. The methods, their parameters and the output contract are in ADR [`research/baseline-augmentation-design`](../../../docs/adr/research/baseline-augmentation-design.md); the command is in [`docs/DEVELOPMENT.md`](../../../docs/DEVELOPMENT.md#baselines).
 
-- **Torch speed:** CTGAN, TVAE and TabDDPM fit and draw on the CPU at one torch thread. That setting fixes a seed's rows and is the most core-efficient one measured, so their wall time falls by running fits together, not by torch threads, the MPS device or `torch.inference_mode()` (ADRs [`research/baseline-augmentation-design`](../../../docs/adr/research/baseline-augmentation-design.md) and [`research/diffusion-baseline`](../../../docs/adr/research/diffusion-baseline.md) hold the rejected levers).
 - **Dependencies:** The `synth` extra (`pyproject.toml`), and `bko.ontology`'s frames and mapping rows, which CuTS's spec and constraints read; the bench arms also need their own `bench/<tool>/.venv` (`make <tool>-env`).
 - **Status:** built.

@@ -50,8 +50,6 @@ a GB10 one.
 - Bayesian network end to end: rerun `score` on one free recorded `e12-thin` slice at the
   speedup PR's merge parent and at `main` into fresh folders, and compare `scores.csv`,
   `fills.jsonl` and the masked logs by sha256 and `python -m tests._log_masks`.
-- Torch arm cost: score one free `e12-thin` slice alone and under the queue, and record each
-  torch arm's `fit ... seconds=` in both.
 
 **Linux GB10 machine.**
 
@@ -66,9 +64,6 @@ a GB10 one.
 - Bayesian network oracle: run `bayes_net` on the frames the Mac item names, at seeds 0, 1 and
   2, on the GB10 machine, against the pre-change commit there (the frozen oracle,
   `tests/_bayes_net_oracle.py`), and compare the learned edges and the drawn rows by sha256.
-- Torch speed study: run the study script there, with the CUDA device in place of MPS, before
-  that machine's in-lock torch fits are scheduled, and compare against the Reversal Conditions of
-  ADRs `research/baseline-augmentation-design` and `research/diffusion-baseline`.
 
 Each later runtime unit appends its items to these lists in its own PR.
 
