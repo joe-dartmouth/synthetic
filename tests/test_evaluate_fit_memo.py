@@ -8,7 +8,7 @@ import math
 import re
 import warnings
 from collections.abc import Callable, Iterator, Mapping
-from typing import Any, Final
+from typing import Any, ClassVar, Final, Self
 
 import numpy as np
 import pandas as pd
@@ -19,14 +19,16 @@ from sklearn.neural_network import MLPClassifier
 from sklearn.pipeline import Pipeline
 
 from bko.baselines.methods import Runner
+from bko.core.child import THREADS
 from bko.datasets.frames import SAMPLE_WEIGHT, FrameSpec
 from bko.datasets.split import split
 from bko.datasets.uci import UCI_FRAME
 from bko.evaluate import run as run_module
-from bko.evaluate.classifier import PANEL, Model, build, build_mlp
+from bko.evaluate import run_scores as run_scores_module
+from bko.evaluate.classifier import BENCH_MODELS, PANEL, Factory, Model, build, build_mlp
 from bko.evaluate.errors import EvaluationError
 from bko.evaluate.experiment import PRIOR_SHIFT_ARM, Experiment
-from bko.evaluate.fit_memo import FitMemo, frame_digest, settings_digest
+from bko.evaluate.fit_memo import Fit, FitMemo, _sha, frame_digest, settings_digest
 from bko.evaluate.run import score_holdout
 from bko.evaluate.run_scores import _arm_scores, _fitted
 from bko.evaluate.scores import Score, render
@@ -73,10 +75,12 @@ def _scored(
     arms: Mapping[str, Runner],
     *,
     memo: bool,
+    factory: Factory | None = None,
 ) -> tuple[str, int]:
-    """`score_holdout`'s rendered scores at holdout 0 under a `Spy` regression, and its fits.
+    """`score_holdout`'s rendered scores at holdout 0, and how many fits a `Spy` regression made.
 
-    Without `memo`, each arm is scored with no memo, as `_arm_scores` scores one by default.
+    Without `memo`, each arm is scored with no memo, as `_arm_scores` scores one by default. Given
+    `factory`, the regression is `factory`'s and the count is 0.
     """
     spy = Spy()
     with monkeypatch.context() as patched:
@@ -86,7 +90,7 @@ def _scored(
             PARTS,
             experiment,
             arms,
-            models={Model.LR: spy},
+            models={Model.LR: spy if factory is None else factory},
             frame=UCI_FRAME,
             rows=(),
             source_name="",
@@ -130,29 +134,107 @@ def _reweighted() -> pd.DataFrame:
     return TRAINING.assign(**{SAMPLE_WEIGHT: weights})
 
 
-DIFFERENCES: Final = {
-    "row order": lambda: _key(TRAINING.iloc[::-1]),
-    "weights alone": lambda: _key(_reweighted()),
-    "seed": lambda: _key(seed=1),
-    "settings": lambda: _key(factory=Tuned(0.5)),
-    "dtype": lambda: _key(TRAINING.astype({"age": "float64"})),
-    "test rows": lambda: _key(test=TEST.iloc[:-1]),
+def _relabelled(frame: pd.DataFrame) -> pd.DataFrame:
+    labels = frame[UCI_FRAME.label].to_numpy().copy()
+    labels[0] = 1 - labels[0]
+    return frame.assign(**{UCI_FRAME.label: labels})
+
+
+def _regression(frame: FrameSpec) -> Pipeline:
+    return build(frame)
+
+
+def _same_regression(frame: FrameSpec) -> Pipeline:
+    return build(frame)
+
+
+IN_MEMO: Final[Mapping[str, tuple[pd.DataFrame, Model, Factory]]] = {
+    "row order": (TRAINING.iloc[::-1], Model.LR, BASE),
+    "weights alone": (_reweighted(), Model.LR, BASE),
+    "labels alone": (_relabelled(TRAINING), Model.LR, BASE),
+    "dtype": (TRAINING.astype({"age": "float64"}), Model.LR, BASE),
+    "settings": (TRAINING, Model.LR, Tuned(0.5)),
+    "model value": (TRAINING, Model.HGB, BASE),
 }
+"""Inputs that differ from `TRAINING`, `Model.LR` and `BASE` in one part, over one memo's rows."""
 
 
-@pytest.mark.parametrize("difference", list(DIFFERENCES))
-def test_a_difference_refits(difference):
+class Counted:
+    """A fit that counts its calls and gives zeros over `TEST`."""
+
+    def __init__(self) -> None:
+        self.calls = 0
+
+    def __call__(self) -> Fit:
+        self.calls += 1
+        return Fit(np.zeros(len(TEST)), TEST.index, None, (), 0)
+
+
+@pytest.mark.parametrize("difference", list(IN_MEMO))
+def test_a_difference_in_one_memo_refits(difference):
     assert TRAINING["age"].dtype != np.float64
-    assert _key(TRAINING.copy()) == _key()
-    assert DIFFERENCES[difference]() != _key()
+    memo = FitMemo(TEST, UCI_FRAME, 0)
+    fit = Counted()
+    base = memo.key(TRAINING, Model.LR, BASE)
+    assert memo.key(TRAINING.copy(), Model.LR, BASE) == base
+    memo.fitted(base, "a", fit)
+    other = memo.key(*IN_MEMO[difference])
+    assert other != base
+    memo.fitted(other, "b", fit)
+    assert (fit.calls, memo.fits, memo.hits) == (2, 2, 0)
+
+
+def test_two_factories_with_equal_settings_refit():
+    memo = FitMemo(TEST, UCI_FRAME, 0)
+    left = settings_digest(Model.LR, _regression, UCI_FRAME)
+    right = settings_digest(Model.LR, _same_regression, UCI_FRAME)
+    assert left != right
+    assert left[1] is None
+    assert memo.key(TRAINING, Model.LR, _regression) != memo.key(
+        TRAINING, Model.LR, _same_regression
+    )
+
+
+ACROSS: Final = {
+    "seed": lambda: _key(seed=1),
+    "test rows": lambda: _key(test=TEST.iloc[:-1]),
+    "a test feature": lambda: _key(test=TEST.assign(age=TEST["age"] + 1)),
+}
+"""Inputs that differ in what a memo holds: two memos' keys, since no holdout shares one."""
+
+
+@pytest.mark.parametrize("difference", list(ACROSS))
+def test_a_difference_across_memos_keys_apart(difference):
+    assert ACROSS[difference]() != _key()
+
+
+def test_the_key_reads_only_the_test_rows_features():
+    assert UCI_FRAME.label not in UCI_FRAME.features
+    assert _key(test=_relabelled(TEST)) == _key()
+
+
+def test_the_thread_pin_is_in_the_key(monkeypatch):
+    name = min(THREADS)
+    monkeypatch.delenv(name, raising=False)
+    unset = _key()
+    monkeypatch.setenv(name, "1")
+    one = _key()
+    monkeypatch.setenv(name, "4")
+    assert len({unset, one, _key()}) == 3
+
+
+def test_each_part_is_hashed_after_its_length():
+    assert _sha([b"ab", b"c"]) != _sha([b"a", b"bc"])
 
 
 class Noisy(MLPClassifier):
     """A perceptron that warns on every fit and prediction and counts its fits."""
 
-    fits = 0
+    fits: ClassVar[int] = 0
 
-    def fit(self, features, labels, sample_weight=None):
+    def fit(
+        self, features: pd.DataFrame, labels: pd.Series, sample_weight: np.ndarray | None = None
+    ) -> Self:
         type(self).fits += 1
         warnings.warn("noisy fit", UserWarning, stacklevel=1)
         return super().fit(features, labels, sample_weight=sample_weight)
@@ -446,20 +528,20 @@ def test_returned_probabilities_are_read_only():
         assert series.index.equals(TEST.index)
         with pytest.raises(ValueError, match="read-only"):
             series.to_numpy()[0] = 0.5
-    assert made[0] is not made[1]
-    pd.testing.assert_series_equal(made[0], made[1])
+    made[1].name = "renamed"
+    assert made[0].name == "probability"
+    pd.testing.assert_series_equal(made[0], made[1].rename("probability"))
     alone = _fitted(0, "a", TRAINING, TEST, factory=build, frame=UCI_FRAME, model=Model.LR)
     pd.testing.assert_series_equal(made[0], alone)
 
 
-def test_bench_models_are_not_memoized(caplog):
+@pytest.mark.parametrize("model", list(BENCH_MODELS))
+def test_bench_models_are_not_memoized(model, caplog):
     memo = FitMemo(TEST, UCI_FRAME, 0)
     spy = Spy()
     with caplog.at_level(logging.INFO):
         for arm in ("a", "b"):
-            _fitted(
-                0, arm, TRAINING, TEST, factory=spy, frame=UCI_FRAME, model=Model.TABPFN, memo=memo
-            )
+            _fitted(0, arm, TRAINING, TEST, factory=spy, frame=UCI_FRAME, model=model, memo=memo)
     assert _fits(spy) == 2
     assert not [m for m in caplog.messages if m.startswith("fit memo ")]
 
@@ -467,7 +549,9 @@ def test_bench_models_are_not_memoized(caplog):
 def test_prior_shift_shares_the_base_fit_but_not_its_out_of_fold_fits(monkeypatch, caplog):
     with caplog.at_level(logging.INFO):
         shared, fits = _scored(monkeypatch, SHIFT, SHIFT_ARMS, memo=True)
-    (folds,) = {int(m.split(" folds=")[1]) for m in caplog.messages if m.startswith("shift ")}
+    (folds,) = {
+        int(m.split(" folds=")[1]) for m in caplog.messages if m.startswith("shift holdout=0 ")
+    }
     alone, alone_fits = _scored(monkeypatch, SHIFT, SHIFT_ARMS, memo=False)
     assert folds > 1
     assert (fits, alone_fits) == (1 + folds, 2 + folds)
@@ -490,6 +574,56 @@ FRAMES: Final = {
     "categories differ": (
         pd.DataFrame({"x": pd.Categorical(["a"], categories=["a", "b"])}),
         pd.DataFrame({"x": pd.Categorical(["a"], categories=["a"])}),
+        False,
+    ),
+    "ordered differs": (
+        pd.DataFrame({"x": pd.Categorical(["a"], categories=["a", "b"], ordered=True)}),
+        pd.DataFrame({"x": pd.Categorical(["a"], categories=["a", "b"])}),
+        False,
+    ),
+    "codes differ": (
+        pd.DataFrame({"x": pd.Categorical(["a", "b"], categories=["a", "b"])}),
+        pd.DataFrame({"x": pd.Categorical(["b", "a"], categories=["a", "b"])}),
+        False,
+    ),
+    "bool against int differ": (
+        pd.DataFrame({"x": [True, False]}),
+        pd.DataFrame({"x": [1, 0]}),
+        False,
+    ),
+    "int32 against int64 differ": (
+        pd.DataFrame({"x": np.array([1, 2], dtype=np.int32)}),
+        pd.DataFrame({"x": np.array([1, 2], dtype=np.int64)}),
+        False,
+    ),
+    "float32 against float64 differ": (
+        pd.DataFrame({"x": np.array([1.5], dtype=np.float32)}),
+        pd.DataFrame({"x": np.array([1.5], dtype=np.float64)}),
+        False,
+    ),
+    "-0.0 against 0.0 differ": (
+        pd.DataFrame({"x": [-0.0]}),
+        pd.DataFrame({"x": [0.0]}),
+        False,
+    ),
+    "pd.NA against None differ": (
+        pd.DataFrame({"x": pd.Series([pd.NA, "a"], dtype=object)}),
+        pd.DataFrame({"x": pd.Series([None, "a"], dtype=object)}),
+        False,
+    ),
+    "datetime copy equal": (
+        pd.DataFrame({"x": pd.to_datetime(["2026-01-01", "2026-01-02"])}),
+        pd.DataFrame({"x": pd.to_datetime(["2026-01-01", "2026-01-02"])}),
+        True,
+    ),
+    "datetime differs": (
+        pd.DataFrame({"x": pd.to_datetime(["2026-01-01", "2026-01-02"])}),
+        pd.DataFrame({"x": pd.to_datetime(["2026-01-01", "2026-01-03"])}),
+        False,
+    ),
+    "string dtype against object differ": (
+        pd.DataFrame({"x": pd.Series(["a", "b"], dtype="string")}),
+        pd.DataFrame({"x": pd.Series(["a", "b"], dtype=object)}),
         False,
     ),
 }
@@ -519,3 +653,65 @@ def test_every_panel_model_s_settings_digest_stably(model, frame):
     first, unstable = settings_digest(model, PANEL[model], frame)
     assert unstable is None
     assert settings_digest(model, PANEL[model], frame) == (first, None)
+
+
+def test_a_renamed_column_digests_apart():
+    values = [1, 2]
+    assert frame_digest(pd.DataFrame({"x": values}), ["x"]) != frame_digest(
+        pd.DataFrame({"y": values}), ["y"]
+    )
+
+
+def test_arms_with_different_added_rows_fit_twice(monkeypatch, caplog):
+    arms = {"none": FAST_ARMS["none"], "smote": FAST_ARMS["smote"]}
+    with caplog.at_level(logging.INFO):
+        _, fits = _scored(monkeypatch, TWINS, arms, memo=True)
+    assert fits == 2
+    assert "fit memo holdout=0 fits=2 hits=0" in caplog.messages
+
+
+def test_the_real_regression_scores_the_same_with_the_memo(monkeypatch, caplog):
+    with caplog.at_level(logging.INFO):
+        shared, _ = _scored(monkeypatch, TWINS, TWIN_ARMS, memo=True, factory=build)
+    alone, _ = _scored(monkeypatch, TWINS, TWIN_ARMS, memo=False, factory=build)
+    assert shared == alone
+    assert "fit memo holdout=0 fits=1 hits=1" in caplog.messages
+
+
+def test_fitted_gives_the_first_arm_to_every_later_caller():
+    memo = FitMemo(TEST, UCI_FRAME, 0)
+    fit = Counted()
+    made, first = memo.fitted("k", "a", fit)
+    assert first is None
+    assert memo.fitted("k", "b", fit) == (made, "a")
+    assert memo.fitted("k", "c", fit) == (made, "a")
+    assert (fit.calls, memo.fits, memo.hits) == (1, 1, 2)
+
+
+def test_a_fit_keeps_its_first_on_fit_pair(monkeypatch, caplog):
+    def twice(
+        seed: int,
+        arm: str,
+        training: pd.DataFrame,
+        clean: pd.DataFrame,
+        factory: Factory,
+        frame: FrameSpec,
+        model: Model,
+        on_fit: Callable[[int, bool], None],
+    ) -> pd.Series:
+        on_fit(3, False)
+        on_fit(5, True)
+        return pd.Series(0.5, index=clean.index, name="probability", dtype="float64")
+
+    monkeypatch.setattr(run_scores_module, "_fit_once", twice)
+    memo = FitMemo(TEST, UCI_FRAME, 0)
+    with caplog.at_level(logging.INFO):
+        for arm in ("a", "b"):
+            _fitted(
+                0, arm, TRAINING, TEST, factory=build, frame=UCI_FRAME, model=Model.MLP, memo=memo
+            )
+    assert [m for m in caplog.messages if m.startswith("fit holdout=")] == [
+        "fit holdout=0 arm=a model=mlp n_iter=3 converged=false",
+        "fit holdout=0 arm=a model=mlp n_iter=5 converged=true",
+        "fit holdout=0 arm=b model=mlp n_iter=3 converged=false",
+    ]
