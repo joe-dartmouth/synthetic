@@ -38,7 +38,8 @@ repository root, which `.gitignore` ignores, and only
 converting an OWL-only release writes beside its OWL ([Ontologies](#ontologies)): the OBO, written
 as a hidden partial file renamed into place, and ROBOT's stderr, kept only when the conversion
 fails, and the parse cache loading a release writes beside it, a JSON file rebuilt whenever the
-release, the ROBOT jar, the pronto or fastobo version or the loader changes
+release, the ROBOT jar, the pronto or fastobo version or any module of `bko.ontology`,
+`bko.datasets` or `bko.core` changes, and written only while `bko.ontology` logs at INFO
 ([Ontologies](#ontologies)). Each download (UCI Heart Disease, UCI Diabetes 130-US Hospitals, SUPPORT2, the ACS
 Massachusetts file, the NHANES component files, the NHAMCS 2022 ED file, the PhysioNet 2012
 files, the CRC excerpts' bundle (`CRC_EXCERPTS_2_3_0`), the Synthea jar, the MONDO, HPO and DO
@@ -2156,10 +2157,16 @@ inside `.venv`:
 - **What it logs**: stderr gets the parser's version, each release's snapshot identity (as in
   [Data](#data)), the `data-version` its header names, its term counts, one warning per
   disagreeing row, and a warning for each OWL-only release left unconverted for want of a JDK.
-  Each release also logs a `release cache` line: a hit, a miss or a rebuild, with the cache file's
-  size and sha256. A hit replays the `parser` and `release` lines a fresh parse logs, so the two
-  differ in the `release cache` line only; a corrupt or unreadable cache logs a warning and
-  rebuilds.
+  The `parser` and `release` lines are logged on every load. Each release also logs one
+  `release cache` line on logger `bko.ontology.releases`, naming the cache file's path, size and
+  sha256: `release cache hit`, `release cache miss`, or, at WARNING, `release cache rebuild` with
+  `reason=` `unreadable`, `schema`, `key` or `shape`; a cache that cannot be written logs
+  `release cache unwritten` with `error=` at WARNING and the load returns the parse. A hit
+  replays verbatim the records the parse logged (the CWE and VERIS parse lines, the OBO parse
+  warnings), so a hit and a fresh parse differ in the `release cache` line only. While
+  `bko.ontology` logs above INFO or `logging.logThreads` is false, a load reads a cache already
+  written but writes none and logs no `miss`, `rebuild` or `unwritten` line
+  (ADR [`research/ontology-mapping-design`](adr/research/ontology-mapping-design.md) holds the key).
 - **Exit codes**: 0 every row agrees; 1 an unexpected error, with its traceback; 2 the command
   could not run; 3 a release contradicts its pin or is not OBO the loader reads, nor a CWE XML
   catalog or VERIS labels file its reader reads (stdout is empty); 4 a row disagrees with its

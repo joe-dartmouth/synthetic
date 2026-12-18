@@ -81,14 +81,27 @@ constants in `bko.ontology.mapping`, each row naming its source.**
   every load logs its size and sha256. A converted file the loader refuses is a
   `ReleaseFormatError` (exit 3), as for any release.
 - **Parse cache**: `bko.ontology.release_cache` stores each release's parsed `Ontology` as JSON
-  beside the release file, never pickle. Its key is the release file's sha256 as read on disk, the
-  ROBOT jar's sha256, the pronto and fastobo versions and a digest of the loader and reader
-  modules; a cache whose key differs from the current one is rebuilt, and so is one that is
-  corrupt or unreadable, with a warning. A cache is written to a temporary file made with
-  `mkstemp` and moved into place, so processes that start together leave one whole file. A load
-  from the cache replays the `parser` and `release` lines a fresh parse logs, so a hit and a
-  miss log the same, and adds a `release cache` line naming a hit, a miss or a rebuild with the
-  cache's size and sha256.
+  beside the file the parser reads (the converted OBO for an OWL-only release), never pickle. Its
+  key is the release name, the parsed file's sha256 as read on disk, the ROBOT jar's sha256 (for
+  a converted release), the pronto and fastobo versions, and a digest of every `.py` file under
+  `bko.ontology`, `bko.datasets` and `bko.core`, so an edit to any module there rebuilds every
+  cache. A cache whose key or schema differs from the current one is rebuilt, and so is one that
+  cannot be read or decoded, with a warning. A cache is written to a temporary file made with
+  `mkstemp` and moved into place, so processes that start together leave one whole file. A cache
+  is written only while `bko.ontology` logs at INFO and `logging.logThreads` is true; otherwise
+  a load still reads a cache already written, but a miss parses and writes nothing, so a library caller whose logging sits above INFO never
+  writes one. The cache holds the `bko.ontology` records the parse logged (the CWE and VERIS
+  readers' parse lines, the OBO loader's parse warnings), and a hit replays them verbatim. A
+  replayed line carries the writing run's text, so a cache copied with its release to another
+  path replays the old path. `load_releases` logs the `parser` line and each `release` line on
+  every load, outside the cache, so a hit and a fresh parse differ only in the `release cache`
+  line on logger `bko.ontology.releases`:
+  `release cache hit release=<name> path=<cache> bytes=<n> sha256=<hex>`, the same with `miss`,
+  `release cache rebuild release=<name> path=<cache> reason=<reason> bytes=<n> sha256=<hex>` at
+  WARNING, where the reason is `unreadable`, `schema`, `key` or `shape`, and
+  `release cache unwritten release=<name> path=<cache> error=<error>` at WARNING when the write
+  fails, in which case the load still returns the parse. `path`, `bytes` and `sha256` name the
+  cache file.
 - **Loader output**: `bko.ontology.obo` is the only module that imports pronto or fastobo; it
   returns frozen standard-library `Ontology` and `Term` values with sorted tuples and a sorted term
   map. A term keeps each xref's qualifiers, read by a second fastobo pass over the same path since
@@ -262,7 +275,7 @@ validation leans on the ranges and the codebook; the guideline cutoffs, the Detr
 the team-specified bounds await clinician review (RESEARCH, Represent); an ICD-9 xref asserts no
 equivalence, so the choice among a category's holders is the team's; a parse cache is a derived
 file beside each release, rebuilt on any key change, so the first load after a re-pin, a library
-upgrade or an edit to the loader parses in full; the
+upgrade or an edit to any module of `bko.ontology`, `bko.datasets` or `bko.core` parses in full; the
 ELK comparison needs a JDK and a 16 GB Java heap (`bko.ontology.elk.ELK_MEMORY_GB`), and the gate
 cannot catch a change in ROBOT's or ELK's output; a converted OWL release is not guaranteed to
 load, and its OBO is keyed by the OWL's and the jar's sha256s and has none of its own. Measured on
@@ -324,7 +337,8 @@ term's `def:` whose xref is written `Pathbase: Curation`).
   annotations), `tests/test_ontology_occupations.py` (an occupation row's SOC id, and the check's
   releases from a catalog entry's map), `tests/test_evaluate_data.py` (each dataset's releases),
   `tests/test_contradictions_census.py` (one release per prefix across the census's datasets),
-  and
+  `tests/test_ontology_release_cache.py` (the cache's key, rebuild reasons, replayed lines,
+  atomic write and field-by-field equality with a fresh parse), and
   `tests/test_ontology_pinned_releases.py` with `--releases`
 - `python -m bko.ontology check` is the check the gate cannot make, and
   `tests/test_ontology_pinned_releases.py` asserts it over the real releases when `--releases` is

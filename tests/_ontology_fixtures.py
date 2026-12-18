@@ -17,11 +17,17 @@ only, and no HPO file content. `FakeRobot` stands in for ROBOT, so no test runs 
 from __future__ import annotations
 
 import io
+import logging
 import subprocess
 from collections.abc import Mapping, Sequence
+from multiprocessing.synchronize import Barrier as BarrierType
 from pathlib import Path
 from typing import Final
 
+from bko.datasets.sources import Source
+from bko.ontology import release_cache
+from bko.ontology.obo import parse_obo
+from bko.ontology.terms import Ontology, Term
 from tests._gaps_fixtures import LADDER_HPO, LADDER_MONDO
 
 
@@ -515,3 +521,32 @@ class FakeRobot:
         if self.timeout:
             raise subprocess.TimeoutExpired(list(argv), timeout)
         return self.status
+
+
+CHILD_BARRIER: list[BarrierType] = []
+"""The barrier `start_cache_child` hands a spawned child, held for `cache_child`."""
+
+
+def start_cache_child(barrier: BarrierType) -> None:
+    """Keep `barrier` for `cache_child` and log the child's `bko.ontology` records at INFO."""
+    CHILD_BARRIER.append(barrier)
+    logging.getLogger("bko.ontology").setLevel(logging.INFO)
+
+
+def cache_child(path: str) -> tuple[str, str, dict[str, Term]]:
+    """Load the OBO at `path` through the release cache, parsing once every child has started."""
+
+    def parse() -> Ontology:
+        CHILD_BARRIER[0].wait(timeout=60)
+        return parse_obo(Path(path), name="toy")
+
+    source = Source(
+        name="toy",
+        url="https://example.invalid/toy",
+        filename="toy.obo",
+        size=0,
+        sha256="",
+        agreement=None,
+    )
+    ontology = release_cache.cached(source, Path(path), robot_sha256=None, parse=parse)
+    return ontology.name, ontology.version, dict(ontology.terms)

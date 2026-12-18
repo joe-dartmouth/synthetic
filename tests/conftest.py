@@ -343,9 +343,12 @@ def _refuse_connect(*_: object) -> NoReturn:
 
 @pytest.hookimpl(wrapper=True)
 def pytest_runtest_protocol(item: pytest.Item, nextitem: pytest.Item | None) -> Iterator[object]:
-    """Refuse every socket connection, fixtures included, in a test of an offline module.
+    """Turn the release parse cache off, and refuse sockets in a test of an offline module.
 
-    An offline module's name starts with `OFFLINE_MODULES`.
+    Both hold for fixtures too. With the cache off (`bko.ontology.release_cache.ENABLED`) no test
+    sees a cache file or line and a `--releases` run writes nothing under `data/`; the cache's own
+    tests turn it back on. An offline module's name starts with `OFFLINE_MODULES`; each of its
+    tests has every socket connection refused.
 
     Args:
         item: The test about to run its setup, call and teardown.
@@ -355,10 +358,10 @@ def pytest_runtest_protocol(item: pytest.Item, nextitem: pytest.Item | None) -> 
         Control to the test's whole protocol.
     """
     del nextitem
-    if not item.path.name.startswith(OFFLINE_MODULES):
-        return (yield)
     with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(socket.socket, "connect", _refuse_connect)
+        patch.setattr("bko.ontology.release_cache.ENABLED", False)
+        if item.path.name.startswith(OFFLINE_MODULES):
+            patch.setattr(socket.socket, "connect", _refuse_connect)
         return (yield)
 
 
