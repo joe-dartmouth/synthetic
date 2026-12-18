@@ -1258,7 +1258,8 @@ sent, leaves the queued jobs queued for the resume, and exits 2.
   arm it is set against, the measure, and the contrast's mean, interval, the upper bound at the
   family-wise level that `not met` reads (`refuting_high`), and holdout counts. It refuses a scores
   file whose holdouts are not `E1`'s, and one where a series it judges misses a holdout or holds an
-  empty value. `--candidate` judges another row-adding arm, a dry run whose verdict is not E1's. It
+  empty value, as an arm whose training set held one label leaves; `paired` and `means` read such
+  a run. `--candidate` judges another row-adding arm, a dry run whose verdict is not E1's. It
   also judges validity from the `candidates` and `replica-candidates` rows, the gap and replica
   fills' counts: the candidate's `passed` summed over `generated` summed over both fills, met at
   `E1.validity` or above. It logs each arm's mean recall and AUC-PR over the holdouts, both
@@ -2223,7 +2224,8 @@ the prevalence as the label mean over the fixed test split that scoring reads
 model whose `recall` and `precision` the file holds in scope `all`, writes
 `1 - prevalence + recall * prevalence * (2 - 1/precision)`: `1 - prevalence` where precision is
 empty and recall 0 (no record called), and empty where both are 0 (records called, none
-correct). It makes no API call:
+correct). A holdout whose recall and precision are both empty, as an arm whose training set held
+one label leaves, derives no accuracy and is counted in `undefined`. It makes no API call:
 
     mkdir -p runs/<run-id> && test ! -e runs/<run-id>/accuracy.csv && test ! -e runs/<run-id>/accuracy.log && uv run --no-sync python -m bko.evaluate accuracy <run> runs/<scores-id>/scores.csv [--data-dir DIR] > runs/<run-id>/accuracy.csv 2> runs/<run-id>/accuracy.log </dev/null
 
@@ -2241,10 +2243,10 @@ correct). It makes no API call:
   outside the held-out rows, an arm the run lacks, scores with no recall and precision to derive
   from, a missing scores file, or a prevalence outside (0, 1); 3 a scores file that is not UTF-8
   or breaks its format, a model with a recall but no precision or the reverse, or a recall and
-  precision no calls give (a recall that is empty or outside [0, 1], a recall above 0 beside an
-  empty, 0 or above-1 precision, a recall of 0 beside a precision above 0, or false positives,
-  `recall * prevalence * (1/precision - 1)`, above the negatives, `1 - prevalence`); a format
-  error names its holdout, arm, source and model.
+  precision no calls give (a recall that is empty beside a precision or is outside [0, 1], a
+  recall above 0 beside an empty, 0 or above-1 precision, a recall of 0 beside a precision above
+  0, or false positives, `recall * prevalence * (1/precision - 1)`, above the negatives,
+  `1 - prevalence`); a format error names its holdout, arm, source and model.
 
 **`means`** writes each arm's mean of any measure, scope and source of a run's `scores.csv`, as a
 description with no verdict. It checks that the file's holdouts are the run's and its arms among

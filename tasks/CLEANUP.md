@@ -176,20 +176,6 @@ links to where its blocker is tracked.
 
   **Trigger:** the next change to how `trace` reads a baseline fill.
 
-- **`cleanup:evaluate/compare-refuses-blank-training`: `compare` and `accuracy` refuse a run
-  with an arm whose training set was undefined at a holdout.** `criteria.py:178-181` raises
-  `an interval needs 2 or more finite contrasts` when any contrast is not finite, so one blank
-  holdout stops it however many finite contrasts remain, and `accuracy.py` raises on a NaN recall.
-  A one-label training set scores blank and the run goes on, so either reading of such a run stops
-  instead of reading it. Deferred because E18 reads through `paired`, which skips a pair with a
-  non-finite value and so excludes the blank holdout (`paired.py:157-158`), and `means`, which
-  counts it as blank.
-
-  **What discharges it:** `compare` and `accuracy` exclude a blank holdout from the contrasts they
-  read, as `paired` does, or their docs state the refusal, with a test.
-
-  **Trigger:** the first run with an undefined training read by either.
-
 - **`cleanup:evaluate/queue-run-evidence-unlogged`: `queue run` logs neither its power reading
   nor its keep-awake, and its docs name no way to start it detached.** `run`
   (`src/bko/evaluate/queue_runner.py`) reads the power once and logs it only when it could not be

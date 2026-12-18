@@ -210,6 +210,33 @@ def test_an_undefined_holdout_is_counted(tmp_path, monkeypatch, caplog):
     assert lines[-1].endswith(" undefined=2")
 
 
+def test_a_blank_holdout_derives_no_accuracy_and_is_counted(tmp_path, monkeypatch, caplog):
+    scores = [*_pairs(holdouts=(0,)), *_pairs(values=(math.nan, math.nan), holdouts=(1,))]
+    code, text, lines, _ = _command(tmp_path, monkeypatch, _tableshift(), caplog, scores=scores)
+    assert code == 0
+    frame = pd.read_csv(io.StringIO(text))
+    blank = frame[frame["holdout"] == 1]
+    assert len(blank) == 2
+    assert blank[["recall", "precision", "accuracy"]].isna().all().all()
+    assert frame[frame["holdout"] == 0]["accuracy"].tolist() == pytest.approx([0.65] * 2)
+    assert (
+        "accuracy arm=smote source=augmented model=lr mean=0.650000 holdouts=2 undefined=1" in lines
+    )
+    assert lines[-1].endswith(" undefined=2")
+
+
+def test_a_blank_recall_with_a_precision_is_still_refused(tmp_path, monkeypatch, caplog):
+    scores = [*_pairs(holdouts=(0,)), *_pairs(values=(math.nan, 0.5), holdouts=(1,))]
+    code, text, lines, _ = _command(tmp_path, monkeypatch, _tableshift(), caplog, scores=scores)
+    assert code == 3
+    assert text == ""
+    assert any("the recall nan is not a share" in line for line in lines)
+
+
+def test_a_blank_pair_is_undefined():
+    assert math.isnan(accuracy(math.nan, math.nan, 0.3))
+
+
 def test_an_impossible_pair_exits_3(tmp_path, monkeypatch, caplog):
     scores = _pairs(values=(1.0, 0.01))
     code, text, lines, _ = _command(tmp_path, monkeypatch, _tableshift(), caplog, scores=scores)

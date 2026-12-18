@@ -96,18 +96,21 @@ def accuracy(recall: float, precision: float, prevalence: float) -> float:
     Returns:
         `1 - prevalence + recall * prevalence * (2 - 1/precision)`, a share in [0, 1]; `1 -
         prevalence` when no record is called (recall 0, precision NaN); NaN when records are
-        called and none is correct (recall and precision 0).
+        called and none is correct (recall and precision 0), and when both are NaN, a blank
+        holdout, as a training set of one label leaves.
 
     Raises:
         EvaluationError: If `prevalence` is not strictly between 0 and 1.
-        ScoresFormatError: If recall is NaN or outside [0, 1], recall and precision are a pair
-            no calls give (recall above 0 with precision NaN, 0 or above 1, or recall 0 with
-            precision above 0), or the false positives they imply,
+        ScoresFormatError: If recall is NaN beside a precision or outside [0, 1], recall and
+            precision are a pair no calls give (recall above 0 with precision NaN, 0 or above 1,
+            or recall 0 with precision above 0), or the false positives they imply,
             `recall * prevalence * (1/precision - 1)`, exceed the negatives, `1 - prevalence`.
     """
     if not 0 < prevalence < 1:
         msg = f"the prevalence {prevalence} must lie strictly between 0 and 1"
         raise EvaluationError(msg)
+    if math.isnan(recall) and math.isnan(precision):
+        return math.nan
     if not 0 <= recall <= 1:
         msg = f"the recall {recall} is not a share"
         raise ScoresFormatError(msg)
