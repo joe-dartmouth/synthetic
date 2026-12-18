@@ -1,6 +1,6 @@
 # Research plan
 
-Sources: the team's proposal 2-pager (sections 1 to 6) and research brief (TL;DR, A1, B5, D10, D11, F15), both kept outside the repository, of which this document is the plan of record; Santos et al. [`santos-2024`][santos-2024]; facts verified outside those sources (pybkb, synthcity resolution); for [section 10](#10-related-work), the works in [literature.md](literature.md#ontologies-reasoners-and-knowledge-graphs), each entry saying how far it was read; for [section 11](#11-direct-method-study), the works its published comparisons cite, each entry in [literature.md](literature.md) saying how far it was read.
+Sources: the team's proposal 2-pager (sections 1 to 6) and research brief (TL;DR, A1, B5, D10, D11, F15), both kept outside the repository, of which this document is the plan of record; Santos et al. [`santos-2024`][santos-2024]; facts verified outside those sources (pybkb, synthcity resolution); for [section 10](#10-related-work), the works in [literature.md](literature.md#ontologies-reasoners-and-knowledge-graphs), each entry saying how far it was read; for [section 11](#11-direct-method-study), the works its published comparisons cite and the identification and information-theory works its [Support deficiency](#support-deficiency) subsection cites, each entry in [literature.md](literature.md) saying how far it was read.
 
 This is the plan of record. The 2-pager governs; the brief is background, explained in
 [BACKGROUND.md](BACKGROUND.md). [Section 9](#9-source-reconciliation) records each point where the
@@ -492,8 +492,6 @@ controls, while leaking no more about the training records than those methods do
 
 This subsection states what `bko-direct` assumes about a removed cell, what the training law
 identifies without that assumption, and how far a reading can move when the assumption fails.
-Manski's no-assumption bound, the total variation and telescoping bounds, the chain rule for
-relative entropy, Pinsker's inequality and Hoeffding's inequality are standard results.
 Logarithms are natural, so relative entropies are in nats.
 
 **Setting.** A record holds features $`X`$, label $`Y`$ and group $`G`$, the age band $`b`$ and
@@ -529,9 +527,10 @@ Without assumptions its identified set is the range of $`h`$ over the cell's fea
 $`\mathcal{X}_c`$, the values the frame's codebook allows with the cell's band and sex fixed. Every
 point between the two ends is attained by a mixture, so for an $`h`$ that is not constant on
 $`\mathcal{X}_c`$ the identified set is the whole unit interval. This is the no-assumption bound in
-Manski's sense. The codebook belongs to the frame, not to K. Imposing K's `is_a` pairs as
-constraints, each narrow concept present forcing its broad one, leaves a smaller set, but that set
-rests on an assumption the data can break: Diabetes 130 breaks `is_a` closure (ADR
+Manski's sense ([`manski-2003`][manski-2003]), when the whole cell's records are missing. The
+codebook belongs to the frame, not to K. Imposing K's `is_a` pairs as constraints, each narrow
+concept present forcing its broad one, leaves a smaller set, but that set rests on an assumption the
+data can break: Diabetes 130 breaks `is_a` closure (ADR
 [`research/bkb-direct-generation`](adr/research/bkb-direct-generation.md), Decision 3).
 
 ```math
@@ -618,7 +617,7 @@ and the constructed law. For any $`\varphi`$ with values between 0 and 1, the tw
 differ by at most $`\varepsilon`$, and the indicator of the set where $`Q_c`$ exceeds
 $`\tilde Q`$ attains it. A contrast of two classifiers moves by at most $`2\varepsilon`$, since
 their difference takes values between -1 and 1; the pair of that indicator and its complement
-attains it.
+attains it ([`polyanskiy-2024`][polyanskiy-2024], Theorem 7.7).
 
 ```math
 \varepsilon = \mathrm{TV}(Q_c, \tilde Q) = \sup_{A} \bigl|Q_c(A) - \tilde Q(A)\bigr|,
@@ -631,13 +630,13 @@ attains it.
 Let $`Q_c^K`$ be the cell's law factored in K's structure, each factor the cell's own: the right
 side of (D), drawn factor by factor. Where the cell's law gives a block's concept pattern
 probability 0, as it does every pattern no $`x_B`$ can show, the block's conditional is undefined,
-and $`Q_c^K`$ draws the block given that pattern as $`\tilde Q`$ does. Under (D),
-$`Q_c^K = Q_c`$. By the triangle inequality and the telescoping bound, $`\varepsilon`$ is at
-most the distance from the cell's law to $`Q_c^K`$ (dependence) plus the per-factor distances
-(transport). Each block's distance is averaged over its concept pattern under $`Q_c^K`$ and taken
-against $`\tilde Q(x_B \mid z_B)`$, $`\tilde Q`$'s draw of the block given its pattern, which is
-$`P(x_B \mid z_B, 1)`$ wherever the label group shows the pattern. A single concept's distance is
-$`|q_k - s_k|`$.
+and $`Q_c^K`$ draws the block given that pattern as $`\tilde Q`$ does. Under (D), $`Q_c^K = Q_c`$.
+By the triangle inequality and the telescoping bound ([`polyanskiy-2024`][polyanskiy-2024], Exercise
+I.43), $`\varepsilon`$ is at most the distance from the cell's law to $`Q_c^K`$ (dependence) plus
+the per-factor distances (transport). Each block's distance is averaged over its concept pattern
+under $`Q_c^K`$ and taken against $`\tilde Q(x_B \mid z_B)`$, $`\tilde Q`$'s draw of the block given
+its pattern, which is $`P(x_B \mid z_B, 1)`$ wherever the label group shows the pattern. A single
+concept's distance is $`|q_k - s_k|`$.
 
 ```math
 \begin{aligned}
@@ -652,12 +651,14 @@ $`|q_k - s_k|`$.
 \end{aligned}
 ```
 
-When no draw of $`\tilde Q`$ widens, the split is exact in relative entropy by the chain rule,
-each block's term averaged over its concept pattern under $`Q_c`$. Its dependence term is the
-total correlation across age, K's blocks and the free fields, plus each block's total correlation
-among its own concept factors. A single concept's term is $`d(q_k \,\|\, s_k)`$, the binary
-relative entropy $`q \log(q / s) + (1 - q) \log((1 - q) / (1 - s))`$. Pinsker's inequality bounds
-$`\varepsilon`$ by the whole:
+When no draw of $`\tilde Q`$ widens, the split is exact in relative entropy by the chain rule
+([`polyanskiy-2024`][polyanskiy-2024], Theorem 2.16), each block's term averaged over its concept
+pattern under $`Q_c`$. Its dependence term is the total correlation
+([`watanabe-1960`][watanabe-1960]) across age, K's blocks and the free fields, plus each block's
+total correlation among its own concept factors. A single concept's term is $`d(q_k \,\|\, s_k)`$,
+the binary relative entropy $`q \log(q / s) + (1 - q) \log((1 - q) / (1 - s))`$. Pinsker's
+inequality ([`pinsker-1964`](literature.md#identification-and-information-bounds); in the form
+below, [`polyanskiy-2024`][polyanskiy-2024], Theorem 7.10) bounds $`\varepsilon`$ by the whole:
 
 ```math
 \begin{aligned}
@@ -679,8 +680,9 @@ sensitivity analysis.
 A reading draws from the sampler run on the training split, whose law $`\hat Q`$ is $`\tilde Q`$
 with the split's shares and donor pools in place of the population's, its widened draws included.
 The reading's sensitivity parameter is $`\bar\varepsilon`$. With $`h`$ fixed, recall on $`m`$ fresh
-draws of $`\hat Q`$, widened by $`\bar\varepsilon`$ and the Hoeffding term $`t`$ and clipped to the
-unit interval, covers $`R(h)`$ with probability at least $`1 - \alpha`$ given the split whenever
+draws of $`\hat Q`$, widened by $`\bar\varepsilon`$ and the Hoeffding term $`t`$
+([`hoeffding-1963`][hoeffding-1963]) and clipped to the unit interval, covers $`R(h)`$ with
+probability at least $`1 - \alpha`$ given the split whenever
 $`\bar\varepsilon \ge \varepsilon + \delta`$, where
 $`\delta = |\mathbb{E}_{\tilde Q} h - \mathbb{E}_{\hat Q} h|`$ is the sampler's estimation error for
 $`h`$. A contrast against `none`, the ablated split
@@ -743,10 +745,10 @@ bound is attained; $`r = 2`$ is XOR.
 
 Transport: where no draw widens, a concept whose share in the cell differs from the label group's
 gives $`\varepsilon`$ at least the gap between $`q_k`$ and $`s_k`$, since marginalizing cannot raise
-total variation, and the concept's own indicator attains that gap. A covariate outside $`G`$: in
-[P1](EVIDENCE.md#p1-tableshift-readmission-split) the out-of-domain records differ by admission
-source, which $`G`$ does not name, so the shift removes no cell and (A0) and (T) do not describe it;
-P1 holds what its runs show.
+total variation ([`polyanskiy-2024`][polyanskiy-2024], Theorem 7.4), and the concept's own indicator
+attains that gap. A covariate outside $`G`$: in [P1](EVIDENCE.md#p1-tableshift-readmission-split)
+the out-of-domain records differ by admission source, which $`G`$ does not name, so the shift
+removes no cell and (A0) and (T) do not describe it; P1 holds what its runs show.
 [E19](EVIDENCE.md#e19-matched-knowledge-controls-on-the-diabetes-130-removal) reads K's choice of
 blocks against a random choice under the [matched-control reading](#matched-control-reading), and
 [E21](EVIDENCE.md#e21-share-based-quota-sweep-on-the-diabetes-130-removal) runs the `expected-size`
@@ -1069,6 +1071,7 @@ development reading and registers no confirmatory claim.
 [gelman-2006]: https://doi.org/10.1017/cbo9780511790942
 [hasny-2026]: https://arxiv.org/abs/2512.19602
 [he-2008]: https://doi.org/10.1109/IJCNN.2008.4633969
+[hoeffding-1963]: https://doi.org/10.1080/01621459.1963.10500830
 [hollmann-2025]: https://doi.org/10.1038/s41586-024-08328-6
 [hpo-2026]: https://github.com/obophenotype/human-phenotype-ontology/tree/920d4eb3608b50a2c19ddb10290224ab35a759c5/src/ontology
 [jackson-2019]: https://doi.org/10.1186/s12859-019-3002-3
@@ -1085,6 +1088,7 @@ development reading and registers no confirmatory claim.
 [lautrup-2026]: https://arxiv.org/abs/2507.19700
 [lin-2026]: https://proceedings.mlr.press/v306/lin26p.html
 [luo-2022]: https://doi.org/10.1093/bib/bbac409
+[manski-2003]: https://doi.org/10.1007/b97478
 [matentzoglu-2022]: https://doi.org/10.1093/database/baac087
 [mondo-2026]: https://github.com/monarch-initiative/mondo/blob/9bfccbe9217cdfa6a225058bfa6e4bd55512b432/src/ontology/Makefile
 [nchs-nd]: https://www.cdc.gov/nchs/policy/data-user-agreement.html
@@ -1092,6 +1096,7 @@ development reading and registers no confirmatory claim.
 [nhanes-2024]: https://wwwn.cdc.gov/Nchs/Data/Nhanes/Public/2021/DataFiles/MCQ_L.htm
 [nori-2023]: https://arxiv.org/abs/2311.16452
 [nvd-nd]: https://nvd.nist.gov/developers/terms-of-use
+[polyanskiy-2024]: https://doi.org/10.1017/9781108966351
 [saito-2015]: https://doi.org/10.1371/journal.pone.0118432
 [santos-2024]: https://doi.org/10.1371/journal.pone.0296864
 [seedat-2024]: https://arxiv.org/abs/2312.12112
@@ -1106,6 +1111,7 @@ development reading and registers no confirmatory claim.
 [vanderbilt-2026]: https://hbiostat.org/data/
 [vcdb-nd]: https://github.com/vz-risk/VCDB
 [vero-2024]: https://proceedings.mlr.press/v235/vero24a.html
+[watanabe-1960]: https://doi.org/10.1147/rd.41.0066
 [watson-2023]: https://arxiv.org/abs/2205.09435
 [welvaars-2023]: https://doi.org/10.1093/jamiaopen/ooad033
 [xu-2019]: https://arxiv.org/abs/1907.00503

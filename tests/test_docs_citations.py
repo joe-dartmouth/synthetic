@@ -46,6 +46,8 @@ TRUNCATED_DOI = re.compile(r"\]\(https://doi\.org/[^)]*\([^)]*\)")
 ANY_DEFINITION = re.compile(r"^ {0,3}\[[^\]\n]+\]:\s*<?([^>\s]+)>?")
 """Any reference-style link definition, whatever its label, capturing the target."""
 INLINE_CODE = re.compile(r"`[^`]*`")
+REGISTRY_LINK = re.compile(r"\[`([a-z][a-z0-9-]*)`\]\((?:[^)\s]*/)?literature\.md#[^)\s]+\)")
+"""An inline ``[`key`](literature.md#section)`` citation, capturing the key in its label."""
 EXTERNAL = ("http://", "https://", "mailto:")
 
 
@@ -171,6 +173,32 @@ def test_registry_entries_reports_a_duplicate_key():
 def test_the_entry_key_pattern_keeps_every_verdict(key: str, matches: bool):
     """A year or ``nd``, each with an optional disambiguating letter, and the near-misses."""
     assert bool(ENTRY_KEY.search(f"- `{key}` · id")) is matches
+
+
+@pytest.mark.parametrize("doc", ALL_DOCS, ids=str)
+def test_every_inline_registry_citation_names_a_registry_key(doc: Path):
+    """An inline link into a registry section bypasses the definition checks, so check its key."""
+    unregistered = [
+        f"line {n}: {key}"
+        for n, line in numbered_prose_lines(read(doc))
+        for key in REGISTRY_LINK.findall(line)
+        if key not in REGISTRY_KEYS
+    ]
+    assert not unregistered, f"{doc} cites keys absent from {REGISTRY}: {unregistered}"
+
+
+@pytest.mark.parametrize(
+    ("line", "key"),
+    [
+        ("[`smith-2020`](literature.md#datasets)", ["smith-2020"]),
+        ("[`smith-2020`](../../literature.md#datasets)", ["smith-2020"]),
+        ("[`docs/literature.md`](../../literature.md)", []),
+        ("[`smith-2020`](other.md#datasets)", []),
+    ],
+)
+def test_the_inline_registry_citation_pattern_keeps_every_verdict(line: str, key: list[str]):
+    """A key in a link to a registry section matches; a path label or another target does not."""
+    assert REGISTRY_LINK.findall(line) == key
 
 
 def test_a_definition_may_carry_a_title():
