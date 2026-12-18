@@ -28,7 +28,7 @@ import signal
 import sys
 import traceback
 from collections.abc import Callable, Generator, Iterable, Iterator
-from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures import FIRST_COMPLETED, Future, ProcessPoolExecutor, wait
 from contextlib import contextmanager
 from dataclasses import dataclass
 from functools import cache
@@ -302,13 +302,17 @@ def _in_process[T, R](
     tasks: Iterable[T],
     initializer: Callable[..., object],
     initargs: tuple[object, ...],
+    finished: Callable[[int, R], object] | None,
 ) -> Iterator[R]:
     """`ordered` at one process: the same calls in this process, never `child_setup`."""
     capture = Capture()
     with _capturing(capture):
         initializer(*initargs)
-    for task in tasks:
-        yield _under(capture, function, task)
+    for index, task in enumerate(tasks):
+        value = _under(capture, function, task)
+        if finished is not None:
+            finished(index, value)
+        yield value
 
 
 def _under[T, R](capture: Capture, function: Callable[[T], R], task: T) -> R:
@@ -324,7 +328,8 @@ def ordered[T, R](
     processes: int,
     initializer: Callable[..., object],
     initargs: tuple[object, ...],
-) -> Iterator[R]:
+    finished: Callable[[int, R], object] | None = None,
+) -> Generator[R]:
     """Yield `function(task)` for each task, in task order, over `processes` processes.
 
     Above one process each child runs `child_setup`, then `initializer(*initargs)`, then tasks.
@@ -335,27 +340,53 @@ def ordered[T, R](
     logger's handlers replaced by a `Capture` during each call alone, so `captured` works
     unchanged and the log reads the same once a caller replays the records.
 
+    `finished`, when given, is called here with each task's index and value as the task finishes,
+    in the order the tasks finish, and before the value is yielded; a task that raises is not
+    passed to it.
+
     Raises:
         Exception: `rebuilt` of the first failing task's exception above one process: a
             `ChildCrash`, the exception's own class among `FAMILIES`' subclasses, or a
             `ChildFailure`. At one process the function's own exception propagates.
     """
     if processes == 1:
-        yield from _in_process(function, tasks, initializer, initargs)
+        yield from _in_process(function, tasks, initializer, initargs, finished)
         return
     with _Pool(
         processes, mp_context=CONTEXT, initializer=_child, initargs=(initializer, initargs)
     ) as pool:
-        futures = [pool.submit(_call, function, task) for task in tasks]
-        finished = False
+        futures = cast(
+            "list[Future[_Returned[R] | _Raised]]",
+            [pool.submit(_call, function, task) for task in tasks],
+        )
+        pending = dict(zip(futures, range(len(futures)), strict=True))
+        complete = False
         try:
             for future in futures:
-                outcome = cast("_Returned[R] | _Raised", future.result())
+                while future in pending:
+                    _hear(pending, finished)
+                outcome = future.result()
                 if isinstance(outcome, _Raised):
                     replay(outcome.records)
                     raise rebuilt(outcome.failure)
                 yield outcome.value
-            finished = True
+            complete = True
         finally:
-            if not finished:
+            if not complete:
                 pool.stop()
+
+
+def _hear[R](
+    pending: dict[Future[_Returned[R] | _Raised], int],
+    finished: Callable[[int, R], object] | None,
+) -> None:
+    """Wait for a pending task to finish; pass each finished one's value to `finished`, by index.
+
+    Each finished task leaves `pending`, whose values are the tasks' indexes.
+    """
+    done, _ = wait(pending, return_when=FIRST_COMPLETED)
+    for future in sorted(done, key=pending.__getitem__):
+        index = pending.pop(future)
+        outcome = future.result()
+        if finished is not None and isinstance(outcome, _Returned):
+            finished(index, outcome.value)

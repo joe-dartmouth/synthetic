@@ -366,3 +366,40 @@ def test_the_in_process_path_lets_the_exception_propagate_after_its_records(
 
     assert _snapshot() == before
     assert "before failing 5" in caplog.messages
+
+
+@pytest.mark.usefixtures("spawning")
+def test_finished_hears_each_task_as_it_finishes(tmp_path: Path) -> None:
+    flag = str(tmp_path / "flag")
+    tasks = [(0, flag, "wait"), (1, flag, "none"), (2, flag, "flag")]
+    heard: list[tuple[int, int]] = []
+
+    results = workers.ordered(
+        fixtures.wait_or_flag,
+        tasks,
+        processes=2,
+        initializer=fixtures.nothing,
+        initargs=(),
+        finished=lambda index, value: heard.append((index, value)),
+    )
+
+    assert list(results) == [0, 1, 2]
+    assert heard == [(1, 1), (2, 2), (0, 0)]
+
+
+def test_finished_hears_each_task_before_it_is_yielded_in_process() -> None:
+    heard: list[int] = []
+
+    results = workers.ordered(
+        fixtures.marked,
+        [0, 1],
+        processes=1,
+        initializer=fixtures.nothing,
+        initargs=(),
+        finished=lambda index, _value: heard.append(index),
+    )
+
+    assert next(results) == fixtures.MARK
+    assert heard == [0]
+    assert list(results) == [fixtures.MARK]
+    assert heard == [0, 1]
