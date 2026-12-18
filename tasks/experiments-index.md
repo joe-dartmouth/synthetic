@@ -57,8 +57,9 @@ new entry, not an E2 row (ADR
 - A unit is one PR. A landed unit's file is deleted after rehoming anything it deferred, and its
   row leaves the board and the order list of its index, if it has one; each unit it blocked drops
   it from `depends_on`, and becomes `ready` when none remain.
-- A unit names a future ADR in its `adrs:` frontmatter only; prose says "a new ADR under
-  `docs/adr/<topic>/`". A unit that edits an existing ADR names it in prose and keeps `adrs: --`.
+- A unit's `adrs:` frontmatter names the existing ADRs it reads or edits, and each must exist. A
+  unit that will write a new ADR says "a new ADR under `docs/adr/<topic>/`" in prose and leaves it
+  out of `adrs:`.
 - `paid: true` marks a unit that calls a paid API. Its tests are marked `live`, and each run's spend
   is recorded in the Runs field of its `docs/EVIDENCE.md` entry.
 - `parallel_safe: true` means the unit can be developed beside the others; `false` means it must

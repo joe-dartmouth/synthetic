@@ -98,14 +98,3 @@ links to where its blocker is tracked.
   **Trigger:** before the next `queue run` of record, which
   [`evaluate-composite-dev-results`](evaluate-composite-dev-results.md) or
   [`evaluate-share-one-results`](evaluate-share-one-results.md) starts.
-
-## tests
-
-- **`cleanup:tests/unit-adrs-existing-adr-unchecked`: the task-unit test checks an `adrs` id's
-  topic directory only.** `tests/test_task_units.py:179-188` refuses an id whose topic names no
-  directory under `docs/adr/`, and accepts an id whose file does not exist. Deferred because no
-  unit names a missing ADR yet.
-
-  **What discharges it:** the test refuses an `adrs` id whose file does not exist.
-
-  **Trigger:** the next change to that test.
