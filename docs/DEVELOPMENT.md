@@ -802,6 +802,9 @@ generator, `rows`' `rows differing` lines, and these, at INFO:
   instead.
 - `fit holdout=%d arm=%s model=mlp n_iter=%d converged=true|false`, per perceptron fit of an arm's
   training set: its epochs, and `false` when it stopped at its epoch count.
+- `fit memo hit holdout=%d arm=%s model=%s first=%s key=%.12s`, per arm whose classifier input
+  equals an earlier arm's of the holdout, as `score`'s does; the arm's `fit` line and fit warnings
+  still appear, and the bench models are never shared.
 - `shift fold holdout=%d model=mlp fold=%d converged=true|false`, per perceptron fold fit behind
   the arm `prior-shift`'s offsets, folds counted from 0.
 - `panel holdout=%d differing=%d partial=%d subsampled=true|false`, per holdout once its strict
@@ -1308,7 +1311,11 @@ start or the supervisor cannot run.
   fits behind the offset, with a `shift bound holdout=%d model=%s subgroup=%s offset=%.6f
   target=%.6f achieved=%.6f` WARNING when no offset reaches the target (a target of 0 or 1, or a
   moved mean more than 1e-6 from it), a `shift fold holdout=%d model=%s fold=%d
-  converged=true|false` line per perceptron fold fit of that arm, folds counted from 0, an
+  converged=true|false` line per perceptron fold fit of that arm, folds counted from 0, a
+  `fit memo hit holdout=%d arm=%s model=%s first=%s key=%.12s` line when an arm's classifier input
+  equals one an earlier arm of the holdout fitted (`first=` that arm, `key=` the start of the
+  input's digest), whose fit the arm reuses, the per-arm `fit holdout=%d arm=%s model=mlp` line and
+  each fit warning still appearing per arm, the bench models never shared, an
   `undefined holdout=%d arm=%s rows=%d labels=%d held=%s` WARNING for each replica of
   fewer than two labels (`held=` the labels it holds, or `none`), whose classifier measures score
   undefined, as its fidelity does for a replica of fewer than two rows, an
