@@ -1142,14 +1142,12 @@ weigh its tool's threads, and `privacy` takes `--processes` and weighs the whole
 job runs under `OMP_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1` with only `PATH`, `HOME`, `TMPDIR`,
 `JAVA_HOME` and `PYTHONPATH` from the runner's environment. The share is then the queue's flags
 alone, no credential reaches a job, and a frozen worktree's jobs import the worktree's code. A
-thread count changes no byte a command writes (`runtime`); the run-queue item of
-[`tasks/evaluate-runtime-validation.md`](../tasks/evaluate-runtime-validation.md) compares the
-queue's bytes with the hand-run chain's. `--gpus` counts slots and pins no device: no job gets
-`CUDA_VISIBLE_DEVICES`. A job starts by one of two paths: its declared weight fits the free
-cores, or the measured load average plus the declared weight of recent starts leaves room, up to
-a cap on the declared total. The job's `state=running` line names the path (`admitted=declared`
-or `admitted=measured`), and a job that waits logs one `waiting` line with the busy weight, the
-load and the free GPU slots. When a job's leader exits, the runner kills the job's process group.
+thread count changes no byte a command writes (`runtime`). `--gpus` counts slots and pins no device:
+no job gets `CUDA_VISIBLE_DEVICES`. A job starts by one of two paths: its declared weight fits the
+free cores, or the measured load average plus the declared weight of recent starts leaves room, up
+to a cap on the declared total. The job's `state=running` line names the path (`admitted=declared`
+or `admitted=measured`), and a job that waits logs one `waiting` line with the busy weight, the load
+and the free GPU slots. When a job's leader exits, the runner kills the job's process group.
 
 The runner logs `queue start tag=<tag> commit=<sha> jobs=N cpus=N gpus=N runner=<pid>
 resumed=<jobs already complete>` first and `queue done complete=N failed=N skipped=N refused=N

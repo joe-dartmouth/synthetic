@@ -20,9 +20,6 @@ unit's `milestone` is `direct-method-research`, the
    `synthea` alone; `evaluate-confirmatory-registration` waits for it and the composite chain.
    [`paper-baselines-llm-rest`](paper-baselines-llm-rest.md) runs the rest of B5 after it and
    blocks no unit.
-4. [`evaluate-runtime-validation`](evaluate-runtime-validation.md) is ready: it holds what a run
-   waits for before it uses a landed runtime setting above 1 or reused rows, or reads through a
-   landed change with no setting on a frame its items name. It blocks no unit.
 
 Landing-order constraints that are not dependencies:
 
@@ -51,7 +48,6 @@ Landing-order constraints that are not dependencies:
 | [`slm-lora-results`](slm-lora-results.md) | blocked | evaluate-composite-dev-results | direct-method-research |
 | [`paper-baselines-llm-rest`](paper-baselines-llm-rest.md) | blocked | paper-baselines-results | direct-method-research |
 | [`evaluate-share-one-results`](evaluate-share-one-results.md) | ready | -- | direct-method-research |
-| [`evaluate-runtime-validation`](evaluate-runtime-validation.md) | ready | -- | direct-method-research |
 
 ### Paper readiness
 
