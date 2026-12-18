@@ -568,7 +568,9 @@ inner's codes lie inside the outer's and no record shows the inner without the o
   that cannot co-occur, each of positive share, breaks (D) and (T)'s positivity by the frame's
   structure alone, so the sampler widens there whatever the cell holds;
   [E22](EVIDENCE.md#e22-automatic-mappings-on-the-diabetes-130-removal) counts its runs' widened
-  draws and reads its one `above` branch as confounded by them.
+  draws and reads its one `above` branch as confounded by them; unit
+  [`evaluate-widening-split`](../tasks/evaluate-widening-split.md) builds the reading that
+  separates the two.
 - **(K) Knowledge.** Each concept indicator is the function of its block that its mapping rows
   state, the blocks are Decision 5's field groups, and a field K leaves out is a singleton
   block, a free field of Decision 6.

@@ -1,11 +1,13 @@
 """The sha256 citations in `docs/EVIDENCE.md`'s Runs cells, and the run files each one names.
 
-A citation is a backticked file name followed by a backticked 64-hex digest in an entry's Runs
-cell. It is attributed at the cell (ADR `tooling/evidence-hash-check`): its candidates are the files
-of that name in the folder of every run id the cell names, in each id's `-<suffix>` siblings and in
-each one's `rehearsal/`. A name holding `/` is read under `runs/`, and a `scratchpad/` path through
-its base name in those folders, where the run's hard-linked copy is (`docs/DEVELOPMENT.md`, Runs).
-A candidate whose real path leaves `runs/` is left out. No command quoted in the register is run.
+A citation is a backticked name followed by a backticked 64-hex digest in an entry's Runs cell. A
+name that is a file name or holds `/` is checked; any other token, such as `replay`, is a label.
+A citation is attributed at the cell (ADR `tooling/evidence-hash-check`): its candidates are the
+files of that name in the folder of every run id the cell names, in each id's `-<suffix>`
+siblings and in each one's `rehearsal/`. A name holding `/` is read under `runs/`, and a
+`scratchpad/` path through its base name in those folders, where the run's hard-linked copy is
+(`docs/DEVELOPMENT.md`, Runs); a base name matches less narrowly than a path. A candidate whose
+real path leaves `runs/` is left out. No command quoted in the register is run.
 """
 
 from __future__ import annotations
@@ -26,6 +28,9 @@ escaped `\\|` inside it does not end it."""
 
 PAIR: Final = re.compile(r"`([^`\s]+)` `([0-9a-f]{64})`")
 """A backticked name followed by a backticked sha256."""
+
+FILE_NAME: Final = re.compile(r"[\w.-]+\.[A-Za-z0-9]+", re.ASCII)
+"""A file name: a base and an extension, with no glob character; any other bare token is a label."""
 
 RUN: Final = r"[a-z][a-z0-9]*-[0-9]+"
 """A run id's numbered form, such as `e21-159`; a suffixed id adds `-<word>` to it."""
@@ -110,21 +115,15 @@ def candidates(runs: Path, citation: Citation) -> list[Path]:
     return sorted(found)
 
 
-def verdict(
-    runs: Path,
-    citation: Citation,
-    is_role: Callable[[str], bool],
-    digest: Callable[[Path], str] | None = None,
-) -> Verdict:
-    """Whether a candidate holds the cited bytes; a name neither a role nor a path is a label.
+def verdict(runs: Path, citation: Citation, digest: Callable[[Path], str] | None = None) -> Verdict:
+    """Whether a candidate holds the cited bytes; a name neither a file name nor a path is a label.
 
     Args:
         runs: The run folders' root.
         citation: The citation.
-        is_role: Whether a name is a run-folder role.
         digest: A file's sha256, by default read whole; a caller may memoize it.
     """
-    if "/" not in citation.name and not is_role(citation.name):
+    if "/" not in citation.name and FILE_NAME.fullmatch(citation.name) is None:
         return "label"
     hashed = digest or sha256_of
     held = any(hashed(path) == citation.sha256 for path in candidates(runs, citation))

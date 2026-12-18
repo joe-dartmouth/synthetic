@@ -21,8 +21,8 @@ stays unnoticed until a reader recomputes it by hand.
 
 ## Decision
 
-1. The check is opt-in: `tests/test_evidence_hashes.py` carries the `evidence` marker and runs
-   only under `--evidence`, as `--live` and `--releases` gate theirs (`tests/conftest.py`).
+1. The check is opt-in, under the `evidence` marker and the `--evidence` flag, as paid and
+   release tests are.
 2. A citation is a backticked name followed by a backticked 64-hex digest inside an entry's
    Runs cell. The cell runs from the row's first column bar to its last, so an escaped `\|` in a
    quoted command does not end it.
@@ -30,10 +30,12 @@ stays unnoticed until a reader recomputes it by hand.
    every run id the cell names (single ids, `` `x-1` to `x-9` `` ranges and `runs/x-{1..9}`
    braces), in each id's `-<suffix>` siblings and in each one's `rehearsal/`. A name holding `/` is
    read under `runs/`. A `scratchpad/` path is read through its base name in those folders, which
-   hold the run's hard-linked copy (`docs/DEVELOPMENT.md`, Runs).
-4. A citation whose name is a run-folder role (`ROLES`, or a per-arm name `PER_ARM` gives) or holds
-   `/` must match one candidate's sha256, or the test fails and lists it. A name that is neither,
-   such as `replay`, is a label: it is counted and not checked.
+   hold the run's hard-linked copy (`docs/DEVELOPMENT.md`, Runs); a base name matches less
+   narrowly than a path.
+4. A citation whose name is a file name (a base and an extension, with no glob character) or
+   holds `/` must match one candidate's sha256, or the test fails and lists it with the run ids
+   and each candidate's digest. Any other token, such as `replay`, `-cllm` or `criteria-*.csv`,
+   is a label and is not checked.
 5. A candidate whose real path, links followed, leaves `runs/` is left out.
 6. No command quoted in `docs/EVIDENCE.md` is run. A Result figure is not checked here; unit
    `evidence-figures-check` holds that work.
@@ -41,7 +43,7 @@ stays unnoticed until a reader recomputes it by hand.
 ## Rationale
 
 Cell-level attribution needs no reading of the row's prose. A cell names its runs as ids, ranges
-and braces, and a role name in one folder of them holds the cited bytes or the row is wrong. A
+and braces, and a file name in one folder of them holds the cited bytes or the row is wrong. A
 digest is 256 bits, so a match in any candidate folder of the cell is the cited file. Reading a
 `scratchpad/` path through its linked folder keeps the check inside `runs/`, and the linked file is
 the same file as the row's path.
@@ -50,8 +52,7 @@ the same file as the row's path.
 
 **Gained**: one command proves the register's cited files on the machine that holds them.
 **Accepted**: a label token is not checked, and a run copied to another machine is checked there
-only once its folder is in that machine's `runs/`. The run reads every cited file whole, so it
-takes minutes.
+only once its folder is in that machine's `runs/`. The run reads every cited file whole.
 
 ## Ruled Out
 
@@ -59,11 +60,13 @@ takes minutes.
 |------|---------------|------|
 | Re-running each figure's quoted command parsed from the markdown | Runs docs text as shell; the commands hold placeholders, brace expansions and redirects | 2026-12-18 |
 | Attributing each citation to one folder from the row's prose | The prose gives id ranges; cell-level attribution verifies every file citation without it | 2026-12-18 |
+| Checking only names in `ROLES` and `PER_ARM` | Leaves cited non-role files unchecked, and a mistyped role name reads as a label | 2026-12-18 |
 
 ## Enforcement
 
 - Owner: `tests/_evidence.py`
 - Pinned by: `tests/test_evidence_citations.py`
+- Also `tests/test_skip_policy.py` (the `--evidence` opt-in that `tests/conftest.py` holds).
 
 ## Reversal Conditions
 

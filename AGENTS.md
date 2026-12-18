@@ -208,7 +208,8 @@ import it (ADR `tooling/agent-config-single-home`).
   check the table and the fusion reproduction against the pinned releases already in `data/`
   ([`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md#ontologies)).
 - `uv run --no-sync pytest tests/test_evidence_hashes.py --evidence -q -p no:cacheprovider --no-cov </dev/null`:
-  check that every file `docs/EVIDENCE.md` cites by sha256 still holds those bytes under `runs/`
+  check that each file name or path `docs/EVIDENCE.md` cites by sha256 still holds those bytes
+  under `runs/`
   ([`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md#runs)).
 - `uv run --no-sync python -m bko.gaps uci`, `uv run --no-sync python -m bko.gaps support2`,
   `uv run --no-sync python -m bko.gaps acs`, `uv run --no-sync python -m bko.gaps nhanes`,

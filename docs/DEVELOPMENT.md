@@ -3279,10 +3279,11 @@ folders by one opt-in test (ADR
 
     uv run --no-sync pytest tests/test_evidence_hashes.py --evidence -q -p no:cacheprovider --no-cov </dev/null
 
-A cited role name or path must match a candidate file's sha256 in the folders of the run ids its
+A cited file name or path must match a candidate file's sha256 in the folders of the run ids its
 cell names, their suffixed siblings and their `rehearsal/`; a `scratchpad/` path is read through
-its linked folder, and a name that is neither is a label and is not checked. The gate skips it. It
-reads `runs/`, runs no command the register quotes, and writes nothing.
+its linked folder, and a token that is neither, such as `replay`, is a label and is not checked.
+Without `--evidence` the gate skips the test. It reads `runs/`, runs no command the register
+quotes, and writes nothing.
 
 ## App
 

@@ -250,3 +250,34 @@ def test_the_skip_floor_has_an_opt_out_and_counts_an_expected_failure_as_run(
     expected = scratch_pytest(root, "tests/test_paid.py", "tests/test_expected_failure.py")
     assert expected.returncode == 0, expected.stdout + expected.stderr
     assert "1 skipped, 1 xfailed" in expected.stdout, expected.stdout
+
+
+def test_an_evidence_marked_test_runs_with_evidence_and_nothing_else_does(tmp_path: Path) -> None:
+    """`--evidence` alone runs an `evidence` case; `--live`, `--releases` and `-m` do not.
+
+    The checkout's directory is `evidence`, so a skip keyed on keywords would skip every case.
+    `-m evidence` selects the `evidence` case alone, so that run passes `--allow-all-skipped`.
+    """
+    evidence = _RELEASES.replace("releases", "evidence")
+    planted = {
+        "tests/test_evidence.py": evidence,
+        "tests/test_paid.py": _PAID,
+        "tests/test_outside.py": _PASSING,
+    }
+    root = scratch_checkout(tmp_path, "evidence", planted)
+    reason = "run-folder tests need `--evidence`"
+    expected = {
+        (): ("SKIPPED", "SKIPPED"),
+        ("--live",): ("SKIPPED", "PASSED"),
+        ("--releases",): ("SKIPPED", "SKIPPED"),
+        ("-m", "evidence", "--allow-all-skipped"): ("SKIPPED", None),
+        ("--evidence",): ("PASSED", "SKIPPED"),
+    }
+    for flags, (own, paid) in expected.items():
+        run = scratch_pytest(root, "-v", *flags, *planted)
+        assert run.returncode == 0, run.stdout + run.stderr
+        outcomes = _outcomes(run.stdout)
+        assert outcomes.get("tests/test_evidence.py") == own, (flags, run.stdout)
+        assert outcomes.get("tests/test_paid.py") == paid, (flags, run.stdout)
+        if own == "SKIPPED":
+            assert reason in run.stdout, (flags, run.stdout)
