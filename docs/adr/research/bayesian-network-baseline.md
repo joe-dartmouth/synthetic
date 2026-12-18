@@ -94,7 +94,7 @@ prior where it reads noisy marginals; the in-house learner is ours to keep corre
 
 ## Enforcement
 - Owner: `src/bko/baselines/bayes_net.py`
-- Pinned by: `tests/test_baselines_bayes_net.py`
+- Pinned by: `tests/test_baselines_bayes_net.py`, `tests/test_baselines_bayes_net_oracle.py`
 
 ## Reversal Conditions
 A study that reads the privacy cost of release reopens PrivBayes' noise; a frame large enough that
