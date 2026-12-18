@@ -145,6 +145,10 @@ class CodedAxis:
             msg = f"axis {self.name}: labels {labels} repeat"
             raise ValueError(msg)
 
+    def __reduce__(self) -> tuple[type[CodedAxis], tuple[str, str, dict[int, str]]]:
+        """Pickle as the constructor's arguments, `codes` a plain dict, so it crosses processes."""
+        return (CodedAxis, (self.field, self.name, dict(self.codes)))
+
     def __hash__(self) -> int:
         """A hash consistent with `==`, which compares `codes` whatever their order."""
         return hash((self.field, self.name, frozenset(self.codes.items())))

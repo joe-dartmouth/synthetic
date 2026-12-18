@@ -5,8 +5,9 @@ Every tuple is sorted, so iteration order never depends on the parser's threads.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from types import MappingProxyType
 from typing import Final
 
 
@@ -92,6 +93,17 @@ class Ontology:
     name: str
     version: str
     terms: Mapping[str, Term]
+
+    def __reduce__(
+        self,
+    ) -> tuple[Callable[[str, str, dict[str, Term]], Ontology], tuple[str, str, dict[str, Term]]]:
+        """Pickle as the constructor's arguments, `terms` a plain dict, so it crosses processes."""
+        return (_ontology, (self.name, self.version, dict(self.terms)))
+
+
+def _ontology(name: str, version: str, terms: dict[str, Term]) -> Ontology:
+    """The release `Ontology.__reduce__` pickled, its terms read-only again."""
+    return Ontology(name=name, version=version, terms=MappingProxyType(terms))
 
 
 def ancestors(ontology: Ontology, curie: str, *, prefix: str | None = None) -> frozenset[str]:

@@ -219,6 +219,33 @@ class FrameSpec:
             if bound.low > bound.high:
                 self._refuse(f"range of {bound.field} runs from {bound.low:g} to {bound.high:g}")
 
+    def __reduce__(self) -> tuple[type[FrameSpec], tuple[object, ...]]:
+        """Pickle as the constructor's arguments, each mapping a plain dict, to cross processes.
+
+        The copy is rebuilt through the constructor, so it is checked and snapshotted again.
+        """
+        return (
+            FrameSpec,
+            (
+                self.name,
+                self.features,
+                self.numeric,
+                self.fractional,
+                self.fraction_digits,
+                self.categorical,
+                {name: dict(codes) for name, codes in self.codebook.items()},
+                dict(self.descriptions),
+                self.ranges,
+                self.label_codes,
+                dict(self.label_meanings),
+                self.edges,
+                self.study,
+                self.cohort,
+                self.label,
+                self.axes,
+            ),
+        )
+
     @property
     def columns(self) -> tuple[str, ...]:
         """The features, then the label: the columns of a training split and of added rows."""
