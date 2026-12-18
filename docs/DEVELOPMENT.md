@@ -37,18 +37,17 @@ repository root, which `.gitignore` ignores, and only
 `python -m bko.ontology elk` keeps under `data/elk/` ([ELK comparison](#elk-comparison)) and what
 converting an OWL-only release writes beside its OWL ([Ontologies](#ontologies)): the OBO, written
 as a hidden partial file renamed into place, and ROBOT's stderr, kept only when the conversion
-fails, and the parse cache loading a release writes beside it, a JSON file rebuilt whenever the
-release, the ROBOT jar, the pronto or fastobo version or any module of `bko.ontology`,
-`bko.datasets` or `bko.core` changes, and written only while `bko.ontology` logs at INFO
-([Ontologies](#ontologies)). Each download (UCI Heart Disease, UCI Diabetes 130-US Hospitals, SUPPORT2, the ACS
-Massachusetts file, the NHANES component files, the NHAMCS 2022 ED file, the PhysioNet 2012
-files, the CRC excerpts' bundle (`CRC_EXCERPTS_2_3_0`), the Synthea jar, the MONDO, HPO and DO
-releases, OccO's OWL file, and the OWL files and ROBOT jar the `elk` command reads) is pinned by
-size and sha256 in `bko.datasets.sources`, and NVD's yearly feeds, the CWE 5.0 release, VCDB's
-archive and its VERIS labels in `bko.datasets.sources_security`. A download that differs from its
-pin is refused; the commands delete and fetch again a snapshot on disk that fails its pin, and the
-UCI and Diabetes loaders refuse one. A generated population is checked against its own `run.json`:
-the commands regenerate one whose CSVs or recorded settings differ.
+fails. `bko.ontology.release_cache` writes there too: loading a release writes its parse cache
+beside the file it parses, as `<parsed file>.parsed.json` ([Ontologies](#ontologies)). Each download
+(UCI Heart Disease, UCI Diabetes 130-US Hospitals, SUPPORT2, the ACS Massachusetts file, the NHANES
+component files, the NHAMCS 2022 ED file, the PhysioNet 2012 files, the CRC excerpts' bundle
+(`CRC_EXCERPTS_2_3_0`), the Synthea jar, the MONDO, HPO and DO releases, OccO's OWL file, and the
+OWL files and ROBOT jar the `elk` command reads) is pinned by size and sha256 in
+`bko.datasets.sources`, and NVD's yearly feeds, the CWE 5.0 release, VCDB's archive and its VERIS
+labels in `bko.datasets.sources_security`. A download that differs from its pin is refused; the
+commands delete and fetch again a snapshot on disk that fails its pin, and the UCI and Diabetes
+loaders refuse one. A generated population is checked against its own `run.json`: the commands
+regenerate one whose CSVs or recorded settings differ.
 
 Both commands run inside the project's virtual environment (`.venv`, built by `make setup`), write
 their report to stdout as CSV and their logs to stderr. The module exits 0 when done, 1 on an
@@ -2158,15 +2157,14 @@ inside `.venv`:
   [Data](#data)), the `data-version` its header names, its term counts, one warning per
   disagreeing row, and a warning for each OWL-only release left unconverted for want of a JDK.
   The `parser` and `release` lines are logged on every load. Each release also logs one
-  `release cache` line on logger `bko.ontology.releases`, naming the cache file's path, size and
-  sha256: `release cache hit`, `release cache miss`, or, at WARNING, `release cache rebuild` with
-  `reason=` `unreadable`, `schema`, `key` or `shape`; a cache that cannot be written logs
-  `release cache unwritten` with `error=` at WARNING and the load returns the parse. A hit
-  replays verbatim the records the parse logged (the CWE and VERIS parse lines, the OBO parse
-  warnings), so a hit and a fresh parse differ in the `release cache` line only. While
-  `bko.ontology` logs above INFO or `logging.logThreads` is false, a load reads a cache already
-  written but writes none and logs no `miss`, `rebuild` or `unwritten` line
-  (ADR [`research/ontology-mapping-design`](adr/research/ontology-mapping-design.md) holds the key).
+  `release cache` line, and a hit replays the lines its parse logged.
+- **Parse cache**: each release's parse is kept beside the file it parses as
+  `<parsed file>.parsed.json` and rebuilt on any change to its key, which covers the release, the
+  ROBOT jar, the parser versions and every module `release_cache.PACKAGES` names. Deleting the
+  files is safe: the next load rebuilds them. A cache is written only while `bko.ontology` logs at
+  INFO or below with thread ids on (`logging.logThreads`), and no switch turns it off outside the
+  tests. ADR [`research/ontology-mapping-design`](adr/research/ontology-mapping-design.md) holds
+  the key's fields, each `release cache` line's format and each reason.
 - **Exit codes**: 0 every row agrees; 1 an unexpected error, with its traceback; 2 the command
   could not run; 3 a release contradicts its pin or is not OBO the loader reads, nor a CWE XML
   catalog or VERIS labels file its reader reads (stdout is empty); 4 a row disagrees with its
