@@ -114,5 +114,11 @@ def run_queue(args: argparse.Namespace, context: Context, sink: TextIO) -> int:
         )
 
     return queue_runner.run(
-        args.tag, requests, cpus=args.cpus, gpus=args.gpus, runs_dir=root, planner=planner
+        args.tag,
+        requests,
+        cpus=args.cpus,
+        gpus=args.gpus,
+        runs_dir=root,
+        planner=planner,
+        data_dir=args.data_dir,
     )
