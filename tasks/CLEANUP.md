@@ -206,10 +206,11 @@ links to where its blocker is tracked.
               return runner.loop()
   ```
 
-  `fit_log.held_awake` yields the `caffeinate` command it started, which `launch` writes to
-  `launch.log` as `awake=` beside `power=`; a queue tag's log holds neither, so a run of record
-  started through the queue has no line saying it ran on mains power and was held awake. The
-  runner's exit code reaches no log either when the runner dies before its `queue done` line.
+  `fit_log.held_awake` yields what holds the machine, the `caffeinate` command on macOS, and
+  `launch` writes `power=` and `awake=` lines to `launch.log`; a queue tag's log holds neither,
+  so a run of record started through the queue has no line saying it ran on mains power and was
+  held awake. The runner's exit code reaches no log either when the runner dies before its
+  `queue done` line.
   `queue_stop.stopping` installs a handler for each of `stopping.SIGNALS`, SIGHUP among them, in
   place of the one it finds, so a runner started under `nohup` still stops when its terminal
   closes, and the queue paragraph of [`docs/DEVELOPMENT.md`](../docs/DEVELOPMENT.md#evaluation)

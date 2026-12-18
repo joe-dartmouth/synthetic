@@ -237,8 +237,10 @@ whole-split AUC-PR sat near 0.91, which leaves a 10% gain no room.
   process of its own, the decision reads them in attempt order, and an attempt it does not read
   is stopped. Each fill is one warnings session at every `--parallel-attempts`: it starts with
   every module's warning registry stale, and a warning line the fill has already logged, live or
-  replayed from a child attempt, is not logged again, so a fill's warning lines are the same at
-  every window. The attempts at once are bounded by the fill's attempts, the cores and memory.
+  replayed from a child attempt, is not logged again, whatever warning filter is set, so a
+  fill's warning lines are the same at every window. The session relies on `score` running one
+  fill at a time in a process. The attempts at once are bounded by the fill's attempts, the
+  cores and memory.
   Paid, replaying, stored and bench runners stay sequential.
 - **One fit per identical classifier input in a holdout.** Arms of one holdout whose ordered
   training rows, weights, test rows, model, settings, seed and thread pin are equal share the
@@ -426,7 +428,8 @@ Running a free arm's attempts at once saves the wall time of its refused attempt
 no fill the run keeps, since the decision still reads every attempt in order and keeps the first
 it would keep alone. A fill's warning lines are a function of the fill alone, so they are the
 same at every window, slicing and resume; the cost is that a warning logs once in every fill
-that raises it.
+that raises it, and that a warning issued between fills can log again after the next fill
+starts, since the registries are the process's.
 Paid arms stay sequential because the call-log replay pairs calls by dispatch order (ADR
 `research/call-log-replay`), and a call made out of order would not pair; replaying and stored
 arms read that order or a stored fill, and a bench comparator fits once per run and draws on
@@ -543,7 +546,8 @@ per arm and holdout.
   and a replica naming `short` without the field reading as before),
   `tests/test_evaluate_parallel_attempts.py` (parallel attempts: the kept fill and lines equal
   the sequential loop's, warning lines equal within and across fills at every window, unread
-  attempts stopped, and paid, stored and replaying runners sequential), `tests/test_evaluate_fit_memo.py` (shared fits: equal inputs fit once with the
+  attempts stopped, and paid, stored and replaying runners sequential),
+  `tests/test_evaluate_fit_memo.py` (shared fits: equal inputs fit once with the
   rows and the log lines and warnings a fit per arm gives, any difference fitting again, and the
   bench models never shared)
 

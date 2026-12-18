@@ -199,7 +199,11 @@ def _warnings_session() -> Generator[None]:
     It starts with every module's warning registry stale, as leaving a `warnings.catch_warnings`
     block makes them, so a warning an earlier fill showed in this process is shown again; a
     `_Once` on the `py.warnings` logger then drops a message the body already logged, whether
-    this process issued it or a child attempt's record replays it.
+    this process issued it or a child attempt's record replays it, and whatever warning filter
+    is set. The registries and the logger are the process's: a warning issued between fills can
+    show again after the next session starts, and two sessions open at once would drop each
+    other's messages, so the session relies on a process running one fill at a time, as `score`
+    does.
     """
     with warnings.catch_warnings():
         pass

@@ -128,7 +128,8 @@ def replay(records: Iterable[Record], warned: set[str] | None = None) -> None:
 
     Each keeps its `created` and `msecs`, so its stamp is the time it was logged. A `py.warnings`
     message already replayed in this replay session is dropped, as one process warns once: the
-    session is the calls that share `warned`, which this call adds to, or this call alone.
+    session is the calls that share `warned`, which this call adds to, or this call alone. A
+    fill's replays pass none: `bko.evaluate.filling` holds its own session across them.
     """
     warned = set() if warned is None else warned
     for record in records:

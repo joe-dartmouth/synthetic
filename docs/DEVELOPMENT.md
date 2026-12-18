@@ -1537,10 +1537,10 @@ sent, leaves the queued jobs queued for the resume, and exits 2.
   the run with a `ChildCrash` whose message holds the child's traceback, so the command ends as
   `main` ends on a crash, where the sequential loop raises the exception itself. Child log lines
   are replayed in attempt order, only for attempts the decision reads. A `py.warnings` message
-logs once per fill, at every window. The `parallel` and
-  `stopped` lines sit outside the `data`, `versions` and `experiment` lines, so `merge` joins
-  slices scored at different N. Parallel attempts save wall time only on idle cores. `launch` and
-  `supervise` forward the flag when given.
+  logs once per fill, at every window. The `parallel` and `stopped` lines sit outside the `data`,
+  `versions` and `experiment` lines, so `merge` joins slices scored at different N. Parallel
+  attempts save wall time only on idle cores. `launch` and `supervise` forward the flag when
+  given.
 - **Where the configuration lives**: `bko.evaluate.named_runs.RUNS`. It holds `E1` as `e1`, `G2`
   as `g2` ([EVIDENCE.md](EVIDENCE.md#g2-direct-generation-from-the-fused-bkb)), each
   guidance-level run as `g3-<level>` ([EVIDENCE.md](EVIDENCE.md#g3-guidance-level)), each
