@@ -64,7 +64,8 @@ build-constraint-dependencies = ["hatchling==1.32.4"]
 testpaths = ["tests"]
 # `--strict-markers` turns a mistyped marker into an error. `-ra` prints every skip, because a skip
 # nobody reads is indistinguishable from a pass. Paid tests are skipped unless `--live` is passed,
-# and release tests unless `--releases` is (`tests/conftest.py`); no `-m` expression selects either.
+# release tests unless `--releases` is, and run-folder tests unless `--evidence` is
+# (`tests/conftest.py`); no `-m` expression selects any of them.
 addopts = "--strict-markers -ra"
 # pytest's own removal warnings fail the suite now rather than at the next major release.
 filterwarnings = ["error::pytest.PytestRemovedIn10Warning"]
@@ -73,6 +74,7 @@ empty_parameter_set_mark = "fail_at_collect"
 markers = [
     "live: Calls a paid API; needs `--live`, not just a marker selector",
     "releases: Reads the pinned ontology releases under data/; needs `--releases`, not just a marker selector",
+    "evidence: Reads the run folders docs/EVIDENCE.md cites under runs/; needs `--evidence`",
     "integration: Touches the network or the filesystem beyond tmp_path",
 ]
 

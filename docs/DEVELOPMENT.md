@@ -3273,6 +3273,20 @@ The commands in [Evaluation](#evaluation), [Generation](#generation) and
   writable link empties the register's artifact before the command runs.
 - **Another machine**: a run shows there only after its folder is copied into that machine's `runs/`.
 
+Each file [EVIDENCE.md](EVIDENCE.md) cites by sha256 in a Runs cell is checked by one opt-in
+test (ADR
+[`tooling/evidence-hash-check`](adr/tooling/evidence-hash-check.md)):
+
+    uv run --no-sync pytest tests/test_evidence_hashes.py --evidence -q -p no:cacheprovider --no-cov </dev/null
+
+A cited file name or path must match a candidate file's sha256 in the folders of the run ids its
+cell names, their suffixed siblings and their `rehearsal/`, or in a `scratchpad/` directory the
+cell names a file in; a `scratchpad/` path is read where it says and through its linked folder,
+and a token that is neither, such as `replay`, or that holds a placeholder, is a label and is not
+checked.
+Without `--evidence` the gate skips the test. It reads `runs/` and `scratchpad/`, runs no
+command the register quotes, and writes nothing.
+
 ## App
 
 `bko.app` ([README](../src/bko/app/README.md)) serves a Streamlit page over the stages, with
@@ -3593,10 +3607,11 @@ A targeted run while working:
   Check `pgrep -f "pytest -n auto"` first and delete leftover `.coverage.*` files.
 - **The gate's tests load releases with the parse cache off.** Only the cache's own tests turn it
   on, in `tmp_path`, so no other test reads or writes a cache file.
-- **Paid and release tests are opt-in, each behind its own flag.** A test marked `live` calls a
-  paid API and is skipped unless `--live` is passed; a test marked `releases` reads the pinned
-  releases in `data/` and is skipped unless `--releases` is passed. No `-m` expression selects
-  either, and one flag does not run the other's tests.
+- **Paid, release and run-folder tests are opt-in, each behind its own flag.** A test marked
+  `live` calls a paid API and is skipped unless `--live` is passed; a test marked `releases` reads
+  the pinned releases in `data/` and is skipped unless `--releases` is passed; a test marked
+  `evidence` reads `runs/` and is skipped unless `--evidence` is passed. No `-m` expression
+  selects any of them, and no flag runs another's tests.
 - **A session guard refuses every other Anthropic request.** `tests/conftest.py` fails any request
   that reaches the SDK's request sink outside a `live` test's body: at collection, in a fixture, or
   in an unmarked test (ADR

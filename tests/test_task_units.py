@@ -3,7 +3,7 @@
 A unit is one pull request's worth of planned work. This module checks every set:
 
 - the frontmatter keys, once each and in order, an `id` matching the file and a known `status`;
-- `adrs` naming existing ADR topics;
+- `adrs` naming existing ADRs;
 - the three sections a unit must have, each with a body;
 - a `blocks` list that mirrors `depends_on`, every dependency a unit, and an acyclic graph;
 - a status that agrees with the graph: no unit `blocked` once its dependencies have landed, and none
@@ -132,7 +132,7 @@ def unit_problems(
     Args:
         tasks: The directory holding the units and their indexes.
         milestones: The anchors a unit's `milestone` may name.
-        adr_root: The directory whose subdirectories are the ADR topics.
+        adr_root: The directory whose subdirectories are the ADR topics, each holding its ADRs.
 
     Returns:
         The problems found, sorted, empty when every unit holds.
@@ -177,7 +177,7 @@ def _section_bodies(text: str) -> dict[str, str]:
 
 
 def _adr_problems(name: str, value: str, adr_root: Path) -> list[str]:
-    """An `adrs` value that is not `--`, empty, or a list of `topic/slug` with a known topic."""
+    """An `adrs` value that is not `--`, empty, or a list of `topic/slug` ids of existing ADRs."""
     problems: list[str] = []
     for entry in _names(value):
         match = _ADR_ID.fullmatch(entry)
@@ -185,6 +185,8 @@ def _adr_problems(name: str, value: str, adr_root: Path) -> list[str]:
             problems.append(f"{name}: adrs entry {entry!r} is not a topic/slug id")
         elif not (adr_root / match.group(1)).is_dir():
             problems.append(f"{name}: adrs entry {entry!r} names no topic under {adr_root.name}/")
+        elif not (adr_root / f"{entry}.md").is_file():
+            problems.append(f"{name}: adrs entry {entry!r} names no ADR under {adr_root.name}/")
     return problems
 
 
@@ -533,6 +535,12 @@ _DEFECTS: list[tuple[str, str, Callable[[str], str], str]] = [
         "'reserch/x' names no topic",
     ),
     (
+        "adr-missing",
+        "a.md",
+        lambda t: t.replace("adrs: --", "adrs: tooling/not-yet-written"),
+        "'tooling/not-yet-written' names no ADR under adr/",
+    ),
+    (
         "adr-not-an-id",
         "a.md",
         lambda t: t.replace("adrs: --", "adrs: uv-ruff-ty"),
@@ -651,6 +659,14 @@ def test_each_defect_is_refused(
     """A planted defect in one file is named."""
     problems = _problems_after(tmp_path, path, edit)
     assert any(expected in problem for problem in problems), problems
+
+
+def test_an_adrs_id_naming_an_existing_adr_is_accepted(tmp_path: Path) -> None:
+    """The control for `adr-missing`: an id whose file exists yields no problem."""
+    problems = _problems_after(
+        tmp_path, "a.md", lambda t: t.replace("adrs: --", "adrs: tooling/uv-ruff-ty")
+    )
+    assert problems == []
 
 
 def test_a_blocks_list_that_does_not_mirror_depends_on_is_refused(tmp_path: Path) -> None:

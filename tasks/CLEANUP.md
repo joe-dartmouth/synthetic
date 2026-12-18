@@ -39,32 +39,6 @@ links to where its blocker is tracked.
 
 ## evaluate
 
-- **`cleanup:evaluate/e22-widening-confound`: E22's one `above` branch coincides with widened
-  draws.** `codes-auto-local` minus hand on `bko-direct`'s removed-cell recall at 0.985 is
-  `above`, +0.031924 [+0.012023, +0.051826]
-  ([E22](../docs/EVIDENCE.md#e22-automatic-mappings-on-the-diabetes-130-removal), Read against).
-  Its fills widened 5970 draws, 4.8% of the 125000 rows drawn, against 165 for the hand table's:
-  per arm, draws widened to either label, to the nearest pattern, and fills with any, from
-
-  ```
-  $ awk '$5=="widened"{split($6,a,"=");split($10,e,"=");split($11,n,"=");E[a[2]]+=e[2];N[a[2]]+=n[2];W[a[2]]+=(e[2]+n[2]>0)}END{for(k in E)print k,E[k],N[k],W[k]}' runs/e22-{121..130}/scores.log
-  bko-direct 2886 3084 100
-  ```
-
-  and the same over `runs/e22-{81..90}/scores.log`, `bko-direct 106 59 63`. So the contrast mixes
-  the automatic table with the widened pool. Deferred because separating the two needs new compute or
-  new code, outside the docs change that found it. The positivity in
-  [RESEARCH.md](../docs/RESEARCH.md#support-deficiency)'s assumption (T) rules widening out, but
-  that subsection is docs only and runs nothing, so only a unit that runs the widening can pay
-  this.
-
-  **What discharges it:** a widening-off control run of the `codes-auto-local` and `codes-hand`
-  families at 0.985, or a reading that splits each fill's widened records from its unwidened ones,
-  with E22's entry restated from it.
-
-  **Trigger:** unit [`paper-scarcity`](paper-scarcity.md), whose mapping perturbation draws
-  through the same widening.
-
 - **`cleanup:evaluate/queue-run-evidence-unlogged`: `queue run` logs neither its power reading
   nor its keep-awake, and its docs name no way to start it detached.** `run`
   (`src/bko/evaluate/queue_runner.py`) reads the power once and logs it only when it could not be
@@ -98,27 +72,3 @@ links to where its blocker is tracked.
   **Trigger:** before the next `queue run` of record, which
   [`evaluate-composite-dev-results`](evaluate-composite-dev-results.md) or
   [`evaluate-share-one-results`](evaluate-share-one-results.md) starts.
-
-## tests
-
-- **`cleanup:tests/evidence-figures-unguarded`: no check reads an EVIDENCE figure against its run
-  folder.** A Result figure or a Runs sha256 in [`docs/EVIDENCE.md`](../docs/EVIDENCE.md) is
-  checked by no test: `runs/` is gitignored, so the gate cannot read it. With E13's flagged Brier
-  contrast rewritten as `+0.027046 [-0.038030, +0.016062]`, a sign and a bound flipped, every test
-  file under `tests/` that names `EVIDENCE` still passes. Deferred because
-  the gate reads no `runs/` folder by design, and the opt-in check this needs is its own change.
-
-  **What discharges it:** an opt-in check in the style of `--releases` that re-runs each figure's
-  quoted command against its run folder and compares the output with the text, and each sha256
-  with `shasum -a 256` of the file it names.
-
-  **Trigger:** the next change to the results-recording workflow.
-
-- **`cleanup:tests/unit-adrs-existing-adr-unchecked`: the task-unit test checks an `adrs` id's
-  topic directory only.** `tests/test_task_units.py:179-188` refuses an id whose topic names no
-  directory under `docs/adr/`, and accepts an id whose file does not exist. Deferred because no
-  unit names a missing ADR yet.
-
-  **What discharges it:** the test refuses an `adrs` id whose file does not exist.
-
-  **Trigger:** the next change to that test.

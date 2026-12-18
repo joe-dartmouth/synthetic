@@ -54,6 +54,14 @@ _OPT_INS: Final = (
         reason="pinned-release tests need `--releases` (docs/DEVELOPMENT.md, Ontologies); no `-m` "
         "expression enables them",
     ),
+    _OptIn(
+        marker="evidence",
+        flag="--evidence",
+        help_text="run tests marked `evidence`, which read the run folders docs/EVIDENCE.md cites "
+        "under `runs/`; without it they are skipped, whatever `-m` selects",
+        reason="run-folder tests need `--evidence` (docs/DEVELOPMENT.md, Runs); no `-m` "
+        "expression enables them",
+    ),
 )
 """Every opt-in marker, in the order a test carrying several reports its skip reason."""
 
@@ -64,7 +72,8 @@ def pytest_addoption(parser: pytest.Parser) -> None:
     An opt-in is a dedicated flag rather than a reading of `-m`, because no inspection of a marker
     expression is sound: an expression such as `not live or e2e` selects a `live` test whenever its
     other marker matches. A flag has one meaning: `--live` alone runs paid tests, `--releases`
-    alone runs the release tests, and neither runs the other's.
+    alone runs the release tests, `--evidence` alone runs the run-folder tests, and none runs
+    another's.
 
     Args:
         parser: The pytest argument parser.
