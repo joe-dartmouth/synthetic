@@ -19,11 +19,12 @@ from typing import Final, Literal
 
 from bko.baselines import bench
 from bko.evaluate import fit_log, panel
+from bko.evaluate.classifier import BENCH_MODELS, PANEL
 from bko.evaluate.errors import EvaluationError
 from bko.evaluate.experiment import PAID_ARMS, REAL_ARM
 from bko.evaluate.named_run import NamedRun
 from bko.evaluate.named_runs import RUNS, wholes_of
-from bko.evaluate.reference import reference_of
+from bko.evaluate.reference import applies, reference_of
 from bko.evaluate.run_folder import BKO
 
 
@@ -104,17 +105,18 @@ class _Family:
 def readings(run: str, runs: Mapping[str, NamedRun]) -> tuple[Reading, ...]:
     """The readings of `READINGS` that `run` of `runs` takes, in that order.
 
-    `privacy` when the run's family has a reference arm and a cell scope, `truth` when its
-    experiment removes a cell, `representativeness` when `real` is an arm, `contradictions`
-    always.
+    `privacy` when the run's family has a reference arm and a cell scope (`reference.applies`),
+    `truth` when its experiment removes a cell, `representativeness` when `real` is an arm,
+    `contradictions` always.
+
+    Raises:
+        EvaluationError: As `reference_of`, for a run privacy applies to whose family is
+            misregistered.
     """
     experiment = runs[run].experiment
     taken: list[Reading] = []
-    try:
+    if applies(run, experiment, runs):
         reference_of(run, experiment, runs)
-    except EvaluationError:
-        pass
-    else:
         taken.append("privacy")
     if experiment.removal is not None:
         taken.append("truth")
@@ -234,7 +236,12 @@ def _jobs(family: _Family) -> list[Job]:
 
 
 def _chain(family: _Family, run: str, folder: str) -> list[Job]:
-    """The `score`, `rows` and `panel` jobs of `run`, which scores into `folder`."""
+    """The `score`, `rows` and `panel` jobs of `run`, which scores into `folder`.
+
+    `rows` keeps `score`'s GPU slot and weight: a holdout with no kept fill refits its arms, so
+    the reservation is the conservative one. `panel` takes a GPU slot and `--fits` when its
+    models (`panel.models_of`) include one outside the lock.
+    """
     arms = family.runs[run].experiment.arms
     benches = [bench.BENCH[method] for method in bench.BENCH if method.value in arms]
     cpu = max([family.width, *(spec.threads for spec in benches)])
@@ -281,7 +288,7 @@ def _chain(family: _Family, run: str, folder: str) -> list[Job]:
         cpu=cpu,
         gpu=gpu,
     )
-    extra = family.name in panel.EXTRA
+    extra = any(model in BENCH_MODELS for model in panel.models_of(run, family.runs, PANEL))
     fits = [f"{folder}-panel/fits.jsonl"] if extra else []
     panel_job = _job(
         family,

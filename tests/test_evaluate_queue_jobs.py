@@ -2,15 +2,18 @@
 
 from __future__ import annotations
 
+import contextlib
+import io
 from dataclasses import replace
 from pathlib import Path
 
 import pytest
 
+from bko.evaluate.__main__ import parser
 from bko.evaluate.errors import EvaluationError
-from bko.evaluate.experiment import Experiment, QuotaRule
+from bko.evaluate.experiment import PAID_ARMS, Experiment, QuotaRule
 from bko.evaluate.named_run import NamedRun
-from bko.evaluate.named_runs import RUNS
+from bko.evaluate.named_runs import RUNS, wholes_of
 from bko.evaluate.queue_jobs import READINGS, WIDTH, Job, Stage, plan, readings
 
 
@@ -248,13 +251,17 @@ def test_registered_families_e13_controls(tmp_path: Path) -> None:
 
 def test_registered_families_e23_synthea(tmp_path: Path) -> None:
     jobs = plan([("e23-synthea", "e23-1")], cpus=4, runs_dir=tmp_path, data_dir=None)
-    slices = [f"e23-synthea{letter}" for letter in "abcdefghij"]
-    stages = ["score", "rows", "panel"] * 10 + ["merge", "panel-merge", *READINGS]
+    slices = [job.run for job in jobs if job.stage == "score"]
+    assert slices == sorted(slices, key=lambda name: RUNS[name].experiment.holdout_seeds[0])
+    assert set(slices) == {name for name in RUNS if "e23-synthea" in wholes_of(name, RUNS)}
+    count = len(slices)
+    stages = ["score", "rows", "panel"] * count + ["merge", "panel-merge", *READINGS]
     assert [job.stage for job in jobs] == stages
     assert [job.folder for job in jobs if job.stage == "score"] == [
-        f"e23-{n}" for n in range(1, 11)
+        f"e23-{n}" for n in range(1, count + 1)
     ]
-    assert [job.folder for job in jobs[30:]] == ["e23-11", "e23-11-panel"] + ["e23-11"] * 4
+    home = f"e23-{count + 1}"
+    assert [job.folder for job in jobs[3 * count :]] == [home, f"{home}-panel"] + [home] * 4
     w = "e23-synthea"
     assert _edges(jobs) == {
         *((f"{s}/score", f"{s}/rows") for s in slices),
@@ -355,6 +362,39 @@ def test_readings_follow_the_run(
     assert readings(name, {name: _run(experiment)}) == expected
 
 
+def test_a_run_privacy_applies_to_whose_family_is_misregistered_is_refused() -> None:
+    runs = {"e23-synthea": _run(_experiment(("none", "real")))}
+    with pytest.raises(EvaluationError, match="lacks its reference arm 'bko-direct'"):
+        readings("e23-synthea", runs)
+
+
+WHOLES = sorted(
+    name
+    for name, run in RUNS.items()
+    if not wholes_of(name, RUNS) and not any(arm in PAID_ARMS for arm in run.experiment.arms)
+)
+"""Every registered run the queue takes as a request: free, and not a slice."""
+
+
+@pytest.mark.parametrize("name", WHOLES)
+def test_every_planned_argv_of_a_registered_run_parses(tmp_path: Path, name: str) -> None:
+    jobs = plan(
+        [(name, f"{name.partition('-')[0]}-1")],
+        cpus=4,
+        runs_dir=tmp_path,
+        data_dir=tmp_path / "data",
+    )
+    assert jobs
+    commands = parser(None)
+    for job in jobs:
+        with contextlib.redirect_stderr(io.StringIO()) as err:
+            try:
+                parsed = commands.parse_args(list(job.argv))
+            except SystemExit:
+                pytest.fail(f"{job.id}'s argv {job.argv} does not parse: {err.getvalue()}")
+        assert parsed.command == ("merge" if job.stage == "panel-merge" else job.stage)
+
+
 def test_a_free_run_has_no_log_flag_and_fills_is_optional(tmp_path: Path) -> None:
     runs = {"x1-free": _run(_experiment(("none", "real", "ctgan")))}
     jobs = plan([("x1-free", "x1-1")], cpus=4, runs_dir=tmp_path, data_dir=None, runs=runs)
@@ -402,12 +442,16 @@ def test_merge_takes_only_run_and_scores(tmp_path: Path) -> None:
 def test_readings_take_every_slice_store_and_the_runs_dir(tmp_path: Path) -> None:
     jobs = plan([("e23-synthea", "e23-1")], cpus=4, runs_dir=tmp_path, data_dir=None)
     root = str(tmp_path.absolute())
-    stores = [f"{root}/e23-{n}-rows/rows.jsonl" for n in range(1, 11)]
-    for job in jobs[32:]:
+    folders = [job.folder for job in jobs if job.stage == "score"]
+    stores = [f"{root}/{folder}-rows/rows.jsonl" for folder in folders]
+    [home] = {job.folder for job in jobs if job.stage == "merge"}
+    taken = [job for job in jobs if job.stage in READINGS]
+    assert [job.stage for job in taken] == list(READINGS)
+    for job in taken:
         argv = list(job.argv)
         assert argv[:4] == [job.stage, "e23-synthea", "--runs-dir", root]
         assert [argv[i + 1] for i, flag in enumerate(argv) if flag == "--rows"] == stores
-        assert (job.stdout, job.stderr) == (f"e23-11/{job.stage}.csv", f"e23-11/{job.stage}.log")
+        assert (job.stdout, job.stderr) == (f"{home}/{job.stage}.csv", f"{home}/{job.stage}.log")
         assert job.commit == "files"
 
 
@@ -442,7 +486,7 @@ def test_each_job_carries_its_share_as_flags_and_weight(
         ("x1-free", "tabsyn", {"score": (2, 1), "rows": (2, 1), "panel": (2, 0)}),
         ("x1-free", "forest-diffusion", {"score": (8, 0), "rows": (8, 0), "panel": (2, 0)}),
         ("x1-free", "ctgan", {"score": (2, 0), "rows": (2, 0), "panel": (2, 0)}),
-        ("b4-tabpfn-thin", "ctgan", {"score": (2, 0), "rows": (2, 0), "panel": (2, 1)}),
+        ("b4-tabpfn-thin", "bko-direct", {"score": (2, 0), "rows": (2, 0), "panel": (2, 1)}),
     ],
     ids=["cuda arm", "forest-diffusion", "in-lock", "panel.EXTRA family"],
 )
@@ -468,3 +512,15 @@ def test_gpu_and_cpu_weights(
     assert ("--fits" in score.argv, f"{score.folder}/fits.jsonl" in score.outputs) == (bench, bench)
     extra = name == "b4-tabpfn-thin"
     assert ("--fits" in panel.argv, f"{panel.folder}/fits.jsonl" in panel.outputs) == (extra, extra)
+
+
+def test_each_slice_of_a_family_that_scores_a_classifier_outside_the_lock_takes_fits(
+    tmp_path: Path,
+) -> None:
+    jobs = plan([("b4-tabpfn-thin", "b4-1")], cpus=2, runs_dir=tmp_path, data_dir=None)
+    panels = [job for job in jobs if job.stage == "panel"]
+    assert len(panels) > 1
+    assert all(job.run != job.family for job in panels)
+    for job in panels:
+        assert (job.gpu, f"{job.folder}/fits.jsonl" in job.outputs) == (1, True)
+        assert job.argv[job.argv.index("--fits") + 1] == f"{job.folder}/fits.jsonl"
