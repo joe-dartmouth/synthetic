@@ -8,13 +8,12 @@ unit's `milestone` is `direct-method-research`, the
 
 ## Order of work
 
-1. The runtime units: [`evaluate-run-queue`](evaluate-run-queue.md);
-   [`evaluate-cross-run-reuse`](evaluate-cross-run-reuse.md) last, as the smallest gain. The
-   reuse unit keeps the bytes of every CSV and fill it writes and may add log lines of its own. A
-   reading checks no commit, so a reading run at their commit can read a folder scored before
-   them, but `merge` refuses slices whose `versions` lines differ, so a family's slices are scored
-   at one commit. The units block no unit; the GPU fits of
-   [`paper-baselines-results`](paper-baselines-results.md) start without them.
+1. The runtime unit [`evaluate-cross-run-reuse`](evaluate-cross-run-reuse.md), the smallest gain.
+   It keeps the bytes of every CSV and fill it writes and may add log lines of its own. A
+   reading checks no commit, so a reading run at its commit can read a folder scored before it,
+   but `merge` refuses slices whose `versions` lines differ, so a family's slices are scored at
+   one commit. The unit blocks no unit; the GPU fits of
+   [`paper-baselines-results`](paper-baselines-results.md) start without it.
 2. E18's share 1: [`evaluate-share-one-results`](evaluate-share-one-results.md) runs share 1 at
    a commit with the runtime units landed. It blocks no unit.
 3. The composite chain:
@@ -34,8 +33,6 @@ unit's `milestone` is `direct-method-research`, the
 
 Landing-order constraints that are not dependencies:
 
-- `evaluate-run-queue` reads the thread and process settings of the other runtime units from
-  code, whichever lands first.
 - A unit that adds `RUNS` entries inserts them before `p1-id`.
 
 ## Graph and status
@@ -44,7 +41,6 @@ Landing-order constraints that are not dependencies:
 
 | Unit | Status | Depends on | Milestone |
 |---|---|---|---|
-| [`evaluate-run-queue`](evaluate-run-queue.md) | ready | -- | direct-method-research |
 | [`evaluate-cross-run-reuse`](evaluate-cross-run-reuse.md) | ready | -- | direct-method-research |
 
 ### Published comparisons

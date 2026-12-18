@@ -996,7 +996,8 @@ a Runs row lists every segment's folder.
   be resumed.
 - `kill -TERM <child_pid>`, a segment's `child_pid=` line: `score` turns `SIGTERM` and `SIGHUP`
   into an interrupt, as `SIGINT` is, so the call log ends `interrupted` (F7) and the supervisor
-  resumes nothing.
+  resumes nothing. Every `bko.evaluate` command turns `SIGTERM` and `SIGHUP` into
+  `KeyboardInterrupt`, so its `finally` blocks run and it exits as on `SIGINT`.
 
 **What the supervisor writes.** Every line goes to `<run-id>/launch.log` (for a rehearsal,
 `<run-id>/rehearsal/launch.log`) behind a UTC time, `%Y-%m-%dT%H:%M:%SZ` and a space, and to the
@@ -1039,6 +1040,35 @@ log); `crash` (F5 crash); `rehearsal`; `name` (the run id's resume folder name i
 `command=<the segment's command>`. `supervise` exits with the last segment's exit code, 128 plus
 the signal's number for a child a signal killed, or 2 when a resume is refused, a segment cannot
 start or the supervisor cannot run.
+
+**The run queue.** `uv run --no-sync python -m bko.evaluate queue run <tag> <run>=<first-folder-id>...
+--cpus N --gpus N [--runs-dir DIR] [--data-dir DIR]` plans each named whole run's jobs from `RUNS`
+(each slice's `score`, `rows` and `panel`, then the merges and the family's readings: `privacy`,
+`truth`, `representativeness` and `contradictions --rows`, each where the run has what it reads)
+and runs them; `queue status <tag> [--runs-dir DIR]` prints one CSV row per job (`job`, `stage`,
+`run`, `state`, `pid`, `started`, `exit`, `signal`, `log`). You name each run's first folder id, as
+the register allocates ids: a sliced run's slices take consecutive ids from it, the whole the next
+one. The queue refuses a paid run (start it with `launch`), a slice named as a request (name its
+whole), an id of another entry, a planned folder that exists and is not recorded complete in the
+tag, another commit than the tag's, a dirty tree, a battery, a tag whose recorded requests, cores
+or GPUs differ, and a GPU job beyond `--gpus`. State is `runs/queue/<tag>/queue.json`, which is
+not a run folder (ADR [`tooling/run-queue`](adr/tooling/run-queue.md)). A job is `queued`,
+`running`, `complete`, `failed`, `skipped` (a dependency failed) or `refused`. One runner holds a
+tag's `flock`, and every job inherits it, so a second runner is refused until a live job of a dead
+runner exits. A resume is the same `queue run` command: a stage with no completion marker is
+repeated and one with a marker finishes its moves, a target holding other bytes marks the job
+`refused`, and `failed` and `skipped` jobs are requeued. A job is the documented command as an
+argument list, run in a stage directory under `runs/queue/<tag>/` and moved into `runs/` when it
+ends; its share of the cores arrives as the flags the command takes (`--parallel-attempts`,
+`--distance-threads`, `--forest-threads`, `--processes`), capped by `--cpus`, and the run's
+`runtime` line logs them. A job starts by one of two paths: its declared weight fits the free
+cores, or the measured load average plus the declared weight of recent starts leaves room, up to
+a cap on the declared total; the job's log line names the path (`admitted=declared` or
+`admitted=measured`). Hazards: a family stays on one machine and commit, since `merge` refuses
+slices whose `versions` lines differ; a job killed with SIGKILL can leave a comparator's child
+process running, since those children run in their own sessions, so check for one before a
+resume on a machine with bench arms. On SIGTERM or SIGINT the runner sends SIGTERM to each running
+job's process group, then SIGKILL after a grace period, and exits 2.
 
 - **What `score` does**: the named run's dataset (`bko.evaluate.named_run.NamedRun.dataset`)
   decides what it loads, as one `bko.evaluate.data.Data` every stage reads; for UCI it fetches UCI
