@@ -420,11 +420,13 @@ corrected interval's variance factor is 1/J + n2/n1, so more holdouts narrow it 
 large; combining would mainly average out the generated rows' draw-to-draw noise.
 
 Running a free arm's attempts at once saves the wall time of its refused attempts and changes
-nothing the run writes, since the decision still reads every attempt in order and keeps the
-first it would keep alone. Paid arms stay sequential because the call-log replay pairs calls by
-dispatch order (ADR `research/call-log-replay`), and a call made out of order would not pair;
-replaying and stored arms read that order or a stored fill, and a bench comparator fits once per
-run and draws on demand, so none of them has an attempt to run apart.
+no fill the run keeps, since the decision still reads every attempt in order and keeps the first
+it would keep alone. What it writes is otherwise the same but for the log's replayed warning
+lines, which can differ from a sequential run's (`cleanup:evaluate/replayed-warning-dedupe`).
+Paid arms stay sequential because the call-log replay pairs calls by dispatch order (ADR
+`research/call-log-replay`), and a call made out of order would not pair; replaying and stored
+arms read that order or a stored fill, and a bench comparator fits once per run and draws on
+demand, so none of them has an attempt to run apart.
 
 ## Consequences
 
