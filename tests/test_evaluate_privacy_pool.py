@@ -14,14 +14,16 @@ import pickle  # ruff: ignore[suspicious-pickle-import]
 import re
 import signal
 import time
+import traceback
 import types
-from collections.abc import Iterator
+import warnings
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import pytest
 
 import bko.evaluate.reference as reference_module
-from bko.evaluate import membership, privacy_pool, privacy_stores
+from bko.evaluate import membership, privacy_pool, privacy_stores, workers
 from bko.evaluate.experiment import REAL_ARM
 from bko.evaluate.scores import parse, render
 from tests import _privacy_pool_fixtures as fixtures
@@ -84,6 +86,34 @@ def flags(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return folder
 
 
+@pytest.fixture
+def flag_on(flags: Path) -> Iterator[Callable[[str], None]]:
+    """Install a parent's handler that writes the flag `heard` on a message matching a pattern."""
+    found = logging.getLogger("bko.evaluate")
+    handlers: list[logging.Handler] = []
+
+    def install(pattern: str) -> None:
+        handlers.append(fixtures.FlagOn(pattern, flags / "heard"))
+        found.addHandler(handlers[-1])
+
+    yield install
+    for handler in handlers:
+        found.removeHandler(handler)
+
+
+def _recorded(monkeypatch: pytest.MonkeyPatch) -> list[privacy_pool.Spec]:
+    """The `Spec` each later `privacy_pool.initialize` call is given, in order."""
+    seen: list[privacy_pool.Spec] = []
+    real = privacy_pool.initialize
+
+    def recording(spec: privacy_pool.Spec, held=None) -> None:
+        seen.append(spec)
+        real(spec, held)
+
+    monkeypatch.setattr(privacy_pool, "initialize", recording)
+    return seen
+
+
 def _read(
     tmp_path: Path,
     caplog: pytest.LogCaptureFixture,
@@ -113,23 +143,24 @@ def _levels(caplog: pytest.LogCaptureFixture) -> list[tuple[str, int]]:
     ]
 
 
-def test_the_fixture_familys_spec_round_trips_pickle(tmp_path, caplog, family, monkeypatch):
-    seen: list[privacy_pool.Spec] = []
+def _spec(tmp_path, caplog, family, monkeypatch) -> privacy_pool.Spec:
+    """The `Spec` a one-process reading of `family` builds; `initialize` is the real one after."""
     real = privacy_pool.initialize
-
-    def recording(spec: privacy_pool.Spec) -> None:
-        seen.append(spec)
-        real(spec)
-
-    monkeypatch.setattr(privacy_pool, "initialize", recording)
+    seen = _recorded(monkeypatch)
     assert _read(tmp_path, caplog, family, 1)[0] == 0
+    monkeypatch.setattr(privacy_pool, "initialize", real)
     (spec,) = seen
+    return spec
+
+
+def test_the_fixture_familys_spec_round_trips_pickle(tmp_path, caplog, family, monkeypatch):
+    spec = _spec(tmp_path, caplog, family, monkeypatch)
     again = pickle.loads(pickle.dumps(spec))  # ruff: ignore[suspicious-pickle-usage]
     assert again.data.digest == spec.data.digest
     assert again.data.records.equals(spec.data.records)
     assert dataclasses.replace(again, data=spec.data) == spec
     assert spec.stores == tuple(
-        (store, hashlib.sha256(store.read_bytes()).hexdigest()) for store in family
+        (store, hashlib.sha256(store.read_bytes()).hexdigest(), None) for store in family
     )
     assert spec.store_of == ((0, 0), (1, 0), (2, 1), (3, 1))
 
@@ -181,12 +212,9 @@ def test_fewer_holdouts_than_processes(tmp_path, caplog, family):
 
 @pytest.mark.usefixtures("spawning")
 def test_one_holdout(tmp_path, caplog, family, monkeypatch):
-    seen: list[privacy_pool.Spec] = []
-    real = privacy_pool.initialize
-    monkeypatch.setattr(privacy_pool, "initialize", lambda spec: (seen.append(spec), real(spec)))
+    spec = _spec(tmp_path, caplog, family, monkeypatch)
     _, text, _ = _read(tmp_path, caplog, family, 1)
-    monkeypatch.setattr(privacy_pool, "initialize", real)
-    one = dataclasses.replace(seen[0], store_of=((2, 1),))
+    one = dataclasses.replace(spec, store_of=((2, 1),))
     found = []
     for processes in (1, 3):
         caplog.clear()
@@ -208,6 +236,10 @@ def _break_split(folder: Path, store: Path, seed: int) -> None:
     _rewrite(store, _header("log_sha256", log))
 
 
+def _errors(caplog: pytest.LogCaptureFixture) -> list[str]:
+    return [r.getMessage() for r in caplog.records if r.levelno >= logging.ERROR]
+
+
 @pytest.mark.usefixtures("spawning")
 @pytest.mark.parametrize("processes", [1, 3])
 def test_a_failing_holdout_gives_the_serial_error_exit_and_an_empty_sink(
@@ -216,11 +248,57 @@ def test_a_failing_holdout_gives_the_serial_error_exit_and_an_empty_sink(
     _break_split(tmp_path / "b", family[1], 2)
     code, text, messages = _read(tmp_path, caplog, family, processes)
     assert (code, text) == (3, "")
-    errors = [r.getMessage() for r in caplog.records if r.levelno >= logging.ERROR]
+    errors = _errors(caplog)
     assert errors[0] == "privacy holdout=2 failed"
     assert f"which the store {family[1]} is bound to" in errors[-1]
     done = [m.split()[1] for m in messages if re.match(r"privacy holdout=\d+ done=", m)]
     assert done == ["holdout=0", "holdout=1"]
+
+
+FAILED_PROGRESS = r"privacy progress holdout=2 failed seconds=\S+ elapsed=\S+"
+
+
+@pytest.mark.usefixtures("spawning")
+@pytest.mark.parametrize("processes", [1, 3])
+def test_an_identity_error_exits_3_with_its_failed_lines(
+    tmp_path, caplog, family, monkeypatch, processes
+):
+    monkeypatch.setattr(privacy_pool, "holdout", fixtures.raising)
+    monkeypatch.setenv(fixtures.RAISE, "IdentityError")
+    assert _read(tmp_path, caplog, family, processes)[:2] == (3, "")
+    assert _errors(caplog) == ["privacy holdout=2 failed", "identity broke"]
+    warned = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
+    assert any(re.fullmatch(FAILED_PROGRESS, m) for m in warned)
+
+
+@pytest.mark.usefixtures("spawning")
+@pytest.mark.parametrize("processes", [1, 3])
+def test_an_os_error_exits_2_with_no_failed_line(tmp_path, caplog, family, monkeypatch, processes):
+    monkeypatch.setattr(privacy_pool, "holdout", fixtures.raising)
+    monkeypatch.setenv(fixtures.RAISE, "OSError")
+    assert _read(tmp_path, caplog, family, processes)[:2] == (2, "")
+    assert _errors(caplog) == ["[Errno 2] No such file or directory: 'absent.csv'"]
+
+
+@pytest.mark.usefixtures("spawning")
+@pytest.mark.parametrize("processes", [1, 3])
+def test_a_value_error_propagates_with_no_failed_line(
+    tmp_path, caplog, family, monkeypatch, processes
+):
+    monkeypatch.setattr(privacy_pool, "holdout", fixtures.raising)
+    monkeypatch.setenv(fixtures.RAISE, "ValueError")
+    expected = ValueError if processes == 1 else workers.ChildCrash
+    with pytest.raises(expected) as raised:
+        _read(tmp_path, caplog, family, processes)
+    if processes == 1:
+        assert type(raised.value) is ValueError
+        assert str(raised.value) == "a defect"
+        frames = [frame.name for frame in traceback.extract_tb(raised.value.__traceback__)]
+        assert frames[-2:] == ["holdout", "boom"]
+    else:
+        assert "builtins.ValueError: a defect" in str(raised.value)
+    assert "privacy holdout=2 failed" not in caplog.messages
+    assert _errors(caplog) == []
 
 
 @pytest.mark.usefixtures("spawning")
@@ -230,8 +308,7 @@ def test_two_failing_holdouts_raise_the_lower_and_log_both(
     monkeypatch.setattr(privacy_pool, "holdout", fixtures.two_failures)
     code, text, messages = _read(tmp_path, caplog, family, 3)
     assert (code, text) == (3, "")
-    errors = [r.getMessage() for r in caplog.records if r.levelno >= logging.ERROR]
-    assert errors == [
+    assert _errors(caplog) == [
         "privacy holdout=1 failed",
         "privacy holdout=3 failed",
         "planted failure 1",
@@ -240,7 +317,49 @@ def test_two_failing_holdouts_raise_the_lower_and_log_both(
     assert "planting a failure at 3" not in messages
 
 
-def test_a_worker_loads_each_store_at_most_once(tmp_path, caplog, family, monkeypatch):
+@pytest.mark.usefixtures("spawning")
+def test_a_failed_holdout_logs_a_progress_line_and_counts_as_finished(
+    tmp_path, caplog, family, flag_on, monkeypatch
+):
+    monkeypatch.setattr(privacy_pool, "holdout", fixtures.last_fails)
+    flag_on(r"privacy progress holdout=3 failed ")
+    assert _read(tmp_path, caplog, family, 3)[0] == 3
+    progress = [
+        (r.getMessage(), r.levelno)
+        for r in caplog.records
+        if r.getMessage().startswith("privacy progress ")
+    ]
+    failed = [m for m, level in progress if level == logging.WARNING]
+    assert len(failed) == 1
+    assert re.fullmatch(r"privacy progress holdout=3 failed seconds=\S+ elapsed=\S+", failed[0])
+    assert re.match(r"privacy progress holdout=[012] finished=4/4 ", progress[-1][0])
+
+
+@pytest.mark.usefixtures("spawning")
+@pytest.mark.parametrize("processes", [1, 3])
+def test_a_warning_every_holdout_warns_is_logged_once(
+    tmp_path, caplog, family, monkeypatch, processes
+):
+    monkeypatch.setattr(privacy_pool, "holdout", fixtures.warning)
+    with warnings.catch_warnings():
+        warnings.simplefilter("default")
+        logging.captureWarnings(True)
+        try:
+            assert _read(tmp_path, caplog, family, processes)[0] == 0
+        finally:
+            logging.captureWarnings(False)
+    found = [
+        r.getMessage()
+        for r in caplog.records
+        if r.name == "py.warnings" and "every holdout warns" in r.getMessage()
+    ]
+    assert len(found) == 1
+    assert "_privacy_pool_fixtures.py" in found[0]
+
+
+def test_one_process_reads_the_parents_stores_and_keeps_nothing_after(
+    tmp_path, caplog, family, monkeypatch
+):
     loaded: list[Path] = []
     real = privacy_pool.load
 
@@ -251,11 +370,32 @@ def test_a_worker_loads_each_store_at_most_once(tmp_path, caplog, family, monkey
     monkeypatch.setattr(privacy_pool, "load", counting)
     code, _, messages = _read(tmp_path, caplog, family, 1)
     assert code == 0
-    assert loaded == list(family)
+    assert loaded == []
     assert sum(m.startswith("privacy store=") for m in messages) == len(family)
+    assert (privacy_pool._spec, privacy_pool._loaded) == ([], {})
 
 
-def test_a_store_changed_after_the_parents_read_is_refused(tmp_path, caplog, family, monkeypatch):
+def test_a_worker_drops_its_store_before_loading_another(tmp_path, caplog, family, monkeypatch):
+    spec = _spec(tmp_path, caplog, family, monkeypatch)
+    resident: list[int] = []
+    real = privacy_pool.load
+
+    def spying(path: Path, **kwargs) -> privacy_stores.Store:
+        resident.append(len(privacy_pool._loaded))
+        return real(path, **kwargs)
+
+    monkeypatch.setattr(privacy_pool, "load", spying)
+    privacy_pool.initialize(spec)
+    assert isinstance(privacy_pool.holdout(0), privacy_pool.Done)
+    assert isinstance(privacy_pool.holdout(2), privacy_pool.Done)
+    assert resident == [0, 0]
+    assert list(privacy_pool._loaded) == [1]
+
+
+@pytest.mark.usefixtures("spawning")
+def test_a_store_changed_after_the_parents_read_is_refused_by_a_worker(
+    tmp_path, caplog, family, monkeypatch
+):
     real = membership.read
 
     def changing(*args, **kwargs) -> dict:
@@ -264,11 +404,27 @@ def test_a_store_changed_after_the_parents_read_is_refused(tmp_path, caplog, fam
         return held
 
     monkeypatch.setattr(membership, "read", changing)
-    code, text, _ = _read(tmp_path, caplog, family, 1)
-    assert (code, text) == (3, "")
-    errors = [r.getMessage() for r in caplog.records if r.levelno >= logging.ERROR]
+    code, found, _ = _read(tmp_path, caplog, family, 3)
+    assert (code, found) == (3, "")
+    errors = _errors(caplog)
     assert errors[0] == "privacy holdout=2 failed"
     assert f"the store {family[1]} changed after it was read" in errors[-1]
+
+
+def test_a_candidates_file_changed_after_the_parents_read_is_refused(
+    tmp_path, caplog, family, monkeypatch
+):
+    spec = _spec(tmp_path, caplog, family, monkeypatch)
+    path, sha256, candidates = spec.stores[0]
+    assert candidates is None
+    privacy_pool.initialize(
+        dataclasses.replace(spec, stores=((path, sha256, "0" * 64), *spec.stores[1:]))
+    )
+    failed = privacy_pool.holdout(0)
+    assert isinstance(failed, privacy_pool.Failed)
+    assert failed.failure.name == "bko.evaluate.errors.IdentityError"
+    named = tmp_path / "a" / "holdout-candidates.jsonl"
+    assert failed.failure.message.startswith(f"the candidates file {named} changed after it was")
 
 
 @pytest.mark.usefixtures("spawning")
@@ -282,6 +438,24 @@ def test_workers_run_the_kernel_at_one_thread_and_the_runtime_line_says_so(
     kernel = [m for m in messages if m.startswith("kernel ")]
     assert kernel
     assert all(m.endswith(" threads=1 runtime=1") for m in kernel)
+
+
+def test_specified_runs_the_kernel_at_one_thread_above_one_process(
+    tmp_path, caplog, family, monkeypatch
+):
+    calls: list[tuple[tuple, dict]] = []
+    real = privacy_pool.specified
+
+    def recording(*args, **kwargs) -> privacy_pool.Spec:
+        calls.append((args, kwargs))
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(privacy_pool, "specified", recording)
+    assert _read(tmp_path, caplog, family, 1)[0] == 0
+    ((args, kwargs),) = calls
+    for processes, threads in ((1, 4), (3, 1)):
+        settings = {**kwargs, "distance_threads": 4, "processes": processes}
+        assert real(*args, **settings).distance_threads == threads  # ty: ignore[invalid-argument-type]
 
 
 def test_one_process_keeps_the_distance_threads(tmp_path, caplog, family):
@@ -316,11 +490,7 @@ def test_no_worker_is_left_behind(tmp_path, caplog, family):
 
 
 def test_the_worker_functions_run_in_process(tmp_path, caplog, family, monkeypatch):
-    seen: list[privacy_pool.Spec] = []
-    real = privacy_pool.initialize
-    monkeypatch.setattr(privacy_pool, "initialize", lambda spec: (seen.append(spec), real(spec)))
-    assert _read(tmp_path, caplog, family, 1)[0] == 0
-    (spec,) = seen
+    spec = _spec(tmp_path, caplog, family, monkeypatch)
     privacy_pool.initialize(spec)
     done = privacy_pool.holdout(2)
     assert isinstance(done, privacy_pool.Done)
@@ -328,4 +498,5 @@ def test_the_worker_functions_run_in_process(tmp_path, caplog, family, monkeypat
     assert done.seconds >= 0
     failed = privacy_pool.holdout(99)
     assert isinstance(failed, privacy_pool.Failed)
-    assert failed.failure.name == "builtins.KeyError"
+    assert failed.failure.name == "bko.evaluate.errors.EvaluationError"
+    assert failed.failure.message == "holdout 99 is not one of the reading's"

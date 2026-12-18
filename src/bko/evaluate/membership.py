@@ -254,8 +254,8 @@ def privacy(
 
     Raises:
         EvaluationError: If the run names an arm of `DONOR_ARMS` and `ontologies` is None, or as
-            `reference_of`, `holdout_scores` and `read_donors`, each as the holdout's
-            exception rebuilt (`bko.evaluate.workers.rebuilt`).
+            `reference_of`, `holdout_scores` and `read_donors`; above one process a holdout's
+            exception is rebuilt (`bko.evaluate.workers.rebuilt`).
         IdentityError: As `read` and `read_donors`, or if a holdout's `split` line is not the
             one its data prepares, or as `frame_of`, naming the store.
     """
@@ -287,8 +287,9 @@ def privacy(
         ontologies=ontologies,
         root=root,
         distance_threads=settings.distance_threads,
+        processes=settings.processes,
     )
-    scores = privacy_pool.scored(spec, processes=settings.processes, begun=begun)
+    scores = privacy_pool.scored(spec, processes=settings.processes, begun=begun, held=held)
     found = readings(scores, GROUPS, arms=experiment.arms, reference=reference)
     log_readings(found)
     text = render(scores)

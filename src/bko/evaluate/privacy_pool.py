@@ -1,19 +1,22 @@
 """The holdouts of a `privacy` reading, read in worker processes and logged as one process logs.
 
-`scored` reads each holdout through `bko.evaluate.workers.ordered` at the process count of the
-runtime in effect: in this process at 1, else in spawned workers. The parent has read and checked
-every store once; a `Spec` carries what a holdout needs, each store as its path and the sha256 of
-the bytes the parent read. A worker keeps one loaded store (`load`, which logs nothing), replaced
-when a holdout of another store arrives, and refuses one whose bytes are no longer those the
-parent read. Holdouts go out in holdout order and each store holds consecutive holdouts, so a
-worker loads each store at most once.
+`scored` reads each holdout through `bko.evaluate.workers.ordered` at the process count it is
+given: in this process at 1, else in spawned workers. The parent has read and checked every store
+once; a `Spec` carries what a holdout needs, each store as its path, the sha256 of the store's
+bytes and the sha256 of its folder's candidates file as the parent read them. At one process the
+holdouts read the parent's stores. A spawned worker keeps one loaded store (`load`, which logs
+nothing), dropped before another is loaded when a holdout of another store arrives, and refuses
+one whose bytes or candidates file's bytes are not those the parent read; the folder's
+`scores.log` is checked as `load` checks it, against the store's `log_sha256`. Holdouts go out in
+holdout order and each store holds consecutive holdouts, so a worker loads each store at most
+once.
 
 A worker returns a holdout's scores and the log records it made (`Done`), or its exception and
 records (`Failed`); the parent replays the records and logs each `done=` line in holdout order, so
 the CSV and the log, apart from timing fields, are a one-process run's. It logs a `privacy
-progress` line as each holdout finishes. The first failing holdout in holdout order raises
-`workers.rebuilt` of its exception after its records and its `failed` line, and the `failed` line
-of each other holdout already finished as failed.
+progress` line as each holdout finishes. The first failing holdout in holdout order raises its
+exception after its records and its `failed` line, and the `failed` line of each other holdout
+already finished as failed: at one process the exception itself, else `workers.rebuilt` of it.
 """
 
 from __future__ import annotations
@@ -23,7 +26,7 @@ import math
 import time
 from collections.abc import Mapping
 from contextlib import closing
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from bko.baselines.request import Stratum
@@ -39,6 +42,7 @@ from bko.evaluate.donor_attacks import (
 from bko.evaluate.errors import EvaluationError, IdentityError
 from bko.evaluate.experiment import Experiment, gap_request
 from bko.evaluate.privacy_stores import Store, checked, load, read_fills
+from bko.evaluate.run_folder import CANDIDATES
 from bko.evaluate.runtime import RUNTIME, running
 from bko.evaluate.scores import Measure, Score
 from bko.evaluate.trace_lines import Fill
@@ -58,7 +62,8 @@ class Spec:
         cell: The removed or flagged cell the scopes read.
         ontologies: The releases an arm of `DONOR_ARMS` re-draws its fill under; None for none.
         root: The runs root the stores' folders sit under.
-        stores: Each store's path and the sha256 of the bytes the parent read.
+        stores: Each store's path, the sha256 of its bytes and the sha256 of its folder's
+            candidates file (None with none read) as the parent read them.
         store_of: Each holdout seed, in holdout order, and the index in `stores` of its store.
         distance_threads: The threads a holdout's distance kernel runs on.
     """
@@ -68,7 +73,7 @@ class Spec:
     cell: Stratum
     ontologies: Mapping[str, Ontology] | None
     root: Path
-    stores: tuple[tuple[Path, str], ...]
+    stores: tuple[tuple[Path, str, str | None], ...]
     store_of: tuple[tuple[int, int], ...]
     distance_threads: int
 
@@ -84,10 +89,21 @@ class Done:
 
 @dataclass(frozen=True, slots=True)
 class Failed:
-    """A holdout that raised: its exception and the records it logged first."""
+    """A holdout that raised: its exception, the records it logged first and its own seconds.
+
+    `error` is the exception itself, kept in the process that raised it; it never pickles.
+    """
 
     failure: workers.Failure
     records: tuple[workers.Record, ...]
+    seconds: float
+    error: Exception | None = field(default=None, compare=False, repr=False)
+
+    def __reduce__(
+        self,
+    ) -> tuple[type[Failed], tuple[workers.Failure, tuple[workers.Record, ...], float]]:
+        """Pickle without `error`, which may not survive pickling."""
+        return (Failed, (self.failure, self.records, self.seconds))
 
 
 def specified(
@@ -99,19 +115,27 @@ def specified(
     ontologies: Mapping[str, Ontology] | None,
     root: Path,
     distance_threads: int,
+    processes: int,
 ) -> Spec:
-    """The `Spec` of `experiment`'s holdouts, each read from its store in `held`."""
+    """The `Spec` of `experiment`'s holdouts, each read from its store in `held`.
+
+    Above one process each worker's distance kernel runs at one thread, whatever
+    `distance_threads` asks.
+    """
     paths = list(dict.fromkeys(held[seed].path for seed in experiment.holdout_seeds))
-    shas = {store.path: store.rows.sha256 for store in held.values()}
+    by_path = {store.path: store for store in held.values()}
     return Spec(
         data=data,
         experiment=experiment,
         cell=cell,
         ontologies=ontologies,
         root=root,
-        stores=tuple((path, shas[path]) for path in paths),
+        stores=tuple(
+            (path, by_path[path].rows.sha256, by_path[path].folder.candidates_sha256)
+            for path in paths
+        ),
         store_of=tuple((seed, paths.index(held[seed].path)) for seed in experiment.holdout_seeds),
-        distance_threads=distance_threads,
+        distance_threads=1 if processes > 1 else distance_threads,
     )
 
 
@@ -119,12 +143,22 @@ _spec: list[Spec] = []
 """This process's `Spec`, once `initialize` has run."""
 
 _loaded: dict[int, Store] = {}
-"""The one store this process holds, by its index in `Spec.stores`."""
+"""The stores this process holds, by index in `Spec.stores`: one in a worker, or the parent's."""
 
 
-def initialize(spec: Spec) -> None:
-    """Keep `spec` for this process's holdouts, dropping any store loaded under another."""
+def initialize(spec: Spec, held: Mapping[int, Store] | None = None) -> None:
+    """Keep `spec` for this process's holdouts, and `held`, the parent's stores, when given.
+
+    Any store loaded under another `Spec` is dropped.
+    """
     _spec[:] = [spec]
+    _loaded.clear()
+    _loaded.update(held or {})
+
+
+def _clear() -> None:
+    """Drop the kept `Spec` and stores."""
+    _spec.clear()
     _loaded.clear()
 
 
@@ -133,7 +167,7 @@ def holdout(seed: int) -> Done | Failed:
     started = time.perf_counter()
     try:
         (spec,) = _spec
-        store = _store(spec, dict(spec.store_of)[seed])
+        store = _store(spec, seed)
         with running(replace(RUNTIME.get(), distance_threads=spec.distance_threads)):
             scores = scores_of(
                 seed,
@@ -144,38 +178,57 @@ def holdout(seed: int) -> Done | Failed:
                 ontologies=spec.ontologies,
             )
     except Exception as error:
-        return Failed(workers.failure(error), workers.captured())
+        seconds = time.perf_counter() - started
+        return Failed(workers.failure(error), workers.captured(), seconds, error)
     return Done(tuple(scores), workers.captured(), time.perf_counter() - started)
 
 
-def _store(spec: Spec, index: int) -> Store:
-    """Store `index` of `spec`, loaded once and kept until another is asked for.
+def _store(spec: Spec, seed: int) -> Store:
+    """The store of holdout `seed` in `spec`, loaded once and kept until another is asked for.
+
+    The kept store is dropped before another is loaded, so a worker holds one at a time.
 
     Raises:
+        EvaluationError: If `seed` is not a holdout of `spec`.
         OSError: As `load`.
-        IdentityError: As `load`, or if its bytes' sha256 is not the one the parent read.
+        IdentityError: As `load`, or if its bytes' sha256, or its folder's candidates file's, is
+            not the one the parent read.
     """
+    index = dict(spec.store_of).get(seed)
+    if index is None:
+        msg = f"holdout {seed} is not one of the reading's"
+        raise EvaluationError(msg)
     if index not in _loaded:
-        path, sha256 = spec.stores[index]
+        _loaded.clear()
+        path, sha256, candidates = spec.stores[index]
         store = load(path, root=spec.root, data=spec.data)
         if store.rows.sha256 != sha256:
             msg = f"the store {path} changed after it was read: its sha256 is"
             msg += f" {store.rows.sha256}, not {sha256}"
             raise IdentityError(msg)
-        _loaded.clear()
+        if store.folder.candidates_sha256 != candidates:
+            msg = f"the candidates file {store.folder.path / CANDIDATES} changed after it was"
+            msg += f" read: its sha256 is {store.folder.candidates_sha256}, not {candidates}"
+            raise IdentityError(msg)
         _loaded[index] = store
     return _loaded[index]
 
 
-def scored(spec: Spec, *, processes: int, begun: float) -> list[Score]:
+def scored(
+    spec: Spec, *, processes: int, begun: float, held: Mapping[int, Store] | None = None
+) -> list[Score]:
     """Every holdout's scores, in holdout order, read over `processes` processes.
 
-    It logs `privacy progress holdout=%d finished=%d/%d seconds=%.1f elapsed=%.1f` as each holdout
-    finishes, then per holdout in holdout order its records and `privacy holdout=%d done=%d/%d
-    seconds=%.1f elapsed=%.1f`, `seconds` the holdout's own and `elapsed` since `begun`.
+    At one process the holdouts read `held`, the parent's stores by holdout seed, when given. It
+    logs `privacy progress holdout=%d finished=%d/%d seconds=%.1f elapsed=%.1f` as each holdout
+    finishes, or `privacy progress holdout=%d failed seconds=%.1f elapsed=%.1f` at WARNING as one
+    fails, `finished` counting both; then per holdout in holdout order its records and `privacy
+    holdout=%d done=%d/%d seconds=%.1f elapsed=%.1f`, `seconds` the holdout's own and `elapsed`
+    since `begun`. A warning replayed once is not replayed again, as one process warns once.
 
     Raises:
-        Exception: `workers.rebuilt` of the first failing holdout's exception, in holdout order.
+        Exception: The first failing holdout's exception, in holdout order: at one process the
+            exception itself, else `workers.rebuilt` of it.
     """
     seeds = tuple(seed for seed, _ in spec.store_of)
     total = len(seeds)
@@ -184,56 +237,78 @@ def scored(spec: Spec, *, processes: int, begun: float) -> list[Score]:
 
     def heard(index: int, outcome: Done | Failed) -> None:
         seed = seeds[index]
+        progress[0] += 1
+        elapsed = time.perf_counter() - begun
         if isinstance(outcome, Failed):
             failed[seed] = outcome
+            logger.warning(
+                "privacy progress holdout=%d failed seconds=%.1f elapsed=%.1f",
+                seed,
+                outcome.seconds,
+                elapsed,
+            )
             return
-        progress[0] += 1
         logger.info(
             "privacy progress holdout=%d finished=%d/%d seconds=%.1f elapsed=%.1f",
             seed,
             progress[0],
             total,
             outcome.seconds,
-            time.perf_counter() - begun,
+            elapsed,
         )
 
+    initargs: tuple[object, ...] = (spec,)
+    if processes == 1 and held is not None:
+        initargs = (spec, _by_index(spec, held))
     scores: list[Score] = []
+    warned: set[str] = set()
     results = workers.ordered(
         holdout,
         seeds,
         processes=processes,
         initializer=initialize,
-        initargs=(spec,),
+        initargs=initargs,
         finished=heard,
     )
-    with closing(results):
-        for done, (seed, outcome) in enumerate(zip(seeds, results, strict=True), start=1):
-            workers.replay(outcome.records)
-            if isinstance(outcome, Failed):
-                raise _failing(seed, failed)
-            scores += outcome.scores
-            logger.info(
-                "privacy holdout=%d done=%d/%d seconds=%.1f elapsed=%.1f",
-                seed,
-                done,
-                total,
-                outcome.seconds,
-                time.perf_counter() - begun,
-            )
+    try:
+        with closing(results):
+            for done, (seed, outcome) in enumerate(zip(seeds, results, strict=True), start=1):
+                workers.replay(outcome.records, warned)
+                if isinstance(outcome, Failed):
+                    raise _failing(seed, failed)
+                scores += outcome.scores
+                logger.info(
+                    "privacy holdout=%d done=%d/%d seconds=%.1f elapsed=%.1f",
+                    seed,
+                    done,
+                    total,
+                    outcome.seconds,
+                    time.perf_counter() - begun,
+                )
+    finally:
+        _clear()
     return scores
 
 
+def _by_index(spec: Spec, held: Mapping[int, Store]) -> dict[int, Store]:
+    """The stores of `held`, by holdout seed, by their index in `spec.stores`."""
+    by_path = {store.path: store for store in held.values()}
+    return {index: by_path[path] for index, (path, _, _) in enumerate(spec.stores)}
+
+
 def _failing(seed: int, failed: Mapping[int, Failed]) -> Exception:
-    """Holdout `seed`'s rebuilt exception, once each failed holdout's `failed` line is logged.
+    """Holdout `seed`'s exception, once each failed holdout's `failed` line is logged.
 
     The line, `privacy holdout=%d failed` at ERROR, is logged for `seed` and then for each other
     failed holdout in seed order, whenever its exception is one a one-process run logs it for: an
-    `EvaluationError`.
+    `EvaluationError`, as its `Failure` records. The exception is the original when it was raised
+    in this process, else `workers.rebuilt` of it.
     """
     for each in (seed, *sorted(set(failed) - {seed})):
-        if isinstance(workers.rebuilt(failed[each].failure), EvaluationError):
+        if failed[each].failure.evaluation:
             logger.error("privacy holdout=%d failed", each)
-    return workers.rebuilt(failed[seed].failure)
+    error = failed[seed].error
+    return error if error is not None else workers.rebuilt(failed[seed].failure)
 
 
 def scores_of(

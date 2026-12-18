@@ -48,7 +48,8 @@ RUNTIME: Final[ContextVar[Runtime]] = ContextVar("RUNTIME", default=DEFAULTS)
 
 _HELP: Final = {
     "distance_threads": (
-        f"the threads the record-distance kernel runs on; default: {DEFAULTS.distance_threads}"
+        "the threads the record-distance kernel runs on, one in each worker of privacy above one"
+        f" process; default: {DEFAULTS.distance_threads}"
     ),
     "forest_threads": (
         f"the threads the panel's forests fit on; default: {DEFAULTS.forest_threads}"
