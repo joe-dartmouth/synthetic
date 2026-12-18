@@ -1,6 +1,6 @@
 # Background
 
-Sources: [RESEARCH.md](RESEARCH.md), the plan of record; [Santos et al.](https://doi.org/10.1371/journal.pone.0296864), read on 2026-10-17; the works under [Missing data and imputation](literature.md#missing-data-and-imputation), `llms-2024` and `gruenbaum-2026`, each read on 2026-11-14; facts gathered outside the PDFs on 2026-10-13: pybkb's repository read through the GitHub API; for the prior work beside `bko-direct`, `fienberg-2005` read from its SCB PDF, `juwara-2024` from its PubMed Central full text and OSF files and `lautrup-2026` from its arXiv PDF and code, each on 2026-11-22, and `dalenius-1982` as Fienberg and McIntyre report it.
+Sources: [RESEARCH.md](RESEARCH.md), the plan of record; [Santos et al.](https://doi.org/10.1371/journal.pone.0296864), read on 2026-10-17; the works under [Missing data and imputation](literature.md#missing-data-and-imputation), `llms-2024` and `gruenbaum-2026`, each read on 2026-11-14; facts gathered outside the PDFs on 2026-10-13: pybkb's repository read through the GitHub API; for the prior work beside `bko-direct`, `fienberg-2005` read from its SCB PDF, `juwara-2024` from its PubMed Central full text and OSF files and `lautrup-2026` from its arXiv PDF and code, each on 2026-11-22, and `dalenius-1982` as Fienberg and McIntyre report it; on 2026-12-18, `seedat-2024` read from its PMLR page and PDF, `vero-2024`, `lin-2026`, `kim-2026`, `cai-2025` and `hasny-2026` from their PMLR PDFs, `smolyak-2024`, `gardner-2023` and `lautrup-2026` from their arXiv PDFs, `juwara-2024` from its PubMed Central full text and `sun-2025` from its npj Digital Medicine page.
 
 This is background for a teammate new to the area. The plan itself is in
 [RESEARCH.md](RESEARCH.md); this file explains the ideas it rests on and the prior work around it.
@@ -368,7 +368,8 @@ outcome across the label group, since the shares blend in the label group's and 
 no matching cell record takes a label-group donor. E6 meets the cell part: its removed records are
 a random draw of the cell. The label-group part is what E6 tests, most plainly at full removal,
 where every share and every donor comes from the label group. A gap made by informative censoring
-can break both parts.
+can break both parts. [RESEARCH.md](RESEARCH.md#support-deficiency) states the assumption
+formally and bounds how far a reading moves when it fails.
 
 Two points from the synthetic-data literature apply (general background). Copying observed values
 is the redraw Rubin (1993) warned releases real records, and E8 reads every row-adding arm's added
@@ -415,7 +416,102 @@ implies `diabetesMed=Yes`; the arm `bko-coherent` redraws them by sequential CAR
 and the model writes the values (ADR
 [`research/bkb-direct-generation`](adr/research/bkb-direct-generation.md), Decision 9).
 
-Works: [Tabular generators](literature.md#tabular-generators); [Missing data and imputation](literature.md#missing-data-and-imputation); [Privacy](literature.md#privacy); [Augmentation versus resampling](literature.md#augmentation-versus-resampling).
+**Novelty audit.** Six recent works sit nearest the claim that `bko-direct` fills a missing cell
+from knowledge: CLLM (Seedat et al.), CuTS (Vero, Balunovic and Vechev), ReTabSyn (Lin et al.),
+AugMask (Kim, Park and Lee), Cai and Ye's method for temporal shift, and RoVTL (Hasny et al.)
+*(general background)*. The table sets each against this protocol, whose assumption, identified
+set and bound are in [RESEARCH.md](RESEARCH.md#support-deficiency). Each cell rests on the pages
+its work's [literature.md](literature.md) entry lists as read; "not stated" means those pages do
+not say.
+
+| Work | What is missing or scarce | Knowledge source | Learns correlations from the observed rows | Prediction target | Provenance of a generated row | Compute and API use |
+|---|---|---|---|---|---|---|
+| CLLM | Scarce rows | The language model's prior, prompted with training records | Through in-context examples and a curation classifier | Each dataset's label | Model output; no per-row source stated | GPT-4 and GPT-3.5-Turbo through an API; call count not stated |
+| CuTS | Declarative constraints fine-tuned on observed support | A user-written program of specifications | Yes: a pre-trained base generator | XGBoost accuracy on the real test set | Fine-tuned generator draw; no per-row source stated | GPUs, A100s for one dataset; no API |
+| ReTabSyn | Scarce rows, a rare class, a demographic shift | None outside the data | Yes: a GPT-2 generator, preference fine-tuned | AUC of models trained on its rows | Language-model draw; no per-row source stated | One H100; no API |
+| AugMask | Missing values | None outside the data | Yes: auxiliary models and a diffusion backbone | Quality and utility against the complete real data | Diffusion draw; no per-row source stated | One RTX 4090; no API |
+| Cai and Ye | Temporal shift | None outside the data | Yes: deep tabular predictors | TabReD's eight tasks | Generates no row | Hardware not stated; no API |
+| RoVTL | Missing tabular values beside an image | None outside the data | Yes: contrastive pre-training, then fine-tuning | Cardiac and car-model targets from images and attributes | Generates no row | Hardware not stated; no API |
+| This protocol | A missing or thinned subgroup-label cell | K | No fitted model: donor records are copied | Removed-cell recall | Each field's donor record | No API call and no fitted model |
+
+CLLM trains on class-balanced sets of 20 to 200 records, and no generation targets a subgroup or
+a label cell; a reading after the fact by demographic subgroup finds the greatest gains where the
+training set holds none of the subgroup, "yet GPT-4 can extrapolate and generate samples for these
+subgroups". It reaches its models "through the API" at temperature 0.9, and its curation trains a
+classifier on the training set to discard generated rows. CuTS pre-trains a generator "on the
+original dataset and then fine-tune it to fit custom specifications", logical, statistical,
+fairness and downstream ones and differential privacy, and uses the training mask "to reject any
+generated samples violating the" constraint; it also reports each specification's own measure.
+ReTabSyn trains on 32 to 512 rows or on a minority class down-sampled to 1% prevalence; each
+preference pair sets a real row against the same row with its label resampled or one feature
+perturbed, and in its shift "models are trained on a majority subgroup and evaluated on a minority
+subgroup", with the split column removed, so it cannot be asked for a stratum. AugMask masks
+entries missing completely at random or at random, at ratios from 0.1 to 0.9, fits per-feature
+LightGBM models on the observed entries, and its LightGBM stage "is run once offline". Cai and Ye
+define the shift as a change between times in the feature law, the label law, the label given the
+features, or the spaces themselves, embed each record's timestamp as a Fourier series, and read
+three classification tasks by AUC and five regression tasks by RMSE. RoVTL's pre-training drops a
+random subset of a record's attributes, and its evaluation averages over 0% to 100% of attributes
+present; it predicts coronary artery disease and body mass index from UK Biobank cardiac MRI,
+cardiac disease on an external MRI set and car model on a car advertisements set, training 100
+epochs on UK Biobank and 500 on the car set.
+
+This protocol's row points at its homes: the removal at ADR
+[`research/diabetes-subgroup-removal-design`](adr/research/diabetes-subgroup-removal-design.md), K
+at ADR [`research/matched-knowledge-controls`](adr/research/matched-knowledge-controls.md),
+Decision 1, the draw at ADR
+[`research/bkb-direct-generation`](adr/research/bkb-direct-generation.md), Decisions 1 and 5, a
+field's donor at its Decision 10 with `trace` in [DEVELOPMENT.md](DEVELOPMENT.md#evaluation), and
+the target at [RESEARCH.md section 2](RESEARCH.md#2-intended-users-and-evaluation-setting).
+CLLM and CuTS run as arms (ADRs [`research/cllm-arm-design`](adr/research/cllm-arm-design.md) and
+[`research/modern-comparators`](adr/research/modern-comparators.md)), and ReTabSyn does not run
+(ADR [`research/modern-comparators`](adr/research/modern-comparators.md)). ADR
+[`research/recent-method-applicability`](adr/research/recent-method-applicability.md) says why
+AugMask, Cai and Ye's method and RoVTL run no arm: none produces records or predictions for a
+removed cell.
+
+**Search scope.** Searched on 2026-12-18, for claims beyond the six works above, through two APIs
+with no venue filter. arXiv: each query joins its terms with AND over abstracts, all years, up to
+40 results per query; no query returned more than 14. OpenAlex: each query is free text over
+title, abstract and full text, works published from 2022 on, and the 15 best matches by relevance
+per query were judged. arXiv queries: `tabular`, `synthetic` and `"missing subgroup"`; the same
+with `"unseen subgroup"`; `tabular`, `synthetic`, `underrepresented` and `knowledge`; `tabular`,
+`generation` and `ontology`; `synthetic` and `"empty cell"`; `tabular`, `synthetic`, `subgroup`
+and `absent`; `synthetic` and `"partial identification"`; `tabular`, `synthetic` and
+`"knowledge graph"`; `tabular`, `synthetic`, `"zero-shot"` and `subgroup`; `tabular`,
+`augmentation`, `unseen` and `"domain knowledge"`. OpenAlex queries: synthetic tabular data
+generation for subgroups absent from training data; knowledge-guided synthetic data generation
+underrepresented subgroup health records; ontology guided synthetic patient records data gap;
+large language model prior knowledge generate records for unseen demographic subgroup; synthetic
+data augmentation empty subgroup outcome cell. Inclusion rule: a work is a competing claim when it
+generates records for, or predicts, a stratum that has no training records, from knowledge or a
+model's prior. Each hit was judged on its title, and on its abstract where the title left the rule
+open. Scarce strata do not meet the rule, so Smolyak et al.'s 100 records per minority group and
+Juwara, El-Hussuna and El Emam's removals, which reach 95% in simulation and stop short of an
+empty level, are context, not competing claims. TableShift's out-of-domain splits (Gardner,
+Popovic and Schmidt) test a predictor on an unseen domain but generate no records and use no
+knowledge. Lautrup et al.'s disjoint generation, also read, splits a table's columns among
+separate generators and joins their rows, and generates for no stratum absent from training.
+
+**Closest competing claim.** Onto-CGAN (Sun and Dumontier, npj Digital Medicine 2025)
+"combines knowledge from disease ontologies with GANs to generate unseen diseases that are not
+present in the training data". It trains a conditional GAN on MIMIC patients with diseases similar
+to acute myeloid leukaemia, conditioned on OWL2Vec* embeddings of HPO, Orphanet's rare-disease
+ontology and their joint module, holds every AML patient out for evaluation, and classifies real
+AML patients with models trained on its rows. It differs from this protocol in four ways. Its
+missing stratum is a disease label with no rows at all, where E6's empty cell keeps its group's and
+its label's rows elsewhere. Its knowledge enters as embeddings that condition a fitted generator,
+where K enters `bko-direct` through the draw of ADR
+[`research/bkb-direct-generation`](adr/research/bkb-direct-generation.md), Decisions 1 and 5. Its
+rows are GAN draws with no source, where a `bko-direct` field keeps its donor (Decision 10). And it
+states its premise as a hypothesis, that "training on existing (seen) diseases when conditioned on
+expert knowledge (diseases ontologies), can generate unseen diseases that have certain
+relationships with the seen diseases", tested on one disease, while the pages read give no bound on
+how far a reading moves when the premise fails; [RESEARCH.md](RESEARCH.md#support-deficiency)
+states this protocol's. Among the six, CLLM's subgroup reading comes nearest, and it reads gains
+after generation rather than generating for a named cell *(general background)*.
+
+Works: [Tabular generators](literature.md#tabular-generators); [Knowledge-guided generation](literature.md#knowledge-guided-generation); [Missing data and imputation](literature.md#missing-data-and-imputation); [Evaluation and failure modes](literature.md#evaluation-and-failure-modes); [Privacy](literature.md#privacy); [Augmentation versus resampling](literature.md#augmentation-versus-resampling).
 
 ## Failure modes and mitigations
 
