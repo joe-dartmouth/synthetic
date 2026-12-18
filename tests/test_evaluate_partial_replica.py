@@ -68,7 +68,7 @@ SHORTFALL: Final = re.compile(
     r"shortfall holdout=(?P<holdout>\d+) arm=(?P<arm>\S+) attempt=(?P<attempt>\d+)"
     r" cell=(?P<cell>\S+) short=(?P<short>\d+) quota=(?P<quota>\d+)"
 )
-"""`bko.evaluate.shortfall.partial_fill`'s line; a `give_up` line does not match it."""
+"""`bko.evaluate.shortfall.partial_fill`'s line, the one line that starts `shortfall `."""
 
 KEYS: Final = frozenset({"holdout", "arm", "attempt", "cell", "short", "quota"})
 

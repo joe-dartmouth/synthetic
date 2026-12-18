@@ -94,30 +94,6 @@ links to where its blocker is tracked.
 
 ## evaluate
 
-- **`cleanup:evaluate/shortfall-line-two-formats`: two log lines share the prefix `shortfall `
-  with different keys.** `partial_fill` (`src/bko/evaluate/shortfall.py:63`) writes
-
-  ```
-  "shortfall holdout=%d arm=%s attempt=%d cell=%s short=%d quota=%d",
-  ```
-
-  and `give_up` (`src/bko/evaluate/waves.py:150`) writes
-
-  ```
-  "shortfall arm=%s seed=%d cell=%s short=%d quota=%d asked=%d limit=%d",
-  ```
-
-  so a reader that parses `shortfall` lines by prefix meets two key sets. Deferred because no
-  reader under `src/bko/` parses a `shortfall` line today; `panel` reads a shortfall from the
-  `arm` line's params. The `shortfall`-line tests of `tests/test_evaluate_partial_replica.py` and
-  `tests/test_evaluate_partial_replica_readers.py` assert one format, the `partial_fill` key set,
-  and do not discharge this entry.
-
-  **What discharges it:** one of the two lines takes its own prefix, or a reader states which
-  format it reads, with a test that a line of the other format is not misread.
-
-  **Trigger:** the first reader that parses a `shortfall` line.
-
 - **`cleanup:evaluate/e22-widening-confound`: E22's one `above` branch coincides with widened
   draws.** `codes-auto-local` minus hand on `bko-direct`'s removed-cell recall at 0.985 is
   `above`, +0.031924 [+0.012023, +0.051826]

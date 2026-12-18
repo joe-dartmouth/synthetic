@@ -2,7 +2,7 @@
 status: accepted
 topic: research
 created: 2026-10-29
-updated: 2026-11-10
+updated: 2026-12-18
 ---
 # The CLLM arms: training records shown per cell, a boosting curator's drop rule, and an egress guard on every Messages arm
 
@@ -108,7 +108,7 @@ prompt (their section 2.2).
   at B3's replica `<65/female/1` fill on Synthea (Consequences). A curating call asks
   `min(per_call, limit - asked)` records, so a cell never asks past its limit.
 - **Partial fill.** A curating arm gives each cell its own budget, `budget` times the cell's
-  quota, and gives up a cell, with a `shortfall` line naming its `quota=`, once its records asked
+  quota, and gives up a cell, with a `given-up` line naming its `quota=`, once its records asked
   could not cover its rows still short; the other cells go on, and the attempt returns the rows it
   kept with outcome `partial` and `short` in its params, checked against its quota less each
   given-up cell's missing rows. An arm that does not curate still refuses once the attempt's

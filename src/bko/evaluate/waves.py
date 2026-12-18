@@ -138,7 +138,7 @@ def give_up(
 
     A curating arm gives each cell its own budget, so a cell its curator keeps almost nothing of
     is given up without asking the rest of the attempt's budget one row at a time; each is logged
-    as a `shortfall` line naming arm `name`.
+    as a `given-up` line naming arm `name`.
     """
     found: dict[Cell, int] = {}
     for cell, rows in short.items():
@@ -147,7 +147,7 @@ def give_up(
         if asked + rows > limit:
             found[cell] = rows
             logger.info(
-                "shortfall arm=%s seed=%d cell=%s short=%d quota=%d asked=%d limit=%d",
+                "given-up arm=%s seed=%d cell=%s short=%d quota=%d asked=%d limit=%d",
                 name,
                 attempt.request.seed,
                 cell_key(cell),

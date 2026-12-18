@@ -1362,8 +1362,8 @@ sent, leaves the queued jobs queued for the resume, and exits 2.
   missing rows under `short` in the params, and the arm scores the rows it kept; a short replica
   fill still refuses, unless the run sets `Experiment.partial_replica`, when a replica fill short
   on its last attempt fills partially the same way, `arm=` naming `<arm>-replica`, and takes no
-  partial fill on structural cells,
-  and the BKO arms' own `shortfall arm=` line below is a different line), and a
+  partial fill on structural cells; a curating arm's given-up cell logs the `given-up arm=`
+  line below), and a
   `holdout` line with the progress and seconds, then the CSV's row count and sha256 and a
   `candidates path=%s lines=%d sha256=%s` line for the candidates file it wrote, read in chunks
   after the scores are rendered (a file it cannot read gets a `candidates path=%s unread error=%s:
@@ -1397,7 +1397,7 @@ sent, leaves the queued jobs queued for the resume, and exits 2.
   minus infinity counts its rows there alone. Its `arm` line's params carry `over_ask` when it is
   above 1. A curating arm gives each cell its own budget, its budget times the cell's quota:
   once a cell's records asked could not cover its rows still short, the cell is given up with a
-  `shortfall arm=%s seed=%d cell=%s short=%d quota=%d asked=%d limit=%d` line (the cell's
+  `given-up arm=%s seed=%d cell=%s short=%d quota=%d asked=%d limit=%d` line (the cell's
   quota, its records asked and its limit) and the other cells go on; an attempt that leaves a
   cell short returns the rows it kept, with outcome `partial`, instead of refusing, its params
   carry `short` (each such cell's missing rows), and its rows are checked against its quota less
