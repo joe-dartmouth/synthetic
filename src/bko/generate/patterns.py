@@ -1,13 +1,16 @@
 """What one cell's direct draws read, and the field-group patterns a draw copies records by.
 
 `Sources` holds a cell's shares and the records each field may come from, and `showing` the
-records showing a tree field's placed leaf. `pattern` says whether a record shows exactly a field
-group's drawn concepts and `concepts_shown` which of them it shows; `matching` gives the cell's and
+records showing a tree field's placed leaf. `pattern` says whether a record, or with `shown` a
+source read through the `Sources`' cache, shows exactly a field group's drawn concepts, and
+`concepts_shown` which of them a record shows; `matching` gives the cell's and
 the label group's records that show a group's draw, `widen` the pool a group reads when neither
 does, `swap` what a widened pick changes, and `log_fallback` writes a cell's `fallback` and
 `widen` lines (ADR `research/bkb-direct-generation`, Decision 5). `matching` and `widen` filter
 once per field group and drawn pattern of a `Sources`, which keeps their pools, so a cell's draws
-read the same pools without filtering again. `bko.generate.direct` draws through them.
+read the same pools without filtering again. The filter reads each record's concepts from the
+`Sources`' cache, keyed by the record's id, so each record is checked against the mapping rows
+once per `Sources`. `bko.generate.direct` draws through them.
 """
 
 from __future__ import annotations
@@ -17,6 +20,7 @@ import logging
 from collections import Counter
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
+from typing import overload
 
 import numpy as np
 
@@ -30,6 +34,7 @@ from bko.generate.presence import Presence
 from bko.generate.tree import leaf_concept
 from bko.generate.tree_draw import Placed, leaf_at
 from bko.ontology.schema import FieldMapping
+from bko.ontology.schema import shown as rows_shown
 
 
 logger = logging.getLogger("bko.generate.direct")
@@ -47,7 +52,11 @@ class Sources:
 
     `everyone` gives every training record, read only when a field group widens (`widen`).
     `matched` and `widened` keep `matching`'s and `widen`'s pools per field group and drawn
-    pattern; a `Sources` is read under one plan's mapping rows, so a kept pool never goes stale.
+    pattern, and `shown` each record's concepts by its id: every concept with a mapping row that
+    applies to it. A `Sources` is read under one plan's mapping rows and built per cell per
+    `sample` call, so nothing it keeps crosses cells or calls. A record's id is its training
+    frame's index label, so the cache needs that index unique: the splits refuse a duplicate
+    index (`bko.datasets.split`).
     """
 
     cell: Cell
@@ -64,6 +73,7 @@ class Sources:
     widened: dict[Drawn, tuple[list[_Source], Widening]] = dataclasses.field(
         default_factory=dict, init=False
     )
+    shown: dict[int, frozenset[str]] = dataclasses.field(default_factory=dict, init=False)
 
 
 @dataclass(frozen=True, slots=True)
@@ -102,18 +112,62 @@ def showing(
     return tree.own.get(leaf, []), tree.group.get(leaf, [])
 
 
+@overload
 def pattern(
-    group: FieldGroup, present: Collection[str], rows: ByConcept
-) -> Callable[[Mapping[str, float]], bool]:
-    """Whether a record shows exactly the group's drawn concepts: an absent one by no row."""
+    group: FieldGroup, present: Collection[str], rows: ByConcept, shown: None = None
+) -> Callable[[Mapping[str, float]], bool]: ...
 
-    def shows(record: Mapping[str, float]) -> bool:
-        return all(
-            any(row.applies(record) for row in rows[concept]) == (concept in present)
-            for concept in group.concepts
+
+@overload
+def pattern(
+    group: FieldGroup, present: Collection[str], rows: ByConcept, shown: dict[int, frozenset[str]]
+) -> Callable[[_Source], bool]: ...
+
+
+def pattern(
+    group: FieldGroup,
+    present: Collection[str],
+    rows: ByConcept,
+    shown: dict[int, frozenset[str]] | None = None,
+) -> Callable[[Mapping[str, float]], bool] | Callable[[_Source], bool]:
+    """Whether a record shows exactly the group's drawn concepts: an absent one by no row.
+
+    Without `shown`, the predicate reads a record. With it, the predicate reads a `_Source` and
+    compares the group's concepts among the source's cached ones (`_shown`) with the drawn set.
+
+    Raises:
+        KeyError: With `shown`, at once, if a group concept has no entry in `rows`; without it,
+            when the predicate reads a record.
+    """
+    if shown is None:
+
+        def shows(record: Mapping[str, float]) -> bool:
+            return all(
+                any(row.applies(record) for row in rows[concept]) == (concept in present)
+                for concept in group.concepts
+            )
+
+        return shows
+    concepts = frozenset(group.concepts)
+    missing = concepts.difference(rows)
+    if missing:
+        raise KeyError(min(missing))
+    held = concepts.intersection(present)
+
+    def cached(source: _Source) -> bool:
+        return _shown(source, rows, shown) & concepts == held
+
+    return cached
+
+
+def _shown(source: _Source, rows: ByConcept, shown: dict[int, frozenset[str]]) -> frozenset[str]:
+    """Every concept of `rows` the source's record shows, computed once per id into `shown`."""
+    found = shown.get(source[0])
+    if found is None:
+        found = shown[source[0]] = rows_shown(
+            source[1], (row for mapped in rows.values() for row in mapped)
         )
-
-    return shows
+    return found
 
 
 def drawn(group: FieldGroup, present: Collection[str]) -> Drawn:
@@ -126,15 +180,16 @@ def matching(
 ) -> tuple[list[_Source], list[_Source]]:
     """The cell's and the label group's records showing exactly the group's drawn concepts.
 
-    Filtered once per group and drawn pattern of `sources`, then read from `sources.matched`.
+    Filtered once per group and drawn pattern of `sources`, then read from `sources.matched`;
+    the filter reads each record's concepts from `sources.shown`, computed once per record.
     """
     key = drawn(group, present)
     found = sources.matched.get(key)
     if found is None:
-        shows = pattern(group, present, rows)
+        shows = pattern(group, present, rows, sources.shown)
         found = sources.matched[key] = (
-            [r for r in sources.own if shows(r[1])],
-            [r for r in sources.group if shows(r[1])],
+            [r for r in sources.own if shows(r)],
+            [r for r in sources.group if shows(r)],
         )
     return found
 
@@ -170,15 +225,16 @@ def widen(
 def _widen(
     group: FieldGroup, present: Collection[str], sources: Sources, rows: ByConcept
 ) -> tuple[list[_Source], Widening]:
-    shows = pattern(group, present, rows)
-    either = [r for r in sources.everyone() if shows(r[1])]
+    shows = pattern(group, present, rows, sources.shown)
+    either = [r for r in sources.everyone() if shows(r)]
     if either:
         return either, Widening("either")
     if not sources.group:
         msg = f"{cell_key(sources.cell)} cannot draw {'+'.join(group.fields)}: label group"
         raise SamplingError(msg + f" {sources.cell[2]} holds no record")
-    held = set(present) & set(group.concepts)
-    apart = [len(concepts_shown(group, r[1], rows) ^ held) for r in sources.group]
+    concepts = frozenset(group.concepts)
+    held = concepts.intersection(present)
+    apart = [len((_shown(r, rows, sources.shown) & concepts) ^ held) for r in sources.group]
     nearest = min(apart)
     pool = [r for r, d in zip(sources.group, apart, strict=True) if d == nearest]
     return pool, Widening("nearest", nearest)
