@@ -56,8 +56,8 @@ readings are fixed before any score exists on the new datasets.
     each read in [`paper-baselines-results`](paper-baselines-results.md), `great` and
     `realtabformer` from slice `a` of their `empty` and `synthea` runs;
   - ablations `bko-nomap`, `bko-logic`, and `bko` where the
-    dataset's agreement permits sending records. Pay
-    `cleanup:generate/logic-draw-refuses-sparse-cell` or drop `bko-logic` before the tag.
+    dataset's agreement permits sending records. `bko-logic`'s draw widens as `bko-direct`'s does
+    (ADR `research/logic-only-ablation`).
 - The removed cells, each picked from its dataset's training split by the count filter and grid
   order of ADR `research/confirmatory-dataset-selection`, with the registered cutoff at the training
   split's prevalence, and recorded with that split's sha256. A dataset on which no cell passes is
