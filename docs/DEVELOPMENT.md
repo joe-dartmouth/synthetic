@@ -1187,8 +1187,8 @@ start or the supervisor cannot run.
   `versions` line (the checkout's commit and whether its tree is dirty, `unknown` when a git
   command cannot start, times out or fails, after a `versions commit unknown:` warning naming the
   command and why, then Python, the platform, the evaluation stack, the SDK and the ontology parser), then a `runtime` line,
-  `runtime distance_threads=%d block=%d forest_threads=%d` (the threads of the distance kernel,
-  its row block and the panel's forest fits; a command uses the defaults of
+  `runtime distance_threads=%d block=%d forest_threads=%d processes=%d` (the threads of the distance kernel,
+  its row block, the panel's forest fits and the processes `privacy` reads holdouts in; a command uses the defaults of
   `bko.evaluate.runtime.Runtime` unless given a number, `--help` lists each flag, and `merge` does
   not compare the line), with `--resume`
   a `resume` line (`log=`, `sha256=`, `answered=`, `dropped=`, `carried_usd=`) before any call,
@@ -1604,7 +1604,7 @@ overlap or leave a holdout of the named run out. In zsh, `$(printf -- '--rows %s
 expands a list of store paths, or a brace range of them, into the repeated flags. It makes no API
 call:
 
-    mkdir -p runs/<run-id> && test ! -e runs/<run-id>/privacy.csv && env VECLIB_MAXIMUM_THREADS=1 OMP_NUM_THREADS=1 uv run --no-sync python -m bko.evaluate privacy <run> [--runs-dir DIR] $(printf -- '--rows %s ' runs/<store-id>-rows/rows.jsonl <more>...) [--distance-threads N] > runs/<run-id>/privacy.csv 2> runs/<run-id>/privacy.log </dev/null
+    mkdir -p runs/<run-id> && test ! -e runs/<run-id>/privacy.csv && env VECLIB_MAXIMUM_THREADS=1 OMP_NUM_THREADS=1 uv run --no-sync python -m bko.evaluate privacy <run> [--runs-dir DIR] $(printf -- '--rows %s ' runs/<store-id>-rows/rows.jsonl <more>...) [--distance-threads N] [--processes N] > runs/<run-id>/privacy.csv 2> runs/<run-id>/privacy.log </dev/null
 
 It reads each arm's gap fill alone, so a replica, a partial one included, never enters it. Per
 holdout and arm, it reads the attack in each scope the ADR fixes (AUC, and TPR at FPR 0.01 and
@@ -1634,7 +1634,7 @@ p95=%.2f seconds=%.1f`, `max` and `p95` the values the CSV holds and `seconds` t
 per arm, `privacy holdout=%d arm=%s added=%d` (WARNING for an arm that adds no row) and a WARNING
 `privacy holdout=%d arm=%s scope=%s undefined ...` line for an arm with rows whose distance attack
 is undefined in a scope (INFO for a cell scope with no member); and last `privacy holdout=%d
-done=%d/%d seconds=%.1f elapsed=%.1f`. Then, per scope, arm and measure, one `privacy arm=` line
+done=%d/%d seconds=%.1f elapsed=%.1f`, `seconds` the holdout's own time. Then, per scope, arm and measure, one `privacy arm=` line
 with the mean, the contrast against the run family's reference arm, set in `REFERENCE` of
 `bko.evaluate.reference` (a slice reads its run's), its corrected interval, its family, the holdouts
 read, the holdouts `undefined` (NaN contrasts), and `leaks_more=`: `true` when an attack statistic's
@@ -1646,6 +1646,15 @@ descriptive, and where the cell keeps no training record (f = 1.0) its scope rea
 every value NaN. `mi-tpr001` and `match-tpr001` have no line, nor do the donor measures. The last
 line is `privacy rows=%d sha256=%s readings=%d undefined=%d seconds=%.1f`, `undefined` counting the
 readings with no interval. `leaks_more` is a reading rule and no criterion.
+
+`--processes N`, default `bko.evaluate.runtime.Runtime`'s 1, reads the holdouts in N spawned worker
+processes and leaves the CSV's bytes, and the log's apart from its timing fields, unchanged: each
+worker returns its holdout's CSV rows and log lines, and the parent writes them in holdout order, so
+the `done=` lines stay in holdout order. A `privacy progress holdout=%d finished=%d/%d seconds=%.1f
+elapsed=%.1f` line is written as each holdout finishes, at every process count. Above 1 each
+worker's distance kernel runs at one thread and the `runtime` line logs `distance_threads=1`. A
+failing holdout gives the error and exit code the one-process run gives, and the command writes
+nothing to stdout. `launch` and `supervise` do not forward the flag.
 
 Each store's folder is the header's folder name directly under the runs root, `--runs-dir DIR`
 (resolved to an absolute path; an empty value is refused) or else `runs/` beside the code; a name
@@ -3403,6 +3412,10 @@ A targeted run while working:
   paid API and is skipped unless `--live` is passed; a test marked `releases` reads the pinned
   releases in `data/` and is skipped unless `--releases` is passed. No `-m` expression selects
   either, and one flag does not run the other's tests.
+- **Process pools use `spawn` on every platform.** `bko.evaluate.workers` fixes the start method
+  and sets up each child, so a pool's behavior does not depend on the machine. A pool test passes
+  its fakes as importable module-level objects, since the session guard's patch does not reach a
+  spawned child.
 - **A session guard refuses every other Anthropic request.** `tests/conftest.py` fails any request
   that reaches the SDK's request sink outside a `live` test's body: at collection, in a fixture, or
   in an unmarked test (ADR

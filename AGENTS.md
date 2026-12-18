@@ -90,7 +90,7 @@ import it (ADR `tooling/agent-config-single-home`).
   calibration and no verdict, after `rows` has written the store. A run `panel.EXTRA` names
   also scores `tabpfn` on CUDA and requires `--fits runs/<run-id>-panel/fits.jsonl`. It makes no
   API call ([`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md#evaluation) holds the guarded commands).
-- `mkdir -p runs/<run-id> && test ! -e runs/<run-id>/privacy.csv && env VECLIB_MAXIMUM_THREADS=1 OMP_NUM_THREADS=1 uv run --no-sync python -m bko.evaluate privacy <run> [--runs-dir DIR] $(printf -- '--rows %s ' runs/<store-id>-rows/rows.jsonl <more>...) [--distance-threads N] > runs/<run-id>/privacy.csv 2> runs/<run-id>/privacy.log </dev/null`:
+- `mkdir -p runs/<run-id> && test ! -e runs/<run-id>/privacy.csv && env VECLIB_MAXIMUM_THREADS=1 OMP_NUM_THREADS=1 uv run --no-sync python -m bko.evaluate privacy <run> [--runs-dir DIR] $(printf -- '--rows %s ' runs/<store-id>-rows/rows.jsonl <more>...) [--distance-threads N] [--processes N] > runs/<run-id>/privacy.csv 2> runs/<run-id>/privacy.log </dev/null`:
   read a run's stored fills for membership inference and NNDR beside distance to closest record,
   each arm's contrast against the run family's reference arm, set in `REFERENCE` of
   `bko.evaluate.reference`, per scope, with a field-group match attack and each direct fill's donor
