@@ -417,9 +417,7 @@ def _submitted[T, R](
         ChildCrash: If the pool breaks while its children start.
     """
     futures: list[Future[_Returned[R] | _Raised]] = []
-    held = {name: os.environ.get(name) for name in THREADS}
-    os.environ.update(THREADS)
-    try:
+    with capped():
         for index, task in enumerate(tasks):
             future = cast(
                 "Future[_Returned[R] | _Raised]",
@@ -430,13 +428,25 @@ def _submitted[T, R](
             )
             pending[future] = index
             futures.append(future)
+    return futures
+
+
+@contextmanager
+def capped() -> Generator[None]:
+    """Hold `bko.core.child.THREADS` in this process's environment for the block, then restore it.
+
+    A child started inside the block starts with BLAS and OpenMP at one thread.
+    """
+    held = {name: os.environ.get(name) for name in THREADS}
+    os.environ.update(THREADS)
+    try:
+        yield
     finally:
         for name, value in held.items():
             if value is None:
                 os.environ.pop(name, None)
             else:
                 os.environ[name] = value
-    return futures
 
 
 def _guarded[V](unfinished: Callable[[], Iterable[int]], call: Callable[[], V]) -> V:

@@ -806,3 +806,19 @@ def test_the_command_maps_a_supervisor_that_cannot_run_to_two(tmp_path, caplog, 
         code = main([*argv, "--runs-dir", str(tmp_path)], context=context, out=io.StringIO())
     assert code == 2
     assert message in caplog.text
+
+
+def test_the_command_forwards_parallel_attempts_to_every_segment_when_given(tmp_path):
+    segments, unset = Segments(IDLE, COMPLETE), Segments(COMPLETE)
+    for given, run_id, flags in (
+        (segments, "e1-4", ["--parallel-attempts", "4"]),
+        (unset, "e1-5", []),
+    ):
+        context = Context(
+            power=lambda: False, runs_dir=tmp_path, segment=given, sleep=lambda _: None
+        )
+        (tmp_path / run_id).mkdir()
+        argv = ["supervise", run_id, "e1", "--runs-dir", str(tmp_path), *flags]
+        assert main(argv, context=context, out=io.StringIO()) == 0
+    assert [_arg(command, "--parallel-attempts") for command in segments.commands] == ["4", "4"]
+    assert all("--parallel-attempts" not in command for command in unset.commands)

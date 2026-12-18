@@ -82,7 +82,7 @@ def parser(description: str | None) -> argparse.ArgumentParser:
         default=IN_FLIGHT,
         help=f"the most BKO calls in flight at once; default: {IN_FLIGHT}",
     )
-    runtime.add_arguments(scoring, "distance_threads")
+    runtime.add_arguments(scoring, "distance_threads", "parallel_attempts")
     answering = scoring.add_mutually_exclusive_group()
     answering.add_argument(
         "--replay",
@@ -129,6 +129,12 @@ def parser(description: str | None) -> argparse.ArgumentParser:
         type=runtime.count,
         default=None,
         help="the most BKO calls in flight at once, forwarded to score; default: score's",
+    )
+    launching.add_argument(
+        "--parallel-attempts",
+        type=runtime.count,
+        default=None,
+        help="the attempts of a free arm's fill run at once, forwarded to score; default: score's",
     )
     launching.add_argument(
         "--retries",
@@ -222,6 +228,9 @@ def _supervising(commands: argparse._SubParsersAction[argparse.ArgumentParser]) 
     )
     supervising.add_argument("--data-dir", type=Path, default=None, help="the data root")
     supervising.add_argument("--in-flight", type=runtime.count, default=None, help="as score's")
+    supervising.add_argument(
+        "--parallel-attempts", type=runtime.count, default=None, help="as score's"
+    )
     supervising.add_argument("--retries", type=retries, default=RETRIES, help="as launch's")
     instead = supervising.add_mutually_exclusive_group()
     instead.add_argument("--rehearse", action="store_true", help="as launch's; never resumed")

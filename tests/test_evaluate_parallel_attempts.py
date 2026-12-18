@@ -4,9 +4,13 @@ which method arms may run their attempts in a child."""
 from __future__ import annotations
 
 import logging
+import multiprocessing
+import os
 import pickle  # ruff: ignore[suspicious-pickle-import]
 from collections.abc import Callable, Sequence
-from typing import cast
+from pathlib import Path
+from types import SimpleNamespace
+from typing import NoReturn, cast
 
 import pandas as pd
 import pytest
@@ -16,14 +20,23 @@ from bko.baselines.fills import CURRENT_FILL, Fill
 from bko.baselines.methods import METHODS, Runner
 from bko.baselines.records import Baseline, derived_seed
 from bko.baselines.request import Method, Request, plan
+from bko.baselines.synthesizers import MAX_DRAWN_ROWS
 from bko.datasets.uci import UCI_FRAME
-from bko.evaluate import workers
+from bko.evaluate import parallel_attempts, workers
+from bko.evaluate.data import digest
+from bko.evaluate.errors import EvaluationError, IdentityError
 from bko.evaluate.experiment import PRIOR_SHIFT_ARM
-from bko.evaluate.filling import Filled, ReplayError, _decide, attempt_request, fill_arm
-from bko.evaluate.parallel_attempts import MethodArm, Outcome, free, outcome
+from bko.evaluate.fill_store import KeptOrDrawn, Sources, StoredBaseline
+from bko.evaluate.filling import Filled, _decide, attempt_request, fill_arm
+from bko.evaluate.parallel_attempts import MethodArm, Outcome, ReplayError, free, outcome
 from bko.evaluate.run import ARMS, method_arms
+from bko.evaluate.run_folder import Folder
 from bko.evaluate.shortfall import structural
-from tests._evaluate_fixtures import FAST_ARMS, FAST_METHODS, GRADED
+from tests._baselines_fixtures import cell_list
+from tests._evaluate_fixtures import FAST_ARMS, FAST_METHODS, FLAGGED, GRADED
+from tests._log_masks import masked
+from tests._pool_fixtures import guarded
+from tests._retry_fixtures import Scripted as Retried
 from tests.test_evaluate_run import shorting
 
 
@@ -255,3 +268,267 @@ def test_attempt_request_derives_each_retry_from_the_first():
     assert second.seed == derived_seed(REQUEST.seed, "attempt", 1)
     assert third.seed == derived_seed(REQUEST.seed, "attempt", 2)
     assert dict(third.quota) == dict(REQUEST.quota)
+
+
+# Parallel attempts: `fill_arm(..., at_once=N)` over spawned children.
+
+THIN = GRADED.drop(index=GRADED.index[[c == FLAGGED[0] for c in cell_list(GRADED)]][:1])
+"""`GRADED` with one row left in `<55 female 1`: a structural stratum."""
+
+THIN_REQUEST = plan(THIN, 20, seed=3, frame=UCI_FRAME)
+
+PATTERNS = {
+    "fills-at-1": (REQUEST, ("fill",) * 5),
+    "refuse-refuse-fill": (REQUEST, ("refuse", "refuse", "fill", "fill", "fill")),
+    "four-refusals-then-partial": (REQUEST, ("refuse", "replay", "refuse", "short", "short")),
+    "every-attempt-refused": (REQUEST, ("refuse",) * 5),
+    "structural-at-1": (THIN_REQUEST, ("short",) * 5),
+    "contract-at-3-after-4": (REQUEST, ("refuse", "refuse", "wait4:contract", "fill", "fill")),
+}
+"""Each pattern's request and script; its training rows are the request's frame's."""
+
+
+def _train(request: Request) -> pd.DataFrame:
+    return THIN if request is THIN_REQUEST else GRADED
+
+
+def _fill(
+    script: tuple[str, ...],
+    at_once: int,
+    folder: Path,
+    caplog,
+    *,
+    request: Request = REQUEST,
+    method: Method = Method.SMOTE,
+) -> tuple[object, list[str]]:
+    """`fill_arm` of a `Scripted` runner at `at_once`: what it returned or raised, and its lines."""
+    folder.mkdir(parents=True, exist_ok=True)
+    runner = Retried(request.seed, script, str(folder), method)
+    caplog.clear()
+    for quiet in workers.QUIET:  # as `main` and every child hold them
+        caplog.set_level(logging.WARNING, logger=quiet)
+    with caplog.at_level(logging.INFO), guarded(GUARD_SECONDS):
+        try:
+            filled = fill_arm(
+                runner,
+                _train(request),
+                request,
+                holdout=4,
+                attempts=len(script),
+                name="smote",
+                kind="gap",
+                at_once=at_once,
+            )
+        except Exception as exc:
+            result: object = exc
+        else:
+            result = (filled.attempt, digest(filled.baseline.added), filled.line)
+    return result, [record.getMessage() for record in caplog.records]
+
+
+def _same(result: object) -> object:
+    """A result as two runs compare it: an exception by its type and message."""
+    if isinstance(result, Exception):
+        return (type(result).__name__, str(result))
+    return result
+
+
+GUARD_SECONDS = 120.0
+"""The longest a parallel fill here may take, past which it fails."""
+
+
+@pytest.mark.parametrize("requested", [2, 4, (os.cpu_count() or 1) + 1])
+@pytest.mark.parametrize("pattern", list(PATTERNS))
+def test_kept_fill_and_lines_equal_sequential(pattern, requested, tmp_path, caplog):
+    request, script = PATTERNS[pattern]
+    if pattern == "structural-at-1":
+        assert structural(THIN, request)
+    sequential_folder = tmp_path / "at-1"
+    sequential_folder.mkdir()
+    (sequential_folder / "done-4").write_text("done", encoding="utf-8")
+    sequential, lines = _fill(script, 1, sequential_folder, caplog, request=request)
+    parallel, parallel_lines = _fill(script, requested, tmp_path / "at-n", caplog, request=request)
+    assert _same(parallel) == _same(sequential)
+    assert masked(parallel_lines) == masked(lines)
+    assert not any(line.startswith("parallel ") for line in lines)
+    assert sum(line.startswith("parallel holdout=4 arm=smote ") for line in parallel_lines) == 1
+    if pattern == "contract-at-3-after-4":
+        assert (tmp_path / "at-n" / "done-4").exists()
+
+
+def test_an_unexpected_error_stops_the_run_naming_the_childs_exception(tmp_path, caplog):
+    script = ("refuse", "error", "fill")
+    sequential, _ = _fill(script, 1, tmp_path / "at-1", caplog)
+    parallel, lines = _fill(script, 3, tmp_path / "at-3", caplog)
+    assert isinstance(sequential, ValueError)
+    assert isinstance(parallel, workers.ChildCrash)
+    assert "builtins.ValueError: a defect" in str(parallel)
+    assert "Traceback (most recent call last)" in str(parallel)
+    # `main` catches neither, so the command exits as the sequential run does.
+    for raised in (sequential, parallel):
+        assert not isinstance(raised, (*workers.FAMILIES, OSError))
+    assert "attempt 2 error" in lines
+
+
+def test_an_attempt_can_start_its_own_child_process(tmp_path, caplog):
+    result, _ = _fill(("refuse", "spawn", "fill"), 3, tmp_path, caplog)
+    assert isinstance(result, tuple)
+    assert result[0] == 2
+
+
+def test_a_later_attempt_finishing_first_waits_for_the_earlier(tmp_path, caplog):
+    result, lines = _fill(("refuse", "wait3:fill", "fill"), 3, tmp_path, caplog)
+    assert isinstance(result, tuple)
+    assert result[0] == 2
+    assert (tmp_path / "done-3").stat().st_mtime_ns <= (tmp_path / "done-2").stat().st_mtime_ns
+    assert "attempt 3 fill" not in lines
+    assert "stopped holdout=4 arm=smote attempt=3" in lines
+    assert not any(line.startswith("arm holdout=4 arm=smote attempt=3 ") for line in lines)
+
+
+def test_a_real_shortfall_crosses_the_process_boundary(tmp_path, caplog):
+    sequential, lines = _fill(("refuse", "short"), 1, tmp_path / "at-1", caplog)
+    parallel, parallel_lines = _fill(("refuse", "short"), 2, tmp_path / "at-2", caplog)
+    assert parallel == sequential
+    assert isinstance(parallel, tuple)
+    assert parallel[0] == 2
+    shortfalls = [line for line in parallel_lines if line.startswith("shortfall holdout=4 ")]
+    assert shortfalls
+    assert shortfalls == [line for line in lines if line.startswith("shortfall holdout=4 ")]
+
+
+def _gone(pid_file: Path) -> bool:
+    """Whether the process whose id `pid_file` holds no longer exists; True with no file."""
+    if not pid_file.exists():
+        return True
+    try:
+        os.kill(int(pid_file.read_text(encoding="utf-8")), 0)
+    except ProcessLookupError:
+        return True
+    return False
+
+
+def test_unread_attempts_are_stopped_and_logged(tmp_path, caplog):
+    result, lines = _fill(("refuse", "fill", "hang", "hang"), 4, tmp_path, caplog)
+    assert isinstance(result, tuple)
+    assert result[0] == 2
+    stopped = [line for line in lines if line.startswith("stopped ")]
+    assert stopped == [
+        "stopped holdout=4 arm=smote attempt=3",
+        "stopped holdout=4 arm=smote attempt=4",
+    ]
+    (parallel,) = [line for line in lines if line.startswith("parallel ")]
+    assert parallel.startswith("parallel holdout=4 arm=smote started=4 kept=2 stopped=2 window=4 ")
+    assert lines.index(result[2]) < lines.index(stopped[0]) < lines.index(parallel)
+    assert all(_gone(tmp_path / f"pid-{attempt}") for attempt in (3, 4))
+
+
+def test_a_killed_attempt_stops_the_run_with_exit_2(tmp_path, caplog):
+    result, lines = _fill(("refuse", "kill", "fill"), 3, tmp_path, caplog)
+    assert isinstance(result, EvaluationError)
+    assert result.exit_code == 2
+    assert "died holdout=4 arm=smote attempt=2 exitcode=-9" in lines
+    assert "stopped holdout=4 arm=smote attempt=3" in lines
+
+
+@pytest.mark.parametrize(
+    ("script", "raised"),
+    [
+        (("fill", "hang", "hang"), None),
+        (("contract", "hang", "hang"), OutputContractError),
+        (("interrupt", "hang", "hang"), KeyboardInterrupt),
+    ],
+    ids=["normal", "error", "interrupt"],
+)
+def test_no_process_is_left_behind(script, raised, tmp_path):
+    runner = Retried(REQUEST.seed, script, str(tmp_path))
+    caught: BaseException | None = None
+    with guarded(GUARD_SECONDS):
+        try:
+            fill_arm(
+                runner,
+                GRADED,
+                REQUEST,
+                holdout=4,
+                attempts=3,
+                name="smote",
+                kind="gap",
+                at_once=3,
+            )
+        except (Exception, KeyboardInterrupt) as exc:
+            caught = exc
+    assert type(caught) is raised if raised is not None else caught is None
+    assert multiprocessing.active_children() == []
+
+
+def _no_process(*args: object, **kwargs: object) -> NoReturn:
+    raise AssertionError("an attempt process started")
+
+
+def _plain(train: pd.DataFrame, request: Request) -> Baseline:
+    """A runner with no `free`, as a paid arm's."""
+    return MethodArm(Method.SMOTE)(train, request)
+
+
+def test_paid_stored_replaying_and_injected_runners_stay_sequential(monkeypatch, caplog):
+    monkeypatch.setattr(workers.CONTEXT, "Process", _no_process)
+    folder = cast("Folder", SimpleNamespace(arms={}, path=Path("absent")))
+    stored = StoredBaseline("smote", {}, folder)
+    kept = KeptOrDrawn("smote", {}, folder, ARMS["smote"], Sources())
+    injected = method_arms(FAST_METHODS)["smote"]
+    with caplog.at_level(logging.INFO):
+        for runner in (_plain, kept, injected):
+            assert not free(runner)
+            filled = fill_arm(
+                runner, GRADED, REQUEST, holdout=4, attempts=3, name="smote", kind="gap", at_once=4
+            )
+            assert filled.attempt == 1
+        assert not free(stored)
+        with pytest.raises(IdentityError):
+            fill_arm(
+                stored, GRADED, REQUEST, holdout=4, attempts=3, name="smote", kind="gap", at_once=4
+            )
+    assert not any(message.startswith("parallel ") for message in caplog.messages)
+
+
+def test_current_fill_is_set_in_each_child(tmp_path, caplog):
+    result, _ = _fill(("refuse", "fill"), 2, tmp_path, caplog)
+    assert isinstance(result, tuple)
+    assert result[0] == 2
+    assert '"fill": "Fill(holdout=4, kind=\'gap\')"' in result[2]
+
+
+def test_the_window_respects_the_memory_ceiling(monkeypatch):
+    columns = len(GRADED.columns)
+    rows = MAX_DRAWN_ROWS * columns * 8 + int(GRADED.memory_usage(deep=True).sum())
+    monkeypatch.setattr(os, "cpu_count", lambda: 64)
+    monkeypatch.setattr(parallel_attempts, "physical_bytes", lambda: 2 * 4 * rows * 3)
+    assert parallel_attempts.window(8, 5, GRADED) == 3
+    assert parallel_attempts.window(2, 5, GRADED) == 2
+    assert parallel_attempts.window(8, 2, GRADED) == 2
+    monkeypatch.setattr(parallel_attempts, "physical_bytes", lambda: 2 * 4 * rows * 3 - 1)
+    assert parallel_attempts.window(8, 5, GRADED) == 2
+    monkeypatch.setattr(parallel_attempts, "physical_bytes", lambda: 1)
+    assert parallel_attempts.window(8, 5, GRADED) == 1
+    monkeypatch.setattr(parallel_attempts, "physical_bytes", lambda: 1 << 60)
+    monkeypatch.setattr(os, "cpu_count", lambda: 3)
+    assert parallel_attempts.window(8, 5, GRADED) == 3
+
+
+def test_a_window_of_1_fills_in_process(monkeypatch, tmp_path, caplog):
+    monkeypatch.setattr(workers.CONTEXT, "Process", _no_process)
+    monkeypatch.setattr(parallel_attempts, "physical_bytes", lambda: 1)
+    result, lines = _fill(("refuse", "fill"), 4, tmp_path, caplog)
+    assert isinstance(result, tuple)
+    assert result[0] == 2
+    assert not any(line.startswith("parallel ") for line in lines)
+
+
+@pytest.mark.parametrize("method", [Method.TVAE, Method.BAYES_NET], ids=lambda m: m.value)
+def test_a_fresh_child_draws_the_in_process_bytes(method, tmp_path, caplog):
+    script = ("refuse", "fill")
+    sequential, lines = _fill(script, 1, tmp_path / "at-1", caplog, method=method)
+    parallel, parallel_lines = _fill(script, 2, tmp_path / "at-2", caplog, method=method)
+    assert isinstance(parallel, tuple)
+    assert parallel == sequential
+    assert masked(parallel_lines) == masked(lines)

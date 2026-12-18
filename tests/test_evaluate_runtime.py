@@ -52,7 +52,7 @@ def test_default_is_1_and_logged_once_on_its_own_line(tmp_path, caplog, monkeypa
     assert main(["score", *data], context=ctx, out=out) == 0
     assert (
         _runtime_line(caplog.messages)
-        == "runtime distance_threads=1 block=2048 forest_threads=1 processes=1"
+        == "runtime distance_threads=1 block=2048 forest_threads=1 processes=1 parallel_attempts=1"
     )
     (folder / "scores.csv").write_text(out.getvalue(), encoding="utf-8")
     log = "".join(FORMAT.format(record) + "\n" for record in caplog.records)
@@ -62,7 +62,7 @@ def test_default_is_1_and_logged_once_on_its_own_line(tmp_path, caplog, monkeypa
     assert main([*argv, "--distance-threads", "3"], context=ctx, out=io.StringIO()) == 0
     assert (
         _runtime_line(caplog.messages)
-        == "runtime distance_threads=3 block=2048 forest_threads=1 processes=1"
+        == "runtime distance_threads=3 block=2048 forest_threads=1 processes=1 parallel_attempts=1"
     )
     caplog.clear()
     argv = ["panel", "--folder", str(folder), "--rows", str(store), *data]
@@ -71,25 +71,25 @@ def test_default_is_1_and_logged_once_on_its_own_line(tmp_path, caplog, monkeypa
     assert main([*argv, *flags], context=panel_ctx, out=io.StringIO()) == 0
     assert (
         _runtime_line(caplog.messages)
-        == "runtime distance_threads=2 block=2048 forest_threads=3 processes=1"
+        == "runtime distance_threads=2 block=2048 forest_threads=3 processes=1 parallel_attempts=1"
     )
     caplog.clear()
     assert main(["shared", "--folder", str(folder), *data], context=ctx, out=io.StringIO()) == 0
     assert (
         _runtime_line(caplog.messages)
-        == "runtime distance_threads=1 block=2048 forest_threads=1 processes=1"
+        == "runtime distance_threads=1 block=2048 forest_threads=1 processes=1 parallel_attempts=1"
     )
     caplog.clear()
     assert privacy(tmp_path, store)[0] == 0
     assert (
         _runtime_line(caplog.messages)
-        == "runtime distance_threads=1 block=2048 forest_threads=1 processes=1"
+        == "runtime distance_threads=1 block=2048 forest_threads=1 processes=1 parallel_attempts=1"
     )
     caplog.clear()
     assert privacy(tmp_path, store, flags=("--distance-threads", "2"))[0] == 0
     assert (
         _runtime_line(caplog.messages)
-        == "runtime distance_threads=2 block=2048 forest_threads=1 processes=1"
+        == "runtime distance_threads=2 block=2048 forest_threads=1 processes=1 parallel_attempts=1"
     )
     assert RUNTIME.get() == Runtime()
 
@@ -177,3 +177,53 @@ def test_only_privacy_takes_the_process_count(argv: list[str], capsys):
         parser(None).parse_args([*argv, "--processes", "2"])
     assert exited.value.code == 2
     assert "unrecognized arguments: --processes" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    "argv", [["score"], ["launch", "e1-4"], ["supervise", "e1-4", "e1", "--runs-dir", "runs"]]
+)
+@pytest.mark.parametrize("value", ["0", "-1", "two"])
+def test_an_attempt_count_below_1_is_refused(argv: list[str], value: str, capsys):
+    with pytest.raises(SystemExit) as exited:
+        parser(None).parse_args([*argv, "--parallel-attempts", value])
+    assert exited.value.code == 2
+    assert f"argument --parallel-attempts: {REFUSALS[value]}" in capsys.readouterr().err
+
+
+def test_score_takes_the_attempt_count_and_launch_forwards_it_only_when_given():
+    assert parser(None).parse_args(["score"]).parallel_attempts == 1
+    assert parser(None).parse_args(["score", "--parallel-attempts", "4"]).parallel_attempts == 4
+    launched = parser(None).parse_args(["launch", "e1-4"])
+    assert launched.parallel_attempts is None
+    assert from_args(launched) == Runtime()
+    assert from_args(argparse.Namespace(parallel_attempts=3)) == Runtime(parallel_attempts=3)
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["rows", "--folder", "f", "--rows", "s"],
+        ["shared", "--folder", "f"],
+        ["panel", "--folder", "f", "--rows", "s"],
+        ["privacy", "--rows", "s"],
+    ],
+)
+def test_only_score_launch_and_supervise_take_the_attempt_count(argv: list[str], capsys):
+    with pytest.raises(SystemExit) as exited:
+        parser(None).parse_args([*argv, "--parallel-attempts", "2"])
+    assert exited.value.code == 2
+    assert "unrecognized arguments: --parallel-attempts" in capsys.readouterr().err
+
+
+def test_score_logs_the_attempt_count(tmp_path, caplog, monkeypatch):
+    monkeypatch.setattr(
+        reference_module, "REFERENCE", {**reference_module.REFERENCE, "e1": REAL_ARM}
+    )
+    data = ["--data-dir", str(tmp_path / "data")]
+    caplog.set_level(logging.INFO)
+    argv = ["score", *data, "--parallel-attempts", "3"]
+    assert main(argv, context=context(tmp_path), out=io.StringIO()) == 0
+    assert (
+        _runtime_line(caplog.messages)
+        == "runtime distance_threads=1 block=2048 forest_threads=1 processes=1 parallel_attempts=3"
+    )

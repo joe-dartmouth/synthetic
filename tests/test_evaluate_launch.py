@@ -482,6 +482,17 @@ def test_launch_forwards_in_flight_when_given(tmp_path):
     assert "--in-flight" not in start.commands[-1]
 
 
+def test_launch_forwards_parallel_attempts_when_given(tmp_path):
+    start = Starts()
+    context = Context(power=lambda: False, runs_dir=tmp_path, start=start)
+    argv = ["launch", "e1-4", "--parallel-attempts", "4"]
+    assert main(argv, context=context, out=io.StringIO()) == 0
+    (command,) = start.commands
+    assert command[-2:] == ("--parallel-attempts", "4")
+    assert main(["launch", "e1-5"], context=context, out=io.StringIO()) == 0
+    assert "--parallel-attempts" not in start.commands[-1]
+
+
 def test_launch_claims_its_folder_under_the_runs_dir_given(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     start = Starts()

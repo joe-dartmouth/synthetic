@@ -15,11 +15,11 @@ stderr, and so does anything a library prints through Python's `sys.stdout` whil
 `launch RUN_ID [RUN]` starts a paid `score` detached under `supervise` (`bko.evaluate.launch`);
 RUN defaults to the run id's entry; `--rehearse` starts its rehearsal instead, `--resume STOPPED`
 resumes a stopped run into the new folder (`--ceiling USD` raises a ceiling or projection stop's
-ceiling for that resume alone), `--in-flight N` is forwarded to `score` only when given,
-and `--retries R` caps the supervisor's resumes. `supervise RUN_ID RUN` is internal to `launch`,
-which starts it: it runs `score` into the claimed folder and resumes API-caused stops
-(`bko.evaluate.supervise`), and exits with the last segment's code, 128 plus the signal's number
-for a child a signal killed, or 2 when it or a resume cannot run.
+ceiling for that resume alone), `--in-flight N` and `--parallel-attempts N` are forwarded to
+`score` only when given, and `--retries R` caps the supervisor's resumes. `supervise RUN_ID RUN`
+is internal to `launch`, which starts it: it runs `score` into the claimed folder and resumes
+API-caused stops (`bko.evaluate.supervise`), and exits with the last segment's code, 128 plus
+the signal's number for a child a signal killed, or 2 when it or a resume cannot run.
 `shared RUN --folder FOLDER [--with FOLDER]...` rescores the run in FOLDER from its own files,
 less every record a `--with` folder's arms copy, to stdout (`bko.evaluate.shared`).
 `rows RUN --folder FOLDER --rows PATH` rescores the run in FOLDER the same way, with no `--with`,
@@ -70,6 +70,8 @@ the blank ones, to stdout as CSV, with no verdict and no API call (`bko.evaluate
 `likelihood [RUN] --candidates FILE...` reads one run's candidates files, one per slice of a sliced
 run, as one, and logs G7's gate (`bko.evaluate.likelihood`).
 `score --in-flight N` keeps at most N BKO calls in flight at once (`bko.generate.flight`).
+`score --parallel-attempts N` runs a free arm's attempts N at a time
+(`bko.evaluate.parallel_attempts`).
 `score --fills FILE` keeps each fill a kept arm draws in FILE as each holdout ends
 (`bko.evaluate.fill_store`).
 `score --fits FILE` writes one provenance line per comparator fit to FILE as each holdout ends
@@ -314,6 +316,7 @@ def _launch(args: argparse.Namespace, context: Context) -> str:
         resume=args.resume,
         raised=raised,
         in_flight=args.in_flight,
+        parallel_attempts=args.parallel_attempts,
         retries=args.retries,
         power=context.power,
         start=context.start,
@@ -336,6 +339,7 @@ def _supervise(args: argparse.Namespace, context: Context) -> int:
         resume=args.resume,
         ceiling=args.ceiling,
         in_flight=args.in_flight,
+        parallel_attempts=args.parallel_attempts,
         retries=args.retries,
         segment=context.segment,
         sleep=context.sleep,

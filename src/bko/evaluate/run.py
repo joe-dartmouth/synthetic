@@ -69,6 +69,7 @@ from bko.evaluate.run_scores import (
     tally_trainings,
     value_shares,
 )
+from bko.evaluate.runtime import RUNTIME
 from bko.evaluate.scores import HELD_OUT_ARM, Measure, Scope, Score, Source
 from bko.evaluate.shared_split import marked, marker
 from bko.evaluate.shift import prior_shift
@@ -248,6 +249,7 @@ def score_holdout(  # ruff: ignore[too-many-arguments]  (the data's rows and nam
                 attempts=experiment.attempts,
                 name=name,
                 kind="gap",
+                at_once=RUNTIME.get().parallel_attempts,
             ),
         )
         for name in experiment.arms
@@ -267,6 +269,7 @@ def score_holdout(  # ruff: ignore[too-many-arguments]  (the data's rows and nam
                 name=f"{name}-replica",
                 kind="replica",
                 partial=experiment.partial_replica,
+                at_once=RUNTIME.get().parallel_attempts,
             ),
         )
         for name in experiment.replica_arms

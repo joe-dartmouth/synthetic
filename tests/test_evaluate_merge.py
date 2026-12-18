@@ -18,6 +18,7 @@ from bko.evaluate.experiment import Experiment, Removal
 from bko.evaluate.named_runs import NamedRun
 from bko.evaluate.provenance import experiment_line
 from bko.evaluate.run import ARMS, run
+from bko.evaluate.runtime import Runtime, running
 from bko.evaluate.scores import HELD_OUT_ARM, Measure, Scope, Score, Source, parse, render
 from tests._frame_fixtures import TOY, toy_records
 from tests.test_evaluate_frame import TOY_EXPERIMENT
@@ -29,10 +30,12 @@ WHOLE = dataclasses.replace(TOY_EXPERIMENT, holdout_seeds=(0, 1, 2, 3))
 CONTEXT = Context(runs={"toy": NamedRun(WHOLE)})
 
 
-def _scored(seeds: tuple[int, ...]) -> str:
+def _scored(seeds: tuple[int, ...], *, parallel_attempts: int = 1) -> str:
     experiment = dataclasses.replace(TOY_EXPERIMENT, holdout_seeds=seeds)
     arms = {name: ARMS[name] for name in experiment.arms}
-    return render(run(toy_records(), experiment, arms, frame=TOY, rows=(), source_name=""))
+    with running(Runtime(parallel_attempts=parallel_attempts)):
+        scores = run(toy_records(), experiment, arms, frame=TOY, rows=(), source_name="")
+    return render(scores)
 
 
 LOW, HIGH, OVERLAP, EXTRA = _scored((0, 1)), _scored((2, 3)), _scored((1, 2, 3)), _scored((4, 5))
@@ -124,14 +127,41 @@ def test_slices_differing_only_in_the_runtime_line_merge(tmp_path):
         for log, line in zip(
             _slice_logs([HIGH, LOW]),
             (
-                "runtime distance_threads=1 block=2048 forest_threads=1 processes=1",
-                "runtime distance_threads=4 block=2048 forest_threads=4 processes=3",
+                RUNTIME_LINE % (1, 1, 1, 1),
+                RUNTIME_LINE % (4, 4, 3, 4),
             ),
             strict=True,
         )
     ]
     assert all("runtime distance_threads=" in str(log) for log in logs)
     assert _merged(tmp_path, [HIGH, LOW], logs=logs) == (0, _scored((0, 1, 2, 3)))
+
+
+RUNTIME_LINE = (
+    "runtime distance_threads=%d block=2048 forest_threads=%d processes=%d parallel_attempts=%d"
+)
+
+
+def test_slices_scored_at_1_and_at_4_merge(tmp_path):
+    high = _scored((2, 3), parallel_attempts=4)
+    assert high == HIGH
+    stamp = "2026-11-02 10:00:00,000 INFO bko.evaluate"
+    logs: list[str | None] = [
+        log.replace(f"{VERSIONS_LINE}\n", f"{VERSIONS_LINE}\n{stamp}: {line}\n")
+        for log, line in zip(
+            _slice_logs([high, LOW]),
+            (
+                (
+                    f"{RUNTIME_LINE % (1, 1, 1, 4)}\n{stamp}.run: stopped holdout=2 arm=smote"
+                    f" attempt=2\n{stamp}.run: parallel holdout=2 arm=smote started=3 kept=1"
+                    " stopped=2 window=3 seconds=0.4"
+                ),
+                RUNTIME_LINE % (1, 1, 1, 1),
+            ),
+            strict=True,
+        )
+    ]
+    assert _merged(tmp_path, [high, LOW], logs=logs) == (0, _scored((0, 1, 2, 3)))
 
 
 FINGERPRINT = float(int("abc123def456", 16))
