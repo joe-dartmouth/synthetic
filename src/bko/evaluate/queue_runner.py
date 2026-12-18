@@ -89,11 +89,10 @@ def run(
     if battery:
         msg = "the machine runs on battery power; connect it to power and run the queue again"
         raise EvaluationError(msg)
-    if battery is None:
-        logger.info("queue power=unchecked")
     directory = tag_directory(runs_dir, tag)
     (directory / "stage").mkdir(parents=True, exist_ok=True)
     lock = acquire(directory)
+    logger.info("queue power=%s tag=%s", "unchecked" if battery is None else "mains", tag)
     try:
         state = load(directory)
         data = str(data_dir.resolve()) if data_dir is not None else None
@@ -101,8 +100,9 @@ def run(
         state = state or State(tag, head, [list(pair) for pair in requests], cpus, gpus, data=data)
         jobs = planned(planner, state)
         runner = _Runner(state, jobs, runs_dir, directory, lock, machine)
-        runner.recover()
-        with machine.awake():
+        with machine.awake() as awake:
+            logger.info("queue awake=%s tag=%s", awake, tag)
+            runner.recover()
             return runner.loop()
     finally:
         os.close(lock)

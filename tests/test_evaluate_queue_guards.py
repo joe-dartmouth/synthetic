@@ -9,13 +9,14 @@ import os
 import re
 import signal
 import subprocess
-from collections.abc import Collection, Iterator, Sequence
+from collections.abc import Callable, Collection, Iterator, Sequence
+from contextlib import AbstractContextManager, nullcontext
 from pathlib import Path
 
 import pytest
 
 from bko.evaluate import __main__ as entry
-from bko.evaluate import queue_runner, queue_state
+from bko.evaluate import fit_log, queue_runner, queue_state
 from bko.evaluate.errors import EvaluationError
 from bko.evaluate.queue import gpu_slots, request
 from bko.evaluate.queue_admission import Machine
@@ -203,7 +204,26 @@ def test_battery_power_is_refused_and_an_unchecked_reading_proceeds(
         _go(tmp_path, QUICK, power=lambda: True)
     assert not (tmp_path / "runs").exists()
     assert _go(tmp_path, QUICK, power=lambda: None) == 0
-    assert "queue power=unchecked" in caplog.messages
+    assert "queue power=unchecked tag=t" in caplog.messages
+
+
+@pytest.mark.parametrize(
+    "awake",
+    [lambda: nullcontext("caffeinate -i -s -w 1"), lambda: fit_log.held_awake("linux")],
+    ids=["held", "elsewhere"],
+)
+def test_the_runner_logs_its_power_and_what_holds_it_awake_before_it_starts(
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+    awake: Callable[[], AbstractContextManager[str]],
+) -> None:
+    caplog.set_level(logging.INFO, logger="bko.evaluate.queue")
+    assert _go(tmp_path, QUICK, power=lambda: False, awake=awake) == 0
+    messages = caplog.messages
+    with awake() as held:
+        expected = f"queue awake={held} tag=t"
+    start = next(i for i, m in enumerate(messages) if m.startswith("queue start "))
+    assert messages.index("queue power=mains tag=t") < messages.index(expected) < start
 
 
 def test_main_and_a_termination_guard_inside_it_restore_the_handlers_they_found(
