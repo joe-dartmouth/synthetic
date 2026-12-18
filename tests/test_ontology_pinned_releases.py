@@ -10,7 +10,9 @@ how to fetch the releases first.
 
 from __future__ import annotations
 
+import dataclasses
 import functools
+import json
 from collections.abc import Mapping
 from functools import partial
 from pathlib import Path
@@ -20,6 +22,7 @@ import pytest
 
 from bko.datasets.fetch import default_data_dir
 from bko.datasets.sources import Source
+from bko.ontology import release_cache
 from bko.ontology.__main__ import Context, check_releases
 from bko.ontology.check import check
 from bko.ontology.convert import converted
@@ -75,3 +78,20 @@ def test_the_reproduction_differs_nowhere_against_the_pinned_releases() -> None:
         for f in findings
         if f.status == "differs"
     ] == []
+
+
+def test_each_release_round_trips_the_cache_encoding() -> None:
+    sources = dict(check_releases(Context())) | dict(PAPER_RELEASES)
+    convert = partial(converted, resolve_java=_no_java)
+    loaded = load_releases(sources, default_data_dir(), open_url=_no_fetch, convert=convert)
+    assert sorted(loaded) == ["CWE", "DOID", "HP", "MONDO", "OCCO", "VERIS"]
+    for prefix, parsed in loaded.items():
+        body = release_cache._encode({"release": prefix}, [], parsed)
+        decoded, logged = release_cache._decode(json.loads(body))
+        assert logged == []
+        assert (decoded.name, decoded.version) == (parsed.name, parsed.version), prefix
+        assert list(decoded.terms) == list(parsed.terms), prefix
+        for curie, term in parsed.terms.items():
+            held = decoded.terms[curie]
+            for field in dataclasses.fields(term):
+                assert getattr(held, field.name) == getattr(term, field.name), (curie, field.name)

@@ -12,6 +12,9 @@ and the skos:exactMatch lines to DO of the six MONDO classes of Santos et al.'s 
 id and name of their parents, qualifiers dropped; `SANTOS_DO_TEXT` abridges Human Disease Ontology
 release 2026-09-30 (CC0 1.0) the same way. `HPO_TEXT` is invented: it reuses HPO ids and labels
 only, and no HPO file content. `FakeRobot` stands in for ROBOT, so no test runs Java.
+`start_cache_child` and `cache_child` run in a spawned child of the release cache's race test:
+the first keeps the pool's barrier in `CHILD_BARRIER` and sets `bko.ontology` to INFO, and the
+second loads an OBO file through the cache once every child has reached the barrier.
 """
 
 from __future__ import annotations
