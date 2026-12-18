@@ -3,7 +3,9 @@
 `_arm_scores` scores an arm's augmented training set under every model, the regression first, and
 `_replica_scores` scores a replica fill alone. Each fit goes through `probabilities`, and a
 fixed-epoch model's fit is logged under the harness's logger name, `bko.evaluate.run`, which
-its log readers and tests filter on. `value_shares` and `code_share_error` read how far an arm's
+its log readers and tests filter on. Given the holdout's `FitMemo`, `_arm_scores` shares
+each fit of a model outside `BENCH_MODELS` among arms whose classifier inputs are equal
+(`_fitted`). `value_shares` and `code_share_error` read how far an arm's
 added rows' codes sit from the removed rows' in a run that holds `bko-tree`.
 """
 
@@ -11,7 +13,6 @@ from __future__ import annotations
 
 import logging
 import math
-import warnings
 from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
 from types import MappingProxyType
@@ -30,7 +31,7 @@ from bko.evaluate.copies import copies
 from bko.evaluate.errors import EvaluationError
 from bko.evaluate.experiment import PRIOR_SHIFT_ARM
 from bko.evaluate.fidelity import MEASURES, fidelity
-from bko.evaluate.fit_memo import Fit, FitMemo
+from bko.evaluate.fit_memo import Fit, FitMemo, showing
 from bko.evaluate.privacy import distances
 from bko.evaluate.scores import Measure, Scope, Score, Source, suffixed
 from bko.evaluate.shift import out_of_fold, shifted
@@ -225,11 +226,14 @@ def _fitted(
 
     With `memo`, whose test rows are `clean`, a model outside `BENCH_MODELS` whose input an
     earlier arm fitted reuses that fit: it logs
-    `fit memo hit holdout=%d arm=%s model=%s first=%s key=%.12s`, then the fit's warnings and its
-    `fit` line again for `arm`. A memoized fit's warnings are issued after it, then its `fit` line.
+    `fit memo hit holdout=%d arm=%s model=%s first=%s key=%.12s`, then issues the warnings the fit
+    showed before its `on_fit` pair, its `fit` line for `arm`, then the rest (`Fit.replay`). The arm
+    that makes the fit shows its warnings and its `fit` line live, in the order it would without the
+    memo, and a fit that fails is not kept, so the next equal arm fits again.
 
     Raises:
-        EvaluationError: As `probabilities`.
+        EvaluationError: As `probabilities`, or if `memo`'s test rows are not `clean`. An error
+            keying the fit carries a note naming the holdout and the arm.
     """
 
     def on_fit(n_iter: int, converged: bool) -> None:
@@ -244,30 +248,31 @@ def _fitted(
 
     if memo is None or model in BENCH_MODELS:
         return _fit_once(seed, arm, training, clean, factory, frame, model, on_fit)
+    if memo.test is not clean:
+        msg = f"holdout {seed}'s {arm} arm: the fit memo holds other test rows"
+        raise EvaluationError(msg)
 
     def fit() -> Fit:
         made: list[tuple[int, bool]] = []
-        recorded: list[warnings.WarningMessage] = []
-        try:
-            with warnings.catch_warnings(record=True) as caught:
-                recorded = caught
-                series = _fit_once(
-                    seed,
-                    arm,
-                    training,
-                    clean,
-                    factory,
-                    frame,
-                    model,
-                    lambda *pair: made.append(pair),
-                )
-        except BaseException:
-            Fit(np.empty(0), clean.index, None, tuple(recorded)).replay(on_fit)
-            raise
-        values = np.array(series.to_numpy(), dtype=np.float64, copy=True)
-        return Fit(values, series.index, made[0] if made else None, tuple(recorded))
+        with showing() as shown:
+            split = [len(shown)]
 
-    key = memo.key(training, model, factory)
+            def live(n_iter: int, converged: bool) -> None:
+                if not made:
+                    made.append((n_iter, converged))
+                    split[0] = len(shown)
+                on_fit(n_iter, converged)
+
+            series = _fit_once(seed, arm, training, clean, factory, frame, model, live)
+        values = np.array(series.to_numpy(), dtype=np.float64, copy=True)
+        at = split[0] if made else len(shown)
+        return Fit(values, series.index, made[0] if made else None, tuple(shown), at)
+
+    try:
+        key = memo.key(training, model, factory)
+    except Exception as exc:
+        exc.add_note(f"keying holdout {seed}'s {arm} arm's {model} fit in the fit memo")
+        raise
     stored, first = memo.fitted(key, arm, fit)
     if first is not None:
         logger.info(
@@ -278,7 +283,7 @@ def _fitted(
             first,
             key,
         )
-    stored.replay(on_fit)
+        stored.replay(on_fit)
     return stored.series()
 
 

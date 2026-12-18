@@ -250,7 +250,7 @@ def test_panel_output_less_panel_rows_is_the_folders_scores_csv(tmp_path, caplog
     assert f"panel rows={store} sha256={sha}" in caplog.messages
     scores_line = next(m for m in caplog.messages if m.startswith("scores rows="))
     assert scores_line.endswith(" matches_folder=false")
-    fits = [m for m in caplog.messages if m.startswith("fit ")]
+    fits = [m for m in caplog.messages if m.startswith("fit holdout=")]
     assert len(fits) == len(MIXED.holdout_seeds) * len(MIXED.arms)
     assert "fit holdout=0 arm=smote model=mlp n_iter=15 converged=false" in fits
 

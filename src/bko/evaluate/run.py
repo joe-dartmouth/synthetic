@@ -215,7 +215,8 @@ def score_holdout(  # ruff: ignore[too-many-arguments]  (the data's rows and nam
     dataset's field rows, against the rows the removal took, NaN for a fill with no rows. The gap
     request reads `rows` and `source_name`, the dataset's source name, under a share-based quota
     rule (`gap_request`). The holdout's arms share one `FitMemo`, so arms whose classifier inputs
-    are equal share one fit.
+    are equal share one fit, and the holdout ends with its `fit memo holdout=%d fits=%d hits=%d`
+    line: the fits the memo made and the fits it shared.
 
     Raises:
         EvaluationError: If `models` lacks `Model.LR`, the experiment holds `TREE_ARM` and `rows`
@@ -340,6 +341,7 @@ def score_holdout(  # ruff: ignore[too-many-arguments]  (the data's rows and nam
             scores += _rows(seed, name, Source.CANDIDATES, gap_counts[name])
         if name in replica_counts:
             scores += _rows(seed, name, Source.REPLICA_CANDIDATES, replica_counts[name])
+    logger.info("fit memo holdout=%d fits=%d hits=%d", seed, memo.fits, memo.hits)
     return scores
 
 

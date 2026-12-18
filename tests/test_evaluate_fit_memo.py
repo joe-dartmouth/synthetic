@@ -7,25 +7,31 @@ import logging
 import math
 import re
 import warnings
-from typing import Final
+from collections.abc import Callable, Iterator, Mapping
+from typing import Any, Final
 
 import numpy as np
 import pandas as pd
 import pytest
+from sklearn.base import BaseEstimator
+from sklearn.linear_model import LogisticRegression
 from sklearn.neural_network import MLPClassifier
 from sklearn.pipeline import Pipeline
 
+from bko.baselines.methods import Runner
 from bko.datasets.frames import SAMPLE_WEIGHT, FrameSpec
 from bko.datasets.split import split
 from bko.datasets.uci import UCI_FRAME
 from bko.evaluate import run as run_module
-from bko.evaluate.classifier import Model, build, build_mlp
-from bko.evaluate.experiment import PRIOR_SHIFT_ARM
-from bko.evaluate.fit_memo import FitMemo, frame_digest
+from bko.evaluate.classifier import PANEL, Model, build, build_mlp
+from bko.evaluate.errors import EvaluationError
+from bko.evaluate.experiment import PRIOR_SHIFT_ARM, Experiment
+from bko.evaluate.fit_memo import FitMemo, frame_digest, settings_digest
 from bko.evaluate.run import score_holdout
-from bko.evaluate.run_scores import _fitted
-from bko.evaluate.scores import render
+from bko.evaluate.run_scores import _arm_scores, _fitted
+from bko.evaluate.scores import Score, render
 from bko.evaluate.shift import prior_shift
+from bko.ontology.frames import DIABETES_FRAME
 from tests._evaluate_fixtures import FAST_ARMS, GRADED, SMALL, Spy
 
 
@@ -55,15 +61,36 @@ def _fits(spy: Spy) -> int:
     return len(spy.fitted)
 
 
-def _scored(monkeypatch: pytest.MonkeyPatch, experiment, arms, *, memo: bool) -> tuple[str, int]:
-    """`score_holdout`'s rendered scores at holdout 0 under a `Spy` regression, and its fits."""
-    if not memo:
-        monkeypatch.setattr(run_module, "FitMemo", lambda *args, **kwargs: None)
+def _unmemoized(*args: Any, **kwargs: Any) -> list[Score]:
+    """`_arm_scores` with no memo, however `score_holdout` calls it."""
+    kwargs["memo"] = None
+    return _arm_scores(*args, **kwargs)
+
+
+def _scored(
+    monkeypatch: pytest.MonkeyPatch,
+    experiment: Experiment,
+    arms: Mapping[str, Runner],
+    *,
+    memo: bool,
+) -> tuple[str, int]:
+    """`score_holdout`'s rendered scores at holdout 0 under a `Spy` regression, and its fits.
+
+    Without `memo`, each arm is scored with no memo, as `_arm_scores` scores one by default.
+    """
     spy = Spy()
-    scores = score_holdout(
-        PARTS, experiment, arms, models={Model.LR: spy}, frame=UCI_FRAME, rows=(), source_name=""
-    )
-    monkeypatch.undo()
+    with monkeypatch.context() as patched:
+        if not memo:
+            patched.setattr(run_module, "_arm_scores", _unmemoized)
+        scores = score_holdout(
+            PARTS,
+            experiment,
+            arms,
+            models={Model.LR: spy},
+            frame=UCI_FRAME,
+            rows=(),
+            source_name="",
+        )
     return render(scores), _fits(spy)
 
 
@@ -121,7 +148,7 @@ def test_a_difference_refits(difference):
 
 
 class Noisy(MLPClassifier):
-    """A perceptron that warns on every fit and counts its fits."""
+    """A perceptron that warns on every fit and prediction and counts its fits."""
 
     fits = 0
 
@@ -130,10 +157,154 @@ class Noisy(MLPClassifier):
         warnings.warn("noisy fit", UserWarning, stacklevel=1)
         return super().fit(features, labels, sample_weight=sample_weight)
 
+    def predict_proba(self, features):  # ty: ignore[invalid-method-override]  (sklearn's `X`)
+        warnings.warn("noisy predict", UserWarning, stacklevel=1)
+        return super().predict_proba(features)
+
 
 def _noisy(frame: FrameSpec) -> Pipeline:
     pipeline = build_mlp(frame)
     return pipeline.set_params(model=Noisy(**pipeline.named_steps["model"].get_params()))
+
+
+class Chatty(LogisticRegression):
+    """A regression, outside `FIXED_EPOCHS`, that warns on every fit and prediction."""
+
+    def fit(self, features, labels, sample_weight=None):
+        warnings.warn("chatty fit", UserWarning, stacklevel=1)
+        return super().fit(features, labels, sample_weight=sample_weight)
+
+    def predict_proba(self, features):  # ty: ignore[invalid-method-override]  (sklearn's `X`)
+        warnings.warn("chatty predict", UserWarning, stacklevel=1)
+        return super().predict_proba(features)
+
+
+def _chatty(frame: FrameSpec) -> Pipeline:
+    pipeline = build(frame)
+    return pipeline.set_params(model=Chatty(**pipeline.named_steps["model"].get_params()))
+
+
+def _logged(caplog: pytest.LogCaptureFixture) -> list[tuple[str, str]]:
+    """Each fit line and shown warning, with its logger's name, but the memo's own lines."""
+    return [
+        (record.name, record.getMessage())
+        for record in caplog.records
+        if record.name in {"bko.evaluate.run", "py.warnings"}
+        and not record.getMessage().startswith("fit memo ")
+    ]
+
+
+def _stream(caplog: pytest.LogCaptureFixture, *, memo: bool) -> list[tuple[str, str]]:
+    """`_logged` over two arms' LR and MLP fits, with one memo or none."""
+    caplog.clear()
+    held = FitMemo(TEST, UCI_FRAME, 0) if memo else None
+    for arm in ("a", "b"):
+        for model, factory in ((Model.LR, _chatty), (Model.MLP, _noisy)):
+            _fitted(
+                0, arm, TRAINING, TEST, factory=factory, frame=UCI_FRAME, model=model, memo=held
+            )
+    return _logged(caplog)
+
+
+DEFAULT_FILTERS: Final = (
+    ("default", DeprecationWarning, "__main__"),
+    ("ignore", DeprecationWarning, ""),
+    ("ignore", PendingDeprecationWarning, ""),
+    ("ignore", ImportWarning, ""),
+    ("ignore", ResourceWarning, ""),
+)
+"""Python's warning filters when no `-W` option or `PYTHONWARNINGS` is given."""
+
+
+def _default_filters() -> None:
+    warnings.resetwarnings()
+    for action, category, module in reversed(DEFAULT_FILTERS):
+        warnings.filterwarnings(action, category=category, module=module)
+
+
+@pytest.fixture
+def logged_warnings(caplog: pytest.LogCaptureFixture) -> Iterator[pytest.LogCaptureFixture]:
+    """Python's default filters, with each shown warning logged as `bko.core.logs` sets it up."""
+    with warnings.catch_warnings(), caplog.at_level(logging.INFO):
+        _default_filters()
+        logging.captureWarnings(True)
+        try:
+            yield caplog
+        finally:
+            logging.captureWarnings(False)
+
+
+OURS: Final = re.compile(r"UserWarning: ((?:chatty|noisy|broken) (?:fit|predict))\n")
+"""A warning one of this file's estimators issues, by its text."""
+
+
+def _labels(stream: list[tuple[str, str]]) -> list[str]:
+    """Each fit line without its count, and each of this file's warnings by its text."""
+    labels = []
+    for name, message in stream:
+        if name != "py.warnings":
+            labels.append(message.split(" n_iter=")[0])
+        elif match := OURS.search(message):
+            labels.append(match.group(1))
+    return labels
+
+
+def test_the_memo_shows_what_memo_off_shows_in_its_order_under_default_filters(logged_warnings):
+    alone = _stream(logged_warnings, memo=False)
+    shared = _stream(logged_warnings, memo=True)
+    assert shared == alone
+    assert _labels(alone) == [
+        label
+        for arm in ("a", "b")
+        for label in (
+            "chatty fit",
+            "chatty predict",
+            "noisy fit",
+            f"fit holdout=0 arm={arm} model=mlp",
+            "noisy predict",
+        )
+    ]
+
+
+def test_a_hit_replays_each_warning_under_its_module(logged_warnings):
+    warnings.filterwarnings("ignore", category=UserWarning)
+    warnings.filterwarnings("always", category=UserWarning, module=re.escape(__name__))
+    alone = _stream(logged_warnings, memo=False)
+    shared = _stream(logged_warnings, memo=True)
+    assert shared == alone
+    assert _labels(shared).count("chatty fit") == 2
+
+
+class Broken(Noisy):
+    """A perceptron that warns, fits, then refuses to predict."""
+
+    def predict_proba(self, features):
+        warnings.warn("broken predict", UserWarning, stacklevel=1)
+        raise EvaluationError("cannot predict")
+
+
+def _broken(frame: FrameSpec) -> Pipeline:
+    pipeline = build_mlp(frame)
+    return pipeline.set_params(model=Broken(**pipeline.named_steps["model"].get_params()))
+
+
+def test_a_failed_fit_shows_its_line_and_warnings_and_is_not_kept(logged_warnings):
+    memo = FitMemo(TEST, UCI_FRAME, 0)
+    Broken.fits = 0
+    for arm in ("a", "b"):
+        with pytest.raises(EvaluationError, match=f"^holdout 0's {arm} arm: cannot predict$"):
+            _fitted(
+                0, arm, TRAINING, TEST, factory=_broken, frame=UCI_FRAME, model=Model.MLP, memo=memo
+            )
+    assert (Broken.fits, memo.fits, memo.hits) == (2, 0, 0)
+    assert _labels(_logged(logged_warnings)) == [
+        "noisy fit",
+        "fit holdout=0 arm=a model=mlp",
+        "broken predict",
+        "noisy fit",
+        "fit holdout=0 arm=b model=mlp",
+        "broken predict",
+    ]
 
 
 def test_a_hit_replays_the_fit_line_and_warnings_per_arm(caplog):
@@ -151,14 +322,110 @@ def test_a_hit_replays_the_fit_line_and_warnings_per_arm(caplog):
     assert issued[:half] == issued[half:]
     assert issued.count("noisy fit") == 2
     lines = [m for m in caplog.messages if m.startswith("fit ")]
-    assert [re.sub(r" n_iter=.*| key=.*", "", m) for m in lines] == [
+    assert [
+        re.sub(r" n_iter=\d+ converged=(true|false)$| key=[0-9a-f]{12}$", "", m) for m in lines
+    ] == [
         "fit holdout=0 arm=a model=mlp",
         "fit memo hit holdout=0 arm=b model=mlp first=a",
         "fit holdout=0 arm=b model=mlp",
     ]
     assert lines[0].split(" n_iter=")[1] == lines[2].split(" n_iter=")[1]
     key = memo.key(TRAINING, Model.MLP, _noisy)
-    assert lines[1].endswith(f" key={key[:12]}")
+    assert lines[1] == f"fit memo hit holdout=0 arm=b model=mlp first=a key={key[:12]}"
+
+
+def test_a_memo_over_other_test_rows_is_refused():
+    memo = FitMemo(TEST, UCI_FRAME, 0)
+    with pytest.raises(
+        EvaluationError, match=r"^holdout 0's a arm: the fit memo holds other test rows$"
+    ):
+        _fitted(
+            0, "a", TRAINING, TEST.copy(), factory=build, frame=UCI_FRAME, model=Model.LR, memo=memo
+        )
+
+
+def test_a_key_failure_names_the_holdout_and_arm():
+    def failing(frame: FrameSpec) -> Pipeline:
+        raise RuntimeError("no build")
+
+    memo = FitMemo(TEST, UCI_FRAME, 3)
+    with pytest.raises(RuntimeError, match="no build") as caught:
+        _fitted(3, "a", TRAINING, TEST, factory=failing, frame=UCI_FRAME, model=Model.LR, memo=memo)
+    assert caught.value.__notes__ == ["keying holdout 3's a arm's lr fit in the fit memo"]
+
+
+def test_each_holdout_logs_its_tally(monkeypatch, caplog):
+    with caplog.at_level(logging.INFO):
+        _scored(monkeypatch, TWINS, TWIN_ARMS, memo=True)
+    assert [m for m in caplog.messages if m.startswith("fit memo holdout=")] == [
+        "fit memo holdout=0 fits=1 hits=1"
+    ]
+
+
+class Holder(BaseEstimator):
+    """An estimator whose one setting is any value, to digest its settings."""
+
+    def __init__(self, weights: object = None) -> None:
+        self.weights = weights
+
+
+def _holding(weights: object) -> Callable[[FrameSpec], Pipeline]:
+    def factory(frame: FrameSpec) -> Pipeline:
+        return Pipeline([("model", Holder(weights))])
+
+    return factory
+
+
+def test_an_array_setting_digests_by_dtype_shape_and_bytes():
+    base = np.zeros(2000)
+    changed = base.copy()
+    changed[1000] = 1.0
+    assert repr(changed) == repr(base)
+
+    def digest(weights: object) -> str:
+        made, unstable = settings_digest(Model.LR, _holding(weights), UCI_FRAME)
+        assert unstable is None
+        return made
+
+    assert digest(base.copy()) == digest(base)
+    assert digest(changed) != digest(base)
+    assert digest(base.astype(np.float32)) != digest(base)
+    assert digest(base.reshape(2, 1000)) != digest(base)
+
+
+UNSTABLE_SETTINGS: Final = {
+    "address": object(),
+    "truncated": pd.Series(range(2000)),
+    "object array": np.array([object()], dtype=object),
+}
+
+
+@pytest.mark.parametrize("setting", list(UNSTABLE_SETTINGS))
+def test_an_unstable_setting_never_shares_and_is_logged_once(setting, caplog):
+    factory = _holding(UNSTABLE_SETTINGS[setting])
+    assert settings_digest(Model.LR, factory, UCI_FRAME)[1] == "model__weights"
+    memo = FitMemo(TEST, UCI_FRAME, 4)
+    with caplog.at_level(logging.INFO):
+        keys = {memo.key(TRAINING, Model.LR, factory) for _ in range(3)}
+    assert len(keys) == 3
+    assert [m for m in caplog.messages if m.startswith("fit memo ")] == [
+        "fit memo unshared holdout=4 model=lr param=model__weights"
+    ]
+
+
+class Unstable(Spy):
+    """A spy whose regression holds a random state, whose repr holds its address."""
+
+    def __call__(self, frame: FrameSpec) -> Pipeline:
+        return super().__call__(frame).set_params(model__random_state=np.random.RandomState(0))
+
+
+def test_arms_with_an_unstable_setting_each_fit():
+    memo = FitMemo(TEST, UCI_FRAME, 0)
+    spy = Unstable()
+    for arm in ("a", "b"):
+        _fitted(0, arm, TRAINING, TEST, factory=spy, frame=UCI_FRAME, model=Model.LR, memo=memo)
+    assert (_fits(spy), memo.fits, memo.hits) == (2, 2, 0)
 
 
 def test_the_memo_does_not_cross_holdouts(monkeypatch):
@@ -243,3 +510,12 @@ def test_nan_payloads_and_object_types_digest_by_value():
     assert frame_digest(pd.DataFrame({"x": pd.Series([1, 1], dtype=object)}), ["x"]) != (
         frame_digest(pd.DataFrame({"x": pd.Series([1, 1.0], dtype=object)}), ["x"])
     )
+
+
+@pytest.mark.parametrize("frame", [UCI_FRAME, DIABETES_FRAME], ids=["uci", "diabetes"])
+@pytest.mark.parametrize("model", list(PANEL))
+def test_every_panel_model_s_settings_digest_stably(model, frame):
+    """Diabetes' pipeline reprs truncate, so nested estimators digest by class, not by repr."""
+    first, unstable = settings_digest(model, PANEL[model], frame)
+    assert unstable is None
+    assert settings_digest(model, PANEL[model], frame) == (first, None)
