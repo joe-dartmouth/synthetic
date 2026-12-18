@@ -2,7 +2,7 @@
 status: accepted
 topic: research
 created: 2026-10-31
-updated: 2026-11-08
+updated: 2026-12-17
 ---
 # The Bayesian network baseline: GreedyBayes structure, BDeu tables and donor values, in-house
 
@@ -58,7 +58,10 @@ We will build **an in-house GreedyBayes learner, `bko.baselines.bayes_net`**, ru
   locked numpy.
 - **Learn speedups** leave the learner's output byte-identical: the same order, edges and
   tables, so the draw is unchanged. `learn` computes each mutual information once per field and
-  parent set, and counts each table with `np.bincount`.
+  parent set, and counts each table with `np.bincount`. Mutual information is counted from
+  mixed-radix integer codes in first-occurrence order and summed by the same Python `sum`. The
+  draw groups parent configurations by mixed-radix code and reads donor copies through a
+  per-field stable order of states.
 - **Params.** The `arm` line names the request's seed, the first field, `k`, `BINS`, the
   equivalent sample size, each field's number of states and the learned edges as `[parent, child]`
   in drawing order; a `fit holdout=%d fill=%s method=bayes-net seconds=` line times the binning and the search.

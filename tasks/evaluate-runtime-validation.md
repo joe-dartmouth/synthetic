@@ -39,6 +39,12 @@ a GB10 one.
   commit, and compare `scores.csv`, `fills.jsonl` and the masked logs by sha256 and
   `python -m tests._log_masks`. `runs/e12-1/scores.log` is a second comparison for an arm whose
   code `git diff 481f910 HEAD -- src/bko/baselines` leaves unchanged.
+  The same `e12-thin` slice also reads `bayes-net`, so its rows and logs cover the Bayesian
+  network speedups.
+- Bayesian network frames: compare `bayes-net`'s rows and `arm` line edges, per the baseline
+  rule, on `tableshift-id` and `tableshift-ood` once the TableShift archive is under `data/`.
+  The unit's PR checks the other frames; these two confirmatory frames wait for this item, so a
+  big run drawing `bayes-net` on either waits for it.
 
 **Linux GB10 machine.**
 
@@ -50,6 +56,9 @@ a GB10 one.
   there, and compare the scores CSVs by sha256.
 - Privacy processes: run one recorded run family's `privacy` at `--processes` 1 and at 4 on the
   GB10 machine, against the pre-change commit there, and compare the CSVs by sha256.
+- Bayesian network oracle: on each frame the baselines read, at three seeds, compare the
+  learned edges and the drawn rows of the frozen oracle (`tests/_bayes_net_oracle.py`) against
+  the current `bayes_net` on the GB10 machine.
 
 Each later runtime unit appends its items to these lists in its own PR.
 
