@@ -488,6 +488,187 @@ Does a generator that draws records from the fused BKB, with no API call and no 
 recover a removed subgroup's signal better than resampling, model-based synthesis and its own
 controls, while leaking no more about the training records than those methods do?
 
+### Support deficiency
+
+This subsection states what `bko-direct` assumes about a removed cell, what the training law
+identifies without that assumption, and how far a reading can move when the assumption fails.
+Manski's no-assumption bound, the total variation and telescoping bounds, the chain rule for
+relative entropy, Pinsker's inequality and Hoeffding's inequality are standard results.
+
+**Setting.** A record holds features X, label Y and group G, the age band b and sex. K is the
+mapping table plus the pinned releases its rows name (ADR
+[`research/matched-knowledge-controls`](adr/research/matched-knowledge-controls.md), Decision 1).
+Q is the target law, from which the test split is drawn, and P is the training law. The cell
+c = (g, 1) is one group's label-1 records ([section 2](#2-intended-users-and-evaluation-setting)
+defines the cells), and f is the fraction of its training records the removal takes (ADR
+[`research/diabetes-subgroup-removal-design`](adr/research/diabetes-subgroup-removal-design.md),
+Removal). A classifier is h, a map from X to 0 or 1 at its run's cutoff. Selection (A0): at
+f = 1, P is Q conditioned on not being in c; at f below 1, P is Q with c thinned uniformly at
+rate f. The test split is never thinned. So f = 1 is a missing cell, a question of
+identification, and f below 1 is a scarce one, a question of estimation.
+
+```math
+\text{(A0)}\qquad P(x, g', y) \;\propto\; Q(x, g', y)\,\bigl(1 - f\,\mathbf{1}\{(g', y) = c\}\bigr)
+```
+
+**Two laws.** Let Q1 and Q2 share Q(G, Y) and every conditional law of X outside c, and differ
+only in the law of X given c. Under (A0) at f = 1 they give one training law P, so no method
+that reads P can tell them apart. The target is removed-cell recall, the recall
+[section 2](#2-intended-users-and-evaluation-setting) reads at scope `flagged-subgroups`, which
+is the expectation of h under the cell's law and holds no cell mass:
+
+```math
+R(h) = \mathbb{E}_{Q}\bigl[h(X) \mid c\bigr] = \mathbb{E}_{Q_c}\, h
+```
+
+Without assumptions its identified set is the range of h over the cell's feasible set: the
+values the codebook allows with the cell's band and sex fixed, or the smaller set left when K's
+codebook ranges and `is_a` pairs are imposed as constraints. Every point between the two ends
+is attained by a mixture, so for an h that is not constant on the set the identified set is the
+whole unit interval. This is the no-assumption bound in Manski's sense.
+
+```math
+R(h) \in \Bigl[\, \inf_{x \in \mathcal{X}_c} h(x),\; \sup_{x \in \mathcal{X}_c} h(x) \,\Bigr]
+```
+
+Flagged AUC-PR and overall risk read both labels of the group, so they also need the cell's
+mass, pi = Q(Y = 1 | G = g), which P at f = 1 does not hold and which needs its own assumption.
+The [share-based quota](#share-based-quota)'s `expected-size` rule is one: it reads the cell's
+label odds from its band's other sex.
+
+**Assumptions that identify.** Write a for age, z_k for concept k's indicator, x_B for the fields
+of block B and x_j for a free field, and read each factor's right side under (A0) at f = 1, where
+P given Y = 1 is the label group. `bko-direct` draws each factor from one source (ADR
+[`research/bkb-direct-generation`](adr/research/bkb-direct-generation.md), Decisions 1 to 7):
+
+- **(T) Transport across G given Y, factor by factor.** Age follows the band's label-1 records;
+  each concept's share follows the label group's, s_k; each block given its concepts, and each
+  free field, follows the label group. Every concept pattern the cell holds has label-group
+  records, so every conditional on the right is defined and no draw widens (Decision 5).
+- **(D) Dependence.** Under the cell's law, age, the concept indicators, the blocks given their
+  concepts and the free fields are mutually independent (Decisions 2 and 7), with Decision 2's
+  nested pair counted as one factor.
+- **(K) Knowledge.** Each concept indicator is the function of its block that its mapping rows
+  state, the blocks are Decision 5's field groups, and a field K leaves out is a singleton
+  block, a free field of Decision 6.
+
+```math
+\begin{aligned}
+\text{(T)}\quad & Q(a \mid c) = P(a \mid b, 1),\quad Q(z_k = 1 \mid c) = s_k = P(z_k = 1 \mid 1),\\
+& Q(x_B \mid z_B, c) = P(x_B \mid z_B, 1),\quad Q(x_j \mid c) = P(x_j \mid 1)\\
+\text{(D)}\quad & Q_c(x) = Q(a \mid c)\, \prod_k Q(z_k \mid c)\, \prod_B Q\bigl(x_B \mid z_B(x_B), c\bigr)\, \prod_j Q(x_j \mid c)\\
+\tilde Q(x) & = P(a \mid b, 1)\, \prod_k s_k^{z_k(x)} (1 - s_k)^{1 - z_k(x)}\, \prod_B P\bigl(x_B \mid z_B(x_B), 1\bigr)\, \prod_j P(x_j \mid 1)
+\end{aligned}
+```
+
+Q-tilde is the constructed law, the law of one `bko-direct` record of the cell at the
+population level. Substituting (T) into (D), with (K) fixing the factors, gives Q_c = Q-tilde:
+under (A0), (T), (D) and (K) the constructed law equals the cell's law. At f below 1, (A0)
+leaves the cell's own records a uniform sample of Q_c, so Q_c is identified and the question is
+estimation. Decision 1's share is then a shrinkage estimator: with n_c cell records and weight w,
+its bias toward the label group is the transport gap scaled by w over n_c + w.
+
+```math
+\mathbb{E}\, s(k) - q_k = \frac{w}{n_c + w}\,\bigl(s_k - q_k\bigr), \qquad q_k = Q(z_k = 1 \mid c)
+```
+
+**Sensitivity bound.** Let eps be the total variation distance between the cell's law and the
+constructed law. For any phi with values between 0 and 1, the two expectations differ by at most
+eps, and the indicator of the set where Q_c exceeds Q-tilde attains it. A contrast of two
+classifiers moves by at most 2 eps, since their difference takes values between -1 and 1; the
+pair of that indicator and its complement attains it.
+
+```math
+\varepsilon = \mathrm{TV}(Q_c, \tilde Q) = \sup_{A} \bigl|Q_c(A) - \tilde Q(A)\bigr|,
+\qquad
+\bigl|\mathbb{E}_{Q_c}\varphi - \mathbb{E}_{\tilde Q}\varphi\bigr| \le \varepsilon,
+\qquad
+\bigl|(\mathbb{E}_{Q_c} - \mathbb{E}_{\tilde Q})(h_1 - h_2)\bigr| \le 2\varepsilon
+```
+
+Let Q_c^K be the cell's law factored in K's structure, each factor the cell's own: the right
+side of (D). By the triangle inequality and the telescoping bound, eps is at most the distance
+from the cell's law to its own factorization (dependence) plus the per-factor distances, each
+block's averaged over its concept pattern under Q_c^K (transport):
+
+```math
+\varepsilon \le \underbrace{\mathrm{TV}(Q_c, Q_c^K)}_{\text{dependence}}
++ \underbrace{\mathrm{TV}\bigl(Q(a \mid c), P(a \mid b, 1)\bigr)
++ \sum_k |q_k - s_k|
++ \sum_B \mathbb{E}_{Q_c^K}\, \mathrm{TV}\bigl(Q(x_B \mid z_B, c), P(x_B \mid z_B, 1)\bigr)
++ \sum_j \mathrm{TV}\bigl(Q(x_j \mid c), P(x_j \mid 1)\bigr)}_{\text{transport}}
+```
+
+In relative entropy the split is exact by the chain rule, each block's term averaged over its
+concept pattern under Q_c. Its first term is the total correlation across age, K's blocks and
+the free fields, plus each block's total correlation among its own concept indicators, and
+Pinsker's inequality bounds eps by it:
+
+```math
+\begin{aligned}
+D(Q_c \,\|\, \tilde Q) ={}& \underbrace{\mathrm{TC}_{Q_c}(a, x_{B_1}, \dots, x_{B_m}, x_{j_1}, \dots) + \sum_B \mathrm{TC}_{Q_c}(z_B)}_{D(Q_c \,\|\, Q_c^K)}
++ D\bigl(Q(a \mid c) \,\|\, P(a \mid b, 1)\bigr) + \sum_k d(q_k \,\|\, s_k)\\
+& + \sum_B \mathbb{E}_{Q_c}\, D\bigl(Q(x_B \mid z_B, c) \,\|\, P(x_B \mid z_B, 1)\bigr)
++ \sum_j D\bigl(Q(x_j \mid c) \,\|\, P(x_j \mid 1)\bigr),
+\qquad \varepsilon \le \sqrt{D(Q_c \,\|\, \tilde Q) / 2}
+\end{aligned}
+```
+
+Total variation is the primary form: the relative entropy is infinite when the cell holds a
+block pattern no label-group donor shows, while eps stays at most 1. Neither eps nor its terms
+is identified from P at f = 1, so the bound is a sensitivity analysis. With h fixed, recall on m
+fresh draws of the constructed law, widened by eps and the Hoeffding term and clipped to the unit
+interval, covers R(h) with probability at least 1 - alpha. A contrast against `none` uses the
+same draws, a 2 eps widening and the Hoeffding term for a range of 2; it is read as a curve over
+eps, and its tipping point eps-star is the eps at which the contrast's lower end reaches 0, or 0
+when it starts at or below 0:
+
+```math
+\begin{aligned}
+\hat R &= \frac{1}{m} \sum_{i=1}^{m} h(\tilde X_i),\quad \tilde X_i \overset{\text{iid}}{\sim} \tilde Q,
+\qquad R(h) \in \bigl[\max(0, \hat R - \varepsilon - t),\ \min(1, \hat R + \varepsilon + t)\bigr],
+\qquad t = \sqrt{\log(2/\alpha) / (2m)}\\
+\hat\Delta &= \frac{1}{m} \sum_{i=1}^{m} \bigl(h_{\text{direct}}(\tilde X_i) - h_{\text{none}}(\tilde X_i)\bigr),
+\qquad \varepsilon^{*} = \max\Bigl(0,\ \frac{\hat\Delta - t_2}{2}\Bigr),
+\qquad t_2 = \sqrt{2 \log(2/\alpha) / m}
+\end{aligned}
+```
+
+Which arm acts on which term is an inference from each arm's draw, not a measured result.
+`bko-hier-0`, `bko-hier-w` and `bko-hier-closed` draw an `is_a` pair's broad concept given its
+narrow one, so they act on the concept part of the dependence term. `bko-coherent` redraws the
+free fields conditioned on the cell, the label and the mapped fields, so it acts on the free
+fields' part of the dependence term, through a conditional that is itself transported.
+`bko-pool-all` copies every field but age and sex from one donor, and the label bootstrap copies
+a whole record of the band's label-1 records; each trades dependence terms for one transport
+term of the copied fields' joint law, all of them for the label bootstrap.
+
+**Failure examples.** Dependence: let two fields lie in different blocks, each on k values. In
+the label group they are independent and uniform; in the cell they are equal, on the diagonal,
+and so are the cell's group's label-0 records. Every factor's transport holds, since each field
+is uniform in both, every other factor is equal in both, and (D) fails. A classifier that can
+fit the interaction, trained on the fill, learns the group's rule when the label-0 records
+outnumber the fill's diagonal draws: 0 on the diagonal, 1 off it. Its recall in the cell is 0,
+while its recall on the constructed law is 1 - 1/k, which is eps, so the bound is attained;
+k = 2 is XOR.
+
+```math
+\varepsilon = \sum_{x:\, Q_c(x) > \tilde Q(x)} \bigl(Q_c(x) - \tilde Q(x)\bigr)
+= k \Bigl(\frac{1}{k} - \frac{1}{k^2}\Bigr) = 1 - \frac{1}{k}
+= \bigl|\mathbb{E}_{Q_c} h - \mathbb{E}_{\tilde Q} h\bigr|
+```
+
+Transport: a concept whose share in the cell's sex differs from the label group's gives eps at
+least the gap between q_k and s_k, since marginalizing cannot raise total variation, and the
+concept's own indicator attains that gap. A covariate outside G: in
+[P1](EVIDENCE.md#p1-tableshift-readmission-split) the out-of-domain records differ by admission
+source, which G does not name, so the shift removes no cell and (A0) and (T) do not describe it;
+P1 holds what its runs show.
+[E19](EVIDENCE.md#e19-matched-knowledge-controls-on-the-diabetes-130-removal) reads K's choice of blocks against a random choice under the
+[matched-control reading](#matched-control-reading), and
+[E21](EVIDENCE.md#e21-share-based-quota-sweep-on-the-diabetes-130-removal) runs the
+`expected-size` rule beside the other counts; each entry holds its own decision and runs.
+
 ### Candidate
 
 `bko-direct` is the study's candidate (ADR

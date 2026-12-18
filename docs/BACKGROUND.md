@@ -368,7 +368,8 @@ outcome across the label group, since the shares blend in the label group's and 
 no matching cell record takes a label-group donor. E6 meets the cell part: its removed records are
 a random draw of the cell. The label-group part is what E6 tests, most plainly at full removal,
 where every share and every donor comes from the label group. A gap made by informative censoring
-can break both parts.
+can break both parts. [RESEARCH.md](RESEARCH.md#support-deficiency) states the assumption
+formally and bounds how far a reading moves when it fails.
 
 Two points from the synthetic-data literature apply (general background). Copying observed values
 is the redraw Rubin (1993) warned releases real records, and E8 reads every row-adding arm's added
