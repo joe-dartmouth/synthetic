@@ -3244,6 +3244,8 @@ home; this table mirrors it, and `tests/test_run_folders.py` holds the two equal
 | `pytest` | a `live` test's `--basetemp` directory |
 | `slm-probabilities.csv` | `python -m bko.slm score`'s stdout |
 | `slm.log` | `python -m bko.slm train` or `score`'s stderr |
+| `criteria-<arm>.csv` | `python -m bko.evaluate compare --candidate <arm>`'s stdout |
+| `criteria-<arm>.log` | its stderr |
 
 The commands in [Evaluation](#evaluation), [Generation](#generation) and
 [Gap closure](#gap-closure) write their folders. A free run of record writes its folder with one of:

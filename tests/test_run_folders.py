@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Final
 
 from bko.app import runs
-from bko.app.runs import ROLES, call_totals, discover
+from bko.app.runs import PER_ARM, ROLES, call_totals, discover
 from bko.datasets.run_folders import RUN_ID
 from tests._corpus import REPO_ROOT
 from tests._runs_fixtures import DEMO, call_log, every_kind
@@ -17,7 +17,7 @@ DEVELOPMENT: Final = REPO_ROOT / "docs" / "DEVELOPMENT.md"
 AGENTS: Final = REPO_ROOT / "AGENTS.md"
 EVIDENCE: Final = REPO_ROOT / "docs" / "EVIDENCE.md"
 RUN_PATH: Final = re.compile(r"runs/<run-id>(?:-[a-z]+)?/([\w.-]+)")
-ROW: Final = re.compile(r"^\| `([\w.-]+)` \| (.+?) \|$", re.MULTILINE)
+ROW: Final = re.compile(r"^\| `([\w.<>-]+)` \| (.+?) \|$", re.MULTILINE)
 REGISTER_ID: Final = re.compile(r"(?:^|<br>|\| )`([a-z]\d+-[\w-]+)` · \d{4}-", re.MULTILINE)
 
 
@@ -29,7 +29,7 @@ def _section(path: Path, heading: str) -> str:
 
 
 def test_the_development_roles_table_mirrors_roles():
-    assert ROW.findall(_section(DEVELOPMENT, "Runs")) == list(ROLES.items())
+    assert ROW.findall(_section(DEVELOPMENT, "Runs")) == [*ROLES.items(), *PER_ARM.items()]
 
 
 def test_the_accuracy_reading_has_its_roles():
@@ -161,3 +161,30 @@ def test_discover_orders_run_numbers_as_numbers(tmp_path):
     for name in ("e1-10", "e1-9", "e1-3-replay", "e1-3"):
         (tmp_path / name).mkdir()
     assert [run.name for run in discover(tmp_path)] == ["e1-3", "e1-3-replay", "e1-9", "e1-10"]
+
+
+def test_the_per_arm_compare_tables_are_roles(tmp_path):
+    folder = tmp_path / "e1-1-judged"
+    folder.mkdir()
+    for name in ("criteria.csv", "criteria-bko-direct-pram.csv", "criteria-bko-direct-2.log"):
+        (folder / name).write_text("x", encoding="utf-8")
+    (run,) = discover(tmp_path)
+    assert list(run.roles) == [
+        "criteria.csv",
+        "criteria-bko-direct-2.log",
+        "criteria-bko-direct-pram.csv",
+    ]
+
+
+def test_a_per_arm_name_of_another_shape_is_not_a_role(tmp_path):
+    folder = tmp_path / "e1-1-judged"
+    folder.mkdir()
+    (folder / "criteria-.csv").write_text("x", encoding="utf-8")
+    (folder / "criteria-bko.txt").write_text("x", encoding="utf-8")
+    (folder / "criteria-bko.csv").mkdir()
+    target = tmp_path / "elsewhere.csv"
+    target.write_text("x", encoding="utf-8")
+    (folder / "criteria-smote.log").symlink_to(target)
+    (folder / "criteria-bko-direct.csv.bak").write_text("x", encoding="utf-8")
+    (run,) = discover(tmp_path)
+    assert dict(run.roles) == {}
