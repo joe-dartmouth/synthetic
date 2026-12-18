@@ -1057,7 +1057,8 @@ not a run folder (ADR [`tooling/run-queue`](adr/tooling/run-queue.md)). A job is
 tag's `flock`, and every job inherits it, so a second runner is refused until a live job of a dead
 runner exits. A resume is the same `queue run` command: a stage with no completion marker is
 repeated and one with a marker finishes its moves, a target holding other bytes marks the job
-`refused`, and `failed` and `skipped` jobs are requeued. A job is the documented command as an
+`refused` and keeps its stage, so the next resume tries the moves again, and `failed`, `skipped`
+and other `refused` jobs are requeued. A job is the documented command as an
 argument list, run in a stage directory under `runs/queue/<tag>/` and moved into `runs/` when it
 ends; its share of the cores arrives as the flags the command takes (`--parallel-attempts`,
 `--distance-threads`, `--forest-threads`, `--processes`), capped by `--cpus`, and the run's
@@ -1067,8 +1068,9 @@ a cap on the declared total; the job's log line names the path (`admitted=declar
 `admitted=measured`). Hazards: a family stays on one machine and commit, since `merge` refuses
 slices whose `versions` lines differ; a job killed with SIGKILL can leave a comparator's child
 process running, since those children run in their own sessions, so check for one before a
-resume on a machine with bench arms. On SIGTERM or SIGINT the runner sends SIGTERM to each running
-job's process group, then SIGKILL after a grace period, and exits 2.
+resume on a machine with bench arms. On SIGTERM, SIGINT or SIGHUP the runner sends SIGTERM to each
+running job's process group, then SIGKILL after a grace period, records the job `failed` with the
+signals it sent, and exits 2.
 
 - **What `score` does**: the named run's dataset (`bko.evaluate.named_run.NamedRun.dataset`)
   decides what it loads, as one `bko.evaluate.data.Data` every stage reads; for UCI it fetches UCI

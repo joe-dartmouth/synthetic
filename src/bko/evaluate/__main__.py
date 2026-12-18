@@ -164,6 +164,7 @@ from bko.evaluate.merge import merge
 from bko.evaluate.named_runs import NamedRun, sliced
 from bko.evaluate.paired import run_paired
 from bko.evaluate.provenance import log_experiment, log_versions
+from bko.evaluate.queue import run_queue
 from bko.evaluate.reader_commands import (
     _contradictions,
     _panel,
@@ -177,7 +178,7 @@ from bko.evaluate.resumes import resumable
 from bko.evaluate.run_context import named as named_run
 from bko.evaluate.run_context import runs_root
 from bko.evaluate.runtime import from_args, running
-from bko.evaluate.scoring import data_dir, score
+from bko.evaluate.scoring import data_dir, interrupted_by_termination, score
 from bko.evaluate.sdnist_reading import run_sdnist
 from bko.evaluate.supervise import supervise
 from bko.evaluate.syntheval_reading import run_syntheval
@@ -218,7 +219,11 @@ def main(
     args = parser(__doc__).parse_args(argv)
     sink = out or sys.stdout
     try:
-        with contextlib.redirect_stdout(sys.stderr), running(from_args(args)):
+        with (
+            contextlib.redirect_stdout(sys.stderr),
+            running(from_args(args)),
+            interrupted_by_termination(),
+        ):
             if args.command != "score":
                 return _other(args, context, sink)
             text = score(args, named_run(args.run, context))
@@ -251,6 +256,8 @@ def _other(args: argparse.Namespace, context: Context, sink: TextIO) -> int:
     """Run any subcommand but `score`, writing to `sink`."""
     if args.command == "supervise":
         return _supervise(args, context)
+    if args.command == "queue":
+        return run_queue(args, context, sink)
     if args.command == "launch":
         sink.write(_launch(args, context))
     elif args.command == "merge":
