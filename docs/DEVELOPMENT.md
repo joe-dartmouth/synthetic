@@ -803,8 +803,11 @@ generator, `rows`' `rows differing` lines, and these, at INFO:
 - `fit holdout=%d arm=%s model=mlp n_iter=%d converged=true|false`, per perceptron fit of an arm's
   training set: its epochs, and `false` when it stopped at its epoch count.
 - `fit memo hit holdout=%d arm=%s model=%s first=%s key=%.12s`, per arm whose classifier input
-  equals an earlier arm's of the holdout, as `score`'s does; the arm's `fit` line and fit warnings
-  still appear, and the bench models are never shared.
+  equals an earlier arm's of the holdout, with the `fit memo holdout=%d fits=%d hits=%d` line at
+  each holdout's end and any `fit memo unshared` line, as in `score`'s log; `rows`' and `shared`'s
+  logs hold them too, since all three rescore through `score_holdout`. The arm's `fit` line and
+  fit warnings still appear, in the order `score`'s log states, and the bench models are never
+  shared.
 - `shift fold holdout=%d model=mlp fold=%d converged=true|false`, per perceptron fold fit behind
   the arm `prior-shift`'s offsets, folds counted from 0.
 - `panel holdout=%d differing=%d partial=%d subsampled=true|false`, per holdout once its strict
@@ -1302,20 +1305,25 @@ start or the supervisor cannot run.
   `live_usd=`, `resume=` and `rehearsal=`), a `test holdout=%d records=%d copied=%d kept=%s` line
   per holdout, `copied=` counting the test records some arm's added or replica row equals in every
   frame column, which leave the test split unless the run keeps copies (`e3` and its slices,
-  `kept=true`), a `training holdout=%d arm=%s fill=%s rows=%d copies=%d` line per arm and fill
-  after it, `copies=` counting the arm's added rows that equal some training row in every frame
-  column, a `shift holdout=%d model=%s subgroup=%s records=%d target=%.6f offset=%.6f
+  `kept=true`). Each arm's fit of a model outside the bench models goes through the holdout's fit
+  memo: an arm whose classifier input equals one an earlier arm of the holdout fitted logs a
+  `fit memo hit holdout=%d arm=%s model=%s first=%s key=%.12s` line (`first=` that arm, `key=` the
+  start of the input's digest) and reuses that fit, then issues the warnings the fit showed before
+  its `fit holdout=%d arm=%s model=mlp` line, that line for itself, then the rest, the order it
+  logs without the memo; the arm that makes a fit shows its warnings and `fit` line as it runs.
+  Each holdout ends with a `fit memo holdout=%d fits=%d hits=%d` line, the fits the memo made and
+  the fits it shared, and a model whose settings hold one no text stands for (an object address or
+  a truncated repr) logs `fit memo unshared holdout=%d model=%s param=%s` once per holdout, its
+  fits never shared. The log also holds a `training holdout=%d arm=%s fill=%s rows=%d copies=%d`
+  line per arm and fill after it, `copies=` counting the arm's added rows that equal some training
+  row in every frame column, a `shift holdout=%d model=%s subgroup=%s records=%d target=%.6f offset=%.6f
   negatives=%d positives=%d folds=%d` line per model and requested subgroup of the arm
   `prior-shift`, `records=` its training records, `offset=` the logit offset its test records get,
   `negatives=` and `positives=` the target's counts after the fill, and `folds=` the out-of-fold
   fits behind the offset, with a `shift bound holdout=%d model=%s subgroup=%s offset=%.6f
   target=%.6f achieved=%.6f` WARNING when no offset reaches the target (a target of 0 or 1, or a
   moved mean more than 1e-6 from it), a `shift fold holdout=%d model=%s fold=%d
-  converged=true|false` line per perceptron fold fit of that arm, folds counted from 0, a
-  `fit memo hit holdout=%d arm=%s model=%s first=%s key=%.12s` line when an arm's classifier input
-  equals one an earlier arm of the holdout fitted (`first=` that arm, `key=` the start of the
-  input's digest), whose fit the arm reuses, the per-arm `fit holdout=%d arm=%s model=mlp` line and
-  each fit warning still appearing per arm, the bench models never shared, an
+  converged=true|false` line per perceptron fold fit of that arm, folds counted from 0, an
   `undefined holdout=%d arm=%s rows=%d labels=%d held=%s` WARNING for each replica of
   fewer than two labels (`held=` the labels it holds, or `none`), whose classifier measures score
   undefined, as its fidelity does for a replica of fewer than two rows, an

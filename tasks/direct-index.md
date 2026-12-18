@@ -9,8 +9,8 @@ unit's `milestone` is `direct-method-research`, the
 ## Order of work
 
 1. The runtime units: [`evaluate-run-queue`](evaluate-run-queue.md);
-   [`evaluate-cross-run-reuse`](evaluate-cross-run-reuse.md) last, as the smallest gain. Every
-   unit but the queue keeps the bytes of every CSV and fill it writes; some add log lines of their own. A
+   [`evaluate-cross-run-reuse`](evaluate-cross-run-reuse.md) last, as the smallest gain. The
+   reuse unit keeps the bytes of every CSV and fill it writes and may add log lines of its own. A
    reading checks no commit, so a reading run at their commit can read a folder scored before
    them, but `merge` refuses slices whose `versions` lines differ, so a family's slices are scored
    at one commit. The units block no unit; the GPU fits of

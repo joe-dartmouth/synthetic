@@ -2,7 +2,7 @@
 status: accepted
 topic: research
 created: 2026-11-05
-updated: 2026-12-17
+updated: 2026-12-18
 ---
 # A classifier panel reads recorded runs under four more models, with calibration, and no verdict
 
@@ -66,7 +66,9 @@ command, reported with no verdict.
   training split, split 90/10 stratified with seed 0, over epochs 1 to 30. `n_iter_no_change`
   equals the epoch count and `tol` is 0, so no loss curve ends a fit sooner. The perceptron's
   `ConvergenceWarning` is recorded rather than raised (`FIXED_EPOCHS`), and the harness logs each
-  of its fits with its holdout, arm and `n_iter_` (`docs/DEVELOPMENT.md` holds the `fit` line).
+  of its fits with its holdout, arm and `n_iter_` (`docs/DEVELOPMENT.md` holds the `fit` line);
+  an arm that shares an earlier arm's equal fit (`bko.evaluate.fit_memo`) logs that fit's line
+  for itself.
 - **Calibration**: for every model, in the panel reading only, `brier`, mean((p - y)^2), and
   `calibration-in-the-large`, mean(p) - mean(y), per scope, each NaN on an empty scope, suffixed
   by model as `recall` is. `bko.evaluate.utility.utility(..., calibration=True)` writes them, so
@@ -184,13 +186,14 @@ not run, or whose rescore no longer reproduces it, cannot be read.
   `src/bko/evaluate/bench_classifier.py` (`tabpfn`'s child process), `src/bko/evaluate/utility.py`
   (the calibration measures), `src/bko/evaluate/panel.py` (the command, `StoredBaseline`, the keys
   it admits and `EXTRA`), `src/bko/evaluate/run_folder.py` (check 2's `models=` prefix rule,
-  `extend_models` and `_extends`), `src/bko/evaluate/run_scores.py` (the `fit` line), and
+  `extend_models` and `_extends`), `src/bko/evaluate/run_scores.py` (the `fit` line),
+  `src/bko/evaluate/fit_memo.py` (a shared fit's replayed `fit` line), and
   `src/bko/evaluate/compare.py` with `src/bko/evaluate/unjudged.py` (each model's means and
   contrasts)
 - Pinned by: `tests/test_evaluate_classifier.py`, `tests/test_evaluate_utility.py`,
   `tests/test_evaluate_panel.py`, `tests/test_evaluate_compare.py`,
   `tests/test_evaluate_bench_classifier.py`, `tests/test_evaluate_panel_forests.py`,
-  `tests/test_evaluate_runtime.py`
+  `tests/test_evaluate_runtime.py`, `tests/test_evaluate_fit_memo.py`
 
 ## Reversal Conditions
 
