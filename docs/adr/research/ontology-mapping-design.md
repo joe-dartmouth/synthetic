@@ -2,7 +2,7 @@
 status: accepted
 topic: research
 created: 2026-10-16
-updated: 2026-11-26
+updated: 2026-12-17
 ---
 # The ontology mapping: pinned OBO releases read by pronto, and a typed table of sourced rows
 
@@ -80,6 +80,36 @@ constants in `bko.ontology.mapping`, each row naming its source.**
   fails its pin is removed with it and a re-pinned jar converts again. Later loads reuse it, and
   every load logs its size and sha256. A converted file the loader refuses is a
   `ReleaseFormatError` (exit 3), as for any release.
+- **Parse cache**: `bko.ontology.release_cache` stores each release's parsed `Ontology` as JSON
+  beside the file the parser reads (the converted OBO for an OWL-only release), named
+  `<parsed file>.parsed.json`, never pickle. Its key is the release name, the parsed file's sha256
+  as read on disk, the ROBOT jar's sha256 (for a converted release), the pronto and fastobo
+  versions, and a digest of every `.py` file under the packages `release_cache.PACKAGES` names
+  (`bko.ontology`, `bko.datasets` and `bko.core`), so an edit to any module there rebuilds every
+  cache. A cache whose key or schema differs from the current one is rebuilt, and so is one that
+  cannot be read or decoded, with a warning; a decode refuses a replayed record whose logger is
+  outside `bko.ontology` or whose level is not a standard one. A cache is written to a temporary
+  file made with `mkstemp`, given the parsed file's mode, and moved into place, so processes that
+  start together leave one whole file. A cache is written only while `bko.ontology` logs at INFO or
+  below and `logging.logThreads` is true; otherwise a load still reads a cache already written, but
+  a miss parses, writes nothing and logs a `skipped` line. The cache holds the `bko.ontology`
+  records the parse logged on its own thread (the CWE and VERIS readers' parse lines, the OBO
+  loader's parse warnings), and a hit replays them verbatim. A replayed line carries the writing
+  run's text, so a cache copied with its release to another path replays the old path.
+  `load_releases` logs the `parser` line and each `release` line on every load, outside the cache,
+  so a hit and a fresh parse differ only in the `release cache` line on logger
+  `bko.ontology.releases`: `release cache hit release=<name> path=<cache> bytes=<n> sha256=<hex>`,
+  the same with `miss`, and at WARNING
+  `release cache rebuild release=<name> path=<cache> reason=<reason> bytes=<n> sha256=<hex>`, where
+  the reason is `unreadable`, `schema`, `key` or `shape`. Three more lines log at WARNING, and in
+  each the load returns the parse:
+  `release cache unwritten release=<name> path=<cache> reason=<reason> error=<error>` when the cache
+  cannot be encoded or written, where the reason is `miss` for a first write or the rebuild's
+  reason; `release cache skipped release=<name> path=<cache> reason=<reason> cause=<cause>` when the
+  logging conditions above do not hold, where the cause is `threads` or `level`; and
+  `release cache unkeyed release=<name> path=<cache> error=<error>` when the key cannot be built (a
+  package version or a module that cannot be read), in which case nothing is written. `path`,
+  `bytes` and `sha256` name the cache file.
 - **Loader output**: `bko.ontology.obo` is the only module that imports pronto or fastobo; it
   returns frozen standard-library `Ontology` and `Term` values with sorted tuples and a sorted term
   map. A term keeps each xref's qualifiers, read by a second fastobo pass over the same path since
@@ -241,25 +271,39 @@ runs 18 to 120 years because the frame is adults and 120 admits every recorded a
 -10 to 10 mm because the exercise-testing guideline counts both depression and elevation, and
 10 mm is far beyond every UCI site.
 
+The parse cache exists because every `bko.evaluate` process loads the releases before its first
+holdout, and a batch starts many such processes, each paying the same parse of unchanged bytes.
+JSON, because the cache holds only standard-library values and JSON is read as data, where
+reading a pickle runs code the file names and ties the file to class layouts. The key covers
+everything a parse's output depends on: the bytes it reads, the jar that converted them, the
+parser versions and the code a parse runs. The code digest stands in for a version number a
+person would have to remember to bump, so no edit to a parsing module can leave a stale cache,
+at the cost of a full parse after any edit under those packages. Content hashes, never
+modification times, because a re-download can keep a time and a copy can change one.
+
 ## Consequences
 
 **Gained**: an offline gate; rows a person can re-verify against the releases with one command;
 no sdist build on a fresh clone.
 **Accepted**: the gate cannot catch a concept the release lacks; a re-pin can fail rows; OLS4 is
 unavailable; labels are copies of release names (MONDO under CC BY 4.0; HPO under its license,
-attributed in `bko.datasets.sources`); the range checks catch gross errors only; with
-presence-only rows, a record check derived from `is_a` alone rejects nothing, so record
-validation leans on the ranges and the codebook; the guideline cutoffs, the Detrano readings and
-the team-specified bounds await clinician review (RESEARCH, Represent); an ICD-9 xref asserts no
-equivalence, so the choice among a category's holders is the team's; load time has no budget; the
-ELK comparison needs a JDK and a 16 GB Java heap (`bko.ontology.elk.ELK_MEMORY_GB`), and the gate
-cannot catch a change in ROBOT's or ELK's output; a converted OWL release is not guaranteed to
-load, and its OBO is keyed by the OWL's and the jar's sha256s and has none of its own. Measured on
-2026-11-24 under the pinned ROBOT jar, with the output read by pronto in memory: the Occupation
-Ontology's OWL (version IRI `releases/2025-10-06`, no import statement) converts to an OBO that
-pronto reads with no skipped construct, 1,801 terms under `data-version: releases/2025-10-06`;
-the pinned `hp.owl` converts too, but pronto refuses the result (a `SyntaxError` on an imported
-term's `def:` whose xref is written `Pathbase: Curation`).
+attributed in `bko.datasets.sources`); the range checks catch gross errors only; with presence-only
+rows, a record check derived from `is_a` alone rejects nothing, so record validation leans on the
+ranges and the codebook; the guideline cutoffs, the Detrano readings and the team-specified bounds
+await clinician review (RESEARCH, Represent); an ICD-9 xref asserts no equivalence, so the choice
+among a category's holders is the team's; a parse cache is a derived file beside each release,
+rebuilt on any key change, so the first load after a re-pin, a library upgrade or an edit to any
+module of `bko.ontology`, `bko.datasets` or `bko.core` parses in full; a cache hit returns the
+cache's table without re-checking it against the pinned release bytes, so a cache file edited in
+place is read as the release, a risk accepted because tampering needs write access to `data/`, which
+already reaches `.venv` and `src`; the ELK comparison needs a JDK and a 16 GB Java heap
+(`bko.ontology.elk.ELK_MEMORY_GB`), and the gate cannot catch a change in ROBOT's or ELK's output; a
+converted OWL release is not guaranteed to load, and its OBO is keyed by the OWL's and the jar's
+sha256s and has none of its own. Measured on 2026-11-24 under the pinned ROBOT jar, with the output
+read by pronto in memory: the Occupation Ontology's OWL (version IRI `releases/2025-10-06`, no
+import statement) converts to an OBO that pronto reads with no skipped construct, 1,801 terms under
+`data-version: releases/2025-10-06`; the pinned `hp.owl` converts too, but pronto refuses the result
+(a `SyntaxError` on an imported term's `def:` whose xref is written `Pathbase: Curation`).
 
 ## Ruled Out
 
@@ -298,6 +342,8 @@ term's `def:` whose xref is written `Pathbase: Curation`).
 | Leaving out an item whose only naming term is obsolete | The release names the live successor in `replaced_by`; see Rationale | 2026-11-26 |
 | Tertiles over every record of the published file | They take in records the frame drops and values it does not code, so the cuts are not those of the records they code | 2026-11-26 |
 | Reading a physiologically implausible recorded 0 as measured | It shows a finding, such as Hypotension from a mean arterial pressure of 0, from no measurement | 2026-11-26 |
+| Parsing every release on every load | Every `bko.evaluate` process pays the parse before its first holdout, and a batch starts many such processes | 2026-12-17 |
+| A pickle cache | Reading a pickle runs code the file names, and a pickle ties the cache to class layouts; JSON holds the same standard-library values and is read as data | 2026-12-17 |
 
 ## Enforcement
 
@@ -311,7 +357,8 @@ term's `def:` whose xref is written `Pathbase: Curation`).
   annotations), `tests/test_ontology_occupations.py` (an occupation row's SOC id, and the check's
   releases from a catalog entry's map), `tests/test_evaluate_data.py` (each dataset's releases),
   `tests/test_contradictions_census.py` (one release per prefix across the census's datasets),
-  and
+  `tests/test_ontology_release_cache.py` (the cache's key, rebuild reasons, replayed lines,
+  atomic write and field-by-field equality with a fresh parse), and
   `tests/test_ontology_pinned_releases.py` with `--releases`
 - `python -m bko.ontology check` is the check the gate cannot make, and
   `tests/test_ontology_pinned_releases.py` asserts it over the real releases when `--releases` is
@@ -333,6 +380,12 @@ a search of `tasks/` for one.
 
 **A clinician's verdicts replace the team's choices when a clinician reviews the table**; this
 record and the rows are then edited.
+
+**The parse cache is removed when a cache hit's `Ontology` differs from a fresh parse in any
+field**; the checks are
+`tests/test_ontology_release_cache.py::test_the_cache_read_back_equals_the_parse_field_by_field`
+and, against the pinned releases,
+`tests/test_ontology_pinned_releases.py::test_each_release_round_trips_the_cache_encoding`.
 
 **A converted OBO gains its own pin when two machines log different sha256s for one OWL release
 under the pinned ROBOT jar**; the check is the converted release's log line on each machine.

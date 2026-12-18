@@ -4,7 +4,8 @@ The loader in `bko.ontology.obo` never fetches; the commands of `bko.ontology` a
 fetch through `load_releases`, which logs each release's identity. An OWL-only release is
 converted to OBO first (`bko.ontology.convert`). A release in another format is read by its
 reader in `READERS`, keyed by its source's name; every other release is OBO, and one whose file
-name ends `XML_SUFFIX` with no reader is refused before it is fetched.
+name ends `XML_SUFFIX` with no reader is refused before it is fetched. Each parse goes through
+`bko.ontology.release_cache`, so a second load of unchanged bytes parses nothing.
 """
 
 from __future__ import annotations
@@ -12,14 +13,16 @@ from __future__ import annotations
 import importlib.metadata
 import logging
 from collections.abc import Callable, Mapping
+from functools import partial
 from pathlib import Path
 from types import MappingProxyType
 from typing import Final
 
 from bko.datasets.errors import ContractError
 from bko.datasets.fetch import UrlOpener, ensure
-from bko.datasets.sources import Source
+from bko.datasets.sources import ROBOT_JAR, Source
 from bko.datasets.sources_security import CWE_5_0, VERIS_VCDB
+from bko.ontology import release_cache
 from bko.ontology.convert import Convert, converted
 from bko.ontology.cwe import load_cwe
 from bko.ontology.obo import load_ontology, parse_obo
@@ -74,10 +77,18 @@ def load_releases(
     for prefix, source in sorted(sources.items()):
         if source.filename.endswith(".owl"):
             path = convert(source, data_dir, open_url=open_url)
-            ontology = parse_obo(path, name=source.name)
+            ontology = release_cache.cached(
+                source,
+                path,
+                robot_sha256=ROBOT_JAR.sha256,
+                parse=partial(parse_obo, path, name=source.name),
+            )
         else:
-            ensure(source, data_dir, open_url=open_url)
-            ontology = READERS.get(source.name, load_ontology)(source, data_dir)
+            path = ensure(source, data_dir, open_url=open_url)
+            reader = READERS.get(source.name, load_ontology)
+            ontology = release_cache.cached(
+                source, path, robot_sha256=None, parse=partial(reader, source, data_dir)
+            )
         logger.info(
             "release %s data_version=%s snapshot=%s terms=%d obsolete=%d",
             source.name,
