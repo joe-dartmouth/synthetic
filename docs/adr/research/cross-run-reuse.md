@@ -106,7 +106,8 @@ more file in the run folder.
 ## Reversal Conditions
 
 Revisit this decision if a reused row differs from the recomputed row in any byte on any machine
-type, or if the copied arms measure under 10 % of a comparator slice's `panel` time.
+type, or if a comparator slice's `panel` reading with `--reuse` saves under 10 % of the wall time
+of the same reading without it.
 
 ## Related
 
