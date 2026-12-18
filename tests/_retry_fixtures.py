@@ -11,6 +11,9 @@ import logging
 import multiprocessing
 import os
 import signal
+import subprocess
+import sys
+import threading
 import time
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -44,13 +47,17 @@ def seed_of(first: int, attempt: int) -> int:
 class Scripted:
     """A free runner whose attempt `k` acts as `script[k - 1]` says.
 
-    A step is an action, optionally after `wait<k>:`, which waits for attempt `k`'s `done-<k>`
-    flag. Every attempt writes `pid-<k>` as it starts and `done-<k>` as it ends, and logs
-    `attempt <k> <action>` on `tests.retry`. Actions: `fill` (the method's fill, its params
-    naming the `CURRENT_FILL`), `refuse`, `replay`, `short` (a shortfall of the quota stratum with
-    the fewest training rows), `contract`, `error` (a `ValueError`), `kill` (SIGKILL itself),
-    `hang`, `spawn` (start a child process, join it, then fill) and `interrupt` (a
-    `KeyboardInterrupt`).
+    A step is an action after any number of `<flag>:` prefixes, each waiting for the file `flag`
+    in its folder, `wait<k>` standing for attempt `k`'s `done-<k>`. Every attempt writes
+    `pid-<k>` as it starts and `done-<k>` as it ends, and logs `attempt <k> <action>` on
+    `tests.retry`. Actions: `fill` (the method's fill, its params naming the `CURRENT_FILL`),
+    `refuse`, `replay`, `short` (a shortfall of the quota stratum with the fewest training rows),
+    `contract`, `error` (a `ValueError`), `kill` (SIGKILL itself), `exit0` and `exit1` (exit at
+    once with that status), `hang`, `spawn` (start a child process, join it, then fill),
+    `grandchild` (start a sleeping process, write its id to `grand-<k>`, then hang),
+    `interrupt` (a `KeyboardInterrupt`), `term` (SIGTERM its parent, then hang), `unpicklable`
+    (a fill whose params do not pickle) and `unloadable` (a fill whose params pickle but do not
+    unpickle).
 
     Attributes:
         first: The first attempt's seed.
@@ -83,23 +90,24 @@ class Scripted:
         attempt = self.attempt(request)
         folder = Path(self.folder)
         (folder / f"pid-{attempt}").write_text(str(os.getpid()), encoding="utf-8")
-        wait, _, action = self.script[attempt - 1].rpartition(":")
+        *flags, action = self.script[attempt - 1].split(":")
         try:
-            if wait:
-                _wait_for(folder / f"done-{wait.removeprefix('wait')}")
+            for flag in flags:
+                waited = f"done-{flag.removeprefix('wait')}" if flag.startswith("wait") else flag
+                _wait_for(folder / waited)
             logger.info("attempt %d %s", attempt, action)
-            return self._act(action, train, request)
+            return self._act(action, train, request, attempt)
         finally:
             (folder / f"done-{attempt}").write_text("done", encoding="utf-8")
 
-    def _act(self, action: str, train: pd.DataFrame, request: Request) -> Baseline:
+    def _act(self, action: str, train: pd.DataFrame, request: Request, attempt: int) -> Baseline:
         match action:
             case "fill":
                 return self.fill(train, request)
             case "refuse":
                 raise BaselineError("past its budget")
             case "replay":
-                from bko.evaluate.parallel_attempts import ReplayError
+                from bko.evaluate.errors import ReplayError
 
                 raise ReplayError("stored refusal")
             case "short":
@@ -108,10 +116,6 @@ class Scripted:
                 raise OutputContractError("bad rows")
             case "error":
                 raise ValueError("a defect")
-            case "kill":
-                os.kill(os.getpid(), signal.SIGKILL)
-            case "hang":
-                time.sleep(HANG_SECONDS)
             case "spawn":
                 child = multiprocessing.get_context("spawn").Process(target=_nothing)
                 child.start()
@@ -119,8 +123,30 @@ class Scripted:
                 return self.fill(train, request)
             case "interrupt":
                 raise KeyboardInterrupt
+            case "kill" | "exit0" | "exit1" | "hang" | "grandchild" | "term":
+                self._stall(action, attempt)
+            case "unpicklable":
+                baseline = self.fill(train, request)
+                return replace(baseline, params={**baseline.params, "bad": threading.Lock()})
+            case "unloadable":
+                baseline = self.fill(train, request)
+                return replace(baseline, params={**baseline.params, "bad": Unloadable()})
         msg = f"no action {action!r}"
         raise AssertionError(msg)
+
+    def _stall(self, action: str, attempt: int) -> None:
+        """End this process, or hang, as `action` says."""
+        match action:
+            case "kill":
+                os.kill(os.getpid(), signal.SIGKILL)
+            case "exit0" | "exit1":
+                os._exit(int(action.removeprefix("exit")))
+            case "grandchild":
+                sleeper = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(600)"])
+                (Path(self.folder) / f"grand-{attempt}").write_text(str(sleeper.pid), "utf-8")
+            case "term":
+                os.kill(os.getppid(), signal.SIGTERM)
+        time.sleep(HANG_SECONDS)
 
     def fill(self, train: pd.DataFrame, request: Request) -> Baseline:
         """The method's fill, its params naming the `CURRENT_FILL`."""
@@ -164,3 +190,74 @@ def _wait_for(path: Path) -> None:
 
 def _nothing() -> None:
     """A child's target that does nothing."""
+
+
+class Unloadable:
+    """An object that pickles but raises as it unpickles."""
+
+    def __reduce__(self) -> tuple[object, tuple[()]]:
+        """Unpickle through `_unload`, which raises."""
+        return (_unload, ())
+
+
+def _unload() -> None:
+    msg = "this object does not unpickle"
+    raise ValueError(msg)
+
+
+@dataclass(frozen=True, slots=True)
+class RefuseHere:
+    """A free runner that refuses in the process with id `pid` and fills with SMOTE elsewhere.
+
+    Attributes:
+        pid: The process it refuses in: the test's, which runs attempt 1.
+    """
+
+    pid: int
+
+    @property
+    def free(self) -> bool:
+        """Always: its attempts may run in a child."""
+        return True
+
+    def __call__(self, train: pd.DataFrame, request: Request) -> Baseline:
+        """Refuse here; fill elsewhere."""
+        if os.getpid() == self.pid:
+            raise BaselineError("refused in the parent")
+        return augment(train, Method.SMOTE, request)
+
+
+@dataclass(frozen=True, slots=True)
+class Pickled:
+    """`scripted`, which pickles `limit` times in this process, then raises `TypeError`.
+
+    Attributes:
+        scripted: The runner it runs.
+        limit: The pickles it allows.
+        pickles: The pickles made so far, one entry each.
+    """
+
+    scripted: Scripted
+    limit: int
+    pickles: list[int]
+
+    @property
+    def free(self) -> bool:
+        """Always: its attempts may run in a child."""
+        return True
+
+    def __call__(self, train: pd.DataFrame, request: Request) -> Baseline:
+        """`scripted`'s attempt."""
+        return self.scripted(train, request)
+
+    def __reduce__(self) -> tuple[type[Pickled], tuple[Scripted, int, list[int]]]:
+        """Pickle as a fresh copy, or raise once past `limit`.
+
+        Raises:
+            TypeError: On each pickle past `limit`.
+        """
+        self.pickles.append(1)
+        if len(self.pickles) > self.limit:
+            msg = f"pickle {len(self.pickles)} is past the limit"
+            raise TypeError(msg)
+        return (Pickled, (self.scripted, self.limit, []))

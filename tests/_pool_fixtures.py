@@ -193,8 +193,7 @@ def raised(kind: str) -> Exception:
     from bko.baselines.errors import BaselineError, ShortfallError
     from bko.bkb.errors import BKBError
     from bko.datasets.errors import DatasetError
-    from bko.evaluate import parallel_attempts
-    from bko.evaluate.errors import EvaluationError, IdentityError, StopRuleError
+    from bko.evaluate.errors import EvaluationError, IdentityError, ReplayError, StopRuleError
     from bko.generate import errors as generate_errors
 
     built: dict[str, Exception] = {
@@ -207,7 +206,7 @@ def raised(kind: str) -> Exception:
         "SamplingError": generate_errors.SamplingError("sampling broke"),
         "StopRuleError": StopRuleError("the ceiling fired", "ceiling"),
         "ShortfallError": ShortfallError("strata short", {"a/b/1": 2}, pd.DataFrame()),
-        "parallel_attempts.ReplayError": parallel_attempts.ReplayError("stored refusal"),
+        "evaluate.ReplayError": ReplayError("stored refusal"),
         "generate.ReplayError": generate_errors.ReplayError("log mismatch"),
         "FileNotFoundError": FileNotFoundError(2, "No such file or directory", "absent.csv"),
         "ValueError": ValueError("a defect"),

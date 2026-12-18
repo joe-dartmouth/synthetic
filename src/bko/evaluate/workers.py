@@ -435,7 +435,9 @@ def _submitted[T, R](
 def capped() -> Generator[None]:
     """Hold `bko.core.child.THREADS` in this process's environment for the block, then restore it.
 
-    A child started inside the block starts with BLAS and OpenMP at one thread.
+    A child started inside the block starts with BLAS and OpenMP at one thread. It changes
+    `os.environ` without a lock, so it assumes one thread starts children at a time, as both
+    callers (`ordered` and `bko.evaluate.parallel_attempts`) do from the thread that runs them.
     """
     held = {name: os.environ.get(name) for name in THREADS}
     os.environ.update(THREADS)

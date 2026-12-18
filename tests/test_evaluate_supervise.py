@@ -116,7 +116,7 @@ class Segments:
         return [_arg(command, "--in-flight") for command in self.commands]
 
 
-def _supervise(
+def _supervise(  # ruff: ignore[too-many-arguments]  (each a run setting a test varies)
     tmp_path: Path,
     segments: Segments,
     *,
