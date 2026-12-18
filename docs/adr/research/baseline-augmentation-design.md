@@ -2,7 +2,7 @@
 status: accepted
 topic: research
 created: 2026-10-15
-updated: 2026-11-24
+updated: 2026-12-18
 ---
 # The baselines: each method fills a given quota of added rows, stratum by stratum
 
@@ -22,6 +22,37 @@ records without disease against 110 with, while the two underrepresented cells h
 SMOTE and ADASYN need at least two records in a stratum, and imbalanced-learn's ADASYN rounds each
 record's share, so it misses a requested count. SDV's CTGAN and TVAE cannot condition on an age band,
 seed their sampling after every fit, and seed no fit.
+
+The torch arms' speed is a planning measurement, by a script kept outside the repository; the
+script, loop and full output are in PR #196's description. Measured 2026-12-18 at commit
+`9badbe09a` on an Apple M5 Max (arm64), torch 2.14.1, under
+`VECLIB_MAXIMUM_THREADS=1 OMP_NUM_THREADS=1` unless a row says otherwise, on `e12-thina` holdout
+0's training set (54,177 rows, 34 columns) and gap request. Each figure is one fit and draw in a
+fresh process at cut sizes (TVAE 30 epochs, CTGAN 10 epochs, draws capped at 100,000 rows), at the
+request's seed unless a row names a second one. Seconds are fit plus draw; for a thread count
+above one, seconds per core used (seconds times threads) follow in parentheses. A row's rows are
+equal when a hash of every drawn row matches the CPU one-thread setting's at the same seed.
+TabDDPM's figures are in ADR [`research/diffusion-baseline`](diffusion-baseline.md).
+
+| Setting | TVAE | CTGAN |
+|---|---|---|
+| CPU, 1 torch thread, run twice | 18.0 and 18.0, rows repeat | 22.1 and 22.1, rows repeat |
+| Drawing under `torch.inference_mode()`, two seeds | 18.3 and 18.0, equal | 22.0 and 22.2, equal |
+| `torch.set_flush_denormal(True)` | 18.0, equal | 22.0, equal |
+| 1 inter-op thread | 17.9, equal | 22.0, equal |
+| Transform without joblib processes | 17.8, equal | 21.8, equal |
+| Transform on joblib threads | 22.5, differ | 26.5, differ |
+| `VECLIB_MAXIMUM_THREADS` and `OMP_NUM_THREADS` 6, or unset | 18.1 and 18.2, equal | 22.3 and 22.3, equal |
+| 2 torch threads | 23.1 (46.2), equal | 27.3 (54.6), differ |
+| 6 torch threads | 29.5 (177.0), equal | 33.2 (199.2), differ |
+| MPS (`enable_gpu=True`), run twice | 40.2 and 40.0, repeat, differ from CPU | 41.7 and 41.7, repeat, differ from CPU |
+
+At full size (300 epochs, 1,000,000 rows drawn, quota refused), one TVAE attempt took 112.6
+seconds: transform 6.9, training 97.8, draws 7.8; under `torch.inference_mode()` it took 111.5
+with equal rows. Two planning figures come from the same machine on 2026-12-17 at commit
+`cf26f5c2f`. Thirty-epoch TVAE fits at one thread, started at the same moment, took 17.7 seconds
+alone and 21.3, 27.7 and 35.3 seconds each at 6, 12 and 18 together. A profile put the
+repository's own code at 0.1% of a TVAE attempt and under 0.1% of a CTGAN fit and draw.
 
 ## Decision Drivers
 
@@ -177,6 +208,10 @@ BUSL-1.1 (ADR `tooling/gpl-3-license`).
 | Label bootstrap from the whole label group regardless of band | The rows leave the cell's age band, so the request's strata are not met | 2026-11-24 |
 | Refusing label strata for the label bootstrap | Every other method fills them; the pool is the label group | 2026-11-24 |
 | Joining `METHOD_ARMS` (`bko.evaluate.experiment`) | E1 and E3 keep their arms; the bootstrap is a control read beside `bko-direct` | 2026-11-24 |
+| More torch threads per fit | Slower per fit for CTGAN and TVAE, and the drawn rows change at some thread counts (Context); a thread change also changes the `torch_threads` param on the `arm` line | 2026-12-18 |
+| The MPS device | Slower than the CPU at these model sizes, and its rows differ from the CPU's (Context); the synthesizers are built with `enable_gpu=False`, so a device switch is a code change too | 2026-12-18 |
+| Drawing under `torch.inference_mode()` | Equal rows and no measurable gain (Context) | 2026-12-18 |
+| Speeding up the repository's own code around the fit | The planning profile found it a small share of an attempt (Context) | 2026-12-18 |
 
 ## Enforcement
 
@@ -197,6 +232,18 @@ label**; this record is then edited.
 record and `bko.baselines.synthesizers` change together.
 
 **The fit stops being seeded through the global generators if SDV's synthesizers accept a fit seed.**
+
+**CTGAN, TVAE and TabDDPM leave the CPU at one torch thread if a rerun of the speed study
+(Context) finds a setting that keeps the rows and costs less per core, or a faster device**; this
+record and ADR `research/diffusion-baseline` are then edited. A rerun fits and draws each arm once
+in a fresh process on the training set and at the sizes Context names, and its figure is fit plus
+draw seconds times the torch threads used (seconds per core used). A setting keeps the rows when
+its drawn rows' hash equals the CPU one-thread setting's at the same seed; it qualifies when its
+seconds per core used are at least 10% below the one-thread figure. A device qualifies when a seed
+gives equal rows run to run on it and the CPU's one-thread figure is at least 1.5 times its fit
+plus draw seconds times the CPU cores the device run occupies. Before the GB10 machine's in-lock
+torch fits are scheduled, the study is rerun there with the CUDA device for each arm that runs on
+CUDA without code changes; an arm that needs code changes there is recorded in Context.
 
 ## Related
 

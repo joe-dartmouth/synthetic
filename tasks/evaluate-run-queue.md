@@ -56,6 +56,12 @@ Required before it runs a real batch: run one small registered family end to end
 on one machine, kill one job and resume, and compare the family's `scores.csv`, `fills.jsonl` and
 reading CSVs by sha256 with the same family run by hand.
 
+On this Mac, also score one free `e12-thin` slice alone and under the queue, and read each torch
+arm's fit seconds from its `fit holdout= fill= method= seconds=` line, which the score log holds at
+INFO. The line times the fit and no draw, and TabDDPM's timer includes its encoding. The PR states
+each arm's fit seconds alone and under the queue beside this unit's Acceptance, as the record of
+what running fits together costs each fit.
+
 ## Acceptance
 
 - Tests check a registered family's job graph against literal expected job lists, and run fake
