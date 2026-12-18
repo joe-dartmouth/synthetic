@@ -31,6 +31,10 @@ ROLES: Final[Mapping[str, str]] = MappingProxyType(
             " finished or failed; in a `-panel` folder, `panel --fits`'s per `tabpfn` fit"
         ),
         "rows.jsonl": "`python -m bko.evaluate rows`'s store of every fill, per holdout",
+        "reused.csv": (
+            "`python -m bko.evaluate panel --reused`'s list of the rows copied from an earlier"
+            " `panel` reading"
+        ),
         "launch.log": "`python -m bko.evaluate launch`'s record of the power reading and command",
         "rehearsal": "`python -m bko.evaluate launch --rehearse`'s directory of the run's roles",
         "criteria.csv": "`python -m bko.evaluate compare`'s stdout",

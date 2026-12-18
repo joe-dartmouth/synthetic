@@ -767,7 +767,7 @@ the calibration measures, how each arm's fills are answered and the thread limit
 call and regenerates no rows. `rows` runs first, as its stage 1 and the self-check at the commit
 that reads. `<run-id>` and `<run>` are the folder and named run read:
 
-    mkdir runs/<run-id>-panel && test ! -e runs/<run-id>-panel/scores.csv && env VECLIB_MAXIMUM_THREADS=1 OMP_NUM_THREADS=1 uv run --no-sync python -m bko.evaluate panel <run> --folder runs/<run-id> --rows runs/<run-id>-rows/rows.jsonl [--distance-threads N] [--forest-threads N] > runs/<run-id>-panel/scores.csv 2> runs/<run-id>-panel/scores.log </dev/null
+    mkdir runs/<run-id>-panel && test ! -e runs/<run-id>-panel/scores.csv && env VECLIB_MAXIMUM_THREADS=1 OMP_NUM_THREADS=1 uv run --no-sync python -m bko.evaluate panel <run> --folder runs/<run-id> --rows runs/<run-id>-rows/rows.jsonl [--runs-dir DIR] [--distance-threads N] [--forest-threads N] [--reuse runs/<source-id>-panel --reuse-rows runs/<source-id>-rows/rows.jsonl --reused runs/<run-id>-panel/reused.csv] > runs/<run-id>-panel/scores.csv 2> runs/<run-id>-panel/scores.log </dev/null
 
 It runs `rows`' identity checks and the strict check 7, with the keys ADR
 [`research/shared-test-split-reading`](adr/research/shared-test-split-reading.md) lets `panel`
@@ -784,6 +784,17 @@ and holds the machine awake as `score --fits` does, and writes one fits line per
 exit 2, for a run without such a model, and its absence for one with it:
 
     mkdir runs/<run-id>-panel && test ! -e runs/<run-id>-panel/scores.csv && env VECLIB_MAXIMUM_THREADS=1 OMP_NUM_THREADS=1 uv run --no-sync python -m bko.evaluate panel <run> --folder runs/<run-id> --rows runs/<run-id>-rows/rows.jsonl --fits runs/<run-id>-panel/fits.jsonl [--distance-threads N] [--forest-threads N] > runs/<run-id>-panel/scores.csv 2> runs/<run-id>-panel/scores.log </dev/null
+
+`--reuse`, `--reuse-rows` and `--reused` come together, or none does, and are `panel`'s alone. With
+them `panel` copies one arm's rows for a holdout and model from the earlier `panel` reading in
+`--reuse`, whose rows store is `--reuse-rows`, when every input of that fit is equal; the copied
+rows are listed in `--reused`, a new file, and the CSV's bytes are those of a full reading (ADR
+[`research/cross-run-reuse`](adr/research/cross-run-reuse.md) holds the inputs, the source's
+requirements and the arms never copied). The source's log names its folder, resolved under
+`--runs-dir`. A source whose store, folder or `scores.csv` fails the sha256 its own log records, one
+that is unfinished or read a dirty tree, or whose regression rows differ from this run's, is
+refused. Every `panel` reading logs the `panel reading` line; only a reading with the flags logs the
+`panel reused` and `panel computed` lines.
 
 `--forest-threads`, `panel`'s alone, sets the threads the forests fit on, default
 `bko.evaluate.runtime.Runtime`'s, and leaves the CSV's bytes unchanged (ADR
@@ -810,6 +821,12 @@ generator, `rows`' `rows differing` lines, and these, at INFO:
   shared.
 - `shift fold holdout=%d model=mlp fold=%d converged=true|false`, per perceptron fold fit behind
   the arm `prior-shift`'s offsets, folds counted from 0.
+- `panel reading code=%s pin=%s settings=%s`, after the `panel rows` line, in every `panel`
+  reading: the digest of the `bko` package's source, the thread pin and the model settings.
+- `panel reused holdout=%d arm=%s model=%s source=%s key=%.12s`, reuse only, per copied row set:
+  the source folder and the first 12 characters of the fit's key.
+- `panel computed holdout=%d arm=%s model=%s differs=%s`, reuse only, per fit made for lack of a
+  copy: the first input that differs from the source's.
 - `panel holdout=%d differing=%d partial=%d subsampled=true|false`, per holdout once its strict
   check 7 passes: the `rows differing` lines logged, the fills whose `arm` line logs a shortfall,
   a partial replica's included, and whether the holdout trains on more than 50,000 rows.
@@ -3121,6 +3138,7 @@ home; this table mirrors it, and `tests/test_run_folders.py` holds the two equal
 | `fills.jsonl` | `python -m bko.evaluate score --fills`'s kept fills, per holdout |
 | `fits.jsonl` | `python -m bko.evaluate score --fits`'s provenance line per comparator fit, finished or failed; in a `-panel` folder, `panel --fits`'s per `tabpfn` fit |
 | `rows.jsonl` | `python -m bko.evaluate rows`'s store of every fill, per holdout |
+| `reused.csv` | `python -m bko.evaluate panel --reused`'s list of the rows copied from an earlier `panel` reading |
 | `launch.log` | `python -m bko.evaluate launch`'s record of the power reading and command |
 | `rehearsal` | `python -m bko.evaluate launch --rehearse`'s directory of the run's roles |
 | `criteria.csv` | `python -m bko.evaluate compare`'s stdout |
