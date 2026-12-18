@@ -34,7 +34,8 @@ unit's `milestone` is `direct-method-research`, the
    blocks no unit.
 5. [`paper-novelty`](paper-novelty.md) is ready.
 6. [`evaluate-runtime-validation`](evaluate-runtime-validation.md) is ready: it holds what a run
-   waits for before it uses a landed runtime setting above 1 or reused rows. It blocks no unit.
+   waits for before it uses a landed runtime setting above 1 or reused rows, or reads through a
+   landed change with no setting on a frame its items name. It blocks no unit.
 
 Landing-order constraints that are not dependencies:
 

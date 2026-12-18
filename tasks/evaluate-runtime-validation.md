@@ -33,7 +33,8 @@ a GB10 one.
 - Pattern cache: run `trace` on one recorded `bko-direct` holdout and compare the `arm` line's
   sha256 with the recorded one, for `tableshift-id` (`runs/p1-1`, `p1-id`) and `tableshift-ood`
   (`runs/p1-2`, `p1-ood`) once the TableShift archive is under `data/`, and for `crc-ma`,
-  `crc-tx` and `crc-national` once a run of each is recorded.
+  `crc-tx` and `crc-national` once a run of each is recorded. The cache has no setting to gate,
+  so a big run drawing `bko-direct` on a TableShift or CRC frame waits for this item.
 
 **Linux GB10 machine.**
 
@@ -49,5 +50,7 @@ Each later runtime unit appends its items to these lists in its own PR.
 ## Acceptance
 
 - Every compared sha256 is equal, and the PR states each pair.
-- A run uses a setting above 1 only after its item passed on that machine type.
+- A run uses a setting above 1 only after its item passed on that machine type, and a big run
+  reading through a landed change that has no setting, on a frame its item names, only after that
+  item passed.
 - A mismatch names its unit.
