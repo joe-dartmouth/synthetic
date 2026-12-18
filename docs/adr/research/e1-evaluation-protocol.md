@@ -2,7 +2,7 @@
 status: accepted
 topic: research
 created: 2026-10-15
-updated: 2026-11-26
+updated: 2026-12-17
 ---
 # E1's evaluation: repeated holdouts, one judged classifier, separation judged on paired intervals
 
@@ -230,7 +230,13 @@ whole-split AUC-PR sat near 0.91, which leaves a 10% gain no room.
   derived from the holdout seed and the attempt, up to `E1`'s attempts, and each retry is logged.
   A refusal on the last attempt stops the run with no output; a method output that breaks its
   contract stops it at once. A call that gets no response stops the run at once, as do a failed
-  gap query and a spend at the ceiling.
+  gap query and a spend at the ceiling. Under `score --parallel-attempts`, a free arm (a
+  comparison method in the lock that adds rows, determined by its training rows and seed alone)
+  runs several of a fill's attempts at once, and the attempt kept is the one the sequential loop
+  keeps: attempt 1 runs in the calling process and each later attempt in a non-daemonic spawned
+  process of its own, the decision reads them in attempt order, and an attempt it does not read
+  is stopped. The attempts at once are bounded by the fill's attempts, the cores and memory.
+  Paid, replaying, stored and bench runners stay sequential.
 - **A partial replica under a field.** `Experiment.partial_replica`, false by default, lets a
   replica fill still short at its row limit on the last attempt fill partially as a gap fill does
   (Rationale), with its `shortfall` lines and the `short` params in its `arm` line; attempts
@@ -408,6 +414,13 @@ configuration has several runs, combining them would use every paid draw of its 
 corrected interval's variance factor is 1/J + n2/n1, so more holdouts narrow it little once J is
 large; combining would mainly average out the generated rows' draw-to-draw noise.
 
+Running a free arm's attempts at once saves the wall time of its refused attempts and changes
+nothing the run writes, since the decision still reads every attempt in order and keeps the
+first it would keep alone. Paid arms stay sequential because the call-log replay pairs calls by
+dispatch order (ADR `research/call-log-replay`), and a call made out of order would not pair;
+replaying and stored arms read that order or a stored fill, and a bench comparator fits once per
+run and draws on demand, so none of them has an attempt to run apart.
+
 ## Consequences
 
 **Gained**: every criterion computed by code from one scores file; verdicts that do not depend on
@@ -440,6 +453,8 @@ and holdout.
 
 | Idea | Why ruled out | When |
 |------|---------------|------|
+| Stopping a fill after its first row-limit retry | Changes the kept fill's bytes on every holdout where a later attempt fills; a confirmatory run would choose it at registration, not a speed change | 2026-12-17 |
+| The `workers` pool for parallel attempts | Its workers are daemonic, and a daemonic process cannot start the joblib workers CTGAN's transform uses | 2026-12-17 |
 | A replica fill that always refuses | Stops P1's runs on holdout 0, where TVAE's replica lacks TableShift's rare cells after 1,000,000 drawn rows; under `Experiment.partial_replica` the fill keeps its rows and a `replica-short` row marks it | 2026-11-26 |
 | A partial fill on attempt 1 whenever the request asks a structural stratum | A shortfall that also falls on a stratum a retry can fill would keep fewer rows than the retry gives | 2026-11-02 |
 | Reporting a projection or ceiling stop rather than resuming it | Loses the holdouts a stopped run paid for; a resume under a raised ceiling recovers them and still stops at a ceiling | 2026-11-02 |
@@ -497,7 +512,7 @@ and holdout.
 
 ## Enforcement
 
-- Owner: `src/bko/evaluate/`
+- Owner: `src/bko/evaluate/`, parallel attempts in `src/bko/evaluate/parallel_attempts.py`
 - Pinned by: `tests/test_evaluate_criteria.py`, `tests/test_evaluate_experiment.py`,
   `tests/test_evaluate_run.py`, `tests/test_evaluate_classifier.py`,
   `tests/test_evaluate_utility.py`, `tests/test_evaluate_fidelity.py`,
@@ -509,7 +524,10 @@ and holdout.
   direct-style short replica refusing under it),
   `tests/test_evaluate_partial_replica_readers.py` (`merge`, `compare`, `rows`, `panel`,
   `shared`, `trace`, `privacy`, `syntheval`, `--replay` and `--rehearse` over a partial replica,
-  and a replica naming `short` without the field reading as before)
+  and a replica naming `short` without the field reading as before),
+  `tests/test_evaluate_parallel_attempts.py` (parallel attempts: the kept fill and lines equal
+  the sequential loop's, unread attempts stopped, and paid, stored and replaying runners
+  sequential)
 
 ## Reversal Conditions
 

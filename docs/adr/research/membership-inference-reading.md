@@ -228,7 +228,9 @@ pinned releases and is refused for a fill whose re-draw fails `trace`'s identity
   `src/bko/evaluate/distance_kernel.py` (the blocks and threads the distances are computed in),
   `src/bko/evaluate/membership.py` (the distance attack and the `privacy` command's reading),
   `src/bko/evaluate/privacy_pool.py` (each holdout's reading and its process pool),
-  `src/bko/evaluate/workers.py` (the spawn pools, their log replay and their rebuilt errors),
+  `src/bko/evaluate/workers.py` (the spawn pools, their log replay and their rebuilt errors;
+  `capped`, `child_setup`, `failure`, `rebuilt` and `replay` also serve
+  `bko.evaluate.parallel_attempts`' attempt processes, ADR `research/e1-evaluation-protocol`),
   `src/bko/evaluate/attack_stats.py`
   (the scopes and the statistics every attack reads), `src/bko/evaluate/donor_attacks.py` (the
   match attack and donor reuse), `src/bko/evaluate/reference.py`

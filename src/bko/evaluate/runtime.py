@@ -62,8 +62,8 @@ _HELP: Final = {
         f" thread above 1; default: {DEFAULTS.processes}"
     ),
     "parallel_attempts": (
-        "the attempts of a free arm's fill run at once, in processes of their own above 1;"
-        f" default: {DEFAULTS.parallel_attempts}"
+        "the attempts of a free arm's fill run at once, above 1 the first in this process and"
+        f" each later one in a process of its own; default: {DEFAULTS.parallel_attempts}"
     ),
 }
 
