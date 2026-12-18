@@ -2,7 +2,7 @@
 status: accepted
 topic: research
 created: 2026-11-25
-updated: 2026-12-03
+updated: 2026-12-18
 ---
 # The `bko-coherent` arm redraws `bko-direct`'s free fields by sequential CART conditioned on the cell, the label and the mapped fields
 
@@ -42,7 +42,8 @@ structure without a joint copy.
    order, and each one's tree adds the free fields visited before it.
 3. **Values.** Each free field of each drawn row takes the value of a training row drawn
    uniformly from the training rows in the drawn row's leaf; the donor is that training row's
-   record id, one per field.
+   record id, one per field. On a frame with no free field, such as Synthea's, nothing is
+   redrawn, every row is `unchanged` and no field names a leaf donor.
 4. **Stream.** Every leaf draw reads `numpy.random.default_rng([request.seed, COHERENT_STREAM])`
    with `COHERENT_STREAM` 2, a stream apart from `bko-direct`'s draw at that seed and from PRAM's,
    stream 1 (`bko.evaluate.pram.PRAM_STREAM`). The rows are read in quota order, as the draw

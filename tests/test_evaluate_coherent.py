@@ -165,6 +165,27 @@ def test_coherent_records_of_no_record_is_empty():
     assert coherent_records(train, request, [], fields=FIELDS) == ([], [])
 
 
+def test_coherent_draws_with_no_free_field_keeps_every_draw_as_drawn():
+    # A frame with no unmapped field (Synthea's) redraws nothing: each draw comes back whole.
+    train, request, _ = varied_arm()
+    cell = next(iter(request.quota))
+    drawn = sample(
+        train,
+        {cell: 4},
+        rows=(ANGINA, STENOSIS),
+        ontologies={},
+        name="uci-test",
+        seed=0,
+        frame=UCI_FRAME,
+    )[cell]
+    records, donors = coherent_records(
+        train, request, [dict(draw.record) for draw in drawn], fields=()
+    )
+    assert records == [dict(draw.record) for draw in drawn]
+    assert donors == [{}] * len(drawn)
+    assert coherent_draws(train, request, drawn, fields=()) == list(drawn)
+
+
 def test_a_free_field_the_draw_fell_back_on_is_no_fallback_once_redrawn():
     train, request, _ = varied_arm()
     keys = cell_keys(train, axes=UCI_FRAME.cell_axes)
