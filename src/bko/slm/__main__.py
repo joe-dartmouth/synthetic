@@ -138,7 +138,8 @@ def read_holdout(
 
     Raises:
         EvaluationError: If no run has the name, the run's experiment decontaminates (the test
-            split is scored whole, so no arm's copies of test records leave it), or its removal's
+            split is scored whole, so no arm's copies of test records leave it) or sets a
+            synthetic share (its split still holds the rows each fill replaces), or its removal's
             or flagged cell is not a cell of the dataset's frame.
         IdentityError: As `bind`, `checked` and `frame_of`, or if the store holds no fill of the
             arm at the holdout.
@@ -151,6 +152,10 @@ def read_holdout(
         raise EvaluationError(msg)
     if named.experiment.decontaminate:
         msg = f"run {request.run!r} decontaminates its test split, which `bko.slm` scores whole"
+        raise EvaluationError(msg)
+    if named.experiment.synthetic_share is not None:
+        msg = f"run {request.run!r} sets a synthetic share, whose dropped rows "
+        msg += "`bko.slm` would train on"
         raise EvaluationError(msg)
     reached = replace(base, experiment=named.experiment, dataset=named.dataset)
     data = load(named.dataset, data_dir, reached)

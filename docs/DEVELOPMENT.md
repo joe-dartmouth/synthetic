@@ -3140,7 +3140,9 @@ Inside `.venv`:
 - **`train`** reads the folder and its `rows` store, bound as `rows` binds them, and prepares the
   holdout as the run did. The training set is the prepared training split for `none`, the
   un-ablated split for `real`, and the split plus the arm's stored fill for any other arm; a run
-  whose experiment decontaminates is refused, since the test split is scored whole. It verifies
+  whose experiment decontaminates is refused, since the test split is scored whole, and so is a
+  run with a synthetic share, whose training set is the split less its dropped rows plus the
+  fill. It verifies
   every weight file's sha256 before the load, loads the model in BF16 on MPS, and writes the
   adapter to `data/models/slm-adapters/<folder-id>/<h>-<arm>/`, refusing a path that exists:
   `adapter_config.json`, `adapter_model.safetensors` and `adapter_meta.json`, which names the

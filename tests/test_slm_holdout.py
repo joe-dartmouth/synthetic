@@ -9,12 +9,14 @@ from __future__ import annotations
 import dataclasses
 import functools
 import io
+from fractions import Fraction
 from pathlib import Path
 
 import pandas as pd
 import pytest
 import torch
 
+import bko.slm.__main__ as slm_main
 from bko.evaluate.context import Context as EvaluateContext
 from bko.evaluate.data import Dataset, held_split, load
 from bko.evaluate.errors import EvaluationError, IdentityError
@@ -111,6 +113,23 @@ def test_a_run_that_decontaminates_is_refused(tmp_path, scored) -> None:
     with pytest.raises(EvaluationError, match="'e1' decontaminates") as caught:
         _read(tmp_path, request, reach, "none")
     assert type(caught.value) is EvaluationError
+
+
+@pytest.mark.parametrize("share", [Fraction(1, 4), Fraction(1, 50)])
+@pytest.mark.parametrize("arm", ["none", REAL_ARM, "smote"])
+def test_a_run_with_a_synthetic_share_is_refused(tmp_path, scored, monkeypatch, arm, share) -> None:
+    request, reach = scored
+    shared = dataclasses.replace(
+        THREE_ARMS, synthetic_share=share, removal=None, flagged_cell=("<55", "female", 1)
+    )
+    reach = dataclasses.replace(reach, runs={"e1": NamedRun(shared)})
+
+    def unread(*args, **kwargs):
+        raise AssertionError("the data was loaded before the refusal")
+
+    monkeypatch.setattr(slm_main, "load", unread)
+    with pytest.raises(EvaluationError, match="sets a synthetic share"):
+        _read(tmp_path, request, reach, arm)
 
 
 def test_a_run_with_no_name_is_refused(tmp_path, scored) -> None:
