@@ -34,8 +34,10 @@ We will let `panel` **copy one arm's `AUGMENTED` rows for a holdout and model fr
   rebuilt from its store and split), the split line, the flagged cells and the frame's edges, the
   experiment's removal, training fraction, synthetic share and cutoff, the model's settings, the
   thread pin, and a digest of the whole `bko` package's source.
-- **The source** is a finished reading of a clean tree. Its store, its folder and its `scores.csv`
-  hold the sha256s its own log records, and the source is refused when any differs.
+- **The source** is a finished reading of a clean tree: its `versions` line reads `dirty=false`, so
+  a tree whose state could not be read cannot serve either. Its store, its folder and its
+  `scores.csv` hold the sha256s its own log records, its store binds to its folder with this
+  reading's data digest, and the source is refused when any differs.
 - **Never copied**: the arms `prior-shift` and `class-weight`, whose fits read more than the
   training rows; a bench model; and any row when either run sets `decontaminate`.
 - **The regression is always fitted** and compared with the source's rows. A difference refuses the
@@ -83,8 +85,12 @@ run folder.
 
 ## Enforcement
 
-- Owner: the `reuse` module of `bko.evaluate` and the reading that calls it, `panel`.
-- Pinned by: nothing -- convention only
+- Owner: `src/bko/evaluate/reuse.py` (`opened`, `Reuse`, `EXCLUDED`, `reading_line`),
+  `src/bko/evaluate/panel.py` (the flags and the `panel reading` line) and
+  `src/bko/evaluate/run_scores.py` (each model asked before it is fitted, and the canary).
+- Pinned by: `tests/test_evaluate_reuse.py` (equal inputs copy and the CSV equals a full reading,
+  each input changed alone misses, the arms and models never copied, the canary, the trace) and
+  `tests/test_evaluate_reuse_source.py` (each source refusal)
 
 ## Reversal Conditions
 

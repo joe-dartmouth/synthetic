@@ -58,6 +58,7 @@ from bko.evaluate.holdout_candidates import FILLS, KEPT, REJECTED, Candidate
 from bko.evaluate.named_runs import DEFAULT_RUN
 from bko.evaluate.prepare import prepared, require_cells
 from bko.evaluate.provenance import experiment_line, log_experiment
+from bko.evaluate.reuse import Reuse
 from bko.evaluate.run import score_holdout
 from bko.evaluate.run_folder import (
     ARM,
@@ -365,6 +366,7 @@ def rescore(  # ruff: ignore[too-many-arguments]  (panel's two keywords beside t
     after: Callable[[int, Logged, Sequence[Score]], None] | None = None,
     calibration: bool = False,
     extend_models: bool = False,
+    reuse: Reuse | None = None,
 ) -> str:
     """Score `folder`'s run again, less every record `others` copy, and return the scores CSV.
 
@@ -372,10 +374,10 @@ def rescore(  # ruff: ignore[too-many-arguments]  (panel's two keywords beside t
     line's `matches_folder=` says whether its sha256 is the one the folder's `scores` line logs.
     A run scored before a held-out row joined the harness gains that row, so it reads false
     without failing. A given `after` is called with each holdout's seed, its `Logged` lines and
-    its scores, once its checks pass; `calibration` is `score_holdout`'s, and `extend_models`
-    `check_folders`'. `shared`'s partial-replica refusal (`refuse_partial_replica`) sits in its
-    command handler, not here, because `rows` and `panel` rescore through this function too and
-    read a partial replica.
+    its scores, once its checks pass; `calibration` and `reuse` are `score_holdout`'s, and
+    `extend_models` `check_folders`'. `shared`'s partial-replica refusal
+    (`refuse_partial_replica`) sits in its command handler, not here, because `rows` and `panel`
+    rescore through this function too and read a partial replica.
 
     Raises:
         IdentityError: As `check_folders`, `excluded` and `_check_holdout`, or if `others` are
@@ -431,6 +433,7 @@ def rescore(  # ruff: ignore[too-many-arguments]  (panel's two keywords beside t
             calibration=calibration,
             rows=data.field_rows,
             source_name=data.name,
+            reuse=reuse,
         )
         _check_holdout(folder, seed, logged)
         if after is not None:

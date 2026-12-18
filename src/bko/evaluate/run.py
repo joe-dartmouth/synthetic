@@ -57,6 +57,7 @@ from bko.evaluate.prepare import (
     split_line,
 )
 from bko.evaluate.privacy import distances
+from bko.evaluate.reuse import Reuse
 from bko.evaluate.run_scores import (
     MIN_LABELS,  # ruff: ignore[unused-import]  (re-exported)
     _arm_scores,
@@ -194,6 +195,7 @@ def score_holdout(  # ruff: ignore[too-many-arguments]  (the data's rows and nam
     calibration: bool = False,
     rows: Sequence[FieldMapping],
     source_name: str,
+    reuse: Reuse | None = None,
 ) -> list[Score]:
     """Every score of one holdout of `frame`'s data: the held-out rows' own, then each arm's.
 
@@ -216,7 +218,8 @@ def score_holdout(  # ruff: ignore[too-many-arguments]  (the data's rows and nam
     request reads `rows` and `source_name`, the dataset's source name, under a share-based quota
     rule (`gap_request`). The holdout's arms share one `FitMemo`, so arms whose classifier inputs
     are equal share one fit, and the holdout ends with its `fit memo holdout=%d fits=%d hits=%d`
-    line: the fits the memo made and the fits it shared.
+    line: the fits the memo made and the fits it shared. A given `reuse` starts the holdout with
+    its `split` line, flagged cells and kept rows, and `_arm_scores` asks it for each model's rows.
 
     Raises:
         EvaluationError: If `models` lacks `Model.LR`, the experiment holds `TREE_ARM` and `rows`
@@ -306,6 +309,8 @@ def score_holdout(  # ruff: ignore[too-many-arguments]  (the data's rows and nam
     )
     removed = _removed_shares(ready.removed, rows, experiment, frame)
     memo = FitMemo(clean, frame, seed)
+    if reuse is not None:
+        reuse.holdout(seed, split=logged.split, cells=cells, kept=ready.kept)
     for name in experiment.arms:
         scores += _arm_scores(
             seed,
@@ -323,6 +328,7 @@ def score_holdout(  # ruff: ignore[too-many-arguments]  (the data's rows and nam
             roc=experiment.flagged_cell is not None,
             blank=logged.blank,
             memo=memo,
+            reuse=reuse,
         )
         if name in replicas:
             scores += _replica_scores(

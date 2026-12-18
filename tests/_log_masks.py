@@ -25,6 +25,7 @@ DROPPED: Final = (
     "fit memo ",
     "panel reading ",
     "panel reused ",
+    "panel computed ",
 )
 """The prefixes of messages that differ between runs of the same code and inputs."""
 

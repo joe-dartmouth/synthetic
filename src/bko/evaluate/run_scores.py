@@ -33,6 +33,7 @@ from bko.evaluate.experiment import PRIOR_SHIFT_ARM
 from bko.evaluate.fidelity import MEASURES, fidelity
 from bko.evaluate.fit_memo import Fit, FitMemo, showing
 from bko.evaluate.privacy import distances
+from bko.evaluate.reuse import Reuse, settings_of
 from bko.evaluate.scores import Measure, Scope, Score, Source, suffixed
 from bko.evaluate.shift import out_of_fold, shifted
 from bko.evaluate.utility import undefined, utility
@@ -63,6 +64,7 @@ def _arm_scores(  # ruff: ignore[too-many-arguments]  (the share error beside th
     roc: bool = False,
     blank: list[str] | None = None,
     memo: FitMemo | None = None,
+    reuse: Reuse | None = None,
 ) -> list[Score]:
     """ADDED rows, then copies, then distances when rows were added, then AUGMENTED utility.
 
@@ -84,7 +86,9 @@ def _arm_scores(  # ruff: ignore[too-many-arguments]  (the share error beside th
     after a WARNING naming the labels it holds, and the arm's name is appended to `blank`.
 
     With `memo`, each model's fit is shared with an earlier arm's of the holdout whose input is
-    equal (`_fitted`); `PRIOR_SHIFT_ARM`'s `out_of_fold` fits never are.
+    equal (`_fitted`); `PRIOR_SHIFT_ARM`'s `out_of_fold` fits never are. With `reuse`, each model
+    is first asked of it, and a model whose rows it copies makes no fit and logs no `fit` line;
+    the regression, never copied, is held to its source's rows (`Reuse.canary`).
 
     Raises:
         EvaluationError: If the training set holds no row, or `PRIOR_SHIFT_ARM`'s holds one
@@ -137,6 +141,10 @@ def _arm_scores(  # ruff: ignore[too-many-arguments]  (the share error beside th
         else None
     )
     for model in ordered:
+        if reuse is not None and _copied(
+            reuse, scores, name, model, models[model], frame, training
+        ):
+            continue
         fitted = _fitted(
             seed, name, training, clean, factory=models[model], frame=frame, model=model, memo=memo
         )
@@ -169,7 +177,25 @@ def _arm_scores(  # ruff: ignore[too-many-arguments]  (the share error beside th
             roc=roc,
         )
         scores += _scoped(seed, name, Source.AUGMENTED, _suffixed(measured, model))
+        if reuse is not None and model is Model.LR:
+            reuse.canary(name, scores)
     return scores
+
+
+def _copied(
+    reuse: Reuse,
+    scores: list[Score],
+    arm: str,
+    model: Model,
+    factory: Factory,
+    frame: FrameSpec,
+    training: pd.DataFrame,
+) -> bool:
+    """Whether `reuse` copies `arm`'s rows under `model`, which then join `scores`."""
+    copied = reuse.rows(arm, model, training=training, settings=settings_of(model, factory, frame))
+    if copied is not None:
+        scores += copied
+    return copied is not None
 
 
 def tally_trainings(blank: Counter[str], total: int) -> None:

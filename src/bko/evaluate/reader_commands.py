@@ -23,6 +23,7 @@ from bko.evaluate.donor_attacks import DONOR_ARMS
 from bko.evaluate.errors import EvaluationError
 from bko.evaluate.fill_store import Sources, kept_runners, read_fills
 from bko.evaluate.membership import privacy
+from bko.evaluate.named_run import NamedRun
 from bko.evaluate.named_runs import DEFAULT_RUN
 from bko.evaluate.panel import models_of, panel
 from bko.evaluate.provenance import log_versions
@@ -121,13 +122,26 @@ def _panel(args: argparse.Namespace, context: Context) -> str:
     """Score the folder's run under its panel from its `--rows` store, recording bench fits.
 
     The panel is the context's, with the models outside the lock the run's family adds
-    (`models_of`); such a run records each of their fits in its `--fits` file.
+    (`models_of`); such a run records each of their fits in its `--fits` file. `--reuse`,
+    `--reuse-rows` and `--reused` come together; the source reading's folder sits under the
+    runs root (`--runs-dir`), and its run is a registered one or `e1`, the context's own.
+
+    Raises:
+        EvaluationError: If the three reuse flags are not given together, or as `_refuse_fits`.
+        FileExistsError, FileNotFoundError: As `bko.evaluate.rows.creatable`, for `--reused`.
     """
+    flags = (args.reuse, args.reuse_rows, args.reused)
+    if any(flag is None for flag in flags) and any(flag is not None for flag in flags):
+        msg = "--reuse, --reuse-rows and --reused are given together or not at all"
+        raise EvaluationError(msg)
+    if args.reused is not None:
+        creatable(args.reused)
     named = named_run(args.run, context)
     models = models_of(args.run, context.runs, named.panel)
     _refuse_fits(args, models)
     folder, rows = read_folder(args.folder), read_rows(args.rows)
     data = load(named.dataset, data_dir(args), named)
+    own = NamedRun(context.experiment, context.settings, context.dataset)
     with nullcontext() if args.fits is None else fit_log.recorded(args.fits):
         return panel(
             folder,
@@ -139,6 +153,9 @@ def _panel(args: argparse.Namespace, context: Context) -> str:
             arms=named.arms,
             models=models,
             uci=named.dataset is Dataset.UCI,
+            reuse=None if args.reuse is None else flags,
+            root=runs_root(args, context),
+            runs={**context.runs, DEFAULT_RUN: own},
         )
 
 
