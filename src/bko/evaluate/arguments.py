@@ -20,6 +20,7 @@ from bko.evaluate.membership import add_parser as add_privacy
 from bko.evaluate.named_runs import DEFAULT_RUN
 from bko.evaluate.paired import add_parser as add_paired
 from bko.evaluate.panel import add_parser as add_panel
+from bko.evaluate.queue import add_parser as add_queue
 from bko.evaluate.representativeness import add_parser as add_representativeness
 from bko.evaluate.rows import add_parser as add_rows
 from bko.evaluate.sdnist_reading import add_parser as add_sdnist
@@ -194,6 +195,7 @@ def parser(description: str | None) -> argparse.ArgumentParser:
         add_accuracy,
         add_paired,
         add_means,
+        add_queue,
     ):
         add(commands)
     liking = commands.add_parser(

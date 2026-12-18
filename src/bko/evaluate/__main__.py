@@ -2,7 +2,7 @@
 
 The subcommands are `score`, `compare`, `merge`, `shared`, `rows`, `panel`, `privacy`, `truth`,
 `representativeness`, `likelihood`, `contradictions`, `trace`, `attribution`, `syntheval`,
-`accuracy`, `paired`, `means`, `launch` and `supervise`.
+`sdnist`, `accuracy`, `paired`, `means`, `launch`, `supervise` and `queue`.
 
 `score` loads the named run's dataset (`bko.evaluate.data`; for UCI it fetches UCI Heart Disease
 into the data root if it is absent), runs every arm of E1 on each of its holdouts and writes the
@@ -67,6 +67,9 @@ held-out ratio of the run's scores file.
 `means RUN SCORES --measure M... --scope S... [--source SOURCE]...` writes each arm's mean and
 sample standard deviation of each source, measure and scope over its defined holdouts, counting
 the blank ones, to stdout as CSV, with no verdict and no API call (`bko.evaluate.means`).
+`queue run TAG RUN=ID... --cpus N --gpus N` runs each named free whole run's stages as jobs under
+`runs/queue/TAG/`, resuming the tag when it exists, and exits 0 when every job is complete, else
+2; `queue status TAG` prints the tag's jobs as CSV (`bko.evaluate.queue`).
 `likelihood [RUN] --candidates FILE...` reads one run's candidates files, one per slice of a sliced
 run, as one, and logs G7's gate (`bko.evaluate.likelihood`).
 `score --in-flight N` keeps at most N BKO calls in flight at once (`bko.generate.flight`).
@@ -164,6 +167,7 @@ from bko.evaluate.merge import merge
 from bko.evaluate.named_runs import NamedRun, sliced
 from bko.evaluate.paired import run_paired
 from bko.evaluate.provenance import log_experiment, log_versions
+from bko.evaluate.queue import run_queue
 from bko.evaluate.reader_commands import (
     _contradictions,
     _panel,
@@ -177,7 +181,7 @@ from bko.evaluate.resumes import resumable
 from bko.evaluate.run_context import named as named_run
 from bko.evaluate.run_context import runs_root
 from bko.evaluate.runtime import from_args, running
-from bko.evaluate.scoring import data_dir, score
+from bko.evaluate.scoring import data_dir, interrupted_by_termination, score
 from bko.evaluate.sdnist_reading import run_sdnist
 from bko.evaluate.supervise import supervise
 from bko.evaluate.syntheval_reading import run_syntheval
@@ -211,14 +215,19 @@ def main(
     Returns:
         0 done, 2 the command could not run, 3 an input contradicts its contract; `supervise`
         returns its last segment's exit code, 128 plus the signal's number for a child a signal
-        killed, or 2 when it cannot run or a resume cannot. Any other exception propagates, so the
+        killed, or 2 when it cannot run or a resume cannot; `queue run` returns 2 when any job
+        ends other than complete, a stop among the causes. Any other exception propagates, so the
         process exits 1 with its traceback.
     """
     context = context or Context()
     args = parser(__doc__).parse_args(argv)
     sink = out or sys.stdout
     try:
-        with contextlib.redirect_stdout(sys.stderr), running(from_args(args)):
+        with (
+            contextlib.redirect_stdout(sys.stderr),
+            running(from_args(args)),
+            interrupted_by_termination(),
+        ):
             if args.command != "score":
                 return _other(args, context, sink)
             text = score(args, named_run(args.run, context))
@@ -251,6 +260,8 @@ def _other(args: argparse.Namespace, context: Context, sink: TextIO) -> int:
     """Run any subcommand but `score`, writing to `sink`."""
     if args.command == "supervise":
         return _supervise(args, context)
+    if args.command == "queue":
+        return run_queue(args, context, sink)
     if args.command == "launch":
         sink.write(_launch(args, context))
     elif args.command == "merge":

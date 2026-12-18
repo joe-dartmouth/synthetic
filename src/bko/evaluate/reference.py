@@ -1,13 +1,16 @@
 """Each privacy run family's reference arm, which every other arm's privacy is read against.
 
 `reference_of` finds a run's family, by its own entry or the entries of the runs it slices, and
-returns the family's reference arm with the cell its experiment removes, or else flags by name. ADR
-`research/membership-inference-reading` records the rule.
+returns the family's reference arm with the cell its experiment removes, or else flags by name;
+`applies` says whether a run has a family and a cell scope at all, so a reader that skips a run
+without them still sees a misregistered one refused. ADR `research/membership-inference-reading`
+records the rule.
 """
 
 from __future__ import annotations
 
 from collections.abc import Mapping
+from collections.abc import Set as AbstractSet
 from types import MappingProxyType
 from typing import Final
 
@@ -55,6 +58,21 @@ or `bko-capped` for the microaggregation runs, whose candidate `bko-micro` refin
 `bko-capped`'s draw, so `bko-micro` and `bko-direct` each read against it."""
 
 
+def _families(run: str, runs: Mapping[str, NamedRun]) -> AbstractSet[str]:
+    """`run`'s own `REFERENCE` entry, or else the entries of the runs it slices."""
+    return {run} if run in REFERENCE else wholes_of(run, runs) & REFERENCE.keys()
+
+
+def applies(run: str, experiment: Experiment, runs: Mapping[str, NamedRun]) -> bool:
+    """Whether `run` has a reference family and its experiment a cell scope.
+
+    A run for which this holds gets its reference from `reference_of`, which still refuses a
+    misregistration: several reference arms, or an experiment that lacks its family's.
+    """
+    scoped = experiment.removal is not None or experiment.flagged_cell is not None
+    return bool(_families(run, runs)) and scoped
+
+
 def reference_of(
     run: str, experiment: Experiment, runs: Mapping[str, NamedRun]
 ) -> tuple[str, Stratum]:
@@ -68,7 +86,7 @@ def reference_of(
             lacks the reference arm, or the experiment neither removes a cell nor flags one by
             name, which leaves no cell scope.
     """
-    families = {run} if run in REFERENCE else wholes_of(run, runs) & REFERENCE.keys()
+    families = _families(run, runs)
     references = {REFERENCE[family] for family in families}
     if not references:
         msg = f"run {run!r} has no reference arm; the families read are {sorted(REFERENCE)}"

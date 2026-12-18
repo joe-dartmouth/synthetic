@@ -158,6 +158,12 @@ import it (ADR `tooling/agent-config-single-home`).
   ceiling or projection stop only with `--ceiling USD`, a ceiling for that resume alone, and
   `--rehearse` rehearses the run on canned replies into `runs/<run-id>/rehearsal/` for free
   ([`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md#evaluation) holds the paid-run protocol).
+- `uv run --no-sync python -m bko.evaluate queue run <tag> <run>=<first-folder-id>... --cpus N --gpus N [--runs-dir DIR] [--data-dir DIR]`,
+  then `uv run --no-sync python -m bko.evaluate queue status <tag> [--runs-dir DIR]`: run each named
+  free registered run's stages, its slices' `score`, `rows` and `panel`, the merges and the family
+  readings, as jobs sharing the machine's cores, resuming a stopped tag by the same command; it
+  refuses a paid run and makes no API call
+  ([`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md#evaluation) holds the paragraph).
 - `uv run --no-sync python -m bko.ontology check`: check the mapping table against the pinned
   MONDO and HPO releases, fetching them into `data/` if absent
   ([`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md#ontologies)).
@@ -256,7 +262,7 @@ synthetic/
 ├── AGENTS.md / CLAUDE.md / GEMINI.md / README.md / LICENSE / Makefile / pyproject.toml / uv.lock
 ├── ruff.toml / ty.toml / pyrightconfig.json
 ├── data/        # downloaded datasets, gitignored, written by `bko.datasets`
-├── runs/        # one folder per run of record, gitignored (docs/DEVELOPMENT.md#runs)
+├── runs/        # run folders and queue/ state, gitignored (docs/DEVELOPMENT.md#runs)
 ├── docs/        # research plan, background, architecture, roadmap, evidence, ADRs (index below)
 ├── papers/      # the team's source PDFs, gitignored and local only
 ├── tasks/       # the open task sets: one unit per PR (tasks/<set>-index.md)

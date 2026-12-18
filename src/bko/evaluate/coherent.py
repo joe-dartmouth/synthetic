@@ -53,7 +53,8 @@ def coherent_records(
     `default_rng([request.seed, COHERENT_STREAM])`.
 
     Returns:
-        Each record redrawn, and the training record id each of its `fields` was copied from.
+        Each record redrawn, and the training record id each of its `fields` was copied from;
+        with no `fields`, each record as given and one empty mapping per record.
 
     Raises:
         ValueError: If an entry of `fields` is not a column of the request's frame.
@@ -75,7 +76,10 @@ def coherent_records(
         seed=request.seed,
     )
     redrawn = [native(row, frame) for row in rows.to_dict("records")]
-    ids = [{str(name): int(at) for name, at in row.items()} for row in donors.to_dict("records")]
+    # Row by row through numpy: `to_dict("records")` of a frame with no column is [], not one
+    # empty mapping per row, which a frame with no free field (Synthea's) would hit.
+    names = [str(name) for name in donors.columns]
+    ids = [dict(zip(names, map(int, row), strict=True)) for row in donors.to_numpy()]
     return redrawn, ids
 
 

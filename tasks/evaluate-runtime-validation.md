@@ -50,6 +50,15 @@ a GB10 one.
 - Bayesian network end to end: rerun `score` on one free recorded `e12-thin` slice at the
   speedup PR's merge parent and at `main` into fresh folders, and compare `scores.csv`,
   `fills.jsonl` and the masked logs by sha256 and `python -m tests._log_masks`.
+- Run queue: run one small registered family end to end through `queue run`, kill one job and
+  resume, and compare the family's `scores.csv`, `fills.jsonl` and reading CSVs by sha256 with the
+  same family run by hand. Also score one free `e12-thin` slice alone and under the queue and
+  compare `scores.csv`, `fills.jsonl` and the masked logs by sha256 and
+  `python -m tests._log_masks`; read each torch arm's fit seconds from its
+  `fit holdout= fill= method= seconds=` line in the score log (INFO), which times the fit and no
+  draw, and TabDDPM's timer includes its encoding. The PR states each arm's fit seconds alone and
+  under the queue beside the sha256 pairs, as the record of what running fits together costs each
+  fit.
 
 **Linux GB10 machine.**
 
@@ -64,6 +73,11 @@ a GB10 one.
 - Bayesian network oracle: run `bayes_net` on the frames the Mac item names, at seeds 0, 1 and
   2, on the GB10 machine, against the pre-change commit there (the frozen oracle,
   `tests/_bayes_net_oracle.py`), and compare the learned edges and the drawn rows by sha256.
+- Run queue: run one registered family that has a bench arm through `queue run` with `--gpus 1`
+  on the GB10 machine, kill one job and resume it, then check that no bench child process is left
+  (the comparators' children run in their own sessions, so a SIGKILL can leave one), and compare
+  the family's `scores.csv`, `fills.jsonl` and reading CSVs by sha256 with the same family run by
+  hand against the pre-change commit there.
 
 Each later runtime unit appends its items to these lists in its own PR.
 
