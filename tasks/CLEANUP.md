@@ -132,30 +132,6 @@ links to where its blocker is tracked.
 
 ## tests
 
-- **`cleanup:tests/pinned-pattern-spy-annotation`: the pinned pattern spy names the wrong
-  argument type.** `counted` and `tally` in `tests/test_generate_direct.py`
-  (`test_a_cells_pattern_filter_runs_once_per_group_and_drawn_pattern`) annotate a predicate of
-  `Mapping[str, float]`:
-
-  ```
-  def counted(*args: Any) -> Callable[[Mapping[str, float]], bool]:
-      ...
-      def tally(record: Mapping[str, float]) -> bool:
-  ```
-
-  while `bko.generate.patterns.pattern`, called with `shown` as `matching` and `widen` call it,
-  returns a predicate of a `_Source`. Deferred because the file is pinned by ADR
-  `research/bkb-direct-generation`, and the pattern-cache change kept every pinned file
-  unchanged.
-
-  **What discharges it:** `counted` returns `Callable[[_Source], bool]` and `tally` takes a
-  `_Source`.
-
-  **Trigger:** the next change to `tests/test_generate_direct.py`.
-
-  **Blocked on** a change allowed to edit a file the ADR pins. Tracked in
-  [the ADR](../docs/adr/research/bkb-direct-generation.md).
-
 - **`cleanup:tests/evidence-figures-unguarded`: no check reads an EVIDENCE figure against its run
   folder.** A Result figure or a Runs sha256 in [`docs/EVIDENCE.md`](../docs/EVIDENCE.md) is
   checked by no test: `runs/` is gitignored, so the gate cannot read it. With E13's flagged Brier
