@@ -31,21 +31,28 @@ We will let `panel` **copy one arm's `AUGMENTED` rows for a holdout and model fr
 `panel` reading when every input of that fit is equal**, and fit the arm itself otherwise.
 
 - **The inputs**: the arm's training rows (their digest recomputed at read time, the source's
-  rebuilt from its store and split), the split line, the flagged cells and the frame's edges, the
-  experiment's removal, training fraction, synthetic share and cutoff, the model's settings, the
-  thread pin, and a digest of the whole `bko` package's source.
+  rebuilt from its store and split), the split line, the flagged cells' fingerprint (the source's
+  read from the held-out row of its `scores.csv`), the experiment's removal, training fraction,
+  synthetic share and cutoff and whether it writes ROC AUC, the model's settings, the thread pin,
+  the Python, platform and library versions the `versions` line records, and a digest of the
+  whole `bko` package's source. The frame's edges are not compared apart: the code digest pins
+  the frame's definition and the store's binding pins its records.
 - **The source** is a finished reading of a clean tree: its `versions` line reads `dirty=false`, so
   a tree whose state could not be read cannot serve either. Its store, its folder and its
   `scores.csv` hold the sha256s its own log records, its store binds to its folder with this
-  reading's data digest, and the source is refused when any differs.
+  reading's data digest, and the source is refused when any differs. These checks guard against
+  accidental damage and a stale source, not against tampering: each sha256 is one the source's
+  own log records, so someone who can write to the runs root can make a source pass.
 - **Never copied**: the arms `prior-shift` and `class-weight`, whose fits read more than the
   training rows; a bench model; and any row when either run sets `decontaminate`.
 - **The regression is always fitted** and compared with the source's rows. A difference refuses the
   source, because check 7 reads only the keys the scored folder holds, so the regression is the one
   model whose rows check the source's whole claim.
-- **The trace**: each copied row is listed in `reused.csv` beside the CSV and logged with its source
-  and key; each miss logs the first differing input. `docs/DEVELOPMENT.md` holds the flags and the
-  lines.
+- **The trace**: each copied row is listed in `reused.csv` beside the CSV and logged with the
+  source reading's folder and the key; each miss logs the first differing input. `reused.csv`
+  follows the run folder's write rules: created once, mode 0600 and `O_EXCL`, after the last
+  holdout passes every check, so a refused reading leaves none. `docs/DEVELOPMENT.md` holds the
+  flags and the lines.
 
 ## Rationale
 
@@ -68,9 +75,10 @@ wrong and no information.
 **Gained**: a family whose arms equal an earlier family's skips those arms' fits; each copied row has
 a source and a key in `reused.csv` and the log.
 
-**Accepted**: a change to any file of the `bko` package misses every reuse; the source must be a
-reading made at a clean commit, so a reading made on a dirty tree cannot serve; one more file in the
-run folder.
+**Accepted**: a change to any file of the `bko` package, or to a library version, misses every
+reuse, so a source read on another machine type serves only when its versions line matches; the
+source must be a reading made at a clean commit, so a reading made on a dirty tree cannot serve; one
+more file in the run folder.
 
 ## Ruled Out
 
@@ -85,12 +93,15 @@ run folder.
 
 ## Enforcement
 
-- Owner: `src/bko/evaluate/reuse.py` (`opened`, `Reuse`, `EXCLUDED`, `reading_line`),
+- Owner: `src/bko/evaluate/reuse.py` (`Reuse`, `EXCLUDED`, `reading_line`),
+  `src/bko/evaluate/reuse_source.py` (`opened`),
   `src/bko/evaluate/panel.py` (the flags and the `panel reading` line) and
   `src/bko/evaluate/run_scores.py` (each model asked before it is fitted, and the canary).
 - Pinned by: `tests/test_evaluate_reuse.py` (equal inputs copy and the CSV equals a full reading,
-  each input changed alone misses, the arms and models never copied, the canary, the trace) and
-  `tests/test_evaluate_reuse_source.py` (each source refusal)
+  each input changed alone misses, the arms and models never copied, the canary, the trace),
+  `tests/test_evaluate_reuse_source.py` (each source refusal) and
+  `tests/test_evaluate_reuse_runs.py` (a source of another run, the runs root, the reused file
+  written only after the last holdout passes)
 
 ## Reversal Conditions
 

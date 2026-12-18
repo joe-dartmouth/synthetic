@@ -68,7 +68,9 @@ command, reported with no verdict.
   `ConvergenceWarning` is recorded rather than raised (`FIXED_EPOCHS`), and the harness logs each
   of its fits with its holdout, arm and `n_iter_` (`docs/DEVELOPMENT.md` holds the `fit` line);
   an arm that shares an earlier arm's equal fit (`bko.evaluate.fit_memo`) logs that fit's line
-  for itself.
+  for itself. A model whose rows `panel --reuse` copies from an earlier reading (ADR
+  [`research/cross-run-reuse`](cross-run-reuse.md)) makes no fit, so it logs no `fit` line and
+  shows no fit warnings.
 - **Calibration**: for every model, in the panel reading only, `brier`, mean((p - y)^2), and
   `calibration-in-the-large`, mean(p) - mean(y), per scope, each NaN on an empty scope, suffixed
   by model as `recall` is. `bko.evaluate.utility.utility(..., calibration=True)` writes them, so

@@ -7,7 +7,7 @@ blocks: --
 parallel_safe: true
 milestone: direct-method-research
 paid: false
-adrs: --
+adrs: research/cross-run-reuse
 ---
 
 # Check each landed runtime unit against recorded bytes before a big run reads with it

@@ -767,7 +767,7 @@ the calibration measures, how each arm's fills are answered and the thread limit
 call and regenerates no rows. `rows` runs first, as its stage 1 and the self-check at the commit
 that reads. `<run-id>` and `<run>` are the folder and named run read:
 
-    mkdir runs/<run-id>-panel && test ! -e runs/<run-id>-panel/scores.csv && env VECLIB_MAXIMUM_THREADS=1 OMP_NUM_THREADS=1 uv run --no-sync python -m bko.evaluate panel <run> --folder runs/<run-id> --rows runs/<run-id>-rows/rows.jsonl [--runs-dir DIR] [--distance-threads N] [--forest-threads N] [--reuse runs/<source-id>-panel --reuse-rows runs/<source-id>-rows/rows.jsonl --reused runs/<run-id>-panel/reused.csv] > runs/<run-id>-panel/scores.csv 2> runs/<run-id>-panel/scores.log </dev/null
+    mkdir runs/<run-id>-panel && test ! -e runs/<run-id>-panel/scores.csv && env VECLIB_MAXIMUM_THREADS=1 OMP_NUM_THREADS=1 uv run --no-sync python -m bko.evaluate panel <run> --folder runs/<run-id> --rows runs/<run-id>-rows/rows.jsonl [--distance-threads N] [--forest-threads N] [--reuse runs/<source-id>-panel --reuse-rows runs/<source-id>-rows/rows.jsonl --reused runs/<run-id>-panel/reused.csv [--runs-dir DIR]] > runs/<run-id>-panel/scores.csv 2> runs/<run-id>-panel/scores.log </dev/null
 
 It runs `rows`' identity checks and the strict check 7, with the keys ADR
 [`research/shared-test-split-reading`](adr/research/shared-test-split-reading.md) lets `panel`
@@ -785,25 +785,34 @@ exit 2, for a run without such a model, and its absence for one with it:
 
     mkdir runs/<run-id>-panel && test ! -e runs/<run-id>-panel/scores.csv && env VECLIB_MAXIMUM_THREADS=1 OMP_NUM_THREADS=1 uv run --no-sync python -m bko.evaluate panel <run> --folder runs/<run-id> --rows runs/<run-id>-rows/rows.jsonl --fits runs/<run-id>-panel/fits.jsonl [--distance-threads N] [--forest-threads N] > runs/<run-id>-panel/scores.csv 2> runs/<run-id>-panel/scores.log </dev/null
 
-`--reuse`, `--reuse-rows` and `--reused` come together, or none does, and are `panel`'s alone. With
-them `panel` copies one arm's rows for a holdout and model from the earlier `panel` reading in
-`--reuse`, whose rows store is `--reuse-rows`, when every input of that fit is equal; the copied
-rows are listed in `--reused`, a new file, and the CSV's bytes are those of a full reading (ADR
-[`research/cross-run-reuse`](adr/research/cross-run-reuse.md) holds the inputs, the source's
-requirements and the arms never copied). `--reused` opens with the header
+`--reuse`, `--reuse-rows` and `--reused` come together, or none does, and are `panel`'s alone;
+a partial group exits 2. With them `panel` copies one arm's rows for a holdout and model from the
+earlier `panel` reading in `--reuse`, whose rows store is `--reuse-rows`, when every input of that
+fit is equal; the copied rows are listed in `--reused`, a new file, and the CSV's bytes are those
+of a full reading (ADR [`research/cross-run-reuse`](adr/research/cross-run-reuse.md) holds the
+inputs, the source's requirements and the arms never copied). `--reused` opens with the header
 `holdout,arm,model,source,key` and holds one line per copied model's rows: `source` is the name of
-the run folder the source read, and `key` the full 64-character digest of the arm's training
-frame. An existing `--reused` file exits 2 before any work. The source's log names its folder,
-resolved by name under `--runs-dir`, default `runs/`. The source is refused, exit 3, before any
-holdout when its log does not end `panel done holdouts=N` with N its run's holdout count; lacks
-its `panel reading`, `panel rows`, `shared folder` or `scores` line; has a `versions` line that
-reads other than `dirty=false`, so a tree whose state could not be read is refused too; names a
-run that is not registered (`e1` is the context's own); or when its store, folder or `scores.csv`
-fails the sha256 its own log records, or its store does not bind to its folder with this
-reading's data digest. A reading whose regression rows differ from the source's for an arm whose
-other inputs are equal is refused, exit 3, naming the holdout, the arm and the measure. Every
-`panel` reading logs the `panel reading` line; only a reading with the flags logs the
-`panel reused` and `panel computed` lines.
+the source reading's folder, and `key` the full 64-character digest of the arm's training frame.
+It is written once, mode 0600, after the last holdout passes every check, check 7 included, so a
+refused reading leaves no `--reused` file and a rerun can name the same path. An existing
+`--reused` file exits 2 before any work. The source's log names its run folder, resolved by name
+under `--runs-dir`, default `runs/` beside the code; `--runs-dir` without `--reuse` exits 2. A
+source file that cannot be read exits 2. The source is refused, exit 3, before any holdout when
+its log does not end `panel done holdouts=N` with N its run's holdout count, the message naming
+the last line it holds; does not hold exactly one distinct `experiment run=`, `panel reading`,
+`versions`, `panel rows`, `shared folder` and `scores` line; holds a `panel reading` settings item
+other than `<model>:<12 hex digits>` or `<model>:unstable`; has a `versions` line that reads other
+than `dirty=false`, so a tree whose state could not be read is refused too, or whose versions are
+not a JSON object of strings; logs two different `split` lines for one holdout; names a folder
+whose name is not a folder directly under the runs root, such as `..`; names a run that is not
+registered (`e1` is the context's own); or when its store, folder or `scores.csv` fails the sha256
+its own log records, or its store does not bind to its folder with this reading's data digest. The
+source's flagged-cell fingerprint per holdout is read from its `scores.csv`'s held-out
+`flagged-fingerprint` row. A reading whose regression rows differ from the source's for an arm
+whose other inputs are equal, or that compares none while the source holds rows for the arm, is
+refused, exit 3, naming the holdout, the arm and the measure. Every `panel` reading logs the
+`panel reading` line; only a reading with the flags logs the `panel reuse`, `panel reused`,
+`panel computed` and `panel canary` lines.
 
 `--forest-threads`, `panel`'s alone, sets the threads the forests fit on, default
 `bko.evaluate.runtime.Runtime`'s, and leaves the CSV's bytes unchanged (ADR
@@ -830,19 +839,35 @@ generator, `rows`' `rows differing` lines, and these, at INFO:
   shared.
 - `shift fold holdout=%d model=mlp fold=%d converged=true|false`, per perceptron fold fit behind
   the arm `prior-shift`'s offsets, folds counted from 0.
-- `panel reading code=%s pin=%s settings=%s`, after the `panel rows` line, in every `panel`
-  reading: the sha256 of the `bko` package's source, the sha256 of the thread pin, and each panel
-  model's settings as `<model>:<the first 12 hex digits of its settings digest>`, comma-separated
+- `panel unstable model=%s param=%s`, after the `panel rows` line, in every `panel` reading, once
+  per model a setting of which no text stands for: the first such setting.
+- `panel reading code=%s pin=%s settings=%s`, after the `panel rows` line and any
+  `panel unstable` line, in every `panel` reading: the sha256 of the `bko` package's source, the
+  sha256 of the thread pin, and each panel model's settings as
+  `<model>:<the first 12 hex digits of its settings digest>`, comma-separated
   (`lr:...,hgb:...`), `unstable` for a model a setting of which no text stands for.
+- `panel reuse source=%s scores_sha256=%s rows_sha256=%s folder=%s`, reuse only, once the source
+  is verified: the source reading's folder, its `scores.csv`'s and its store's sha256s, and the
+  run folder it read.
 - `panel reused holdout=%d arm=%s model=%s source=%s key=%.12s`, reuse only, per copied row set:
-  the name of the source's run folder and the first 12 characters of the training frame's digest.
+  the name of the source reading's folder and the first 12 characters of the training frame's
+  digest. A copied model makes no fit, so it logs no `fit` line and shows no fit warnings.
 - `panel computed holdout=%d arm=%s model=%s differs=%s`, reuse only, per model asked of the
-  source and fitted: the first check that fails, of `decontaminate`, `arm`, `model`, `code`,
-  `pin`, `experiment`, `holdout`, `split`, `cells`, `settings` and `training`. The regression is
-  never copied, so each arm's logs `differs=model` or an earlier check.
+  source and fitted: the first check that fails, of `decontaminate`, `arm`, then `model` for the
+  regression, `bench` for a model outside the lock or `model-absent` for one the source's panel
+  lacks, then `code`, `pin`, `versions`, `experiment`, `holdout`, `split`, `cells`, `settings` and
+  `training`. The regression is never copied, so each arm's logs `differs=decontaminate`,
+  `differs=arm` or `differs=model`, and its line ends ` canary=yes|no`: whether every check but
+  `model` passed, so that `panel canary` compares its rows. At DEBUG, a failing check from `code`
+  on first logs `panel differs holdout=%d arm=%s model=%s check=%s ours=%s theirs=%s`, both
+  values.
+- `panel canary holdout=%d arm=%s rows=%d`, reuse only, per arm whose regression rows were
+  compared with the source's and matched: the rows compared.
 - `panel holdout=%d differing=%d partial=%d subsampled=true|false`, per holdout once its strict
   check 7 passes: the `rows differing` lines logged, the fills whose `arm` line logs a shortfall,
   a partial replica's included, and whether the holdout trains on more than 50,000 rows.
+- `panel reuse reused=%d computed=%d`, reuse only, after the `--reused` file is written: the
+  copied row sets and the `panel computed` lines.
 - `panel done holdouts=%d`, last.
 
 A paid run that stopped resumes with `--resume STOPPED`. It answers the stopped log's answered
