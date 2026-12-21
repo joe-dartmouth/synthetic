@@ -31,7 +31,6 @@ import logging
 import os
 import signal
 import threading
-import time
 from collections.abc import Callable, Generator, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from multiprocessing import connection
@@ -45,7 +44,7 @@ from bko.baselines.methods import METHODS, Runner, augment
 from bko.baselines.request import Method, Request
 from bko.baselines.synthesizers import MAX_DRAWN_ROWS
 from bko.core.child import exit_status
-from bko.evaluate import workers
+from bko.evaluate import process_group, workers
 from bko.evaluate.errors import EvaluationError, ReplayError
 from bko.evaluate.shortfall import shortfall_kept
 
@@ -75,9 +74,6 @@ PROCESS_BYTES: Final = 1 << 30
 STOP_SECONDS: Final = 5.0
 """How long a stopped attempt has to exit after SIGTERM, or a read one after sending, before it
 is killed, and a stopped attempt's process group to empty before it is killed."""
-
-POLL_SECONDS: Final = 0.05
-"""How often a stopped attempt's process group is checked for emptiness."""
 
 
 def call(runner: Runner, train: pd.DataFrame, request: Request, fill: Fill) -> Baseline:
@@ -448,9 +444,9 @@ def _stop(
 
     First every unread child's process group gets SIGTERM; then each read child, which sent its
     outcome, has `STOP_SECONDS` to exit before SIGTERM, any child still alive `STOP_SECONDS` more
-    before SIGKILL, and each is joined, its group given `STOP_SECONDS` to empty (`_emptied`) so
-    a resource tracker can unlink the child's semaphores, then killed, and its pipe closed. A
-    failure on one child does not skip the others.
+    before SIGKILL, and each is joined, its group given `STOP_SECONDS` to empty
+    (`process_group.emptied`) so a resource tracker can unlink the child's semaphores, then
+    killed, and its pipe closed. A failure on one child does not skip the others.
 
     Returns:
         The first exception a child's stop raised, or None.
@@ -460,7 +456,7 @@ def _stop(
         if not children[attempt].read:
             logger.info("stopped holdout=%d arm=%s attempt=%d", fill.holdout, name, attempt)
             tally.stopped += 1
-            _guarded(errors, _signal, children[attempt].pid, signal.SIGTERM)
+            _guarded(errors, process_group.signal_group, children[attempt].pid, signal.SIGTERM)
     for attempt in sorted(children):
         _guarded(errors, _end, children[attempt], not children[attempt].read)
     return errors[0] if errors else None
@@ -480,12 +476,12 @@ def _end(child: _Child, signaled: bool) -> None:
     if not signaled:
         process.join(STOP_SECONDS)
         if process.is_alive():
-            _signal(child.pid, signal.SIGTERM)
+            process_group.signal_group(child.pid, signal.SIGTERM)
     process.join(STOP_SECONDS)
     if process.is_alive():
-        _signal(child.pid, signal.SIGKILL)
+        process_group.signal_group(child.pid, signal.SIGKILL)
     process.join()
-    _emptied(child.pid)
+    process_group.emptied(child.pid, STOP_SECONDS)
     # Any grandchild left: while one lives, the group's id cannot be taken by a new process.
     with contextlib.suppress(ProcessLookupError, PermissionError):
         os.killpg(child.pid, signal.SIGKILL)
@@ -493,32 +489,3 @@ def _end(child: _Child, signaled: bool) -> None:
     child.results.close()
     if child.sender.ident is not None:
         child.sender.join(STOP_SECONDS)
-
-
-def _emptied(pgid: int) -> None:
-    """Wait up to `STOP_SECONDS` for process group `pgid` to empty, polling every `POLL_SECONDS`.
-
-    A grandchild that outlives the child, such as loky's resource tracker, which ignores SIGTERM
-    and unlinks the child's leaked semaphores once the child is gone, gets that long to exit. On
-    macOS a group of only exited processes raises `PermissionError`.
-    """
-    deadline = time.monotonic() + STOP_SECONDS
-    while time.monotonic() < deadline:
-        try:
-            os.killpg(pgid, 0)
-        except ProcessLookupError, PermissionError:
-            return
-        time.sleep(POLL_SECONDS)
-
-
-def _signal(pid: int, signum: int) -> None:
-    """Send `signum` to `pid`'s group, or to the process alone when the group cannot be signalled.
-
-    That is before the child has made its group, or, on macOS (`PermissionError`), when the group
-    holds only the exited child.
-    """
-    try:
-        os.killpg(pid, signum)
-    except ProcessLookupError, PermissionError:
-        with contextlib.suppress(ProcessLookupError):
-            os.kill(pid, signum)
