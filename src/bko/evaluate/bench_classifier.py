@@ -267,7 +267,8 @@ class BenchClassifier(ClassifierMixin, BaseEstimator):
         try:
             return self.run(argv, env=env, timeout=timeout)
         except ChildError as exc:
-            msg = f"{self.tool}: {exc}"
+            found = tail(getattr(exc, "stderr", ""))
+            msg = f"{self.tool}: {exc}" + (f"\n{found}" if found else "")
             raise EvaluationError(msg) from exc
 
     def _weights(self, record: dict[str, object]) -> Path:

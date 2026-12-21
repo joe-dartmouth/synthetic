@@ -437,7 +437,8 @@ which holds its own, the run holds two, either of which keeps the machine awake.
 battery writes `"power": "none-present"` in each line. Each fit's line is written and
 synced as the fit ends, a failed fit's too, with its `error` and its child's log's last lines in
 `log_tail`, so a run that stops keeps the progress each fit's log showed. Logger
-`bko.baselines.bench` writes `bench fit holdout=%d fill=%s tool=%s seed=%d device=%s threads=%d`
+`bko.baselines.bench` writes
+`bench fit holdout=%d fill=%s tool=%s seed=%d device=%s threads=%d fit_timeout=%g draw_timeout=%g`
 as a fit starts, `bench ready ... fit_seconds=%.1f` once it is fitted,
 `bench draw ... asked=%d returned=%d within=%d dropped=%s seconds=%.2f` per draw, `dropped`
 the rows the tool generated and discarded as unreadable (ADR

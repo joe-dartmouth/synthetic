@@ -207,8 +207,10 @@ class _Fit:
         started = time.perf_counter()
         holdout, kind = self.names
         logger.info(
-            "bench fit holdout=%d fill=%s tool=%s seed=%d device=%s threads=%d",
+            "bench fit holdout=%d fill=%s tool=%s seed=%d device=%s threads=%d fit_timeout=%g"
+            " draw_timeout=%g",
             *(holdout, kind, spec.tool, request.seed, spec.device, spec.threads),
+            *(spec.fit_timeout, spec.draw_timeout),
         )
         with tempfile.TemporaryDirectory(prefix=f"bko-{spec.tool}-") as name:
             work = Path(name)
