@@ -1,6 +1,6 @@
 # Direct method: work-unit index
 
-**What this set is.** The units that study `bko-direct` as the candidate of the direct-method study,
+**What this set is.** The units that study `bko-direct-2` as the candidate of the direct-method study,
 each one pull request. The plan is [`docs/RESEARCH.md`](../docs/RESEARCH.md); a unit that changes a
 criterion, a definition or a decision an ADR records edits that document in its own PR. Each
 unit's `milestone` is `direct-method-research`, the

@@ -33,8 +33,8 @@ readings are fixed before any score exists on the new datasets.
   [`research/acs-frame`](../docs/adr/research/acs-frame.md), a separate exploratory family:
   - candidate `bko-direct-2`, which
     [E23](../docs/EVIDENCE.md#e23-composite-arm-on-the-diabetes-130-and-synthea-removals)'s
-    Result names: its removed-cell recall is non-inferior to `bko-direct`'s within the margin on
-    all three development runs, so `bko-direct` is an ablation arm. ADR
+    Result names: its removed-cell recall under the regression is non-inferior to `bko-direct`'s
+    within the margin on all three development runs, so `bko-direct` is an ablation arm. ADR
     [`research/bko-direct-candidate`](../docs/adr/research/bko-direct-candidate.md)'s reversal
     condition, a named comparator `below` on the confirmatory primary measure, cannot be read
     while E12's endpoint is none;
