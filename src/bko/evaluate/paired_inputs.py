@@ -4,8 +4,9 @@
 series by kind, or by the sum of kinds; `ratio_from` reads the held-out ratio a counts reading
 takes from a scores file of the same run; `joined` reads the `p` values of other invocations'
 `paired.csv` files, of any run, for Holm's family; `truth_series` reads a `truth` CSV
-(`bko.evaluate.truth`) as series by fidelity measure. `bko.evaluate.paired` holds the reading
-(ADR `research/paired-contrast-reading`).
+(`bko.evaluate.truth`) as series by fidelity measure; `score_series` keys a scores CSV's series
+by their text; `pair` and `confidence` check the values of `--pair` and `--confidence`.
+`bko.evaluate.paired` holds the reading (ADR `research/paired-contrast-reading`).
 """
 
 from __future__ import annotations
@@ -24,7 +25,7 @@ from typing import Final
 from bko.evaluate.added_contradictions import ADDED_COLUMNS, ADDED_KINDS
 from bko.evaluate.criteria import held_out_ratio_of, series_of
 from bko.evaluate.errors import EvaluationError, ScoresFormatError
-from bko.evaluate.scores import Measure, Source, decoded, parse
+from bko.evaluate.scores import Measure, Score, Source, decoded, parse
 from bko.evaluate.truth import TRUTH_COLUMNS
 
 
@@ -166,6 +167,14 @@ def check_series(
                     f"scope={scope}"
                 )
                 raise EvaluationError(msg)
+
+
+def score_series(scores: Sequence[Score]) -> dict[SeriesKey, dict[int, float]]:
+    """Each (arm, source, measure, scope)'s score by holdout, keyed by their text."""
+    return {
+        (key.arm, str(key.source), str(key.measure), str(key.scope)): values
+        for key, values in series_of(scores).items()
+    }
 
 
 def count_series(
@@ -449,3 +458,24 @@ def _run_of(path: Path, raw: bytes) -> str:
         msg = f"{log} closes on sha256={closing[0]}, but {path} hashes to {digest}"
         raise EvaluationError(msg)
     return runs[0]
+
+
+def pair(text: str) -> tuple[str, str]:
+    """`--pair`'s value: two non-empty arm names, `ARM:AGAINST`."""
+    parts = text.split(":")
+    if len(parts) != 2 or not all(parts):
+        msg = f"a pair is ARM:AGAINST, two arm names, not {text!r}"
+        raise argparse.ArgumentTypeError(msg)
+    return parts[0], parts[1]
+
+
+def confidence(text: str) -> float:
+    """`--confidence`'s value: a two-sided level strictly between 0 and 1."""
+    try:
+        value = float(text)
+    except ValueError:
+        value = math.nan
+    if not 0 < value < 1:
+        msg = f"the confidence must lie strictly between 0 and 1, not {text!r}"
+        raise argparse.ArgumentTypeError(msg)
+    return value

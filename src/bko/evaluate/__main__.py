@@ -259,11 +259,32 @@ _NAMED: Final[Mapping[str, Callable[[argparse.Namespace, Context], str]]] = Mapp
         "syntheval": run_syntheval,
         "sdnist": run_sdnist,
         "accuracy": run_accuracy,
-        "paired": run_paired,
         "means": run_means,
     }
 )
 """The subcommands that read their named run's context alone, by name."""
+
+
+def _paired(args: argparse.Namespace, context: Context) -> str:
+    """`paired` over its run's context and, across two files, the other run's."""
+    against = None if args.against_run is None else named_run(args.against_run, context)
+    return run_paired(args, named_run(args.run, context), against)
+
+
+_WHOLE: Final[Mapping[str, Callable[[argparse.Namespace, Context], str]]] = MappingProxyType(
+    {
+        "shared": _shared,
+        "rows": _rows,
+        "panel": _panel,
+        "privacy": _privacy,
+        "truth": _truth,
+        "representativeness": _representativeness,
+        "contradictions": _contradictions,
+        "widening": _widening,
+        "paired": _paired,
+    }
+)
+"""The subcommands that read the whole context and return their CSV, by name."""
 
 
 def _other(args: argparse.Namespace, context: Context, sink: TextIO) -> int:
@@ -279,22 +300,8 @@ def _other(args: argparse.Namespace, context: Context, sink: TextIO) -> int:
         sink.write(merge(named_run(args.run, context).experiment.holdout_seeds, args.scores))
     elif args.command == "likelihood":
         _likelihood(args, context, sink)
-    elif args.command == "shared":
-        sink.write(_shared(args, context))
-    elif args.command == "rows":
-        sink.write(_rows(args, context))
-    elif args.command == "panel":
-        sink.write(_panel(args, context))
-    elif args.command == "privacy":
-        sink.write(_privacy(args, context))
-    elif args.command == "truth":
-        sink.write(_truth(args, context))
-    elif args.command == "representativeness":
-        sink.write(_representativeness(args, context))
-    elif args.command == "contradictions":
-        sink.write(_contradictions(args, context))
-    elif args.command == "widening":
-        sink.write(_widening(args, context))
+    elif args.command in _WHOLE:
+        sink.write(_WHOLE[args.command](args, context))
     elif args.command in _NAMED:
         sink.write(_NAMED[args.command](args, named_run(args.run, context)))
     else:
