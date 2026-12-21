@@ -115,11 +115,11 @@ in the registry; neither is run here.
     Each form is scored under the run's own models on its family's test split, and `full` must
     reproduce the folder's `bko-direct` scores. The two runs hold equal experiments outside
     their arms, ceiling and criteria, frames of equal fields, and `bko-tree` both or neither,
-    since a run holding it writes `code-share-error` for every arm. The output is in the scores
-    format, arms
-    `run-full`, `run-unwidened`, `run-placebo`, `against-full`, `against-unwidened` and
-    `against-placebo` beside each holdout's held-out ratio, so `paired` reads it unchanged. It is
-    not queued (ADR [`tooling/run-queue`](../tooling/run-queue.md)) and writes no verdict.
+    since a run holding it writes `code-share-error` for every arm, and are scored under the same
+    models. The output is in the scores format, arms `run-full`, `run-unwidened`, `run-placebo`,
+    `against-full`, `against-unwidened` and `against-placebo` beside each holdout's held-out
+    ratio, so `paired` reads it unchanged. It is not queued (ADR
+    [`tooling/run-queue`](../tooling/run-queue.md)) and writes no verdict.
 
 ## Rationale
 
@@ -133,6 +133,15 @@ candidates, adds judgement without a paid call and without inventing a curie, an
 verdict table makes its output a fixed input to every later run. The permuted control keeps the
 rows' shape and counts and breaks only what the concepts mean, so a hierarchy-reading arm's
 result can be read against knowledge that is wrong.
+
+The widening split drops the same count from both families, so a contrast between their
+`unwidened` forms compares fills of one size, and the `placebo` form drops that count at random
+from the unwidened records, so what a drop of that size moves by itself is read beside what the
+widened records move. A widened record is named by its re-drawn draw, under the identity check
+that the re-draw hashes to the `arm` line, because the logs count widened draws per step and per
+fill, not per record, and a stored row cannot show a `nearest` pick. A holdout where the
+`against` fill widens more records is refused rather than dropping the larger count, so the drop
+count stays the `run` fill's, the one the contrast is read for.
 
 ## Consequences
 
@@ -149,6 +158,8 @@ so `plan_hierarchy` refuses `bko-hier-w` on it, and `e22-auto-lexical-*` is regi
 `bko-hier-w`; its `bko-direct` reads no concept, as `bko-nomap` reads none. Every other
 `diabetes` variant builds the hierarchy, and every `diabetes-codes` variant holds a tree field
 for `bko-tree`.
+**Accepted** for the widening split: each holdout re-draws both families' fills in full, and a
+holdout where the `against` fill widens more records than the `run` fill stops the reading.
 
 ## Ruled Out
 
@@ -159,14 +170,14 @@ for `bko-tree`.
 | A mapping built from records | Breaks the leakage rule: the rows would carry the outcome they are scored on | 2026-11-26 |
 | An SSSOM table as the output | The readers take `FieldMapping` rows; a second format adds a converter and no reading | 2026-11-26 |
 | Running NVIDIA auto-ontology | It names its own terms and links none to a standard ontology (Context) | 2026-11-26 |
-| A widening-off arm for the widening split | Every `codes-auto-local` fill widened, so with widening off every attempt would refuse and the run would stop | 2026-12-20 |
+| A widening-off arm for the widening split | Every `codes-auto-local` fill widened (its `widened arm=bko-direct ... fill=gap` lines: `grep -h 'widened arm=bko-direct .* fill=gap' runs/e22-{121..130}/scores.log`), so with widening off every attempt would refuse and the run would stop | 2026-12-20 |
 | Inferring the widened records from the stored rows | A `nearest` pick sets its group's concepts to the ones its record shows (`bko.generate.patterns.swap`), so its row looks unwidened and every such pick is missed | 2026-12-20 |
-| The larger of the two fills' widened counts as each family's drop count | Unneeded: at each of E22's 100 holdouts the hand fill's `either` plus `nearest` step count, which bounds its widened records, is at or below the automatic fill's larger step count, which is at or below the automatic fill's widened records; a holdout where the hand fill widens more records is refused | 2026-12-20 |
+| The larger of the two fills' widened counts as each family's drop count | Unneeded: at each of E22's holdouts the hand fill's `either` plus `nearest` step count, which bounds its widened records, is at or below the automatic fill's larger step count, which is at or below the automatic fill's widened records (the same `grep` over `runs/e22-{81..90}/scores.log` beside `runs/e22-{121..130}/scores.log`); a holdout where the hand fill widens more records is refused | 2026-12-20 |
 | Rescoring every arm through `shared.rescore` for the widening split | It refits every arm of the run; the split needs `bko-direct`'s three forms alone, which `run_scores` scores directly | 2026-12-20 |
 
 ## Enforcement
 
-- Owner: `src/bko/ontology/automatic.py`
+- Owner: `src/bko/ontology/automatic.py`, `src/bko/evaluate/widening.py` (Decision 10)
 - Pinned by: `tests/test_ontology_automatic.py` (the cross-reference route on each kind of code
   and its candidates, the threshold, negative and generic states, numeric columns, ties, no
   records taken, no import of a later stage, the render under two hash seeds, the structural
@@ -200,8 +211,7 @@ for `bko-tree`.
   family's dataset, the families of one frame differing only in dataset and the gated
   `bko-hier-w`, and the reference arm `bko-direct`) and `tests/test_named_runs_slices.py`
   (E22's names in `RUNS`' order)
-- Also pinned by, for Decision 10, owned by `src/bko/evaluate/widening.py`:
-  `tests/test_evaluate_widening.py` (the drop rule's counts, make-up and placebo, seeded by the
+- Also pinned by, for Decision 10: `tests/test_evaluate_widening.py` (the drop rule's counts, make-up and placebo, seeded by the
   holdout; each fill split at the records whose re-drawn draws widened, the `against` mask its
   own re-draw's; the regression and the boosting model scored on each form; `full` reproducing
   the folder's scores; a re-draw whose digest differs and a `full` form that differs refused;
