@@ -16,7 +16,6 @@ records both readings.
 
 from __future__ import annotations
 
-import dataclasses
 import logging
 import math
 import time
@@ -36,12 +35,10 @@ from bko.evaluate.errors import IdentityError
 from bko.evaluate.experiment import COHERENT_ARMS, DIRECT_ARMS
 from bko.evaluate.holdout_candidates import PERTURBS, Candidate
 from bko.evaluate.perturb import unmapped
-from bko.evaluate.redraw import redraw
-from bko.evaluate.run_folder import fields
 from bko.evaluate.scores import Measure
 from bko.evaluate.shared import rebuilt
-from bko.evaluate.trace_direct import redraw_spec
-from bko.evaluate.trace_lines import Fill, ordered, returned_lines
+from bko.evaluate.trace_direct import kept_order, redraw_spec, redrawn_fill, require_matches
+from bko.evaluate.trace_lines import Fill, returned_lines
 from bko.evaluate.trace_perturb import kept_draws, line_draws
 from bko.generate.direct import Draw
 from bko.generate.fields import field_groups
@@ -261,12 +258,10 @@ def donor_counts(
     where = f"holdout {fill.holdout}'s {fill.arm} fill"
     perturbed = fill.name in PERTURBS
     spec = redraw_spec(fill, data, ontologies)
-    seeded = dataclasses.replace(request, seed=fill.seed)
-    tag = (fill.holdout, fill.kind)
-    redrawn = redraw(
-        train, seeded, data=data, ontologies=ontologies, budget=budget, tag=tag, spec=spec
+    checked = redrawn_fill(
+        fill, train, request, data=data, ontologies=ontologies, budget=budget, spec=spec
     )
-    logged = fields(fill.line)["sha256"]
+    seeded, logged, redrawn = checked.request, checked.logged, checked.redrawn
     free = set(unmapped(data.field_rows, frame=data.frame)) if perturbed else set()
     drawn, coherent = redrawn.drawn, fill.name in COHERENT_ARMS
     if coherent:
@@ -276,12 +271,8 @@ def donor_counts(
     if perturbed:
         draws = _perturbed_draws(lines, drawn, seeded, logged=logged, where=where, free=free)
     else:
-        if digest(redrawn.rows) != logged:
-            msg = f"{where} re-drawn at seed {fill.seed} hashes to {digest(redrawn.rows)}, not"
-            msg += f" its arm line's {logged}"
-            raise IdentityError(msg)
-        order = ordered([draw.record for draw in redrawn.kept], seeded, where=where)
-        draws = [redrawn.kept[k] for k in order]
+        require_matches(checked, fill, where=where)
+        draws = [redrawn.kept[k] for k in kept_order(checked, where=where)]
     if len(draws) != len(stored):
         msg = f"{where} holds {len(stored)} rows, not one per kept draw of {len(draws)}"
         raise IdentityError(msg)

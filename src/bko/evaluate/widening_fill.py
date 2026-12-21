@@ -8,7 +8,6 @@ re-draws it at its `arm` line's seed under `trace`'s identity check, giving each
 
 from __future__ import annotations
 
-import dataclasses
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -22,12 +21,11 @@ from bko.evaluate.errors import IdentityError
 from bko.evaluate.experiment import DIRECT_ARM, Experiment, gap_request
 from bko.evaluate.named_run import NamedRun
 from bko.evaluate.prepare import Prepared, prepared, split_line
-from bko.evaluate.redraw import redraw
 from bko.evaluate.run_context import named as named_run
 from bko.evaluate.run_folder import Folder, fields, read_folder
 from bko.evaluate.shared import rebuilt
-from bko.evaluate.trace_direct import arm_spec
-from bko.evaluate.trace_lines import ordered, select
+from bko.evaluate.trace_direct import arm_spec, kept_order, redrawn_fill, require_matches
+from bko.evaluate.trace_lines import select
 from bko.gaps.scope import load_scope
 from bko.ontology.terms import Ontology
 
@@ -144,21 +142,16 @@ def masks(family: Family, folder: Folder, holdout: int) -> Marked:
     if digest(rows) != logged:
         msg = f"{where} rebuilt hashes to {digest(rows)}, not its arm line's {logged}"
         raise IdentityError(msg)
-    spec = arm_spec(fill, data, family.ontologies)
-    seeded = dataclasses.replace(request, seed=fill.seed)
-    redrawn = redraw(
+    checked = redrawn_fill(
+        fill,
         train,
-        seeded,
+        request,
         data=data,
         ontologies=family.ontologies,
         budget=experiment.budget,
-        tag=(holdout, fill.kind),
-        spec=spec,
+        spec=arm_spec(fill, data, family.ontologies),
     )
-    if digest(redrawn.rows) != logged:
-        msg = f"{where} re-drawn at seed {fill.seed} hashes to {digest(redrawn.rows)}, not"
-        msg += f" its arm line's {logged}"
-        raise IdentityError(msg)
-    order = ordered([draw.record for draw in redrawn.kept], seeded, where=where)
-    steps = tuple(frozenset(redrawn.kept[k].widened.values()) for k in order)
+    require_matches(checked, fill, where=where)
+    kept = checked.redrawn.kept
+    steps = tuple(frozenset(kept[k].widened.values()) for k in kept_order(checked, where=where))
     return Marked(ready, rows, steps, logged)
