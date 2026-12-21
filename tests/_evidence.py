@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import hashlib
 import re
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from pathlib import Path
 from typing import Final, Literal, NamedTuple
 
@@ -91,12 +91,22 @@ def run_ids(cell: str) -> frozenset[str]:
     return frozenset(found)
 
 
+def entry_starts(text: str) -> list[tuple[int, str]]:
+    """Each entry heading's offset in `text` and its id, in order."""
+    return [(match.start(), match.group(1)) for match in ENTRY.finditer(text)]
+
+
+def owner(starts: Sequence[tuple[int, str]], position: int) -> str:
+    """The id of the entry whose heading is the last of `starts` before `position`; "" if none."""
+    return next((name for start, name in reversed(starts) if start < position), "")
+
+
 def citations(text: str) -> list[Citation]:
     """Each sha256 citation of each entry's Runs cell in `text`, in the order they appear."""
-    starts = [(match.start(), match.group(1)) for match in ENTRY.finditer(text)]
+    starts = entry_starts(text)
     found = []
     for match in RUNS_CELL.finditer(text):
-        entry = next((name for start, name in reversed(starts) if start < match.start()), "")
+        entry = owner(starts, match.start())
         cell = match.group(1)
         ids = run_ids(cell)
         scratch = frozenset(SCRATCH_DIR.findall(cell))
@@ -104,7 +114,7 @@ def citations(text: str) -> list[Citation]:
     return found
 
 
-def _inside(runs: Path, path: Path) -> bool:
+def inside(runs: Path, path: Path) -> bool:
     """Whether `path`'s real location, links followed, lies under `runs`' real location."""
     return path.resolve().is_relative_to(runs.resolve())
 
@@ -139,19 +149,19 @@ def candidates(
     scratchpad = runs.parent / "scratchpad"
     if "/" in citation.name and not citation.name.startswith("scratchpad/"):
         named = runs / citation.name.removeprefix("runs/")
-        return [named] if named.is_file() and _inside(runs, named) else []
+        return [named] if named.is_file() and inside(runs, named) else []
     name = citation.name.rpartition("/")[2]
     beside = [runs.parent / folder / name for folder in citation.scratch]
     if citation.name.startswith("scratchpad/"):
         beside.append(runs.parent / citation.name)
-    held = {path for path in beside if path.is_file() and _inside(scratchpad, path)}
+    held = {path for path in beside if path.is_file() and inside(scratchpad, path)}
     folders_of = folder_index(runs) if index is None else index
     folders = {folder for run in citation.ids for folder in folders_of.get(run, ())}
     folders.update({folder / "rehearsal" for folder in folders})
     found = {
         folder / name
         for folder in folders
-        if (folder / name).is_file() and _inside(runs, folder / name)
+        if (folder / name).is_file() and inside(runs, folder / name)
     }
     return sorted(found | held)
 

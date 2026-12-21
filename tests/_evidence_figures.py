@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Final, NamedTuple
 
 from bko.evaluate.__main__ import main
-from tests._evidence import ENTRY
+from tests._evidence import entry_starts, inside, owner
 
 
 if TYPE_CHECKING:
@@ -36,11 +36,21 @@ FIGURE: Final = re.compile(r"([+-]\d+\.\d{6}) \[([+-]\d+\.\d{6}), ([+-]\d+\.\d{6
 RESULT_CELL: Final = re.compile(r"^\| Result \| (.*) \|$", re.MULTILINE)
 """An entry's Result row; the cell runs from its first column bar to its last."""
 
-type Key = tuple[str, str, str]
-"""A contrast in a reading's CSV: arm, against and measure."""
 
-type Figure = tuple[str, str, str]
-"""A figure's mean, low and high, as printed."""
+class Key(NamedTuple):
+    """A contrast in a reading's CSV."""
+
+    arm: str
+    against: str
+    measure: str
+
+
+class Figure(NamedTuple):
+    """A figure's mean, low and high, each signed with 6 decimals or `undefined`."""
+
+    mean: str
+    low: str
+    high: str
 
 
 class Reading(NamedTuple):
@@ -73,10 +83,9 @@ class Group(NamedTuple):
 
 def result_cell(text: str, entry: str) -> str | None:
     """The Result cell of `entry` in the register `text`, or None if it has none."""
-    starts = [(match.start(), match.group(1)) for match in ENTRY.finditer(text)]
+    starts = entry_starts(text)
     for match in RESULT_CELL.finditer(text):
-        owner = next((name for start, name in reversed(starts) if start < match.start()), "")
-        if owner == entry:
+        if owner(starts, match.start()) == entry:
             return match.group(1)
     return None
 
@@ -96,7 +105,7 @@ def derive(
     for arg in reading.argv:
         if arg.startswith("runs/"):
             path = (root / arg).resolve()
-            if not path.is_relative_to((root / "runs").resolve()):
+            if not inside(root / "runs", path):
                 return {}, [f"reading {reading.name}: {arg} resolves outside {root / 'runs'}"]
             folder = Path(*Path(arg).parts[:2])
             if not (root / folder).is_dir():
@@ -113,12 +122,13 @@ def derive(
     derived: dict[Key, list[Figure]] = {}
     for row in csv.DictReader(io.StringIO(out.getvalue())):
         values = [row["mean"], row["low"], row["high"]]
-        mean, low, high = (
-            "undefined" if v == "" or math.isnan(float(v)) else f"{float(v):+.6f}" for v in values
+        figure = Figure(
+            *(
+                "undefined" if v == "" or math.isnan(float(v)) else f"{float(v):+.6f}"
+                for v in values
+            )
         )
-        derived.setdefault((row["arm"], row["against"], row["measure"]), []).append(
-            (mean, low, high)
-        )
+        derived.setdefault(Key(row["arm"], row["against"], row["measure"]), []).append(figure)
     return derived, []
 
 
@@ -134,9 +144,6 @@ def check(
 ) -> tuple[list[str], int]:
     """Each way `text`'s figures in `groups` differ from what their readings derive.
 
-    A group's figures are those after its anchor and before the next anchor of any group of the
-    same entry, so a lost figure reads as a shortfall, not as the next sentence's figure.
-
     Args:
         text: The register.
         groups: The Result sentences to check.
@@ -150,56 +157,87 @@ def check(
     found: list[str] = []
     compared = 0
     readings: dict[Reading, dict[Key, list[Figure]]] = {}
-    stopped: set[Reading] = set()
     for group in groups:
-        where = f"{group.entry} {group.anchor!r}"
-        if not group.rows:
-            found.append(f"{where}: the group lists no figure")
-            continue
-        cell = result_cell(text, group.entry)
-        if cell is None:
-            found.append(f"{group.entry}: no Result cell")
-            continue
-        if (count := cell.count(group.anchor)) != 1:
-            found.append(f"{where}: the anchor occurs {count} times in the Result cell, not once")
-            continue
-        start = cell.index(group.anchor) + len(group.anchor)
-        end = min(
-            (
-                at
-                for other in groups
-                if other.entry == group.entry and (at := cell.find(other.anchor, start)) != -1
-            ),
-            default=len(cell),
-        )
-        printed = list(FIGURE.finditer(cell, start, end))
-        if len(printed) < len(group.rows):
-            found.append(
-                f"{where}: {len(printed)} figure(s) after the anchor, {len(group.rows)} rows listed"
-            )
-            continue
+        printed = _printed(text, group, groups, found)
         for match, (reading, arm, against, measure) in zip(printed, group.rows, strict=False):
-            if reading in stopped:
-                continue
             if reading not in readings:
-                readings[reading], reasons = derive(reading, root, context)
-                if not reasons and not readings[reading]:
-                    reasons = [f"reading {reading.name}: {reading.argv[0]} derives no rows"]
-                if reasons:
-                    found.extend(reasons)
-                    stopped.add(reading)
-                    continue
-            derived = readings[reading].get((arm, against, measure), [])
-            if len(derived) != 1:
-                found.append(
-                    f"{where}: {reading.name} has {len(derived)} rows {arm}:{against} {measure}"
-                )
+                readings[reading] = _derived(reading, root, context, found)
+            if not readings[reading]:
+                continue
+            key = Key(arm, against, measure)
+            rows = readings[reading].get(key, [])
+            if len(rows) != 1:
+                found.append(f"{_where(group)}: {reading.name} has {len(rows)} rows {_named(key)}")
                 continue
             compared += 1
-            text_figure = match.groups()
-            if text_figure != derived[0]:
-                found.append(
-                    f"{where}: {arm}:{against} {measure} reads {' '.join(text_figure)}, "
-                    f"{reading.name} derives {' '.join(derived[0])}"
-                )
+            if problem := _compare(group, reading, key, Figure(*match.groups()), rows[0]):
+                found.append(problem)
     return found, compared
+
+
+def _printed(
+    text: str, group: Group, groups: Sequence[Group], found: list[str]
+) -> list[re.Match[str]]:
+    """The figures `group` checks, or none with the reason added to `found`.
+
+    A group's figures are those after its anchor and before the next anchor of any group of the
+    same entry, so between listed anchors a lost figure reads as a shortfall.
+    """
+    where = _where(group)
+    if not group.rows:
+        found.append(f"{where}: the group lists no figure")
+        return []
+    cell = result_cell(text, group.entry)
+    if cell is None:
+        found.append(f"{group.entry}: no Result cell")
+        return []
+    if (count := cell.count(group.anchor)) != 1:
+        found.append(f"{where}: the anchor occurs {count} times in the Result cell, not once")
+        return []
+    start = cell.index(group.anchor) + len(group.anchor)
+    end = min(
+        (
+            at
+            for other in groups
+            if other.entry == group.entry and (at := cell.find(other.anchor, start)) != -1
+        ),
+        default=len(cell),
+    )
+    printed = list(FIGURE.finditer(cell, start, end))
+    if len(printed) < len(group.rows):
+        found.append(
+            f"{where}: {len(printed)} figure(s) after the anchor, {len(group.rows)} rows listed"
+        )
+        return []
+    return printed
+
+
+def _derived(
+    reading: Reading, root: Path, context: Context | None, found: list[str]
+) -> dict[Key, list[Figure]]:
+    """`reading`'s contrasts, or none with the reason added to `found` once."""
+    derived, reasons = derive(reading, root, context)
+    if not reasons and not derived:
+        reasons = [f"reading {reading.name}: {reading.argv[0]} derives no rows"]
+    found.extend(reasons)
+    return {} if reasons else derived
+
+
+def _where(group: Group) -> str:
+    """A group's name in a problem."""
+    return f"{group.entry} {group.anchor!r}"
+
+
+def _named(key: Key) -> str:
+    """A contrast's name in a problem."""
+    return f"{key.arm}:{key.against} {key.measure}"
+
+
+def _compare(group: Group, reading: Reading, key: Key, printed: Figure, derived: Figure) -> str:
+    """The problem with one printed figure, or "" when it equals its derivation."""
+    if printed == derived:
+        return ""
+    return (
+        f"{_where(group)}: {_named(key)} reads {' '.join(printed)}, "
+        f"{reading.name} derives {' '.join(derived)}"
+    )
