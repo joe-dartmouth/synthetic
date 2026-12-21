@@ -10,6 +10,7 @@ import dataclasses
 import io
 import logging
 import re
+import statistics
 from fractions import Fraction
 from pathlib import Path
 
@@ -87,8 +88,21 @@ def save(tmp_path: Path, name: str, out: str, caplog) -> Path:
 
 
 def counts_line(caplog) -> str:
-    [line] = [m for m in caplog.messages if m.startswith("paired across ")]
+    [line] = [m for m in caplog.messages if m.startswith("paired across copies_excluded=")]
     return line
+
+
+def bko_mean(holdouts: tuple[int, ...]) -> float:
+    """The mean of `bko` less `bko`, the run's file less the other's, over `holdouts`."""
+    return statistics.fmean(OURS["bko"][h] - THEIRS["bko"][h] for h in holdouts)
+
+
+def fingerprints(values: tuple[float, ...]) -> tuple[Score, ...]:
+    """Each holdout's flagged-cells fingerprint, holdout 0, 1, ..."""
+    return tuple(
+        Score(h, HELD_OUT_ARM, Source.HELD_OUT, Measure.FLAGGED_FINGERPRINT, Scope.ALL, value)
+        for h, value in enumerate(values)
+    )
 
 
 def test_one_file_read_across_itself_writes_the_in_file_reading(tmp_path, caplog):
@@ -104,8 +118,8 @@ def test_one_file_read_across_itself_writes_the_in_file_reading(tmp_path, caplog
 
 def test_a_pair_reads_its_arm_from_each_file_over_the_paired_holdouts(tmp_path, caplog):
     mismatched = Score(3, HELD_OUT_ARM, Source.HELD_OUT, Measure.DCR_P5, Scope.ALL, 0.1)
-    ours = scores_file(tmp_path, "ours.csv", OURS)
-    theirs = scores_file(tmp_path, "theirs.csv", THEIRS, (mismatched,))
+    ours = scores_file(tmp_path, "ours.csv", OURS, fingerprints((7, 7, 7, 7)))
+    theirs = scores_file(tmp_path, "theirs.csv", THEIRS, (mismatched, *fingerprints((7, 7, 7, 9))))
     code, out = run(across(ours, theirs), caplog)
     assert code == 0
     contrast = [a - b for a, b in zip(OURS["bko"][:3], THEIRS["bko"][:3], strict=True)]
@@ -121,6 +135,8 @@ def test_a_pair_reads_its_arm_from_each_file_over_the_paired_holdouts(tmp_path, 
     assert " shared=4 paired=3 excluded=1 copied=0 mismatched=1 " in line
     assert f"path={theirs} " in line
     assert " run=b " in line
+    flagged = [m for m in caplog.messages if m.startswith("paired across flagged ")]
+    assert flagged == ["paired across flagged holdout=3 ours=7 theirs=9"]
 
 
 def test_a_copied_holdout_is_left_out_and_counted(tmp_path, caplog):
@@ -129,7 +145,22 @@ def test_a_copied_holdout_is_left_out_and_counted(tmp_path, caplog):
     theirs = scores_file(tmp_path, "theirs.csv", THEIRS)
     code, out = run(across(ours, theirs), caplog)
     assert code == 0
-    assert frame(out)["holdouts"].tolist() == [3]
+    [row] = frame(out).to_dict("records")
+    assert (row["holdouts"], row["undefined"]) == (3, 0)
+    assert row["mean"] == pytest.approx(bko_mean((1, 2, 3)))
+    assert " paired=3 excluded=1 copied=1 mismatched=0 " in counts_line(caplog)
+
+
+def test_a_run_that_drops_copies_excludes_a_copied_holdout_both_files_kept(tmp_path, caplog):
+    assert FOUR.decontaminate
+    kept = Score(0, HELD_OUT_ARM, Source.HELD_OUT, Measure.COPIES_KEPT, Scope.ALL, 1.0)
+    copy = Score(0, "bko", Source.ADDED, Measure.TEST_COPIES, Scope.ALL, 1.0)
+    ours = scores_file(tmp_path, "ours.csv", OURS, (kept, copy))
+    theirs = scores_file(tmp_path, "theirs.csv", THEIRS, (kept,))
+    code, out = run(across(ours, theirs), caplog)
+    assert code == 0
+    [row] = frame(out).to_dict("records")
+    assert row["mean"] == pytest.approx(bko_mean((1, 2, 3)))
     assert " paired=3 excluded=1 copied=1 mismatched=0 " in counts_line(caplog)
 
 
@@ -146,7 +177,10 @@ def test_a_run_that_keeps_copies_pairs_a_copied_holdout_both_files_kept(tmp_path
     context = Context(experiment=keeps, runs={"b": NamedRun(keeps)})
     with caplog.at_level(logging.INFO):
         assert main(across(ours, theirs), context=context, out=out) == 0
-    assert frame(out.getvalue())["holdouts"].tolist() == [4]
+    [row] = frame(out.getvalue()).to_dict("records")
+    assert (row["holdouts"], row["undefined"]) == (4, 0)
+    assert row["mean"] == pytest.approx(bko_mean((0, 1, 2, 3)))
+    assert " paired=4 excluded=0 copied=0 mismatched=0 " in counts_line(caplog)
 
 
 def test_a_blank_value_on_a_paired_holdout_is_counted_undefined(tmp_path, caplog):
