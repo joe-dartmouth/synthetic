@@ -35,10 +35,11 @@ from bko.evaluate.experiment import DIRECT_ARM, Experiment, flagged
 from bko.evaluate.named_runs import wholes_of
 from bko.evaluate.prepare import held_out_ratio
 from bko.evaluate.provenance import experiment_line
+from bko.evaluate.rows import folder_scores
 from bko.evaluate.run import _removed_shares
 from bko.evaluate.run_folder import Folder, check_folders
 from bko.evaluate.run_scores import _arm_scores
-from bko.evaluate.scores import HELD_OUT_ARM, Measure, Scope, Score, Source, decoded, parse, render
+from bko.evaluate.scores import HELD_OUT_ARM, Measure, Scope, Score, Source, render
 from bko.evaluate.widening_fill import Family, Marked, masks
 
 
@@ -49,9 +50,6 @@ SIDES: Final = ("run", "against")
 
 FORMS: Final = ("full", "unwidened", "placebo")
 """Each family's forms of its fill, as each output arm names them after its side."""
-
-SCORES_CSV: Final = "scores.csv"
-"""The folder's scores, which the `full` form must reproduce."""
 
 _OWN: Final = frozenset(
     {"arms", "candidate", "comparators", "replica_arms", "spend_ceiling", "criteria"}
@@ -237,19 +235,14 @@ def _stored(folder: Folder) -> list[Score]:
     """The folder's `bko-direct` added and augmented scores, its `scores.csv` checked.
 
     Raises:
-        IdentityError: If the file's sha256 is not the folder's `scores` line's.
+        IdentityError: As `bko.evaluate.rows.folder_scores`: no `scores` line, or a file whose
+            sha256 is not its.
         OSError: If it cannot be read.
         ScoresFormatError: As `parse`.
     """
-    raw = (folder.path / SCORES_CSV).read_bytes()
-    sha = hashlib.sha256(raw).hexdigest()
-    if sha != folder.scores_sha256:
-        msg = f"{folder.path / SCORES_CSV} hashes to {sha}, not its scores line's"
-        msg += f" {folder.scores_sha256}"
-        raise IdentityError(msg)
     return [
         s
-        for s in parse(decoded(raw))
+        for s in folder_scores(folder)
         if s.arm == DIRECT_ARM and s.source in {Source.ADDED, Source.AUGMENTED}
     ]
 

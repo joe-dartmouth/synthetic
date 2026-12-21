@@ -551,6 +551,10 @@ def _split_moved(text: str) -> str:
     return re.sub(r"(split seed=0 train=)(\d+)", lambda m: f"{m[1]}{int(m[2]) + 1}", text)
 
 
+def _no_scores_line(text: str) -> str:
+    return re.sub(r"^.* scores rows=\d+ sha256=\w+.*\n", "", text, flags=re.MULTILINE)
+
+
 def _arm_sha(text: str) -> str:
     pattern = rf"(arm holdout=0 arm={DIRECT_ARM} attempt=\d+ seed=\d+ added=\d+ sha256=)\w+"
     return re.sub(pattern, lambda m: m[1] + "0" * 64, text)
@@ -562,9 +566,20 @@ def _arm_sha(text: str) -> str:
         ("theirs", ("scores.log", _split_moved), "split lines of"),
         ("both", ("scores.log", _split_moved), "split is not"),
         ("theirs", ("scores.log", _arm_sha), "rebuilt hashes to"),
-        ("ours", ("scores.csv", lambda text: text + "0,none,held-out,rows,all,1.0\n"), "hashes to"),
+        (
+            "ours",
+            ("scores.csv", lambda text: text + "0,none,held-out,rows,all,1.0\n"),
+            "is not its scores line's",
+        ),
+        ("ours", ("scores.log", _no_scores_line), "holds no scores line"),
     ],
-    ids=["families-split-differ", "split-not-the-folders", "rebuilt-sha", "scores-csv-sha"],
+    ids=[
+        "families-split-differ",
+        "split-not-the-folders",
+        "rebuilt-sha",
+        "scores-csv-sha",
+        "no-scores-line",
+    ],
 )
 def test_a_folder_that_fails_a_check_exits_3_and_writes_nothing(
     world, tmp_path, caplog, which, edit, message
