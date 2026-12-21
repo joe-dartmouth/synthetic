@@ -2,7 +2,7 @@
 status: accepted
 topic: tooling
 created: 2026-12-14
-updated: 2026-12-15
+updated: 2026-12-21
 ---
 # Comparator arms outside the lock: one fit per child process, draws on demand, quota in the lock
 
@@ -21,7 +21,7 @@ thin cell is reached by rejection over draws (ADR
 [`research/diffusion-baseline`](../research/diffusion-baseline.md), Context), and its rows must
 meet the quota, the stratum check and the shortfall rule every in-lock generator meets through
 `bko.baselines.synthesizers.fill`. Fits run for hours to days, some on a GPU, and the GPU fits
-run on a second machine, Linux on aarch64 with an NVIDIA GB10.
+run on the second and third machines, each Linux on aarch64 with an NVIDIA GB10.
 
 ## Decision Drivers
 
@@ -74,8 +74,10 @@ in-lock runner, `bko.baselines.bench`, through one contract:
 - **Failure.** A timeout (`bko.core.child.ChildTimeoutError`, raised once the child's whole
   process group is killed), a crash, a malformed or missing event, or a drawn file whose sha256
   differs from its event's is a `ToolError`. It is never retried, and it stops the run. Each tool
-  has its own fit and draw timeouts in its `BenchSpec`; every tool's fit timeout is 604800 s, one
-  7-day ceiling per fit.
+  has its own fit and draw timeouts in its `BenchSpec`; its fit timeout is its ceiling, set from
+  its quiet-machine pilot, and a fit past it or a draw past its timeout is recorded did-not-finish
+  under ADR [`research/tree-ensemble-comparators`](../research/tree-ensemble-comparators.md),
+  Decision 7, which each tool's research ADR applies with its values.
 - **Device.** The device is fixed per arm in its `BenchSpec`, `cpu` or `cuda`; no flag sets it. A
   `cuda` arm first runs `fit.py --probe` and raises `ToolError` when CUDA is absent. A fit on
   torch seeds torch, NumPy and `random`, sets deterministic algorithms with cuDNN's benchmark
@@ -146,8 +148,8 @@ keeps the `.venv` of a run already in progress valid. A failure is not retried b
 a multi-day fit costs days and a second fit of the same seed is not a different attempt. The
 private event stream exists because upstream training code prints to stdout; a printed line in
 the protocol would be read as an event. `rows` and `shared` cannot refit a CUDA arm to the same
-bytes on another device, and a refit of a 7-day fit is not a re-read, so each reads the kept fill
-or refuses.
+bytes on another device, and a refit of a fit that takes up to days is not a re-read, so each
+reads the kept fill or refuses.
 
 TF32 sits in the shared `deterministic` so every torch tool runs float32 matrix products on the
 tensor cores under one rule; with deterministic algorithms on it is as fixed per seed as float32,
@@ -182,6 +184,7 @@ it.
 | A device flag on `score` | A flag that changes a value makes two runs of one name differ; the device is part of the arm (`BenchSpec`) | 2026-12-14 |
 | Joining the lock, ARF and ForestDiffusion included | `arfpy` 0.1.1 calls `np.in1d`, absent from the locked NumPy; ForestDiffusion seeds the global generator and adds three boosting libraries; a lock change during a running sweep invalidates its `.venv` | 2026-12-14 |
 | A fixed oversample per fill | Rows drawn blind of the shortfall either waste a draw or fall short; drawing on demand asks for what is missing | 2026-12-14 |
+| One shared 7-day fit ceiling, 604,800 s | A stalled fit holds its machine for a week before the run stops; each tool's ceiling comes from its quiet-machine pilot (ADR `research/tree-ensemble-comparators`, Rationale) | 2026-12-21 |
 | Retrying a failed fit | A multi-day fit retried costs days, and the same seed gives no new attempt | 2026-12-14 |
 
 ## Enforcement

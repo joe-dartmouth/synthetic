@@ -1,15 +1,16 @@
-"""The comparators' runs: each tool beside `bko-direct` on E12's and E13's frames."""
+"""The comparators' runs: each tool beside `bko-direct` and `bko-direct-2` on E23's frames."""
 
 from __future__ import annotations
 
 import hashlib
+from dataclasses import fields
 
 import pytest
 
 from bko.baselines.request import Method
 from bko.evaluate.classifier import Model
 from bko.evaluate.data import Dataset
-from bko.evaluate.experiment import DIRECT_ARM
+from bko.evaluate.experiment import DIRECT_2_ARM, DIRECT_ARM
 from bko.evaluate.named_runs import RUNS, wholes_of
 from bko.evaluate.panel import EXTRA
 from bko.evaluate.reference import REFERENCE
@@ -19,9 +20,10 @@ from bko.evaluate.runs_comparators import (
     classifier_runs,
     comparator_runs,
 )
+from bko.gaps.quota import QuotaRule
 
 
-BASES = [("thin", "e12-thin"), ("empty", "e12-empty"), ("synthea", "e13-controls")]
+BASES = [("thin", "e23-thin"), ("empty", "e23-empty"), ("synthea", "e23-synthea")]
 
 TIERS = [
     ("b6", str(Method.ARF), 100, "abcdefghij", BASES),
@@ -55,12 +57,12 @@ the comparators' runs, in `RUNS`' order."""
 
 
 @pytest.mark.parametrize(("entry", "tool", "holdouts", "letters", "family", "base"), GENERATOR_RUNS)
-def test_every_comparator_run_scores_none_real_bko_direct_and_one_tool_at_one_attempt(
+def test_every_comparator_run_scores_e23s_arms_and_one_tool_at_one_attempt(
     entry, tool, holdouts, letters, family, base
 ):
     name = f"{entry}-{tool}-{family}"
     experiment = RUNS[name].experiment
-    assert experiment.arms == ("none", "real", "bko-direct", tool)
+    assert experiment.arms == ("none", "real", "bko-direct", "bko-direct-2", tool)
     assert experiment.comparators == (tool, "none")
     _check_family(name, base, holdouts, letters, family)
 
@@ -68,12 +70,12 @@ def test_every_comparator_run_scores_none_real_bko_direct_and_one_tool_at_one_at
 @pytest.mark.parametrize(
     ("entry", "model", "holdouts", "letters", "family", "base"), CLASSIFIER_RUNS
 )
-def test_every_classifier_run_scores_none_real_and_bko_direct_at_one_attempt(
+def test_every_classifier_run_scores_e23s_arms_at_one_attempt(
     entry, model, holdouts, letters, family, base
 ):
     name = f"{entry}-{model}-{family}"
     experiment = RUNS[name].experiment
-    assert experiment.arms == ("none", "real", "bko-direct")
+    assert experiment.arms == ("none", "real", "bko-direct", "bko-direct-2")
     assert experiment.comparators == ("none",)
     assert EXTRA[name] == (model,)
     _check_family(name, base, holdouts, letters, family)
@@ -83,7 +85,8 @@ def _check_family(name: str, base: str, holdouts: int, letters: str, family: str
     """`name` keeps `base`'s frame and settings at one attempt; its slices cover its holdouts."""
     run, whole = RUNS[name], RUNS[base]
     experiment = run.experiment
-    assert experiment.candidate == "bko-direct"
+    assert experiment.candidate == DIRECT_2_ARM
+    assert experiment.quota_rule is QuotaRule.EXPECTED
     assert experiment.replica_arms == ()
     assert experiment.attempts == 1
     assert experiment.holdout_seeds == tuple(range(holdouts))
@@ -98,6 +101,31 @@ def _check_family(name: str, base: str, holdouts: int, letters: str, family: str
     assert seeds == list(range(holdouts))
     for key in slices:
         assert wholes_of(key) == {name}
+
+
+ALL_RUNS = [
+    *((f"{entry}-{tool}-{family}", tool, base) for entry, tool, *_, family, base in GENERATOR_RUNS),
+    *(
+        (f"{entry}-{model}-{family}", None, base)
+        for entry, model, *_, family, base in CLASSIFIER_RUNS
+    ),
+]
+"""Each comparator family with its tool arm, none for a classifier's, and its E23 run."""
+
+VARIED = {"arms", "comparators", "holdout_seeds", "attempts"}
+"""The experiment fields a comparator family sets apart from its E23 run."""
+
+
+@pytest.mark.parametrize(("name", "tool", "base"), ALL_RUNS)
+def test_every_family_shares_its_e23_runs_arms_but_for_tool_holdouts_and_attempts(name, tool, base):
+    experiment, e23 = RUNS[name].experiment, RUNS[base].experiment
+    for field in fields(experiment):
+        if field.name not in VARIED:
+            assert getattr(experiment, field.name) == getattr(e23, field.name), field.name
+    assert tuple(arm for arm in experiment.arms if arm != tool) == e23.arms
+    assert experiment.comparators == ((tool,) if tool else ()) + ("none",)
+    assert RUNS[name].settings == RUNS[base].settings
+    assert RUNS[name].dataset is RUNS[base].dataset
 
 
 def test_comparator_runs_cut_each_frame_into_its_slices():

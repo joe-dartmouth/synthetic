@@ -2,7 +2,7 @@
 status: accepted
 topic: research
 created: 2026-12-14
-updated: 2026-12-16
+updated: 2026-12-21
 ---
 # GReaT and REaLTabFormer are comparator arms outside the lock, each asked for a stratum through its own conditioning
 
@@ -46,8 +46,8 @@ of its methods were read at their sources on 2026-12-14:
 
 Neither joins the lock (ADR
 [`tooling/out-of-lock-comparator-arms`](../tooling/out-of-lock-comparator-arms.md), Ruled Out).
-Each runs on CUDA, which this project's Mac lacks; the second machine, Linux on aarch64 with an
-NVIDIA GB10, runs them.
+Each runs on CUDA, which this project's Mac lacks; the second and third machines, each Linux on
+aarch64 with an NVIDIA GB10, run them.
 
 **Pilot measurements.** The tier rule of ADR
 [`research/tree-ensemble-comparators`](tree-ensemble-comparators.md), Decision 7, reads each
@@ -74,8 +74,8 @@ started:
 | `realtabformer` | `e12-thin` | 2.00, 2.02, 2.03; 22,409 MiB, 96 % | over 2 h | 7202.6 | capped after 10 epochs and the critic round at epoch 5, in the critic's draw at epoch 10 | none reported | 10 holdouts, 2 slices (Decision 6) |
 
 GReaT's tool log's last training line reads step 1350 of 143,990 at 1:59:35; at that rate, about
-5.3 s a step, its 85 epochs would take about 765,000 s, past the 604,800 s fit ceiling, so a
-whole fit at this load is expected to stop there and be recorded did-not-finish (Decision 6).
+5.3 s a step, its 85 epochs would take about 765,000 s at this load; the quiet-machine rate sets
+its ceiling (Decision 6).
 REaLTabFormer's critic round at epoch 5 read a validation sensitivity of 0.0036 against its
 threshold of 0.0021. Each capped fit's runner stopped it with a tool error (exit 3). Neither
 tool's `e13-controls` pilot ran, since its E6 thin fit did not finish. Each tool's tier holds on
@@ -113,6 +113,25 @@ package's default there, so bf16 is not a separate setting for it. Neither tier 
 6's rule reads the pilot, a capped pilot is in the 10-holdout tier, and GReaT's 23.6 h a fit is
 still past `100*s <= 48 h`.
 
+**Quiet-machine measurements.** Each tool's fit ceiling reads the pilots of 2026-12-21 on the
+second machine, under the conditions ADR
+[`research/tree-ensemble-comparators`](tree-ensemble-comparators.md), Context, gives them, each
+fit run as the runner runs it on holdout 0's training split:
+
+| Tool | Frame | Measured | Projected fit | Draw |
+|---|---|---|---|---|
+| `great` | `e12-empty` | 0.602 s a step, GPU 92 % busy | 86,630 s, 24.1 h, at 143,905 steps | not measured; about 160 s by Decision 1's rate |
+| `great` | `e12-thin` | no pilot; `e12-empty`'s rate on the same frame | 86,680 s, 24.1 h, at 143,990 steps | not measured; about 160 s by Decision 1's rate |
+| `great` | `e13-controls` | one whole fit, 2,040 steps at 0.219 s a step | 508.1 s | 14.1 s, 15 kept of 15 |
+| `realtabformer` | `e12-empty` | one whole fit, stopped by its critic after epoch 25: 127.1 s an epoch, a critic round about 101 s, its threshold bootstrap 212 s | 3,861.9 s, 1.07 h; 147,500 s, 41.0 h, at 1000 epochs if a seed's critic never stops it | 4.7 s, 1,269 kept of 1,270 |
+| `realtabformer` | `e12-thin` | no pilot | from 1.07 h, if its critic stops it as on `e12-empty`, to 41.0 h at 1000 epochs | not measured |
+| `realtabformer` | `e13-controls` | one whole fit, stopped by its critic | 118.7 s | 2.3 s, 15 kept of 15 |
+
+On one GPU beside CuTS, GReaT's step ran 1.42 times its rate alone and REaLTabFormer's 1.73
+times. Beside one ForestDiffusion fit on the same machine's CPU, REaLTabFormer's training step ran
+1.73 times its rate alone and its threshold bootstrap 1.22 times. No load ratio was read for
+GReaT.
+
 ## Decision Drivers
 
 * **Must run each published method as its authors configured it**, with no tuning of ours and no
@@ -146,8 +165,9 @@ the retained rows of its cell removal alone:
    the spec's other settings (bf16, TF32, `torch.compile`) on `e12-thin` holdout 0 filled its
    quota of 1,250 in `6-7/male/1` in two draws, 1,252 rows asked in 159.6 s, 0.1274 s an asked
    row, 2 dropped, so 14,400 s holds about 113,000 rows. One draw asks for a stratum's remaining
-   quota, and the largest of B5's runs on holdouts 0 to 9 is 1,269 rows (`e12-empty`,
-   `6-7/male/1`; `e12-thin` 1,250, `e13-controls` 15), under 1.2 % of that.
+   quota, and at `expected-size` the largest of B5's runs on holdouts 0 to 9 is 1,242 rows (the
+   empty Diabetes frame's `6-7/male/1`; the thinned frame 1,223, Synthea 174, each the same on
+   every holdout by E23's `quota-rule` lines), under 1.1 % of that.
 2. **REaLTabFormer** as `realtabformer==0.2.4`, trained from scratch, so it loads no weights, at
    its defaults written into the spec: `epochs` 1000, `batch_size` 8, `n_critic` 5 and
    `n_critic_stop` 2, with `train_size=1`, so the critic draws from the model and compares it with
@@ -186,12 +206,18 @@ the retained rows of its cell removal alone:
 6. **No tuning, and the tier rule.** Each tool runs at the configuration above, with no search and
    no test split read. Holdouts follow the tier rule of ADR
    [`research/tree-ensemble-comparators`](tree-ensemble-comparators.md), Decision 7, from each
-   tool's pilot, with its 604800 s fit ceiling and `attempts=1`; a fit past the ceiling is
-   recorded did-not-finish at the authors' settings on that frame. By the pilots, both take
+   tool's pilot, with `attempts=1` and its own fit ceiling under that Decision's rule: `great`
+   176400 s, from its 24.1 h fit, and `realtabformer` 295200 s, from its 41.0 h fit at 1000
+   epochs, the longest its critic allows (Quiet-machine measurements). A fit past its ceiling,
+   or a draw past its timeout, is recorded did-not-finish at the authors' settings on that frame
+   under the same rule. By the pilots, both take
    holdouts 0 to 9, as `bko.evaluate.runs_comparators.COMPARATOR_RUNS` registers them:
    `b5-great-thin`, `b5-great-empty` and `b5-great-synthea`, and `b5-realtabformer-thin`,
    `b5-realtabformer-empty` and `b5-realtabformer-synthea`, with `bko-direct` as their privacy
-   reference arm. Each is cut into 2 slices rather than the rule's 5: `<run>a`, holdouts 0 to 4,
+   reference arm, each with the arms, candidate `bko-direct-2` and quota rule `expected-size` of
+   ADR [`research/tree-ensemble-comparators`](tree-ensemble-comparators.md), Decision 6, for the
+   reasons its Rationale gives. `b5-great-thin` runs on the second machine, after CuTS; the
+   other four B5 families run on the third. Each is cut into 2 slices rather than the rule's 5: `<run>a`, holdouts 0 to 4,
    and `<run>b`, holdouts 5 to 9. Slice `a` of `empty` and `synthea` is read first, as an
    interim reading with no verdict, and `thin` and every slice `b` follow; `merge` joins a run's
    two slices into its whole run, whose readings replace the interim ones. Both slices of a run
@@ -224,8 +250,8 @@ training a fit runs; the three REaLTabFormer defects stop its published defaults
 all here, and each fix makes the package do what its own documentation says. GReaT's bf16
 autocast, TF32 and compilation change precision and kernels, not the method: the base model, its
 text, epochs, batch size and learning rate stay the paper's, and the weights stay float32. In
-float32 a fit takes 93.1 h on an idle GB10, so 10 holdouts on each of three frames would hold the
-second machine's one GPU for about 116 days; compiled under bf16 and TF32, about 30 days.
+float32 a fit takes 93.1 h on an idle GB10, so 10 holdouts on each of three frames would hold
+one GPU for about 116 days; compiled under bf16 and TF32, about 30 days.
 Compilation is kept only because one seed still gives one set of bytes under it: `make great-test`'s
 `test_the_same_seed_gives_equal_rows_on_this_device` compares two fits, each compiling cold in
 its own work directory, and asserts that torch compiled at least one graph, which each fit's
@@ -250,9 +276,11 @@ runs' readings replace them, so reading `a` first stops nothing early.
 
 ## Consequences
 
-**Gained**: the fine-tuned language-model family beside `bko-direct` on E6 and E3, GReaT at the
+**Gained**: the fine-tuned language-model family beside `bko-direct` and `bko-direct-2` on E6 and
+E3, GReaT at the
 paper's scale, with each fit's training time beside the paper's figure and each draw's dropped
-count in the log. **Accepted**: every run of these tools needs the second machine. GReaT's draw
+count in the log. **Accepted**: every run of these tools needs a CUDA machine, the second or the
+third. GReaT's draw
 time still grows with its rows, a batch of one prompt's rows at a time; a fill that reaches its
 row limit first is a shortfall, recorded. REaLTabFormer's environment carries an older
 transformers than GReaT's. The prefix values of a band are drawn from its training marginal, not
@@ -264,6 +292,7 @@ from the joint with the stratum's other fields.
 |------|---------------|------|
 | These tools in the lock | ADR `tooling/out-of-lock-comparator-arms`, Ruled Out | 2026-12-14 |
 | Each B5 run in the tier rule's 5 slices of two holdouts | Thirty fits a tool on one GPU outlast the comparators' first reading, and 5 slices give no subset of whole slices that covers holdouts 0 to 4 | 2026-12-16 |
+| One shared 7-day fit ceiling, 604,800 s, for every tool | ADR `research/tree-ensemble-comparators`, Ruled Out | 2026-12-21 |
 | GReaT in float32, as the paper trained it | 93.1 h a fit on an idle GB10 against 23.6 h compiled under bf16 and TF32, for a precision change that leaves the method the paper's | 2026-12-15 |
 | GReaT under TF32 and bf16 without `torch.compile` | 59.6 h a fit, against 23.6 h compiled, and one seed gives one set of bytes under compilation (Rationale) | 2026-12-15 |
 | DistilGPT-2 as GReaT's base model, or fewer epochs | Distill-GReaT is the paper's smaller variant, not GReaT; a cut for cost compares against an unreported method | 2026-12-14 |

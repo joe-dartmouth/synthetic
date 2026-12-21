@@ -54,7 +54,7 @@ EXTRA: Final[Mapping[str, tuple[Model, ...]]] = MappingProxyType(
 )
 """The models outside the lock (`BENCH_MODELS`) each whole run's family adds to the panel: TabPFN
 for its own runs and their slices (`runs_comparators.CLASSIFIER_FAMILIES`), which run on the
-second machine (ADR `research/modern-comparators`)."""
+third machine (ADR `research/modern-comparators`)."""
 
 ADMITTED: Final = frozenset(
     {

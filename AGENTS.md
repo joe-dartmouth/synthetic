@@ -317,8 +317,9 @@ synthetic/
   tests both with a fake child and never imports a tool (ADR
   `tooling/out-of-lock-comparator-arms`).
 - **TabSyn, CuTS, GReaT, REaLTabFormer and TabPFN run on CUDA only.** This project's Mac has
-  none, so their runs and `make <tool>-test` run on the second machine, Linux on aarch64 with an
-  NVIDIA GB10 (ADRs `research/modern-comparators` and `research/language-model-comparators`).
+  none, so their runs and `make <tool>-test` run on the second and third machines, each Linux on
+  aarch64 with an NVIDIA GB10 (ADRs `research/modern-comparators` and
+  `research/language-model-comparators`).
   TabPFN's pinned checkpoint is licensed for non-commercial use, personal to each user who
   accepts it, so it stays out of the default panel and the app (ADR `research/modern-comparators`).
 - **`make setup` installs every declared extra: `dev`, `data`, `synth`, `eval`, `ontology`, `llm`,

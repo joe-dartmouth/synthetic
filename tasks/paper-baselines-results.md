@@ -29,11 +29,16 @@ comparators only after their development results are read.
   `b5-great-synthea`, `b5-realtabformer-empty` and `b5-realtabformer-synthea` (ADR
   [`research/language-model-comparators`](../docs/adr/research/language-model-comparators.md),
   Decision 6), at one tag, each whole run on one machine its arm's device names, since `merge`
-  refuses slices whose `versions` lines differ: a `cpu` arm on one of this project's Macs or a
-  second machine, a `cuda` arm on a Linux machine on aarch64 with an NVIDIA GB10. Different runs
-  may run on different machines. Each run is `score` with `--fills`, and
+  refuses slices whose `versions` lines differ: a `cpu` arm on one of this project's Macs or the
+  second machine, a `cuda` arm on the second or third machine, each Linux on aarch64 with an
+  NVIDIA GB10. Different runs may run on different machines; each family's Configuration in
+  `docs/EVIDENCE.md` names its machine. Each run holds the arms `none`, `real`, `bko-direct`,
+  `bko-direct-2` and its tool, `bko-direct-2` the candidate and the quota rule `expected-size`
+  run-wide (ADR
+  [`research/tree-ensemble-comparators`](../docs/adr/research/tree-ensemble-comparators.md),
+  Decision 6). Each run is `score` with `--fills`, and
   `--fits` when it has a bench arm, then `rows`, `panel`, `privacy` and `truth` over its `rows`
-  store; a `b4-tabpfn-*` run's `panel` takes `--fits` and runs on the second machine (ADR
+  store; a `b4-tabpfn-*` run's `panel` takes `--fits` and runs on the third machine (ADR
   [`research/modern-comparators`](../docs/adr/research/modern-comparators.md), Decision 5).
 - The Runs, Result and Read against fields of B4 and B6, and B5's Runs, in
   [B4](../docs/EVIDENCE.md#b4-modern-synthesis-and-prediction-comparators-on-the-diabetes-130-and-synthea-removals),
@@ -44,8 +49,9 @@ comparators only after their development results are read.
   `fits.jsonl` line beside the training-time figure its paper reports. B5 stays `running`, so
   its Result stays empty: each of its four slice-`a` runs takes a Runs row holding the slice's own
   readings, interim and with no verdict.
-- A fit past the 7-day ceiling, recorded did-not-finish at the authors' settings on that frame,
-  with the progress its log shows (ADR
+- A fit past its tool's ceiling, or a draw past its timeout, which ends that tool's work on that
+  frame, recorded did-not-finish at the authors' settings with the progress its log shows and
+  the pilot's projection (ADR
   [`research/tree-ensemble-comparators`](../docs/adr/research/tree-ensemble-comparators.md),
   Decision 7, and its siblings).
 
@@ -61,5 +67,6 @@ comparators only after their development results are read.
 
 - B4 and B6 are `complete`, each contrast with its own n and interval, and B5 is `running` with
   a Runs row for each of its four slice-`a` runs.
-- Every fit has its `fits.jsonl` line, and every run folder its `rows` store.
+- Every fit has its `fits.jsonl` line, and every run folder its `rows` store, but a run recorded
+  did-not-finish, which has none and whose entry says so.
 - `make check` passes.

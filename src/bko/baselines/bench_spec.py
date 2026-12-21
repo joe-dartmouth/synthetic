@@ -29,7 +29,8 @@ class BenchSpec:
     Attributes:
         tool: The directory under `bench/`, and the arm's name.
         device: `cpu` or `cuda`; fixed per arm, never by a flag.
-        fit_timeout: The longest the fit may run before `ready`, in seconds.
+        fit_timeout: The longest the fit may run before `ready`, in seconds: the tool's ceiling,
+            set from its quiet-machine pilot (its ADR, Decision).
         draw_timeout: The longest one draw may run, in seconds.
         batch: Rows asked per unconditioned draw.
         limit: Rows asked per fill before a quota still short is a shortfall; at most
@@ -72,12 +73,12 @@ class BenchSpec:
 BENCH: Final[Mapping[Method, BenchSpec]] = MappingProxyType(
     {
         Method.ARF: BenchSpec(
-            "arf", "cpu", fit_timeout=604800, draw_timeout=600, batch=10_000, limit=MAX_DRAWN_ROWS
+            "arf", "cpu", fit_timeout=3600, draw_timeout=600, batch=10_000, limit=MAX_DRAWN_ROWS
         ),
         Method.FOREST_DIFFUSION: BenchSpec(
             "forest-diffusion",
             "cpu",
-            fit_timeout=604800,
+            fit_timeout=36000,
             draw_timeout=3600,
             batch=10_000,
             limit=MAX_DRAWN_ROWS,
@@ -93,7 +94,7 @@ BENCH: Final[Mapping[Method, BenchSpec]] = MappingProxyType(
         Method.TABSYN: BenchSpec(
             "tabsyn",
             "cuda",
-            fit_timeout=604800,
+            fit_timeout=14400,
             draw_timeout=3600,
             batch=10_000,
             limit=MAX_DRAWN_ROWS,
@@ -102,7 +103,7 @@ BENCH: Final[Mapping[Method, BenchSpec]] = MappingProxyType(
         Method.CUTS: BenchSpec(
             "cuts",
             "cuda",
-            fit_timeout=604800,
+            fit_timeout=68400,
             draw_timeout=3600,
             batch=10_000,
             limit=MAX_DRAWN_ROWS,
@@ -116,7 +117,7 @@ BENCH: Final[Mapping[Method, BenchSpec]] = MappingProxyType(
         Method.GREAT: BenchSpec(
             "great",
             "cuda",
-            fit_timeout=604800,
+            fit_timeout=176400,
             draw_timeout=14400,
             batch=10_000,
             limit=200_000,
@@ -132,7 +133,7 @@ BENCH: Final[Mapping[Method, BenchSpec]] = MappingProxyType(
         Method.REALTABFORMER: BenchSpec(
             "realtabformer",
             "cuda",
-            fit_timeout=604800,
+            fit_timeout=295200,
             draw_timeout=7200,
             batch=10_000,
             limit=MAX_DRAWN_ROWS,
