@@ -176,9 +176,9 @@ def leaf_sourced(paired: Sequence[Paired], changed: Sequence[Draw]) -> tuple[lis
 
     `changed` holds each pair's draw as its `COHERENT_ARMS` change re-run left it
     (`bko.evaluate.coherent.coherent_draws`). Each draw keeps its own record, so the trace's
-    `perturb` still names what the change moved, and takes the re-run's sources and fallback
-    fields. The second value says why the lines' records are not the re-run's, with no pair; it is
-    the empty string when they are.
+    `perturb` still names what the change moved, and takes the re-run's sources, fallback
+    fields and widened fields. The second value says why the lines' records are not the
+    re-run's, with no pair; it is the empty string when they are.
     """
     mismatched = sorted(
         {
@@ -191,7 +191,13 @@ def leaf_sourced(paired: Sequence[Paired], changed: Sequence[Draw]) -> tuple[lis
         msg = f"the change re-run gives other values than the lines in: {','.join(mismatched)}"
         return [], msg
     return [
-        (line, record, dataclasses.replace(draw, sources=new.sources, fallback=new.fallback))
+        (
+            line,
+            record,
+            dataclasses.replace(
+                draw, sources=new.sources, fallback=new.fallback, widened=new.widened
+            ),
+        )
         for (line, record, draw), new in zip(paired, changed, strict=True)
     ], ""
 

@@ -23,7 +23,7 @@ import pytest
 from bko.baselines.request import Request, Strata
 from bko.datasets.split import split
 from bko.datasets.uci import UCI_FRAME
-from bko.evaluate import donor_attacks, trace_perturb
+from bko.evaluate import donor_attacks, trace_direct, trace_perturb
 from bko.evaluate.__main__ import main
 from bko.evaluate.added_contradictions import added_counts
 from bko.evaluate.attribution import CHANGED_CLASS, PERTURBATION_ARMS, Attribution
@@ -338,7 +338,7 @@ def test_the_composites_donor_counts_read_its_own_re_draw(scored, monkeypatch):
     named = named_run("toy", _context(COMPOSITE_RUN))
     lines = list(read_folder(scored).lines[0, DIRECT_2_ARM, "gap"])
     stored = rebuilt(lines, dataclasses.replace(request, seed=fill.seed), where="the fill")
-    specs = _spied(donor_attacks, monkeypatch)
+    specs = _spied(trace_direct, monkeypatch)
     found = donor_counts(
         fill,
         stored,

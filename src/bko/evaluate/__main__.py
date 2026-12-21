@@ -2,7 +2,7 @@
 
 The subcommands are `score`, `compare`, `merge`, `shared`, `rows`, `panel`, `privacy`, `truth`,
 `representativeness`, `likelihood`, `contradictions`, `trace`, `attribution`, `syntheval`,
-`sdnist`, `accuracy`, `paired`, `means`, `launch`, `supervise` and `queue`.
+`sdnist`, `accuracy`, `paired`, `means`, `widening`, `launch`, `supervise` and `queue`.
 
 `score` loads the named run's dataset (`bko.evaluate.data`; for UCI it fetches UCI Heart Disease
 into the data root if it is absent), runs every arm of E1 on each of its holdouts and writes the
@@ -67,6 +67,10 @@ held-out ratio of the run's scores file.
 `means RUN SCORES --measure M... --scope S... [--source SOURCE]...` writes each arm's mean and
 sample standard deviation of each source, measure and scope over its defined holdouts, counting
 the blank ones, to stdout as CSV, with no verdict and no API call (`bko.evaluate.means`).
+`widening RUN --against RUN --folder FOLDER... --against-folder FOLDER... [--data-dir DIR]`
+scores each `bko-direct` fill of both runs whole, less its widened records and less as many
+unwidened ones, to stdout as CSV in the scores format, with no verdict and no API call
+(`bko.evaluate.widening`).
 `queue run TAG RUN=ID... --cpus N --gpus N` runs each named free whole run's stages as jobs under
 `runs/queue/TAG/`, resuming the tag when it exists, and exits 0 when every job is complete, else
 2; `queue status TAG` prints the tag's jobs as CSV (`bko.evaluate.queue`).
@@ -122,16 +126,21 @@ measure with no scope or with `--ratio-from` or `--total`, a kind with a scope o
 `--ratio-from` or with `--total` and one kind, a file whose holdouts are not the run's or that lacks
 a series a pair reads, or a `--holm-with` file with no sibling log (its name with `.log`), whose
 sibling log holds other than exactly one `paired run=` line or one closing `paired rows=` line, is
-not UTF-8, closes on a sha256 other than its file's, or repeating a contrast of its run, and scores
-whose validity cannot be read;
+not UTF-8, closes on a sha256 other than its file's, or repeating a contrast of its run, a
+`widening` run without `bko-direct`, two `widening` runs that differ outside their arms, ceiling and
+criteria, whose models or frames differ or of which only one holds `bko-tree`, a `widening` run
+that sets `decontaminate`, a `widening` folder given twice, or a holdout whose `against` fill
+widens more records than its `run` fill or whose unwidened records are fewer than a count to
+drop, and scores whose validity cannot be read;
 3 the data, a method's output, a scores file, a replay or a stopped log that cannot be resumed
 contradicts its contract, or a `shared`, `rows`, `panel`, `privacy`, `truth`,
-`representativeness`, `syntheval`, `sdnist` or `trace` run folder or store fails an identity
-check, an `sdnist` holdout without a `bko-direct` replica fill, a
-`trace` re-draw and a `representativeness` folder's `scores.csv` whose sha256 is not its
-`scores` line's included, or a `contradictions --rows` store does, or an `accuracy` scores file
-holds a recall without its precision, or the reverse, or a recall and precision no calls give,
-or a `paired` counts file breaks the `contradictions --rows` CSV's format, or a `paired
+`representativeness`, `syntheval`, `sdnist`, `trace` or `widening` run folder or store fails an
+identity check, an `sdnist` holdout without a `bko-direct` replica fill, a `trace` or `widening`
+re-draw, a `widening` `full` form whose scores are not its folder's, and a `representativeness`
+or `widening` folder's `scores.csv` whose sha256 is not its `scores` line's included, or a
+`contradictions --rows` store does, or an `accuracy` scores file holds a recall without its
+precision, or the reverse, or a recall and precision no calls give, or a `paired` counts file
+breaks the `contradictions --rows` CSV's format, or a `paired
 --holm-with` file's columns are not the paired CSV's or it holds a non-blank `p` outside [0, 1].
 """
 
@@ -176,6 +185,7 @@ from bko.evaluate.reader_commands import (
     _rows,
     _shared,
     _truth,
+    _widening,
 )
 from bko.evaluate.resumes import resumable
 from bko.evaluate.run_context import named as named_run
@@ -283,6 +293,8 @@ def _other(args: argparse.Namespace, context: Context, sink: TextIO) -> int:
         sink.write(_representativeness(args, context))
     elif args.command == "contradictions":
         sink.write(_contradictions(args, context))
+    elif args.command == "widening":
+        sink.write(_widening(args, context))
     elif args.command in _NAMED:
         sink.write(_NAMED[args.command](args, named_run(args.run, context)))
     else:

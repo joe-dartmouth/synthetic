@@ -10,7 +10,8 @@ for a logic-only draw each one of its closed draw (`closed_facts`), for a tree d
 field's leaf with its parts at every level (`bko.evaluate.redraw.TreeShares`), for a conditional
 `is_a` draw each broad concept's pair parts beside its share, and for a draw without the mapping
 table none; labels come from the pinned releases (ADR
-`research/record-explainability`).
+`research/record-explainability`). `redrawn_fill`, `require_matches` and `kept_order` are the
+re-draw and its identity check that `trace`, donor reuse and `widening` share.
 """
 
 from __future__ import annotations
@@ -18,6 +19,7 @@ from __future__ import annotations
 import dataclasses
 import json
 from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
 from functools import partial
 
 import pandas as pd
@@ -28,7 +30,7 @@ from bko.evaluate.data import Data, digest
 from bko.evaluate.errors import EvaluationError, IdentityError
 from bko.evaluate.experiment import DIRECT_ARMS
 from bko.evaluate.holdout_candidates import Candidate
-from bko.evaluate.redraw import Shares, TreeShares, redraw
+from bko.evaluate.redraw import Redrawn, Shares, TreeShares, redraw
 from bko.evaluate.run_folder import fields
 from bko.evaluate.trace_lines import Fill, Trace, drawn_trace, kept_lines, log_arm, ordered
 from bko.generate.direct import Draw, logic_components, plan_hierarchy
@@ -65,20 +67,15 @@ def trace_direct(
             (`bko.generate.direct.logic_components`).
     """
     spec = arm_spec(fill, data, ontologies)
-    seeded = dataclasses.replace(request, seed=fill.seed)
-    tag = (fill.holdout, fill.kind)
-    redrawn = redraw(
-        train, seeded, data=data, ontologies=ontologies, budget=budget, tag=tag, spec=spec
+    checked = redrawn_fill(
+        fill, train, request, data=data, ontologies=ontologies, budget=budget, spec=spec
     )
-    logged, rebuilt = fields(fill.line)["sha256"], digest(redrawn.rows)
-    kept = redrawn.kept
+    seeded, kept = checked.request, checked.redrawn.kept
     attempt, stored = kept_lines(lines)
     same = [dict(draw.record) for draw in kept] == [line.candidate for line in stored]
-    log_arm(fill, logged=logged, rebuilt=rebuilt, check="kept_lines", held=same)
-    if rebuilt != logged:
-        msg = f"holdout {fill.holdout}'s {fill.arm} fill re-drawn at seed {fill.seed} hashes to"
-        msg += f" {rebuilt}, not its arm line's {logged}"
-        raise IdentityError(msg)
+    log_arm(fill, logged=checked.logged, rebuilt=checked.digest, check="kept_lines", held=same)
+    where = f"holdout {fill.holdout}'s {fill.arm} fill"
+    require_matches(checked, fill, where=where)
     if not same:
         msg = f"holdout {fill.holdout}'s {fill.arm} re-drawn records are not its kept lines"
         raise IdentityError(msg)
@@ -94,8 +91,7 @@ def trace_direct(
         ).concepts
     else:
         concepts = partial(closed_facts, ontologies=ontologies)
-    where = f"holdout {fill.holdout}'s {fill.arm} fill"
-    order = ordered([draw.record for draw in kept], seeded, where=where)
+    order = kept_order(checked, where=where)
     return [
         drawn_trace(
             fill,
@@ -109,6 +105,67 @@ def trace_direct(
         )
         for record_id, k in enumerate(order)
     ]
+
+
+@dataclass(frozen=True, slots=True, eq=False)
+class Checked:
+    """A fill re-drawn at its `arm` line's seed, beside the line's sha256.
+
+    Attributes:
+        redrawn: The re-draw.
+        request: The fill's request, seeded at the line's seed.
+        logged: The `arm` line's sha256.
+        digest: The re-drawn rows' sha256.
+    """
+
+    redrawn: Redrawn
+    request: Request
+    logged: str
+    digest: str
+
+
+def redrawn_fill(
+    fill: Fill,
+    train: pd.DataFrame,
+    request: Request,
+    *,
+    data: Data,
+    ontologies: Mapping[str, Ontology],
+    budget: int,
+    spec: DrawSpec,
+) -> Checked:
+    """`fill` re-drawn at its `arm` line's seed and `spec`, tagged with its holdout and kind.
+
+    Raises:
+        SamplingError: As `bko.evaluate.redraw.redraw`.
+    """
+    seeded = dataclasses.replace(request, seed=fill.seed)
+    tag = (fill.holdout, fill.kind)
+    redrawn = redraw(
+        train, seeded, data=data, ontologies=ontologies, budget=budget, tag=tag, spec=spec
+    )
+    return Checked(redrawn, seeded, fields(fill.line)["sha256"], digest(redrawn.rows))
+
+
+def require_matches(checked: Checked, fill: Fill, *, where: str) -> None:
+    """Refuse a re-draw whose rows do not hash to the `arm` line's sha256.
+
+    Raises:
+        IdentityError: If they do not; the message names `where`, the seed and both sha256s.
+    """
+    if checked.digest != checked.logged:
+        msg = f"{where} re-drawn at seed {fill.seed} hashes to {checked.digest}, not its arm"
+        msg += f" line's {checked.logged}"
+        raise IdentityError(msg)
+
+
+def kept_order(checked: Checked, *, where: str) -> list[int]:
+    """The re-draw's kept draws' positions, in the order `bko.evaluate.shared.rebuilt` places them.
+
+    Raises:
+        IdentityError: As `bko.evaluate.trace_lines.ordered`.
+    """
+    return ordered([draw.record for draw in checked.redrawn.kept], checked.request, where=where)
 
 
 def arm_spec(fill: Fill, data: Data, ontologies: Mapping[str, Ontology]) -> DrawSpec:

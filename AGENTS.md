@@ -149,6 +149,11 @@ import it (ADR `tooling/agent-config-single-home`).
   scope and source of a run's scores, counting the blank ones, with no verdict, refusing scores
   whose holdouts or arms are not the run's. It makes no API call
   ([`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md#evaluation) holds the paragraph).
+- `mkdir -p runs/<run-id> && test ! -e runs/<run-id>/widening.csv && test ! -e runs/<run-id>/widening.log && env VECLIB_MAXIMUM_THREADS=1 OMP_NUM_THREADS=1 uv run --no-sync python -m bko.evaluate widening <run> --against <run> $(printf -- '--folder %s ' runs/<slice-id> <more>...) $(printf -- '--against-folder %s ' runs/<slice-id> <more>...) [--data-dir DIR] > runs/<run-id>/widening.csv 2> runs/<run-id>/widening.log </dev/null`:
+  score each `bko-direct` fill of two run families whole, less its widened records and less as
+  many unwidened ones, each family dropping the `run` family's widened count, re-drawn under
+  `trace`'s identity check, in the scores format `paired` reads, with no verdict. It makes no API
+  call ([`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md#evaluation) holds the paragraph).
 - `uv run --no-sync python -m bko.evaluate launch <run-id> [<run>] [--runs-dir DIR] [--dry-run] [--in-flight N] [--parallel-attempts N] [--retries R] [--rehearse | --resume <calls.jsonl> [--ceiling USD]]`:
   start a new paid `score` run detached, kept awake and refused on battery power, into
   `runs/<run-id>/`, `<run>` defaulting to the run id's entry, passing `--fits` for a run with a

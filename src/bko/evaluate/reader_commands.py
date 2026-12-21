@@ -1,8 +1,8 @@
 """The reader subcommands of `python -m bko.evaluate`: each reads a recorded run's files.
 
 `bko.evaluate.__main__` dispatches `shared`, `rows`, `panel`, `privacy`, `truth`,
-`representativeness` and `contradictions` to the handlers here; each reads its run through
-`bko.evaluate.run_context`.
+`representativeness`, `contradictions` and `widening` to the handlers here; each reads its run
+through `bko.evaluate.run_context`.
 """
 
 from __future__ import annotations
@@ -38,6 +38,8 @@ from bko.evaluate.runtime import RUNTIME, log_runtime, running
 from bko.evaluate.scoring import data_dir
 from bko.evaluate.shared import refuse_partial_replica, rescore
 from bko.evaluate.truth import truth
+from bko.evaluate.widening import widening
+from bko.evaluate.widening_fill import family
 from bko.gaps.scope import load_scope
 
 
@@ -293,3 +295,16 @@ def _contradictions(args: argparse.Namespace, context: Context) -> str:
         runs=named.runs,
         root=runs_root(args, context),
     )
+
+
+def _widening(args: argparse.Namespace, context: Context) -> str:
+    """Split each `bko-direct` fill of the run and the `--against` run at its widened records.
+
+    Each run is loaded as `trace` loads one, its data and its mapped concepts' releases
+    (`bko.evaluate.widening_fill.family`).
+    """
+    log_versions()
+    root = data_dir(args)
+    run = family(args.run, args.folders, context, root)
+    against = family(args.against, args.against_folders, context, root)
+    return widening(run, against)

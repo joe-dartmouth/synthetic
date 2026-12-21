@@ -21,7 +21,7 @@ import bko.evaluate.reader_commands as reader_module
 import bko.evaluate.reference as reference_module
 from bko.datasets.split import split
 from bko.datasets.uci import UCI_FRAME
-from bko.evaluate import donor_attacks, membership
+from bko.evaluate import donor_attacks, membership, trace_direct
 from bko.evaluate.__main__ import main
 from bko.evaluate.attack_stats import RATES, SCOPE_FPRS, SCOPES, scopes
 from bko.evaluate.context import Context
@@ -443,7 +443,8 @@ def test_each_stored_row_pairs_with_its_own_draw_whatever_the_draw_order(folder,
     data = folder.parent / "data"
     expected = _donors_of(folder, data)
     seen: list[Redrawn] = []
-    monkeypatch.setattr(donor_attacks, "redraw", _block_reversed(donor_attacks.redraw, seen))
+    # The re-draw donor reuse reads is `trace_direct.redrawn_fill`'s.
+    monkeypatch.setattr(trace_direct, "redraw", _block_reversed(trace_direct.redraw, seen))
     assert _donors_of(folder, data) == expected
     (redrawn,) = seen
     assert len({draw.cell for draw in redrawn.kept}) > 1, "the order is no identity"

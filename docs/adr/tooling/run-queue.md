@@ -2,7 +2,7 @@
 status: accepted
 topic: tooling
 created: 2026-12-18
-updated: 2026-12-18
+updated: 2026-12-20
 ---
 # Run queue: a per-machine runner that takes registered run families through their stages
 
@@ -87,7 +87,7 @@ writes the bytes the hand-run commands write.
 **Accepted**: a family stays on one machine and commit; a job killed with SIGKILL can leave a
 comparator's child process running, since those children run in their own sessions; the readings
 that take operator-chosen arguments are not queued (`paired`, `means`, `compare`, `trace`,
-`syntheval`, `sdnist`, `shared`, `likelihood`, `accuracy` and `attribution`).
+`syntheval`, `sdnist`, `shared`, `likelihood`, `accuracy`, `attribution` and `widening`).
 
 ## Ruled Out
 
@@ -101,7 +101,7 @@ that take operator-chosen arguments are not queued (`paired`, `means`, `compare`
 | Allocating folder ids from the folders present | It would reuse ids the register holds for runs that left no folder | 2026-12-18 |
 | `ROLES` entries for queue state | Queue state is not a run's artifact, and `runs/queue/` is not a run folder | 2026-12-18 |
 | Queueing paid runs | A paid run needs `launch`'s supervision, ceiling and resume protocol | 2026-12-18 |
-| Readings that take operator-chosen arguments (`paired`, `means`, `compare`, `trace`, `syntheval`, `sdnist`, `shared`, `likelihood`, `accuracy`, `attribution`) | Their arguments (pairs, measures, holdouts, compared folders, candidates, scores or trace files) are the operator's choice, which a registered graph cannot hold | 2026-12-18 |
+| Readings that take operator-chosen arguments (`paired`, `means`, `compare`, `trace`, `syntheval`, `sdnist`, `shared`, `likelihood`, `accuracy`, `attribution`, `widening`) | Their arguments (pairs, measures, holdouts, compared folders or families, candidates, scores or trace files) are the operator's choice, which a registered graph cannot hold | 2026-12-18 |
 | Admission by declared weights alone | Cores idle while a job is in a single-threaded stretch | 2026-12-18 |
 | Admission by measured load alone | The one-minute load average shows about two thirds of a new job's load a minute after it starts, so jobs started together would all pass | 2026-12-18 |
 

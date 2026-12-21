@@ -317,6 +317,9 @@ def folder_scores(folder: Folder) -> list[Score]:
     """
     raw = (folder.path / SCORES_CSV).read_bytes()
     sha = hashlib.sha256(raw).hexdigest()
+    if folder.scores_sha256 is None:
+        msg = f"{folder.path}'s scores.log holds no scores line to check {SCORES_CSV} against"
+        raise IdentityError(msg)
     if sha != folder.scores_sha256:
         msg = f"{folder.path / SCORES_CSV}'s sha256 {sha} is not its scores line's"
         msg += f" {folder.scores_sha256}"
