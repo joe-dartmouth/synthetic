@@ -174,7 +174,7 @@ def _require(run: Family, against: Family) -> None:
     ours, theirs = (_shared_fields(each.experiment) for each in (run, against))
     if ours != theirs or list(run.models) != list(against.models):
         msg = f"the runs {run.run!r} and {against.run!r} differ outside their arms, ceiling and"
-        msg += " criteria, or in their models"
+        msg += " criteria, or their models differ"
         raise EvaluationError(msg)
     if (TREE_ARM in run.experiment.arms) != (TREE_ARM in against.experiment.arms):
         msg = f"one of the runs {run.run!r} and {against.run!r} holds {TREE_ARM}, whose"

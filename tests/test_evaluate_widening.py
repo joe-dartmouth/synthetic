@@ -561,7 +561,7 @@ def test_two_families_whose_models_alone_differ_are_refused_naming_the_models(wo
     items = list(against.models.items())
     assert len(items) > 1
     models = dict(items[:-1]) if change == "fewer" else dict(reversed(items))
-    with pytest.raises(EvaluationError, match="or in their models"):
+    with pytest.raises(EvaluationError, match="or their models differ"):
         widening(run, dataclasses.replace(against, models=models))
 
 

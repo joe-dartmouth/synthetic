@@ -1160,10 +1160,8 @@ gpus=N runner=<pid> resumed=<jobs already complete>`, and `queue done complete=N
 skipped=N refused=N queued=N stopped=yes|no` last. Hazards: a family stays on one machine and commit, since `merge`
 refuses slices whose `versions` lines differ; a job killed with SIGKILL can leave a comparator's
 child process running, since those children run in their own sessions, so check for one before a
-resume on a machine with bench arms; macOS caps named POSIX semaphores at `kern.posix.sem.max`, and
-a long queue of attempt children (`--parallel-attempts`) needs it at least 500000, read with
-`sysctl -n kern.posix.sem.max` and raised with `sudo sysctl -w kern.posix.sem.max=500000`, which
-resets on reboot. On SIGTERM, SIGINT or SIGHUP the runner logs
+resume on a machine with bench arms; on macOS a long queue with `--parallel-attempts` above 1
+needs `kern.posix.sem.max` raised, as the bullet on that flag below says. On SIGTERM, SIGINT or SIGHUP the runner logs
 `queue stop signal=<name>`, sends SIGTERM to each running job's process group, then SIGKILL to
 every group after a grace period, records each job `failed`, reason `stopped`, with the signals it
 sent, leaves the queued jobs queued for the resume, and exits 2. So `nohup` does not keep a
@@ -1545,7 +1543,15 @@ killed before its `queue done` line still leaves one:
   the window, not N; `kept=0` when no attempt filled). An attempt the decision does not read is
   stopped and logged as `stopped holdout=%d arm=%s attempt=%d`; each child runs in a session of
   its own, so stopping it signals its process group and its own children, such as joblib's
-  workers, stop with it. A child that ends without a result logs the ERROR `died holdout=%d
+  workers, stop with it. Once a stopped child has exited, the stop waits up to
+  `bko.evaluate.parallel_attempts.EMPTY_SECONDS` in total, one deadline across all of its
+  children, for their process groups to empty, then kills what is left; a group not emptied by
+  then logs the WARNING `group not emptied holdout=%d arm=%s attempt=%d pgid=%d`. The wait lets
+  loky's resource tracker unlink the named semaphores each child's joblib workers create: a stop
+  that kills a child's tracker before it unlinks them leaks them, and macOS refuses new ones once
+  `kern.posix.sem.max` is reached (`OSError: [Errno 28] No space left on device`). So a long run
+  on macOS sets it at 500000: read it with `sysctl -n kern.posix.sem.max` and raise it with
+  `sudo sysctl -w kern.posix.sem.max=500000`; the setting resets on reboot. A child that ends without a result logs the ERROR `died holdout=%d
   arm=%s attempt=%d exitcode=%s cause=%s` (`exitcode=none` while it runs; `cause` the exit
   status, a signal's name for a negative one, or why its result could not be read) and stops the
   run with exit code 2. A child attempt that raises an exception outside `BaselineError` stops
