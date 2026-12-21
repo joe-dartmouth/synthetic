@@ -34,6 +34,7 @@ from bko.evaluate.experiment import REAL_ARM, Experiment
 from bko.evaluate.fidelity import ReportScores, quality_report, report_scores
 from bko.evaluate.named_runs import NamedRun
 from bko.evaluate.privacy_stores import Store, checked, read, read_fills
+from bko.evaluate.scores import Measure
 
 
 logger = logging.getLogger("bko.evaluate")
@@ -167,8 +168,8 @@ def _holdout(
             f" short={','.join(short)}" if short else "",
         )
         rows += [
-            (seed, arm, count, "column-shapes", "", found.shapes),
-            (seed, arm, count, "column-pair-trends", "", found.pair_trends),
+            (seed, arm, count, str(Measure.COLUMN_SHAPES), "", found.shapes),
+            (seed, arm, count, str(Measure.COLUMN_PAIR_TRENDS), "", found.pair_trends),
             *((seed, arm, count, "column-shape", c, v) for c, v in found.columns.items()),
         ]
     return rows
