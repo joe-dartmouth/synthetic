@@ -4,7 +4,7 @@ topic: research
 created: 2026-11-29
 updated: 2026-12-21
 ---
-# One paired reading for any contrast of a run's scores, contradiction counts or truth fidelity, or of two runs' scores
+# One paired reading for any contrast of a run's scores, counts or truth fidelity, or across runs
 
 ## Context
 
@@ -48,7 +48,10 @@ family.
 4. **Holm.** Holm's step-down adjustment over the defined contrasts of one invocation and the
    defined `p` values of each `paired.csv` named by `--holm-with`. A family may span runs, such as
    E19's two frames; each file names its run in its sibling log, whose closing line must hold the
-   file's sha256, and the same pair read on two runs is two contrasts. Each row carries its `p`
+   file's sha256 and, for a reading across two files, names the second file's run (`against=`).
+   A contrast is its run, its second file's run (none in one file), pair, source, measure and
+   scope, so the same pair read on two runs, in one file and across files, or across files
+   against two runs is two contrasts. Each row carries its `p`
    and its `p_holm`. The join runs one way: a file's `p_holm` is family-wide only when its
    invocation's `--holm-with` named every other file of the family, so an earlier file is read
    again, into a new folder, with `--holm-with` naming the later ones.
@@ -73,12 +76,14 @@ family.
    name may stand on both sides. A holdout is read when both files hold it and
    `bko.evaluate.beside.pairable` pairs it, the one home of the rule `compare --beside` reads,
    with copies allowed where the run keeps them (`Experiment.decontaminate` false); `undefined`
-   counts among those holdouts, and a log line gives `beside`'s counts of shared, paired, copied
-   and mismatched holdouts. The held-out ratio is the run's file's, and the interval, p and Holm
-   are Decisions 2 to 4's. It refuses either flag without the other, the form beside `--kind`,
-   `--fidelity` or `--ratio-from`, two runs whose frame, removal, training fraction, cutoff, quota
-   rule or `decontaminate` differ, fewer than 2 paired holdouts, and an arm with no augmented
-   scores in its file. Read across itself, a file gives the in-file reading's bytes.
+   counts among those holdouts, the run line's `holdouts` counts them, a log line gives
+   `beside`'s counts of shared, paired, copied and mismatched holdouts, and a warning names the
+   shared holdouts that do not pair. The held-out ratio is the run's file's, and the interval, p
+   and Holm are Decisions 2 to 4's. It refuses either flag without the other, the form beside
+   `--kind`, `--fidelity` or `--ratio-from`, an `--against-run` that names no run, two runs whose
+   frame, removal, training fraction, cutoff, quota rule or `decontaminate` differ, fewer than 2
+   paired holdouts, and an arm with no scores of the reading's source in its file. Read across
+   itself, a file gives the in-file reading's bytes.
 
 ## Rationale
 
@@ -126,8 +131,9 @@ scores is a heuristic, their intervals may be too narrow.
 
 - Owner: `src/bko/evaluate/paired.py`, its counts, truth, ratio and `--holm-with` files read in
   `src/bko/evaluate/paired_inputs.py`, its across form in `src/bko/evaluate/paired_across.py`
-  through `pairable` and `check` of `src/bko/evaluate/beside.py`, reusing `corrected_interval` and `held_out_ratio_of` of
-  `src/bko/evaluate/criteria.py` and `TRUTH_COLUMNS` of `src/bko/evaluate/truth.py`
+  through `pairable` and `check` of `src/bko/evaluate/beside.py`, reusing `corrected_interval`
+  and `held_out_ratio_of` of `src/bko/evaluate/criteria.py` and `TRUTH_COLUMNS` of
+  `src/bko/evaluate/truth.py`
 - Pinned by: `tests/test_evaluate_paired.py`; the fidelity form by
   `tests/test_evaluate_paired_truth.py`; the across form by
   `tests/test_evaluate_paired_across.py`

@@ -108,6 +108,8 @@ def against_series(
 ) -> dict[SeriesKey, dict[int, float]]:
     """The second file's series, after logging the pairing's counts and checking each pair.
 
+    A warning names the shared holdouts that do not pair, when there are any.
+
     Args:
         found: The second file, paired.
         ours: The run's scores.
@@ -132,6 +134,14 @@ def against_series(
         found.path,
         found.sha256,
     )
+    if pairing.excluded:
+        logger.warning(
+            "paired across excluded=%d shared=%d paired=%d: a shared holdout that does not pair "
+            "is left out of every contrast",
+            pairing.excluded,
+            pairing.shared,
+            len(pairing.holdouts),
+        )
     for left, right in pairs:
         check(
             ours,

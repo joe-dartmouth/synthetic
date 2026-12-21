@@ -114,6 +114,7 @@ def test_one_file_read_across_itself_writes_the_in_file_reading(tmp_path, caplog
     assert code == 0
     assert out == inside
     assert " shared=4 paired=4 excluded=0 copied=0 mismatched=0 " in counts_line(caplog)
+    assert not [r for r in caplog.records if r.levelno >= logging.WARNING]
 
 
 def test_a_pair_reads_its_arm_from_each_file_over_the_paired_holdouts(tmp_path, caplog):
@@ -137,6 +138,11 @@ def test_a_pair_reads_its_arm_from_each_file_over_the_paired_holdouts(tmp_path, 
     assert " run=b " in line
     flagged = [m for m in caplog.messages if m.startswith("paired across flagged ")]
     assert flagged == ["paired across flagged holdout=3 ours=7 theirs=9"]
+    [run_line] = [m for m in caplog.messages if m.startswith("paired run=")]
+    assert " input=scores-across " in run_line
+    assert " holdouts=3 " in run_line
+    [warned] = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
+    assert warned.startswith("paired across excluded=1 shared=4 paired=3:")
 
 
 def test_a_copied_holdout_is_left_out_and_counted(tmp_path, caplog):

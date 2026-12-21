@@ -7,8 +7,10 @@ Holm's step-down adjusted p over the invocation's defined contrasts and the `p` 
 `paired.csv` files `--holm-with` names (ADR `research/paired-contrast-reading`). With `--kind`
 it reads a `contradictions --rows` CSV instead, by kind or by the sum of kinds, and with
 `--fidelity` a `truth` CSV by aggregate fidelity measure, each at the held-out ratio of a scores
-file of the same run (`bko.evaluate.paired_inputs`). A holdout where either
-value is absent or blank is left out and counted. It writes no verdict and makes no API call.
+file of the same run (`bko.evaluate.paired_inputs`). With `--against-run` and `--against-scores`
+it reads each pair's second arm from another run's scores file (`bko.evaluate.paired_across`).
+A holdout where either value is absent or blank is left out and counted. It writes no verdict
+and makes no API call.
 """
 
 from __future__ import annotations
@@ -232,7 +234,6 @@ def run_paired(args: argparse.Namespace, context: Context) -> str:
     """The `paired` command over the run `args.run` of `context`.
 
     Across two files (`bko.evaluate.paired_across`), the second is of the run `args.against_run`.
-
     Logs the `versions` line first and the CSV's rows and sha256 last.
 
     Returns:
@@ -256,10 +257,11 @@ def run_paired(args: argparse.Namespace, context: Context) -> str:
     raw = args.file.read_bytes()
     series, sizes, scores = _series(args, decoded(raw), holdouts, mode=mode)
     second = across(args, named, named_run(args.against_run, context), scores) if two else None
+    holdouts = holdouts if second is None else second.holdouts
     logger.info(
         "paired run=%s input=%s path=%s sha256=%s holdouts=%d confidence=%s",
         args.run,
-        mode,
+        "scores-across" if two else mode,
         args.file,
         hashlib.sha256(raw).hexdigest(),
         len(holdouts),
@@ -275,7 +277,7 @@ def run_paired(args: argparse.Namespace, context: Context) -> str:
     if mode != "scores":
         log_sizes(sizes, args.pairs)
     elif second is not None:
-        theirs, holdouts = against_series(second, scores, pairs), second.holdouts
+        theirs = against_series(second, scores, pairs)
     others = joined(
         args.holm_with, args.run, [(a[0], b[0], *a[1:]) for a, b in pairs], against=args.against_run
     )
@@ -354,8 +356,6 @@ def _pairs(args: argparse.Namespace, *, mode: Mode) -> list[tuple[SeriesKey, Ser
 
 def _mode(args: argparse.Namespace, *, two: bool) -> Mode:
     """Whether `args` read scores (`--measure`), counts (`--kind`) or truth (`--fidelity`).
-
-    `two` says whether they read across two files (`is_across`), where one arm may stand twice.
 
     Raises:
         EvaluationError: If a pair names one arm twice in one file, a pair, measure, kind or
