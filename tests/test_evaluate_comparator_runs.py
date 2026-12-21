@@ -117,7 +117,9 @@ VARIED = {"arms", "comparators", "holdout_seeds", "attempts"}
 
 
 @pytest.mark.parametrize(("name", "tool", "base"), ALL_RUNS)
-def test_every_family_shares_its_e23_runs_arms_but_for_tool_holdouts_and_attempts(name, tool, base):
+def test_every_family_shares_its_e23_run_but_for_tool_comparators_holdouts_and_attempts(
+    name, tool, base
+):
     experiment, e23 = RUNS[name].experiment, RUNS[base].experiment
     for field in fields(experiment):
         if field.name not in VARIED:

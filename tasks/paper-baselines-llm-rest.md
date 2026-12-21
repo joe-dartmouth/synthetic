@@ -34,7 +34,8 @@ wait for it.
   line, since `merge` refuses slices whose lines differ. Each slice holds its run's arms,
   `bko-direct-2` the candidate and the quota rule `expected-size` run-wide (ADR
   [`research/tree-ensemble-comparators`](../docs/adr/research/tree-ensemble-comparators.md),
-  Decision 6). Each slice is `score` with `--fills` and `--fits`, then `rows`. A slice's fits may start once that tag exists, before
+  Decision 6). Each slice is `score` with `--fills` and `--fits`, then `rows`. A slice's fits may
+  start once that tag exists, before
   `paper-baselines-results` lands.
 - `merge` of each run's two slices into its whole run, then `panel`, `privacy` and `truth` over
   both slices' `rows` stores.

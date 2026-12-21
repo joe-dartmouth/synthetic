@@ -30,7 +30,8 @@ class BenchSpec:
         tool: The directory under `bench/`, and the arm's name.
         device: `cpu` or `cuda`; fixed per arm, never by a flag.
         fit_timeout: The longest the fit may run before `ready`, in seconds: the tool's ceiling,
-            set from its quiet-machine pilot (its ADR, Decision).
+            set from its quiet-machine pilot (its ADR, Decision), so it assumes the tool holds its
+            device alone.
         draw_timeout: The longest one draw may run, in seconds.
         batch: Rows asked per unconditioned draw.
         limit: Rows asked per fill before a quota still short is a shortfall; at most

@@ -4,11 +4,10 @@
 classifier's, whose arms are E23's: `none`, `real`, `bko-direct` and `bko-direct-2`.
 `COMPARATOR_RUNS` holds B6's `arf` and `forest-diffusion` runs, then B4's `tabsyn` and `cuts`
 runs, B5's `great` and `realtabformer` runs and B4's `tabpfn` runs, each tool at the holdout tier
-its pilot set (ADRs
-`research/tree-ensemble-comparators`, Decision 7, `research/modern-comparators` and
-`research/language-model-comparators`), `bko-direct-2` the candidate as in E23 (ADR
-`research/bko-direct-candidate`). `bko.evaluate.named_runs.RUNS` names them (`docs/EVIDENCE.md`,
-B4, B5 and B6).
+its pilot set (ADRs `research/tree-ensemble-comparators`, Decision 7,
+`research/modern-comparators` and `research/language-model-comparators`), `bko-direct-2` the
+candidate as in E23 (ADR `research/bko-direct-candidate`). `bko.evaluate.named_runs.RUNS` names
+them (`docs/EVIDENCE.md`, B4, B5 and B6).
 """
 
 from __future__ import annotations
@@ -58,8 +57,8 @@ def comparator_runs(
     Each run is its `FRAMES` experiment with the arms `none`, `real`, `bko-direct`,
     `bko-direct-2` and `tool`, `bko-direct-2` the candidate against `tool` and `none`, no replica,
     `quota_rule` `expected-size` run-wide, one attempt per request, as the out-of-lock contract
-    retries nothing, and holdouts 0 to `holdouts - 1`. Each slice takes
-    the next `1/slices` of them in order (`holdout_slices`).
+    retries nothing, and holdouts 0 to `holdouts - 1`. Each slice takes the next `1/slices` of
+    them in order (`holdout_slices`).
 
     Raises:
         KeyError: If a frame is not in `FRAMES`.

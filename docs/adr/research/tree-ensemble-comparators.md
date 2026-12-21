@@ -67,7 +67,8 @@ Synthea. No frame is recorded unsupported or short for either tool.
 
 **Quiet-machine measurements.** Each comparator's fit ceiling reads the pilots run on 2026-12-21
 on the second machine, Linux on aarch64 with an NVIDIA GB10, with no other project's process on
-it; a pilot ran beside another only where its row or a ratio says so. A rate is the steady seconds between a tool's log lines or a duration the tool
+it; a pilot ran beside another only where its row or a ratio says so. A rate is the steady seconds
+between a tool's log lines or a duration the tool
 prints itself; a load ratio is a rate beside one ForestDiffusion fit over its rate alone. This
 record's tools:
 
@@ -141,8 +142,8 @@ We will run **`arf` and `forest-diffusion` as comparator arms outside the lock**
    ceiling: twice its largest projected fit on a quiet machine, rounded up to a whole hour, held
    in its `BenchSpec`. `arf`'s is 3600 s, from its 316.45 s fit, and `forest-diffusion`'s 36000 s,
    from its 4.54 h fit (Quiet-machine measurements). A fit past its ceiling, or a draw past its
-   draw timeout, ends that tool's work on that frame: the run is recorded did-not-finish at the
-   authors' settings, with the progress its log shows and the pilot's projection. Every
+   draw timeout, ends that tool's work on that frame: its `tool` error stops the run, and the
+   run's EVIDENCE record names it did-not-finish at the authors' settings, with the progress its log shows and the pilot's projection. Every
    comparator ADR's tools follow this rule. By the pilots, `arf` takes 100 holdouts in 10
    slices and `forest-diffusion` 10 in 5, on each of its three frames, as
    `bko.evaluate.runs_comparators.COMPARATOR_RUNS` registers them (`b6-<tool>-thin`,
@@ -166,7 +167,8 @@ within a day or two rather than a week; every registered run is committed, so th
 a fit, not a budget. The shared arms and quota rule are E23's because `bko-direct-2` is the
 candidate and `expected-size` the only rule it has run under: every arm of a run is asked the same
 count per flagged cell, read from the data rather than a hand-set target, so each contrast reads
-the method, and `none`'s, `real`'s and `bko-direct`'s fills equal E23's. `attempts=1` follows from the contract's no-retry rule and loses no `bko-direct` fill,
+the method, and `none`'s, `real`'s and `bko-direct`'s fills equal E23's. `attempts=1` follows from
+the contract's no-retry rule and loses no `bko-direct` fill,
 since `bko-direct` never retried in E12, E13 or E21. Prediction and correlation fidelity are read
 apart because a fill can help the classifier while its joint structure in the removed cell is
 poor, and the unit asks for both.
@@ -224,3 +226,4 @@ changes.
 - [Comparator arms outside the lock](../tooling/out-of-lock-comparator-arms.md)
 - [TabDDPM baseline](diffusion-baseline.md)
 - [Baseline augmentation design](baseline-augmentation-design.md)
+- [`bko-direct-2` as the study's candidate](bko-direct-candidate.md)

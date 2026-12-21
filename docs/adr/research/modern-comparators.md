@@ -99,7 +99,8 @@ VAE epoch 3142, so its diffusion had not started at the cap. CuTS's tool log hol
 Each capped fit's runner stopped it with a tool error (exit 3). Neither generator's
 `e13-controls` pilot ran, since its E6 thin fit did not finish. Each holdout fits TabPFN four
 times, on `none`'s, `real`'s, `bko-direct`'s and `bko-direct-2`'s training sets, so its `s` is
-about four times the pilot's 169.1 s and `100*s` about 19 h, within 48 h; two more runs on the same training set at
+about four times the pilot's 169.1 s and `100*s` about 19 h, within 48 h; two more runs on the same
+training set at
 seed 0, at 167.9 s and 168.6 s, wrote probabilities with the same sha256,
 `e872235c374ecb808c127ca23a967cdaadc02869e65d43031a6be3446293822d`; TabSyn's and CuTS's same-seed
 tests (`test_the_same_seed_gives_equal_rows_on_this_device`) passed on the bench fixture. Each
@@ -145,7 +146,7 @@ fit run as the runner runs it on holdout 0's training split:
 | `tabsyn` | `e12-empty` | VAE 0.774 s an epoch, diffusion 0.320 s an epoch | at most 6,296 s, 1.75 h | 21.9 s, from a cut fit |
 | `tabsyn` | `e13-controls` | one whole fit, its diffusion stopped at epoch 2000 | 68.4 s | 0.8 s, 15 kept of 10,000 |
 | `cuts` | `e12-thin`, `e12-empty` | base model 15.47 s an epoch; fine-tuning 14.2 s an epoch, read over only 5 epochs; GPU 84.5 % busy | 33,780 s, 9.38 h, at 2000 base and 200 fine-tuning epochs | 9.9 s and 9.7 s, from cut fits |
-| `tabpfn` | `e12-thin` | 73.4 s, 76.1 s and 76.8 s a fit on an idle GPU | about 75 s a fit; at four fits a holdout, at most 11 h a Diabetes frame's 100 holdouts | none |
+| `tabpfn` | `e12-thin` | 73.4 s, 76.1 s and 76.8 s a fit on an idle GPU | about 75 s a fit; a holdout of three fits and the CPU panel read 272 s to 299 s, so at four fits about 399 s a holdout, at most 11 h a Diabetes frame's 100 holdouts | none |
 
 No TabPFN reading ran on `e12-empty` or `e13-controls`: `e12-empty`'s arms' training sets are
 within about 20 rows of `e12-thin`'s, and `e13-controls`' are far smaller. On one GPU beside
@@ -277,7 +278,8 @@ times: beside GReaT its fit would take about 42.5 h in place of 9.38 h.
 **Gained**: two modern generators beside `bko-direct` and `bko-direct-2` on E6, and TabSyn on E3,
 and a foundation model's reading of `none`, `real`, `bko-direct` and `bko-direct-2`, with each
 fit's provenance in a fits file.
-**Accepted**: every run of these tools needs a CUDA machine, the second or the third. CuTS's implications can
+**Accepted**: every run of these tools needs a CUDA machine, the second or the third. CuTS's
+implications can
 contradict the records (ADR
 [`research/data-contradiction-handling`](data-contradiction-handling.md)), and its rows meet
 them where the retained data does not. TabSyn's VAE trains on nine tenths of the retained rows.
@@ -315,7 +317,7 @@ The ReTabSyn row of the comparator set is a record, not a result.
   `--releases`), `tests/test_bench_fit_scripts.py` (the clean-checkout check TabSyn's and
   CuTS's scripts call, and CuTS's script refusing its spec on another frame), `tests/test_baselines_bench_weights.py` (each weights pin's revision URL, size and
   sha256), `tests/test_evaluate_bench_classifier.py` (TabPFN outside the default panel, unit
-  weights, the child's environment and the fits line), `tests/test_evaluate_panel.py` (a family's
+  weights, the child's environment, the fits line and its 3600 s fit ceiling), `tests/test_evaluate_panel.py` (a family's
   slice scored under `tabpfn`, `--fits` required), `tests/test_repo_gate_bench.py` (each tool's
   files, Make pair and `ruff.toml` entry), `tests/test_evaluate_comparator_runs.py` (each run's
   arms, attempts, holdouts, slices and reference arm, and `panel.EXTRA`'s keys the `tabpfn`

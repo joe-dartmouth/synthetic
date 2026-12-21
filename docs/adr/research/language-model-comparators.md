@@ -217,7 +217,8 @@ the retained rows of its cell removal alone:
    reference arm, each with the arms, candidate `bko-direct-2` and quota rule `expected-size` of
    ADR [`research/tree-ensemble-comparators`](tree-ensemble-comparators.md), Decision 6, for the
    reasons its Rationale gives. `b5-great-thin` runs on the second machine, after CuTS; the
-   other four B5 families run on the third. Each is cut into 2 slices rather than the rule's 5: `<run>a`, holdouts 0 to 4,
+   other four B5 families run on the third. Each is cut into 2 slices rather than the rule's 5:
+   `<run>a`, holdouts 0 to 4,
    and `<run>b`, holdouts 5 to 9. Slice `a` of `empty` and `synthea` is read first, as an
    interim reading with no verdict, and `thin` and every slice `b` follow; `merge` joins a run's
    two slices into its whole run, whose readings replace the interim ones. Both slices of a run

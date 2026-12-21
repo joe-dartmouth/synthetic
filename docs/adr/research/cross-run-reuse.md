@@ -11,7 +11,8 @@ updated: 2026-12-21
 The comparator runs B4, B5 and B6 hold `none`, `real`, `bko-direct` and `bko-direct-2` on E23's
 frames, holdouts, seeds and quota rule, so those arms' fills can equal E23's byte for byte, and
 `panel` fits each of them again under every model. A reading that fits the same inputs again spends
-its time on bytes it already holds. A reading that copies rows on a weaker test than equality writes a CSV
+its time on bytes it already holds. A reading that copies rows on a weaker test than equality writes
+a CSV
 that differs from the one a full reading writes, and nothing in the copied row shows it.
 
 `privacy` rows are contrasts against a run family's reference arm, which is `real` for E12 and E13
