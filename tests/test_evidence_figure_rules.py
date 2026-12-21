@@ -5,7 +5,9 @@ ADR `tooling/evidence-hash-check` (Decision 7) records the check.
 
 from __future__ import annotations
 
+import csv
 import io
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -65,18 +67,23 @@ def figures(root: Path) -> list[str]:
     """Each fixture row's `mean [low, high]`, derived by `paired` directly."""
     code, out = run([str(root / arg) if arg.startswith("runs/") else arg for arg in READING.argv])
     assert code == 0
-    lines = out.splitlines()[1:]
-    found = []
-    for line in lines:
-        mean, low, high = (float(v) for v in line.split(",")[6:9])
-        found.append(f"{mean:+.6f} [{low:+.6f}, {high:+.6f}]")
-    return found
+    return [
+        f"{float(row['mean']):+.6f} [{float(row['low']):+.6f}, {float(row['high']):+.6f}]"
+        for row in csv.DictReader(io.StringIO(out))
+    ]
 
 
-def register(recall: str, hgb: str, *, anchor: str = "`smote`: recall LR") -> str:
-    """A register whose E1 Result cell prints the two figures after `anchor`."""
+def spaced(figure: str) -> str:
+    """A printed `mean [low, high]` as a problem names it: `mean low high`."""
+    return figure.replace(" [", " ").replace(",", "").removesuffix("]")
+
+
+def register(
+    recall: str, hgb: str, *, anchor: str = "`smote`: recall LR", entry: str = "E1"
+) -> str:
+    """A register whose `entry` Result cell prints the two figures after `anchor`."""
     return (
-        "# Register\n\n## E1. A fixture\n\n| Field | Entry |\n|---|---|\n"
+        f"# Register\n\n## {entry}. A fixture\n\n| Field | Entry |\n|---|---|\n"
         "| Runs | `r-1`, `r-2` |\n"
         f"| Result | Contrasts (mean [low, high]). {anchor} {recall}, HGB {hgb}. |\n"
         "| Read against | nothing |\n"
@@ -84,94 +91,173 @@ def register(recall: str, hgb: str, *, anchor: str = "`smote`: recall LR") -> st
 
 
 def checked(text: str, root: Path, groups: tuple[Group, ...] = (GROUP,)) -> list[str]:
+    """`problems` over `groups` at the fixture's run of four holdouts."""
     return problems(text, groups, root, context=Context(experiment=FOUR))
 
 
-def test_a_figure_that_matches_its_derivation_passes(root):
+def counted(text: str, root: Path, groups: tuple[Group, ...] = (GROUP,)) -> tuple[list[str], int]:
+    """`check` over `groups` at the fixture's run of four holdouts."""
+    return check(text, groups, root, context=Context(experiment=FOUR))
+
+
+def recorder(calls: list[list[str]]) -> Callable[..., int]:
+    """A `main` that records its argv in `calls` and fails, for a reader that must not run."""
+
+    def reader(argv: list[str], **kwargs: object) -> int:
+        calls.append(argv)
+        return 2
+
+    return reader
+
+
+def test_a_figure_that_matches_its_derivation_passes(root: Path) -> None:
     recall, hgb = figures(root)
     assert recall.startswith("-")
     assert checked(register(recall, hgb), root) == []
 
 
-def test_check_counts_the_figures_it_compared(root):
+def test_check_counts_the_figures_it_compared(root: Path) -> None:
     recall, hgb = figures(root)
-    assert check(register(recall, hgb), (GROUP,), root, context=Context(experiment=FOUR)) == (
-        [],
-        2,
-    )
+    assert counted(register(recall, hgb), root) == ([], 2)
 
 
-def test_a_changed_sign_is_reported(root):
+def test_a_changed_sign_is_reported(root: Path) -> None:
     recall, hgb = figures(root)
     flipped = "+" + recall[1:]
-    found = checked(register(flipped, hgb), root)
-    assert len(found) == 1
-    assert "recall" in found[0]
-    assert flipped.split(" ")[0] in found[0]
+    assert checked(register(flipped, hgb), root) == [
+        (
+            f"E1 '`smote`: recall LR': smote:none recall reads {spaced(flipped)}, "
+            f"r-2 derives {spaced(recall)}"
+        )
+    ]
 
 
-def test_a_changed_bound_is_reported(root):
+def test_a_changed_bound_is_reported(root: Path) -> None:
     recall, hgb = figures(root)
     mean, bounds = hgb.split(" ", 1)
     low, high = bounds.strip("[]").split(", ")
     changed = f"{mean} [{low}, {high[0]}{float(high[1:]) + 0.000001:.6f}]"
-    found = checked(register(recall, changed), root)
-    assert len(found) == 1
-    assert "recall-hgb" in found[0]
-    assert high in found[0]
+    assert changed != hgb
+    assert checked(register(recall, changed), root) == [
+        (
+            f"E1 '`smote`: recall LR': smote:none recall-hgb reads {spaced(changed)}, "
+            f"r-2 derives {spaced(hgb)}"
+        )
+    ]
 
 
-def test_a_figure_with_no_run_folder_is_reported(root, monkeypatch):
+def test_a_figure_with_no_run_folder_is_reported(
+    root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     recall, hgb = figures(root)
     (root / "runs" / "r-1" / "scores.csv").unlink()
     (root / "runs" / "r-1").rmdir()
-
-    def refused(*args: object, **kwargs: object) -> int:
-        raise AssertionError("the reader ran without its run folder")
-
-    monkeypatch.setattr(_evidence_figures, "main", refused)
+    calls: list[list[str]] = []
+    monkeypatch.setattr(_evidence_figures, "main", recorder(calls))
     found = checked(register(recall, hgb), root)
-    assert found
-    assert any("runs/r-1" in line for line in found)
+    assert found == [f"reading r-2: run folder runs/r-1 is absent under {root}"]
+    assert calls == []
 
 
-@pytest.mark.parametrize("anchor", ["`smote`: recall LR `smote`: recall LR", "`smote`: recall"])
-def test_an_anchor_that_occurs_twice_or_never_is_reported(root, anchor):
+@pytest.mark.parametrize(
+    ("anchor", "count"), [("`smote`: recall LR `smote`: recall LR", 2), ("`smote`: recall", 0)]
+)
+def test_an_anchor_that_occurs_twice_or_never_is_reported(
+    root: Path, anchor: str, count: int
+) -> None:
     recall, hgb = figures(root)
-    found = checked(register(recall, hgb, anchor=anchor), root)
-    assert any("`smote`: recall LR" in line for line in found)
+    assert checked(register(recall, hgb, anchor=anchor), root) == [
+        f"E1 '`smote`: recall LR': the anchor occurs {count} times in the Result cell, not once"
+    ]
 
 
-def test_fewer_figures_than_rows_is_reported(root):
+def test_fewer_figures_than_rows_is_reported(root: Path) -> None:
     recall, _ = figures(root)
-    text = register(recall, "unread")
-    found = checked(text, root)
-    assert any("1 figure" in line for line in found)
+    assert checked(register(recall, "unread"), root) == [
+        "E1 '`smote`: recall LR': 1 figure(s) after the anchor, 2 rows listed"
+    ]
 
 
-def test_a_reader_outside_the_readers_is_refused(root, monkeypatch):
+def test_a_group_that_lists_no_figure_is_reported(root: Path) -> None:
+    recall, hgb = figures(root)
+    group = Group("E1", GROUP.anchor, ())
+    assert counted(register(recall, hgb), root, (group,)) == (
+        ["E1 '`smote`: recall LR': the group lists no figure"],
+        0,
+    )
+
+
+def test_an_entry_the_register_lacks_is_reported(root: Path) -> None:
+    recall, hgb = figures(root)
+    group = Group("E9", GROUP.anchor, GROUP.rows)
+    assert counted(register(recall, hgb), root, (group,)) == (["E9: no Result cell"], 0)
+
+
+def test_the_named_entrys_result_cell_is_read(root: Path) -> None:
+    recall, hgb = figures(root)
+    flipped = "+" + recall[1:]
+    text = register(recall, hgb) + "\n" + register(flipped, hgb, entry="E2")
+    assert checked(text, root) == []
+    assert checked(text, root, (GROUP._replace(entry="E2"),)) == [
+        (
+            f"E2 '`smote`: recall LR': smote:none recall reads {spaced(flipped)}, "
+            f"r-2 derives {spaced(recall)}"
+        )
+    ]
+
+
+def test_figures_after_the_listed_rows_are_not_checked(root: Path) -> None:
+    recall, _ = figures(root)
+    group = Group("E1", GROUP.anchor, GROUP.rows[:1])
+    assert counted(register(recall, "+9.000000 [+9.000000, +9.000000]"), root, (group,)) == (
+        [],
+        1,
+    )
+
+
+def test_a_reader_outside_the_readers_is_refused(
+    root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     recall, hgb = figures(root)
     other = Reading("r-3", ("compare", *READING.argv[1:]))
-
-    def refused(*args: object, **kwargs: object) -> int:
-        raise AssertionError("a reader outside READERS ran")
-
-    monkeypatch.setattr(_evidence_figures, "main", refused)
+    calls: list[list[str]] = []
+    monkeypatch.setattr(_evidence_figures, "main", recorder(calls))
     group = Group("E1", GROUP.anchor, tuple((other, *row[1:]) for row in GROUP.rows))
     found = checked(register(recall, hgb), root, (group,))
-    assert any("compare" in line for line in found)
+    assert found == ["reading r-3: reader 'compare' is not one of ['paired']"]
+    assert calls == []
 
 
-def test_a_nonzero_exit_of_the_reader_is_reported(root):
+def test_a_failing_reading_shared_by_two_groups_is_reported_once(root: Path) -> None:
+    recall, hgb = figures(root)
+    other = Reading("r-3", ("compare", *READING.argv[1:]))
+    groups = (
+        Group("E1", GROUP.anchor, ((other, "smote", "none", "recall"),)),
+        Group("E1", "HGB", ((other, "smote", "none", "recall-hgb"),)),
+    )
+    assert counted(register(recall, hgb), root, groups) == (
+        ["reading r-3: reader 'compare' is not one of ['paired']"],
+        0,
+    )
+
+
+def test_a_nonzero_exit_of_the_reader_is_reported(root: Path) -> None:
     recall, hgb = figures(root)
     absent = Reading("r-4", (*READING.argv[:-3], "auc-pr", *READING.argv[-2:]))
     assert "auc-pr" in absent.argv
     group = Group("E1", GROUP.anchor, ((absent, "smote", "none", "recall"),) * 2)
-    found = checked(register(recall, hgb), root, (group,))
-    assert any("r-4" in line and "exited 2" in line for line in found)
+    assert counted(register(recall, hgb), root, (group,)) == (
+        [
+            (
+                "reading r-4: paired exited 2: the file holds no series arm=smote "
+                "source=augmented measure=auc-pr scope=all"
+            )
+        ],
+        0,
+    )
 
 
-def test_derivation_writes_nothing_under_the_run_folder(root):
+def test_derivation_writes_nothing_under_the_run_folder(root: Path) -> None:
     recall, hgb = figures(root)
     before = sorted((p, p.stat().st_mtime_ns) for p in (root / "runs").rglob("*"))
     assert checked(register(recall, hgb), root) == []
@@ -179,41 +265,51 @@ def test_derivation_writes_nothing_under_the_run_folder(root):
     assert after == before
 
 
-def test_a_reading_that_derives_no_rows_is_reported(root, monkeypatch):
+def test_a_reading_that_derives_no_rows_is_reported(
+    root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     recall, hgb = figures(root)
-
-    def header_only(argv: list[str], **kwargs: object) -> int:
-        out = kwargs["out"]
-        assert isinstance(out, io.StringIO)
-        out.write(",".join(PAIRED_COLUMNS) + "\n")
-        return 0
-
-    monkeypatch.setattr(_evidence_figures, "main", header_only)
-    found, compared = check(register(recall, hgb), (GROUP,), root, context=Context(experiment=FOUR))
-    assert compared == 0
-    assert any("r-2" in line and "derives no rows" in line for line in found)
+    monkeypatch.setattr(_evidence_figures, "main", fake(",".join(PAIRED_COLUMNS) + "\n"))
+    assert counted(register(recall, hgb), root) == (["reading r-2: paired derives no rows"], 0)
 
 
-def test_a_lost_figure_is_a_shortfall_before_the_next_anchor(root):
+@pytest.mark.parametrize("blank", ["", "nan"])
+def test_an_undefined_derivation_never_equals_a_printed_figure(
+    root: Path, monkeypatch: pytest.MonkeyPatch, blank: str
+) -> None:
     recall, hgb = figures(root)
-    text = register(recall, f"{recall}, {hgb}", anchor="`smote`: recall LR")
-    text = text.replace(", HGB ", ". Again: ", 1)
+    monkeypatch.setattr(
+        _evidence_figures, "main", fake(csv_rows(("smote", "none", "recall", blank)))
+    )
+    group = Group("E1", GROUP.anchor, GROUP.rows[:1])
+    assert counted(register(recall, hgb), root, (group,)) == (
+        [
+            (
+                f"E1 '`smote`: recall LR': smote:none recall reads {spaced(recall)}, "
+                "r-2 derives undefined undefined undefined"
+            )
+        ],
+        1,
+    )
+
+
+def test_a_lost_figure_is_a_shortfall_before_the_next_anchor(root: Path) -> None:
+    recall, hgb = figures(root)
+    text = register(recall, f"{recall}, {hgb}").replace(", HGB ", ". Again: ", 1)
     again = Group("E1", "Again:", GROUP.rows)
-    found = checked(text, root, (GROUP, again))
-    assert len(found) == 1
-    assert "`smote`: recall LR" in found[0]
-    assert "1 figure" in found[0]
+    assert checked(text, root, (GROUP, again)) == [
+        "E1 '`smote`: recall LR': 1 figure(s) after the anchor, 2 rows listed"
+    ]
 
 
-def test_a_runs_path_that_leaves_runs_is_refused(root, monkeypatch):
+def test_a_runs_path_that_leaves_runs_is_refused(
+    root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     recall, hgb = figures(root)
     (root / "outside").mkdir()
     (root / "runs" / "r-1" / "scores.csv").rename(root / "outside" / "scores.csv")
-
-    def refused(*args: object, **kwargs: object) -> int:
-        raise AssertionError("the reader ran outside runs/")
-
-    monkeypatch.setattr(_evidence_figures, "main", refused)
+    calls: list[list[str]] = []
+    monkeypatch.setattr(_evidence_figures, "main", recorder(calls))
     escaping = Reading(
         "r-5",
         tuple(
@@ -222,10 +318,11 @@ def test_a_runs_path_that_leaves_runs_is_refused(root, monkeypatch):
     )
     group = Group("E1", GROUP.anchor, tuple((escaping, *row[1:]) for row in GROUP.rows))
     found = checked(register(recall, hgb), root, (group,))
-    assert any("r-5" in line and "runs/../outside/scores.csv" in line for line in found)
+    assert found == [f"reading r-5: runs/../outside/scores.csv resolves outside {root / 'runs'}"]
+    assert calls == []
 
 
-def fake(text: str, code: int = 0, raised: BaseException | None = None) -> object:
+def fake(text: str, code: int = 0, raised: BaseException | None = None) -> Callable[..., int]:
     """A `main` that writes `text` and returns `code`, or raises `raised`."""
 
     def reader(argv: list[str], **kwargs: object) -> int:
@@ -259,7 +356,9 @@ def test_a_mistyped_contrast_names_the_readings_near_rows(root: Path) -> None:
     ]
 
 
-def test_several_rows_for_one_contrast_are_reported(root: Path, monkeypatch) -> None:
+def test_several_rows_for_one_contrast_are_reported(
+    root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     recall, hgb = figures(root)
     text = csv_rows(("smote", "none", "recall", "0.1"), ("smote", "none", "recall", "0.2"))
     monkeypatch.setattr(_evidence_figures, "main", fake(text))
@@ -269,29 +368,35 @@ def test_several_rows_for_one_contrast_are_reported(root: Path, monkeypatch) -> 
     ]
 
 
-def test_a_path_outside_runs_is_refused(root: Path, monkeypatch) -> None:
+def test_a_path_outside_runs_is_refused(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     recall, hgb = figures(root)
-    monkeypatch.setattr(_evidence_figures, "main", fake("", raised=AssertionError("ran")))
+    calls: list[list[str]] = []
+    monkeypatch.setattr(_evidence_figures, "main", recorder(calls))
     other = Reading("r-6", (*READING.argv, "--holm-with", "data/paired.csv"))
     group = Group("E1", GROUP.anchor, tuple((other, *row[1:]) for row in GROUP.rows))
     found = checked(register(recall, hgb), root, (group,))
     assert found == ["reading r-6: data/paired.csv is a path outside runs/"]
+    assert calls == []
 
 
-@pytest.mark.parametrize(("raised", "problem"), [(SystemExit(None), None), (SystemExit("x"), 1)])
+@pytest.mark.parametrize(
+    ("raised", "expected"),
+    [(SystemExit(None), ([], 1)), (SystemExit("x"), (["reading r-2: paired exited 1"], 0))],
+)
 def test_a_system_exit_reads_as_its_exit_code(
-    root: Path, monkeypatch, raised: SystemExit, problem: int | None
+    root: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    raised: SystemExit,
+    expected: tuple[list[str], int],
 ) -> None:
-    recall, hgb = figures(root)
-    text = csv_rows(("smote", "none", "recall", recall.split(" ")[0]))
-    monkeypatch.setattr(_evidence_figures, "main", fake(text, raised=raised))
+    monkeypatch.setattr(
+        _evidence_figures,
+        "main",
+        fake(csv_rows(("smote", "none", "recall", "0.1")), raised=raised),
+    )
+    printed = "+0.100000 [+0.100000, +0.100000]"
     group = Group("E1", GROUP.anchor, GROUP.rows[:1])
-    found = checked(register(recall, hgb), root, (group,))
-    if problem is None:
-        assert len(found) == 1
-        assert "reads" in found[0]
-    else:
-        assert found == ["reading r-2: paired exited 1"]
+    assert counted(register(printed, printed), root, (group,)) == expected
 
 
 def test_an_exit_problem_carries_the_readers_last_error_line(root: Path) -> None:
@@ -315,7 +420,9 @@ def test_an_exit_problem_carries_the_readers_last_error_line(root: Path) -> None
     ]
 
 
-def test_an_exception_of_the_reader_is_a_problem(root: Path, monkeypatch) -> None:
+def test_an_exception_of_the_reader_is_a_problem(
+    root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     recall, hgb = figures(root)
     monkeypatch.setattr(_evidence_figures, "main", fake("", raised=RuntimeError("broke")))
     found = checked(register(recall, hgb), root)
@@ -326,7 +433,9 @@ def test_an_exception_of_the_reader_is_a_problem(root: Path, monkeypatch) -> Non
     ("text", "error"),
     [("a,b\n1,2\n", "KeyError"), (csv_rows(("smote", "none", "recall", "x")), "ValueError")],
 )
-def test_an_unreadable_csv_is_a_problem(root: Path, monkeypatch, text: str, error: str) -> None:
+def test_an_unreadable_csv_is_a_problem(
+    root: Path, monkeypatch: pytest.MonkeyPatch, text: str, error: str
+) -> None:
     recall, hgb = figures(root)
     monkeypatch.setattr(_evidence_figures, "main", fake(text))
     found = checked(register(recall, hgb), root)
