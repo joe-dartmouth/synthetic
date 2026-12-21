@@ -128,10 +128,10 @@ a series a pair reads, or a `--holm-with` file with no sibling log (its name wit
 sibling log holds other than exactly one `paired run=` line or one closing `paired rows=` line, is
 not UTF-8, closes on a sha256 other than its file's, or repeating a contrast of its run, a
 `widening` run without `bko-direct`, two `widening` runs that differ outside their arms, ceiling and
-criteria, whose frames differ or of which only one holds `bko-tree`, a `widening` run that sets
-`decontaminate`, a folder given twice, or a holdout whose `against` fill widens more records than
-its `run` fill or whose unwidened records are fewer than a count to drop, and scores whose
-validity cannot be read;
+criteria, whose models or frames differ or of which only one holds `bko-tree`, a `widening` run
+that sets `decontaminate`, a `widening` folder given twice, or a holdout whose `against` fill
+widens more records than its `run` fill or whose unwidened records are fewer than a count to
+drop, and scores whose validity cannot be read;
 3 the data, a method's output, a scores file, a replay or a stopped log that cannot be resumed
 contradicts its contract, or a `shared`, `rows`, `panel`, `privacy`, `truth`,
 `representativeness`, `syntheval`, `sdnist`, `trace` or `widening` run folder or store fails an

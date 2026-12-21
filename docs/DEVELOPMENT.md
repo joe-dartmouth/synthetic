@@ -2289,11 +2289,11 @@ automatic family, and `--against <run>`, the family it is read against. Each `--
 folder of `<run>` or of one of its slices, and the folders' holdouts are `<run>`'s, each once; the
 same holds for `--against-folder` and the `--against` run. It first checks each folder as
 `shared` does (`bko.evaluate.run_folder.check_folders`); then per holdout it checks that both
-families' `split` lines are the holdout's, rebuilds each family's fill from its candidates file, and re-draws it at its `arm`
-line's seed (`bko.evaluate.redraw.redraw`), refusing a re-draw that does not hash to the line's
-sha256. A record is widened when its draw's `Draw.widened` names a field. Each family's fill is
-then scored in three forms under the run's own models on its family's test split
-(`bko.evaluate.run_scores`): `full`, which must reproduce the folder's `bko-direct` scores;
+families' `split` lines are the holdout's, rebuilds each family's fill from its candidates file,
+and re-draws it at its `arm` line's seed (`bko.evaluate.redraw.redraw`), refusing a re-draw that
+does not hash to the line's sha256. A record is widened when its draw's `Draw.widened` names a
+field. Each family's fill is then scored in three forms under the run's own models on its
+family's test split (`bko.evaluate.run_scores`): `full`, which must reproduce the folder's `bko-direct` scores;
 `unwidened`, less its widened records and enough of its other records to drop the `run` fill's
 widened count; and `placebo`, less that count of its unwidened records, the make-up and placebo
 records chosen by `bko.baselines.records.keep` at the holdout's seed. It writes no verdict, is
@@ -2313,16 +2313,18 @@ not queued, and makes no API call:
   the fill's rows, its widened records, those with an `either` and a `nearest` field, the `run`
   fill's widened count, the records made up, the placebo's drops and the fill's sha256; and last
   `widening rows=%d sha256=%s`, the CSV's rows and sha256.
-- **Exit codes**: 0 the CSV is written; 1 an unexpected error, with its traceback; 2 a run
-  without `bko-direct`, two runs whose experiments differ outside their arms, ceiling and
-  criteria, whose frames' fields differ, or of which one holds `bko-tree`, whose run writes
-  `code-share-error` for every arm, and the other does not, a run that sets `decontaminate`, a folder given twice, a
-  holdout where the `against` fill widens more records than the `run` fill, a fill whose
-  unwidened records are fewer than a count to drop, or a missing file; 3 a folder of another run,
-  missing or overlapping holdouts, a folder that fails `shared`'s checks, a `split` line that
-  differs, a `scores.csv` whose sha256 is not its `scores` line's, a fill whose rebuilt or
-  re-drawn rows do not hash to its `arm` line's sha256, or a `full` form whose scores differ from
-  the folder's.
+- **Exit codes**: 0 the CSV is written; 1 an unexpected error, with its traceback; 2 a usage
+  error (no `--against`, `--folder` or `--against-folder`, which argparse refuses), or a refusal:
+  a run without `bko-direct`; two runs whose experiments differ outside their arms, ceiling and
+  criteria, whose models differ, or whose frames' fields differ; two runs of which one holds
+  `bko-tree` and the other does not (a run holding it writes `code-share-error` for every arm); a
+  run that sets `decontaminate`; a folder given twice; a holdout where the `against` fill widens
+  more records than the `run` fill; a fill whose unwidened records are fewer than a count to
+  drop; or a missing file. 3 a folder of another run, missing or overlapping holdouts, a folder
+  that fails `shared`'s checks, a `split` line that differs, a `scores.log` with no `scores` line,
+  a `scores.csv` whose sha256 is not its `scores` line's, a fill whose rebuilt or re-drawn rows
+  do not hash to its `arm` line's sha256, or a `full` form whose scores differ from the
+  folder's.
 
 ## BKB fixtures
 

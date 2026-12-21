@@ -115,11 +115,11 @@ in the registry; neither is run here.
     Each form is scored under the run's own models on its family's test split, and `full` must
     reproduce the folder's `bko-direct` scores. The two runs hold equal experiments outside
     their arms, ceiling and criteria, frames of equal fields, and `bko-tree` both or neither,
-    since a run holding it writes `code-share-error` for every arm, and are scored under the same
-    models. The output is in the scores format, arms `run-full`, `run-unwidened`, `run-placebo`,
-    `against-full`, `against-unwidened` and `against-placebo` beside each holdout's held-out
-    ratio, so `paired` reads it unchanged. It is not queued (ADR
-    [`tooling/run-queue`](../tooling/run-queue.md)) and writes no verdict.
+    since a run holding it writes `code-share-error` for every arm, and the same models; two runs
+    that differ in any of these are refused. The output is in the scores format, arms
+    `run-full`, `run-unwidened`, `run-placebo`, `against-full`, `against-unwidened` and
+    `against-placebo` beside each holdout's held-out ratio, so `paired` reads it unchanged. It is
+    not queued (ADR [`tooling/run-queue`](../tooling/run-queue.md)) and writes no verdict.
 
 ## Rationale
 
