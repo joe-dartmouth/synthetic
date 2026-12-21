@@ -136,9 +136,9 @@ import it (ADR `tooling/agent-config-single-home`).
   `--kind <kind>... [--total] --ratio-from runs/<scores-id>/scores.csv` in place of `--measure`
   and `--scope`, in the kinds of a `contradictions --rows` CSV, or, with
   `--fidelity <measure>... --ratio-from runs/<scores-id>/scores.csv`, in the column shapes or
-  column pair trends of a `truth` CSV, with `compare`'s corrected interval, a two-sided p and Holm's adjusted p over the invocation and its `--holm-with` files,
-  and no verdict. It makes no API call
-  ([`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md#evaluation) holds the paragraph).
+  column pair trends of a `truth` CSV, with `compare`'s corrected interval, a two-sided p and
+  Holm's adjusted p over the invocation and its `--holm-with` files, and no verdict. It makes no
+  API call ([`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md#evaluation) holds the paragraph).
 - `mkdir -p runs/<run-id> && test ! -e runs/<run-id>/accuracy.csv && test ! -e runs/<run-id>/accuracy.log && uv run --no-sync python -m bko.evaluate accuracy <run> runs/<scores-id>/scores.csv [--data-dir DIR] > runs/<run-id>/accuracy.csv 2> runs/<run-id>/accuracy.log </dev/null`:
   derive each holdout's accuracy at the 0.5 cutoff per arm, source and model from a
   fixed-partition run's recall, precision and held test prevalence, refusing a run with no fixed

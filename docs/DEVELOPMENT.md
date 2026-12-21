@@ -1880,7 +1880,8 @@ too few rows ends with its cause, ` short=added` (the arm's rows in the cell), `
 both sides logs at WARNING. The last line is `truth lines=%d sha256=%s seconds=%.1f`, the CSV's
 rows and sha256. `--runs-dir` and `--data-dir` read as `privacy`'s do. It exits 2 for a run that
 removes no cell, and 3 for a store that fails `privacy`'s store checks, a store of another run or
-whose `split` line the data does not reproduce included.
+whose `split` line the data does not reproduce included. `paired --fidelity`, below, reads its
+`column-shapes` and `column-pair-trends` rows as contrasts.
 
 **`representativeness`** reads each arm's gap fill of a run against the fused shares of the
 cells it fills (ADR [`research/share-based-quota`](adr/research/share-based-quota.md), E21's

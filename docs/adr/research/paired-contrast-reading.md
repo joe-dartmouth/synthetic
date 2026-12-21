@@ -4,7 +4,7 @@ topic: research
 created: 2026-11-29
 updated: 2026-12-21
 ---
-# One paired reading for any contrast of a run's scores or contradiction counts
+# One paired reading for any contrast of a run's scores, contradiction counts or truth fidelity
 
 ## Context
 
