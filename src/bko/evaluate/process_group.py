@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import contextlib
 import os
+import signal
 import time
 from typing import Final
 
@@ -16,20 +17,29 @@ POLL_SECONDS: Final = 0.05
 """How often a stopped attempt's process group is checked for emptiness."""
 
 
-def emptied(pgid: int, seconds: float) -> None:
-    """Wait up to `seconds` for process group `pgid` to empty, polling every `POLL_SECONDS`.
+def emptied(pgid: int, deadline: float) -> bool:
+    """Whether process group `pgid` empties by `deadline`, a `time.monotonic` reading.
 
-    A grandchild that outlives the child, such as loky's resource tracker, which ignores SIGTERM
-    and unlinks the child's leaked semaphores once the child is gone, gets that long to exit. On
-    macOS a group of only exited processes raises `PermissionError`.
+    Polls every `POLL_SECONDS`. A grandchild that outlives the child, such as loky's resource
+    tracker, which ignores SIGTERM and unlinks the child's leaked semaphores once the child is
+    gone, gets until `deadline` to exit. `PermissionError` is read as empty, since macOS answers
+    it for a group of only exited processes. On Linux a group holding an unreaped zombie still
+    answers `killpg(pgid, 0)`, so there the wait runs to its deadline.
     """
-    deadline = time.monotonic() + seconds
-    while time.monotonic() < deadline:
+    while True:
         try:
             os.killpg(pgid, 0)
         except ProcessLookupError, PermissionError:
-            return
+            return True
+        if time.monotonic() >= deadline:
+            return False
         time.sleep(POLL_SECONDS)
+
+
+def kill_group(pgid: int) -> None:
+    """SIGKILL what is left of group `pgid`: while one member lives, no process takes its id."""
+    with contextlib.suppress(ProcessLookupError, PermissionError):
+        os.killpg(pgid, signal.SIGKILL)
 
 
 def signal_group(pid: int, signum: int) -> None:

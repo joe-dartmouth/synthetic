@@ -19,9 +19,9 @@ transform uses), which runs `bko.evaluate.workers.child_setup`, then `outcome`, 
 lowest unfinished attempts running, and stops every attempt still live when it is closed or
 raises, the `KeyboardInterrupt` a SIGTERM raises included. Each child starts a session of its
 own, so stopping it signals its process group and no grandchild, such as a joblib worker,
-outlives it; once the child has exited, the group has `STOP_SECONDS` to empty before it is killed,
-so loky's resource tracker, which ignores SIGTERM, unlinks the semaphores the child left.
-`window` bounds the count by the attempts, the cores and memory.
+outlives it; once the children have exited, their groups have `EMPTY_SECONDS` in total to empty
+before they are killed, so loky's resource tracker, which ignores SIGTERM, unlinks the semaphores
+each child left. `window` bounds the count by the attempts, the cores and memory.
 """
 
 from __future__ import annotations
@@ -31,6 +31,7 @@ import logging
 import os
 import signal
 import threading
+import time
 from collections.abc import Callable, Generator, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from multiprocessing import connection
@@ -73,7 +74,10 @@ PROCESS_BYTES: Final = 1 << 30
 
 STOP_SECONDS: Final = 5.0
 """How long a stopped attempt has to exit after SIGTERM, or a read one after sending, before it
-is killed, and a stopped attempt's process group to empty before it is killed."""
+is killed."""
+
+EMPTY_SECONDS: Final = 5.0
+"""How long a stop waits, across all of its children, for their process groups to empty."""
 
 
 def call(runner: Runner, train: pd.DataFrame, request: Request, fill: Fill) -> Baseline:
@@ -442,11 +446,11 @@ def _stop(
 ) -> BaseException | None:
     """End every child, in attempt order; one not yet read is logged as `stopped` and counted.
 
-    First every unread child's process group gets SIGTERM; then each read child, which sent its
-    outcome, has `STOP_SECONDS` to exit before SIGTERM, any child still alive `STOP_SECONDS` more
-    before SIGKILL, and each is joined, its group given `STOP_SECONDS` to empty
-    (`process_group.emptied`) so a resource tracker can unlink the child's semaphores, then
-    killed, and its pipe closed. A failure on one child does not skip the others.
+    First every unread child's group gets SIGTERM; then each read child, which sent its outcome,
+    has `STOP_SECONDS` to exit before SIGTERM, any child still alive `STOP_SECONDS` more before
+    SIGKILL, and each is joined, its group given until one deadline every child shares,
+    `EMPTY_SECONDS` after the signals, to empty, then killed, and its pipe closed (`_end`). A
+    failure on one child does not skip the others.
 
     Returns:
         The first exception a child's stop raised, or None.
@@ -457,8 +461,10 @@ def _stop(
             logger.info("stopped holdout=%d arm=%s attempt=%d", fill.holdout, name, attempt)
             tally.stopped += 1
             _guarded(errors, process_group.signal_group, children[attempt].pid, signal.SIGTERM)
+    deadline = time.monotonic() + EMPTY_SECONDS
     for attempt in sorted(children):
-        _guarded(errors, _end, children[attempt], not children[attempt].read)
+        child = children[attempt]
+        _guarded(errors, _end, child, not child.read, deadline, fill, name)
     return errors[0] if errors else None
 
 
@@ -470,8 +476,8 @@ def _guarded[*A](errors: list[BaseException], step: Callable[[*A], object], *arg
         errors.append(exc)
 
 
-def _end(child: _Child, signaled: bool) -> None:
-    """Join `child`, signalling its group as `_stop` says, kill what is left and close it."""
+def _end(child: _Child, signaled: bool, deadline: float, fill: Fill, name: str) -> None:
+    """End `child` as `_stop` says, waiting until `deadline` for its group, logged if not empty."""
     process = child.process
     if not signaled:
         process.join(STOP_SECONDS)
@@ -481,11 +487,13 @@ def _end(child: _Child, signaled: bool) -> None:
     if process.is_alive():
         process_group.signal_group(child.pid, signal.SIGKILL)
     process.join()
-    process_group.emptied(child.pid, STOP_SECONDS)
-    # Any grandchild left: while one lives, the group's id cannot be taken by a new process.
-    with contextlib.suppress(ProcessLookupError, PermissionError):
-        os.killpg(child.pid, signal.SIGKILL)
-    process.close()
-    child.results.close()
-    if child.sender.ident is not None:
-        child.sender.join(STOP_SECONDS)
+    try:
+        if not process_group.emptied(child.pid, deadline):
+            args = (fill.holdout, name, child.attempt, child.pid)
+            logger.warning("group not emptied holdout=%d arm=%s attempt=%d pgid=%d", *args)
+    finally:  # a second SIGTERM's KeyboardInterrupt in the wait still kills and closes
+        process_group.kill_group(child.pid)
+        process.close()
+        child.results.close()
+        if child.sender.ident is not None:
+            child.sender.join(STOP_SECONDS)
