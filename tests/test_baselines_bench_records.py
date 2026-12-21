@@ -93,7 +93,10 @@ def test_a_fit_logs_its_start_its_ready_each_draw_and_its_exit(tmp_path, caplog)
     tool = FakeTool()
     runner(tmp_path, tool)(TRAIN, REQUEST)
     lines = [r.getMessage() for r in caplog.records if r.name == "bko.baselines.bench"]
-    assert lines[0] == "bench fit holdout=-1 fill=none tool=fake seed=3 device=cpu threads=1"
+    assert lines[0] == (
+        "bench fit holdout=-1 fill=none tool=fake seed=3 device=cpu threads=1 fit_timeout=50"
+        " draw_timeout=7"
+    )
     assert lines[1] == "bench ready holdout=-1 fill=none tool=fake fit_seconds=2.5"
     draws = [line for line in lines if line.startswith("bench draw ")]
     assert len(draws) == len(tool.commands)

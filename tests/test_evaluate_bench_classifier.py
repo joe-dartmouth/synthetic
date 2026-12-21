@@ -198,7 +198,7 @@ def test_the_child_gets_no_credential_and_the_pinned_weights_path(tmp_path, monk
     assert env["HF_HUB_OFFLINE"] == "1"
     assert env["CUDA_VISIBLE_DEVICES"] == "0"
     assert env["OMP_NUM_THREADS"] == "1"
-    assert timeout == TIMEOUT_SECONDS
+    assert timeout == TIMEOUT_SECONDS == 3600
 
 
 def test_a_weights_file_with_another_sha256_is_never_passed(tmp_path):
@@ -265,8 +265,9 @@ class Failing(FakeRun):
     ids=["child", "timeout"],
 )
 def test_a_child_error_or_timeout_is_refused_with_its_line(tmp_path, error, tail):
-    with fits() as found, pytest.raises(EvaluationError, match=f"tabpfn: {error}"):
+    with fits() as found, pytest.raises(EvaluationError, match=f"tabpfn: {error}") as raised:
         classifier(tmp_path, Failing(error)).fit(X, Y).predict_proba(X)
+    assert str(raised.value) == "\n".join(filter(None, (f"tabpfn: {error}", tail)))
     [record] = found
     assert str(record["error"]).startswith("EvaluationError: tabpfn: ")
     assert record["log_tail"] == tail

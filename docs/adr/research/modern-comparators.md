@@ -2,7 +2,7 @@
 status: accepted
 topic: research
 created: 2026-12-14
-updated: 2026-12-15
+updated: 2026-12-21
 ---
 # TabSyn and CuTS are comparator arms outside the lock, TabPFN a classifier for its run families, and ReTabSyn does not run
 
@@ -66,8 +66,8 @@ The paper compares `bko-direct` with modern synthesis and prediction methods. Ta
 
 None joins the lock (ADR
 [`tooling/out-of-lock-comparator-arms`](../tooling/out-of-lock-comparator-arms.md), Ruled Out).
-Each runs on CUDA, which this project's Mac lacks; the second machine, Linux on aarch64 with an
-NVIDIA GB10, runs them.
+Each runs on CUDA, which this project's Mac lacks; the second and third machines, each Linux on
+aarch64 with an NVIDIA GB10, run them.
 
 **Pilot measurements.** The tier rule of ADR
 [`research/tree-ensemble-comparators`](tree-ensemble-comparators.md), Decision 7, reads each
@@ -97,9 +97,10 @@ TabSyn trained on 54,177 rows for a quota of 1,250 in `6-7/male/1`; its tool log
 VAE epoch 3142, so its diffusion had not started at the cap. CuTS's tool log holds one line,
 "cuts: fitting the base model, then fine-tuning on K's program", so no step count is recorded.
 Each capped fit's runner stopped it with a tool error (exit 3). Neither generator's
-`e13-controls` pilot ran, since its E6 thin fit did not finish. Each holdout fits TabPFN three
-times, on `none`'s, `real`'s and `bko-direct`'s training sets, so its `s` is about three times
-the pilot's 169.1 s and `100*s` about 14 h, within 48 h; two more runs on the same training set at
+`e13-controls` pilot ran, since its E6 thin fit did not finish. Each holdout fits TabPFN four
+times, on `none`'s, `real`'s, `bko-direct`'s and `bko-direct-2`'s training sets, so its `s` is
+about four times the pilot's 169.1 s and `100*s` about 19 h, within 48 h; two more runs on the same
+training set at
 seed 0, at 167.9 s and 168.6 s, wrote probabilities with the same sha256,
 `e872235c374ecb808c127ca23a967cdaadc02869e65d43031a6be3446293822d`; TabSyn's and CuTS's same-seed
 tests (`test_the_same_seed_gives_equal_rows_on_this_device`) passed on the bench fixture. Each
@@ -133,6 +134,26 @@ base model ran 15.66 s an epoch, 8.7 h for its 2000 epochs, and TF32 gave no gai
 epoch runs one small query and loss per marginal in Python, so launches, not arithmetic, bound
 it. Every torch tool here runs under TF32 (Decision 8). Neither tier changes: Decision 7 reads the
 pilot, and a capped pilot is in the 10-holdout tier.
+
+**Quiet-machine measurements.** Each tool's fit ceiling reads the pilots of 2026-12-21 on the
+second machine, under the conditions ADR
+[`research/tree-ensemble-comparators`](tree-ensemble-comparators.md), Context, gives them, each
+fit run as the runner runs it on holdout 0's training split:
+
+| Tool | Frame | Measured | Projected fit | Draw |
+|---|---|---|---|---|
+| `tabsyn` | `e12-thin` | VAE 0.772 s an epoch, diffusion 0.294 s an epoch, GPU 70 % busy | at most 6,032 s, 1.68 h, at 4000 VAE and 10,001 diffusion epochs | 12.7 s, from a cut fit |
+| `tabsyn` | `e12-empty` | VAE 0.774 s an epoch, diffusion 0.320 s an epoch | at most 6,296 s, 1.75 h | 21.9 s, from a cut fit |
+| `tabsyn` | `e13-controls` | one whole fit, its diffusion stopped at epoch 2000 | 68.4 s | 0.8 s, 15 kept of 10,000 |
+| `cuts` | `e12-thin`, `e12-empty` | base model 15.47 s an epoch; fine-tuning 14.2 s an epoch, read over only 5 epochs; GPU 84.5 % busy | 33,780 s, 9.38 h, at 2000 base and 200 fine-tuning epochs | 9.9 s and 9.7 s, from cut fits |
+| `tabpfn` | `e12-thin` | 73.4 s, 76.1 s and 76.8 s a fit on an idle GPU | about 75 s a fit; a holdout of three fits and the CPU panel read 272 s to 299 s, so at four fits about 399 s a holdout, at most 11 h a Diabetes frame's 100 holdouts | none |
+
+No TabPFN reading ran on `e12-empty` or `e13-controls`: `e12-empty`'s arms' training sets are
+within about 20 rows of `e12-thin`'s, and `e13-controls`' are far smaller. On one GPU beside
+another tool, CuTS's epoch ran 4.53 times its rate alone beside GReaT, 2.82 times beside
+REaLTabFormer and 1.89 times beside TabSyn, and TabSyn's fit 1.80 times its rate alone beside
+CuTS. Beside one ForestDiffusion fit on the same machine's CPU, CuTS's base model ran 1.44 times
+its rate alone. No load ratio was read for TabSyn or TabPFN.
 
 ## Decision Drivers
 
@@ -199,21 +220,30 @@ as a classifier** for the run families `bko.evaluate.panel.EXTRA` names, and **n
    place of the package's own type inference. It is the `Model` `tabpfn` behind
    `bko.evaluate.bench_classifier.BenchClassifier`, never in the default `PANEL` and never in the
    app: `panel` adds it for the runs `panel.EXTRA` names, `b4-tabpfn-thin`, `b4-tabpfn-empty`
-   and `b4-tabpfn-synthea` (`runs_comparators.CLASSIFIER_FAMILIES`), with arms `none`, `real`
-   and `bko-direct`, and their slices; each run, whole or a slice, runs `score`, `rows` and
-   `panel --fits` on the second machine.
+   and `b4-tabpfn-synthea` (`runs_comparators.CLASSIFIER_FAMILIES`), with arms `none`, `real`,
+   `bko-direct` and `bko-direct-2`, and their slices; each run, whole or a slice, runs `score`,
+   `rows` and `panel --fits` on the third machine.
 6. **ReTabSyn does not run.** Its repository grants no licence, and its pre-training script imports
    a module the repository lacks; a reimplementation would be this project's reading of the
    method.
 7. **No tuning, and the tier rule.** Each tool runs at the configuration above, with no search and
    no test split read. Holdouts follow the tier rule of ADR
    [`research/tree-ensemble-comparators`](tree-ensemble-comparators.md), Decision 7, from each
-   tool's pilot, with its 604800 s fit ceiling and `attempts=1`. By the pilots, `tabsyn` and
+   tool's pilot, with `attempts=1` and its own fit ceiling under that Decision's rule: `tabsyn`
+   14400 s, from its 1.75 h fit, `cuts` 68400 s, from its 9.38 h fit, and `tabpfn` 3600 s
+   (`bench_classifier.TIMEOUT_SECONDS`) for one fit and prediction, from its fit of about 75 s
+   (Quiet-machine measurements). A fit past its ceiling, or a draw past its timeout, is recorded
+   did-not-finish under the same rule. By the pilots, `tabsyn` and
    `cuts` take holdouts 0 to 9 in 5 slices and `tabpfn` 100 holdouts in 10, as
    `bko.evaluate.runs_comparators.COMPARATOR_RUNS` registers them: `b4-tabsyn-thin`,
    `b4-tabsyn-empty` and `b4-tabsyn-synthea`, `b4-cuts-thin` and `b4-cuts-empty`, and
    `b4-tabpfn-thin`, `b4-tabpfn-empty` and `b4-tabpfn-synthea` (`classifier_runs`), each
-   sliced, with `bko-direct` as their privacy reference arm.
+   sliced, with `bko-direct` as their privacy reference arm. Each generator run holds the arms,
+   candidate `bko-direct-2` and quota rule `expected-size` of ADR
+   [`research/tree-ensemble-comparators`](tree-ensemble-comparators.md), Decision 6, for the
+   reasons its Rationale gives, and each `tabpfn` run the same without the tool. The
+   `b4-cuts-*` runs take the second machine, whose GPU CuTS shares with no other tool; the
+   `b4-tabsyn-*` and `b4-tabpfn-*` runs take the third.
 8. **Environments and device.** Each is uv's managed Python 3.12 from a hashed
    `requirements.txt` pinning `torch==2.14.1`, whose Linux wheels are CUDA 13 builds. Each fit
    seeds torch, NumPy and `random`, turns deterministic algorithms on and cuDNN's benchmark off,
@@ -240,13 +270,16 @@ API offers. TabPFN predicts rather than synthesizes, so it reads the arms' train
 classifier would; a family table keeps a GPU-only model and its licence off every reading that
 does not name it, as `reference.REFERENCE` keeps a run family's reference arm. TF32 changes
 precision, not the method: it keeps every model, epoch and setting, and cut TabSyn's measured fit
-by about a fifth.
+by about a fifth. CuTS runs alone on its GPU because every pair measured slowed a side past 1.3
+times: beside GReaT its fit would take about 42.5 h in place of 9.38 h.
 
 ## Consequences
 
-**Gained**: two modern generators beside `bko-direct` on E6, and TabSyn on E3, and a foundation
-model's reading of `none`, `real` and `bko-direct`, with each fit's provenance in a fits file.
-**Accepted**: every run of these tools needs the second machine. CuTS's implications can
+**Gained**: two modern generators beside `bko-direct` and `bko-direct-2` on E6, and TabSyn on E3,
+and a foundation model's reading of `none`, `real`, `bko-direct` and `bko-direct-2`, with each
+fit's provenance in a fits file.
+**Accepted**: every run of these tools needs a CUDA machine, the second or the third. CuTS's
+implications can
 contradict the records (ADR
 [`research/data-contradiction-handling`](data-contradiction-handling.md)), and its rows meet
 them where the retained data does not. TabSyn's VAE trains on nine tenths of the retained rows.
@@ -267,6 +300,8 @@ The ReTabSyn row of the comparator set is a record, not a result.
 | TabSyn's selection on the test split | Puts test outcomes into model selection | 2026-12-14 |
 | CuTS on E3's Synthea frame | The unit runs it on E6, the frame its constraints state | 2026-12-14 |
 | The host's own Python 3.12 for each environment | One rule for every comparator, uv's managed Python (ADR `tooling/out-of-lock-comparator-arms`, Environments) | 2026-12-15 |
+| One shared 7-day fit ceiling, 604,800 s, for every tool | ADR `research/tree-ensemble-comparators`, Ruled Out; TabPFN's one fit takes about 75 s | 2026-12-21 |
+| CuTS beside another tool on one GPU | Every pair slowed a side past 1.3 times, CuTS 4.53 times beside GReaT (Quiet-machine measurements) | 2026-12-21 |
 | Float32 with TF32 off | TabSyn's whole fit projects to 2.0 h in float32 against 1.56 h under TF32, which is as fixed per seed (Context) | 2026-12-15 |
 
 ## Enforcement
@@ -282,7 +317,7 @@ The ReTabSyn row of the comparator set is a record, not a result.
   `--releases`), `tests/test_bench_fit_scripts.py` (the clean-checkout check TabSyn's and
   CuTS's scripts call, and CuTS's script refusing its spec on another frame), `tests/test_baselines_bench_weights.py` (each weights pin's revision URL, size and
   sha256), `tests/test_evaluate_bench_classifier.py` (TabPFN outside the default panel, unit
-  weights, the child's environment and the fits line), `tests/test_evaluate_panel.py` (a family's
+  weights, the child's environment, the fits line and its 3600 s fit ceiling), `tests/test_evaluate_panel.py` (a family's
   slice scored under `tabpfn`, `--fits` required), `tests/test_repo_gate_bench.py` (each tool's
   files, Make pair and `ruff.toml` entry), `tests/test_evaluate_comparator_runs.py` (each run's
   arms, attempts, holdouts, slices and reference arm, and `panel.EXTRA`'s keys the `tabpfn`

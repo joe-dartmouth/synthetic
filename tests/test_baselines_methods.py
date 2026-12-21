@@ -119,12 +119,12 @@ def test_each_name_runs_its_own_method():
 
 TREE_SPECS = {
     Method.ARF: BenchSpec(
-        "arf", "cpu", fit_timeout=604800, draw_timeout=600, batch=10_000, limit=MAX_DRAWN_ROWS
+        "arf", "cpu", fit_timeout=3600, draw_timeout=600, batch=10_000, limit=MAX_DRAWN_ROWS
     ),
     Method.FOREST_DIFFUSION: BenchSpec(
         "forest-diffusion",
         "cpu",
-        fit_timeout=604800,
+        fit_timeout=36000,
         draw_timeout=3600,
         batch=10_000,
         limit=MAX_DRAWN_ROWS,
@@ -145,7 +145,7 @@ MODERN_SPECS = {
     Method.TABSYN: BenchSpec(
         "tabsyn",
         "cuda",
-        fit_timeout=604800,
+        fit_timeout=14400,
         draw_timeout=3600,
         batch=10_000,
         limit=MAX_DRAWN_ROWS,
@@ -154,7 +154,7 @@ MODERN_SPECS = {
     Method.CUTS: BenchSpec(
         "cuts",
         "cuda",
-        fit_timeout=604800,
+        fit_timeout=68400,
         draw_timeout=3600,
         batch=10_000,
         limit=MAX_DRAWN_ROWS,
@@ -174,7 +174,7 @@ LLM_SPECS = {
     Method.GREAT: BenchSpec(
         "great",
         "cuda",
-        fit_timeout=604800,
+        fit_timeout=176400,
         draw_timeout=14400,
         batch=10_000,
         limit=200_000,
@@ -190,7 +190,7 @@ LLM_SPECS = {
     Method.REALTABFORMER: BenchSpec(
         "realtabformer",
         "cuda",
-        fit_timeout=604800,
+        fit_timeout=295200,
         draw_timeout=7200,
         batch=10_000,
         limit=MAX_DRAWN_ROWS,

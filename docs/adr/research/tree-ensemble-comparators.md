@@ -2,7 +2,7 @@
 status: accepted
 topic: research
 created: 2026-12-14
-updated: 2026-12-14
+updated: 2026-12-21
 ---
 # ARF and ForestDiffusion are comparator arms outside the lock, at their authors' defaults, on E6 at both fractions and E3
 
@@ -65,6 +65,30 @@ on all three of its frames, `e12-thin`'s, `e12-empty`'s and `e13-controls`', sin
 reads the E6 thin pilot alone; the `e13-controls` pilots show each tool fits and fills on
 Synthea. No frame is recorded unsupported or short for either tool.
 
+**Quiet-machine measurements.** Each comparator's fit ceiling reads the pilots run on 2026-12-21
+on the second machine, Linux on aarch64 with an NVIDIA GB10, with no other project's process on
+it; a pilot ran beside another only where its row or a ratio says so. A rate is the steady seconds
+between a tool's log lines or a duration the tool
+prints itself; a load ratio is a rate beside one ForestDiffusion fit over its rate alone. This
+record's tools:
+
+| Tool | Frame | Measured | Projected fit | Draw |
+|---|---|---|---|---|
+| `arf` | `e12-thin` | the pilot's 316.45 s fit (Pilot measurements) | 316.45 s | 126.16 s, 1,250 kept of 200,000 |
+| `arf` | `e12-empty` | one fit beside other work, one core busy | 276.1 s | 114.6 s, 1,269 kept of 210,000, about 5.5 s a draw of 10,000 rows |
+| `arf` | `e13-controls` | one fit | 0.7 s | 1.5 s, 15 kept of 10,000 |
+| `forest-diffusion` | `e12-thin` | 100 noise-level models, 1,258 s a model at the balanced mean, 18.7 of 20 cores busy | 16,354 s, 4.54 h (13 waves of 8 models) | not measured at the registered settings |
+| `forest-diffusion` | `e12-empty` | as `e12-thin`: the same frame and model count | 4.54 h | about 17 s a draw of 10,000 rows, extrapolated by `n_t` and trees from a cut fit |
+| `forest-diffusion` | `e13-controls` | one fit, 17.0 cores busy | 301.1 s | 0.9 s, 15 kept of 10,000 |
+
+A ForestDiffusion fit runs 8 workers, each under a thread cap of 8, so it uses about 19 of the
+machine's 20 cores whatever the queue's `--cpus` admits. Beside one ForestDiffusion fit, CuTS's
+base model ran 1.44 times its rate alone and REaLTabFormer's training 1.73 times (ADRs
+[`research/modern-comparators`](modern-comparators.md) and
+[`research/language-model-comparators`](language-model-comparators.md)); under that load no
+ForestDiffusion model finished within 600 s, against the first at 579 s alone, so its own fit ran
+at least 1.04 times as long.
+
 ## Decision Drivers
 
 * **Must run each published method as its authors configured it**, with no tuning of ours.
@@ -106,19 +130,25 @@ We will run **`arf` and `forest-diffusion` as comparator arms outside the lock**
    values in the lock, as CTGAN's are.
 5. **Environments.** Each is Python 3.12 from a hashed `requirements.txt` (`arf`: `numpy`,
    `pandas`, `scikit-learn`, `scipy`; `forest-diffusion`: `ForestDiffusion==1.0.6`).
-6. **Frames.** E6's Diabetes 130 frame at both removal fractions, 0.985 and 1.0, from `e12-thin`
-   and `e12-empty`, and E3's Synthea frame at 0.9, from `e13-controls`, each with its settings and
-   dataset as those entries hold them. Arms `none`, `real`, `bko-direct` and the tool; candidate
-   `bko-direct`; comparators the tool and `none`; no replica; `attempts=1`.
+6. **Frames.** E6's Diabetes 130 frame at both removal fractions, 0.985 and 1.0, from `e23-thin`
+   and `e23-empty`, and E3's Synthea frame at 0.9, from `e23-synthea`, each with its settings,
+   dataset and quota rule as those entries hold them. Arms `none`, `real`, `bko-direct`,
+   `bko-direct-2` and the tool; candidate `bko-direct-2`, the study's candidate (ADR
+   [`research/bko-direct-candidate`](bko-direct-candidate.md)); comparators the tool and `none`;
+   quota rule `expected-size` run-wide; no replica; `attempts=1`.
 7. **Holdouts by tier.** From the pilot's `s` on E6 thin holdout 0: `100*s <= 48 h` gives 100
    holdouts in 10 slices; otherwise 10 holdouts, `holdout_seeds=tuple(range(10))`, in 5 slices. A
-   pilot fit past its 2-hour cap is in the 10-holdout tier. Each fit's timeout is the shared
-   604800 s ceiling; a fit past it is recorded did-not-finish at the authors' settings on that
-   frame, with the progress its log shows. By the pilots, `arf` takes 100 holdouts in 10
+   pilot fit past its 2-hour cap is in the 10-holdout tier. Each tool's fit timeout is its own
+   ceiling: twice its largest projected fit on a quiet machine, rounded up to a whole hour, held
+   in its `BenchSpec`. `arf`'s is 3600 s, from its 316.45 s fit, and `forest-diffusion`'s 36000 s,
+   from its 4.54 h fit (Quiet-machine measurements). A fit past its ceiling, or a draw past its
+   draw timeout, ends that tool's work on that frame: its `tool` error stops the run, and the
+   run's EVIDENCE record names it did-not-finish at the authors' settings, with the progress its log shows and the pilot's projection. Every
+   comparator ADR's tools follow this rule. By the pilots, `arf` takes 100 holdouts in 10
    slices and `forest-diffusion` 10 in 5, on each of its three frames, as
    `bko.evaluate.runs_comparators.COMPARATOR_RUNS` registers them (`b6-<tool>-thin`,
    `b6-<tool>-empty` and `b6-<tool>-synthea`, each sliced), with `bko-direct` as their privacy
-   reference arm.
+   reference arm. Each family runs on the second machine.
 8. **Readings.** Removed-cell recall, the prediction reading, and `truth`'s fidelity measures over
    the removed cell, the correlation-fidelity reading, each read separately, with `privacy`.
 
@@ -131,7 +161,14 @@ commit because the release breaks on the locked NumPy and the commit fixes the o
 neither tool for a stratum is the strongest form each public API offers. The tier rule spends 100
 holdouts where a tool's fit allows it within two days of compute per run and 10 otherwise, and
 every contrast reports its own n and interval, so a slow tool is read at a wider interval rather
-than cut. `attempts=1` follows from the contract's no-retry rule and loses no `bko-direct` fill,
+than cut. A ceiling at twice the quiet-machine projection leaves room for the load a fit meets
+beside other work, 1.44 to 1.73 times by the measurements, and stops a fit that has gone wrong
+within a day or two rather than a week; every registered run is committed, so the ceiling bounds
+a fit, not a budget. The shared arms and quota rule are E23's because `bko-direct-2` is the
+candidate and `expected-size` the only rule it has run under: every arm of a run is asked the same
+count per flagged cell, read from the data rather than a hand-set target, so each contrast reads
+the method, and `none`'s, `real`'s and `bko-direct`'s fills equal E23's. `attempts=1` follows from
+the contract's no-retry rule and loses no `bko-direct` fill,
 since `bko-direct` never retried in E12, E13 or E21. Prediction and correlation fidelity are read
 apart because a fill can help the classifier while its joint structure in the removed cell is
 poor, and the unit asks for both.
@@ -145,7 +182,7 @@ equal contrast variance the corrected interval's half-width scales with t at n -
 freedom times the square root of 1/n plus the held-out ratio, about 0.25 under the one-in-five
 test split, so 2.262 times the square root of 0.35 against 1.984 times the square root of 0.26,
 about 1.3 times as wide. ForestDiffusion's fit grows with the encoded columns, the label classes
-and `duplicate_K`, and its fit on E6 runs past 2 h, its full time unmeasured. The source
+and `duplicate_K`, and its fit on E6 takes about 4.54 h of the whole machine. The source
 repository of ForestDiffusion carries no licence file of its own, so the wheel's MIT
 `LICENSE.txt` is the licence this project relies on.
 
@@ -159,6 +196,8 @@ repository of ForestDiffusion carries no licence file of its own, so the wheel's
 | One holdout count for every tool | A fixed 100 makes a slow tool's run take weeks; a fixed 10 widens every fast tool's interval for no reason | 2026-12-14 |
 | Cutting ForestDiffusion's `n_t` or `duplicate_K` for time | A cost cut changes the method; a slow fit is measured, not avoided | 2026-12-14 |
 | Asking ForestDiffusion for the cell through `X_covs` | Its covariates are fixed at training, so the cell would become a covariate of our choosing, not the published model | 2026-12-14 |
+| One shared 7-day fit ceiling, 604,800 s, for every tool | Seven days lets a stalled fit hold its machine for a week before the run stops; each tool's quiet-machine pilot gives its own ceiling (Rationale) | 2026-12-21 |
+| `bko-direct` the candidate at `fill-to` | `bko-direct-2` is the study's candidate, and ADR `research/bko-direct-candidate` rules out a contrast that mixes quota rules | 2026-12-21 |
 
 ## Enforcement
 
@@ -187,3 +226,4 @@ changes.
 - [Comparator arms outside the lock](../tooling/out-of-lock-comparator-arms.md)
 - [TabDDPM baseline](diffusion-baseline.md)
 - [Baseline augmentation design](baseline-augmentation-design.md)
+- [`bko-direct-2` as the study's candidate](bko-direct-candidate.md)

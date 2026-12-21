@@ -437,7 +437,8 @@ which holds its own, the run holds two, either of which keeps the machine awake.
 battery writes `"power": "none-present"` in each line. Each fit's line is written and
 synced as the fit ends, a failed fit's too, with its `error` and its child's log's last lines in
 `log_tail`, so a run that stops keeps the progress each fit's log showed. Logger
-`bko.baselines.bench` writes `bench fit holdout=%d fill=%s tool=%s seed=%d device=%s threads=%d`
+`bko.baselines.bench` writes
+`bench fit holdout=%d fill=%s tool=%s seed=%d device=%s threads=%d fit_timeout=%g draw_timeout=%g`
 as a fit starts, `bench ready ... fit_seconds=%.1f` once it is fitted,
 `bench draw ... asked=%d returned=%d within=%d dropped=%s seconds=%.2f` per draw, `dropped`
 the rows the tool generated and discarded as unreadable (ADR
@@ -780,7 +781,7 @@ admit. Its scores CSV holds the folder's rows plus each panel model's, suffixed 
 (`brier-hgb`), with `auc-roc` for every model where the run's `Experiment.flagged_cell` is set.
 Its `experiment` line logs `models=lr,hgb,rf,et,mlp,nb`. For a run whose whole name
 `bko.evaluate.panel.EXTRA` lists, the `b4-tabpfn-*` runs, `panel` also scores `tabpfn`, its
-measures suffixed `-tabpfn`, in a child process on CUDA, so the run's `panel` runs on the second
+measures suffixed `-tabpfn`, in a child process on CUDA, so the run's `panel` runs on the third
 machine; it then needs `--fits runs/<run-id>-panel/fits.jsonl`, a new file, refuses battery power
 and holds the machine awake as `score --fits` does, and writes one fits line per `tabpfn` fit
 (ADR [`research/modern-comparators`](adr/research/modern-comparators.md)). `--fits` is refused,
@@ -1682,9 +1683,10 @@ killed before its `queue done` line still leaves one:
   `REFERENCE` `bko-direct`) and their slices `<run>a` to `<run>j`, sliced as E6's are;
   `docs/EVIDENCE.md`, E23, describes them. `RUNS` holds B6's runs, `b6-<tool>-thin` and
   `b6-<tool>-empty` on E6's frame and `b6-<tool>-synthea` on E3's for each tool `arf` and
-  `forest-diffusion` (`bko.evaluate.runs_comparators.COMPARATOR_RUNS`: E12's thin and empty runs
-  and E13's controls with the arms `none`, `real`, `bko-direct` and the tool, candidate
-  `bko-direct` against the tool and `none`, no replica, `attempts` 1, `REFERENCE` `bko-direct`),
+  `forest-diffusion` (`bko.evaluate.runs_comparators.COMPARATOR_RUNS`: E23's thin, empty and
+  Synthea runs with the arms `none`, `real`, `bko-direct`, `bko-direct-2` and the tool,
+  candidate `bko-direct-2` against the tool and `none`, no replica, `quota_rule`
+  `expected-size`, `attempts` 1, `REFERENCE` `bko-direct`),
   `arf`'s on 100 holdouts in slices `<run>a` to `<run>j` and `forest-diffusion`'s on holdouts 0
   to 9 in slices `<run>a` to `<run>e`, by ADR
   [`research/tree-ensemble-comparators`](adr/research/tree-ensemble-comparators.md), Decision 7;
@@ -1692,8 +1694,8 @@ killed before its `queue done` line still leaves one:
   `b4-tabsyn-thin`, `b4-tabsyn-empty` and `b4-tabsyn-synthea`, and `b4-cuts-thin` and
   `b4-cuts-empty`, each on holdouts 0 to 9 in slices `<run>a` to `<run>e`, and, through
   `classifier_runs`, `b4-tabpfn-thin`, `b4-tabpfn-empty` and `b4-tabpfn-synthea` with the arms
-  `none`, `real` and `bko-direct`, candidate `bko-direct` against `none`, on 100 holdouts in
-  slices `<run>a` to `<run>j`, the runs `panel.EXTRA` names, by ADR
+  `none`, `real`, `bko-direct` and `bko-direct-2`, candidate `bko-direct-2` against `none`, on 100
+  holdouts in slices `<run>a` to `<run>j`, the runs `panel.EXTRA` names, by ADR
   [`research/modern-comparators`](adr/research/modern-comparators.md), Decision 7;
   `docs/EVIDENCE.md`, B4, describes them. `RUNS` holds B5's runs the same way:
   `b5-great-thin`, `b5-great-empty` and `b5-great-synthea`, and `b5-realtabformer-thin`,
@@ -3556,9 +3558,9 @@ modules every comparator's script shares ([README](../bench/common/README.md)).
   `bench/<tool>/.venv` from its `requirements.txt`, with hashes and wheels only, then clone
   `amazon-science/tabsyn` and `eth-sri/cuts` at the commits their `upstream.lock` files name.
   Both arms run on CUDA, so `make tabsyn-test` and `make cuts-test` run their real fits, epochs
-  cut, on a CUDA host, the second machine, Linux on aarch64 with an NVIDIA GB10; each exits 2
-  without its environment, and the runner refuses a host whose environment's torch sees no CUDA
-  (ADR [`research/modern-comparators`](adr/research/modern-comparators.md)).
+  cut, on a CUDA host, the second or third machine, each Linux on aarch64 with an NVIDIA GB10;
+  each exits 2 without its environment, and the runner refuses a host whose environment's torch
+  sees no CUDA (ADR [`research/modern-comparators`](adr/research/modern-comparators.md)).
 - **GReaT** ([README](../bench/great/README.md)) and **REaLTabFormer**
   ([README](../bench/realtabformer/README.md)): `make great-env` and `make realtabformer-env`
   build each `bench/<tool>/.venv` from its `requirements.txt`, with hashes and wheels only; each
@@ -3601,7 +3603,7 @@ modules every comparator's script shares ([README](../bench/common/README.md)).
   `bko` and that the shared parser takes the runner's flags, and that `bench/tabpfn/predict.py`
   takes the flags `bko.evaluate.bench_classifier` writes; `tests/test_evaluate_bench_classifier.py`
   drives the estimator through a fake child. A PR that changes a `fit.py`, `predict.py` or
-  `bench/common/` runs each `make <tool>-test`, a `cuda` tool's on the second machine.
+  `bench/common/` runs each `make <tool>-test`, a `cuda` tool's on the second or third machine.
 
 ## Platforms
 

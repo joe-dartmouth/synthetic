@@ -31,8 +31,11 @@ wait for it.
   `b5-realtabformer-synthea`, and both slices of `b5-great-thin` and `b5-realtabformer-thin`, at
   the tag `paper-baselines-results` ran slice `a` at, each on a Linux machine on aarch64 with an
   NVIDIA GB10, slice `b` on the machine its run's slice `a` ran on, with the same `versions`
-  line, since `merge` refuses slices whose lines differ. Each slice is `score` with `--fills` and
-  `--fits`, then `rows`. A slice's fits may start once that tag exists, before
+  line, since `merge` refuses slices whose lines differ. Each slice holds its run's arms,
+  `bko-direct-2` the candidate and the quota rule `expected-size` run-wide (ADR
+  [`research/tree-ensemble-comparators`](../docs/adr/research/tree-ensemble-comparators.md),
+  Decision 6). Each slice is `score` with `--fills` and `--fits`, then `rows`. A slice's fits may
+  start once that tag exists, before
   `paper-baselines-results` lands.
 - `merge` of each run's two slices into its whole run, then `panel`, `privacy` and `truth` over
   both slices' `rows` stores.
@@ -47,6 +50,9 @@ wait for it.
 ## Acceptance
 
 - B5 is `complete`, each contrast over holdouts 0 to 9 on each of its three frames, with its own
-  n and interval.
-- Every fit has its `fits.jsonl` line, and every slice folder its `rows` store.
+  n and interval, but a run recorded did-not-finish (ADR
+  [`research/tree-ensemble-comparators`](../docs/adr/research/tree-ensemble-comparators.md),
+  Decision 7), whose entry says so.
+- Every fit has its `fits.jsonl` line, and every slice folder its `rows` store, but a slice
+  recorded did-not-finish, which has none.
 - `make check` passes.

@@ -42,8 +42,9 @@ from bko.evaluate.errors import EvaluationError
 TOOL: Final = "tabpfn"
 """The directory under `bench/` and the name each fit's record carries."""
 
-TIMEOUT_SECONDS: Final = 604800.0
-"""The longest one fit and prediction may run: the 7-day ceiling every comparator fit has."""
+TIMEOUT_SECONDS: Final = 3600.0
+"""The longest one fit and prediction may run: TabPFN's ceiling, set from its quiet-machine pilot
+(ADR `research/modern-comparators`, Decision)."""
 
 PROBE_SECONDS: Final = 600.0
 """The longest `predict.py --probe` may run."""
@@ -266,7 +267,8 @@ class BenchClassifier(ClassifierMixin, BaseEstimator):
         try:
             return self.run(argv, env=env, timeout=timeout)
         except ChildError as exc:
-            msg = f"{self.tool}: {exc}"
+            found = tail(getattr(exc, "stderr", ""))
+            msg = f"{self.tool}: {exc}" + (f"\n{found}" if found else "")
             raise EvaluationError(msg) from exc
 
     def _weights(self, record: dict[str, object]) -> Path:
