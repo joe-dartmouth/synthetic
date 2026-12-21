@@ -14,13 +14,14 @@ import argparse
 import hashlib
 import logging
 from collections.abc import Sequence
+from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Final
 
-from bko.evaluate.beside import check, pairable
+from bko.evaluate.beside import Pairing, check, pairable
 from bko.evaluate.errors import EvaluationError
 from bko.evaluate.paired_inputs import SeriesKey, check_holdouts, score_series
-from bko.evaluate.scores import Score, decoded, parse
+from bko.evaluate.scores import Score, Source, decoded, parse
 
 
 if TYPE_CHECKING:
@@ -52,37 +53,70 @@ def is_across(args: argparse.Namespace) -> bool:
     return True
 
 
+@dataclass(frozen=True, slots=True)
+class Across:
+    """The second file of a reading across two files, read and paired with the run's.
+
+    Attributes:
+        run: The run the file is of.
+        path: The file.
+        sha256: The sha256 of its bytes.
+        scores: Its scores.
+        pairing: The holdouts `bko.evaluate.beside.pairable` pairs, with its counts.
+    """
+
+    run: str
+    path: Path
+    sha256: str
+    scores: tuple[Score, ...]
+    pairing: Pairing
+
+    @property
+    def holdouts(self) -> list[int]:
+        """The holdouts that pair, in order."""
+        return sorted(self.pairing.holdouts)
+
+
 def across(
-    args: argparse.Namespace,
-    named: Context,
-    against: Context | None,
-    ours: Sequence[Score],
-    pairs: Sequence[tuple[SeriesKey, SeriesKey]],
-) -> tuple[dict[SeriesKey, dict[int, float]], list[int]]:
-    """The other file's series and the holdouts that pair, after logging the pairing's counts.
+    args: argparse.Namespace, named: Context, against: Context, ours: Sequence[Score]
+) -> Across:
+    """The file `args.against_scores`, of the run `args.against_run`, paired with `ours`.
 
     Args:
         args: The `paired` arguments, across two files.
         named: The context of the run `args.run`.
         against: The context of the run `args.against_run`.
         ours: The run's scores.
-        pairs: Each contrast's keys, the first read from `ours`, the second from the other file.
 
     Raises:
-        EvaluationError: If the two runs' frame or a field of `SHARED_FIELDS` differs, the
-            other file's holdouts are not its run's, or as `bko.evaluate.beside.check`.
-        ScoresFormatError: If the other file is not a scores CSV.
+        EvaluationError: If the two runs' frame or a field of `SHARED_FIELDS` differs, or the
+            file's holdouts are not its run's.
+        ScoresFormatError: If the file is not a scores CSV.
         OSError: If it cannot be read.
     """
-    if against is None:
-        msg = f"no context for the run {args.against_run!r}"
-        raise EvaluationError(msg)
     _check_runs(named, against, args.against_run)
     path: Path = args.against_scores
     raw = path.read_bytes()
-    theirs = parse(decoded(raw))
+    theirs = tuple(parse(decoded(raw)))
     check_holdouts({s.holdout for s in theirs}, against.experiment.holdout_seeds, args.against_run)
     pairing = pairable(ours, theirs, allow_copies=not named.experiment.decontaminate)
+    return Across(args.against_run, path, hashlib.sha256(raw).hexdigest(), theirs, pairing)
+
+
+def against_series(
+    found: Across, ours: Sequence[Score], pairs: Sequence[tuple[SeriesKey, SeriesKey]]
+) -> dict[SeriesKey, dict[int, float]]:
+    """The second file's series, after logging the pairing's counts and checking each pair.
+
+    Args:
+        found: The second file, paired.
+        ours: The run's scores.
+        pairs: Each contrast's keys, the first read from `ours`, the second from `found`.
+
+    Raises:
+        EvaluationError: As `bko.evaluate.beside.check`, in each pair's source.
+    """
+    pairing = found.pairing
     for holdout, mine, other in pairing.flagged:
         logger.info("paired across flagged holdout=%d ours=%d theirs=%d", holdout, mine, other)
     logger.info(
@@ -94,13 +128,20 @@ def across(
         pairing.excluded,
         pairing.copied,
         pairing.mismatched,
-        args.against_run,
-        path,
-        hashlib.sha256(raw).hexdigest(),
+        found.run,
+        found.path,
+        found.sha256,
     )
     for left, right in pairs:
-        check(ours, theirs, arm=left[0], against=right[0], holdouts=pairing.holdouts)
-    return score_series(theirs), sorted(pairing.holdouts)
+        check(
+            ours,
+            found.scores,
+            arm=left[0],
+            against=right[0],
+            holdouts=pairing.holdouts,
+            source=Source(left[1]),
+        )
+    return score_series(found.scores)
 
 
 def _check_runs(named: Context, against: Context, name: str) -> None:
@@ -117,18 +158,16 @@ def _check_runs(named: Context, against: Context, name: str) -> None:
         raise EvaluationError(msg)
 
 
-def add_arguments(reading: argparse.ArgumentParser) -> None:
+def add_across_arguments(reading: argparse.ArgumentParser) -> None:
     """Add the across form's two flags to `paired`'s parser."""
     reading.add_argument(
         "--against-run",
-        dest="against_run",
         default=None,
         metavar="RUN",
         help="with --against-scores: the named run whose scores each pair's AGAINST is read from",
     )
     reading.add_argument(
         "--against-scores",
-        dest="against_scores",
         type=Path,
         default=None,
         metavar="SCORES",

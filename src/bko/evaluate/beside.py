@@ -180,19 +180,20 @@ def check(
     arm: str,
     against: str,
     holdouts: frozenset[int],
+    source: Source = Source.AUGMENTED,
 ) -> None:
     """Refuse a reading `pair` cannot make.
 
     Raises:
-        EvaluationError: If fewer than 2 holdouts pair, or either file holds no augmented scores
-            of its arm.
+        EvaluationError: If fewer than 2 holdouts pair, or either file holds no scores of its arm
+            from `source`.
     """
     if len(holdouts) < 2:
         msg = f"a reading beside another run needs 2 or more paired holdouts; got {len(holdouts)}"
         raise EvaluationError(msg)
     for scores, name in ((ours, arm), (theirs, against)):
-        if not any(s.arm == name and s.source is Source.AUGMENTED for s in scores):
-            msg = f"the scores hold no augmented scores of {name!r}"
+        if not any(s.arm == name and s.source is source for s in scores):
+            msg = f"the scores hold no {source} scores of {name!r}"
             raise EvaluationError(msg)
 
 

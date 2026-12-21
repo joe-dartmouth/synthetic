@@ -265,12 +265,6 @@ _NAMED: Final[Mapping[str, Callable[[argparse.Namespace, Context], str]]] = Mapp
 """The subcommands that read their named run's context alone, by name."""
 
 
-def _paired(args: argparse.Namespace, context: Context) -> str:
-    """`paired` over its run's context and, across two files, the other run's."""
-    against = None if args.against_run is None else named_run(args.against_run, context)
-    return run_paired(args, named_run(args.run, context), against)
-
-
 _WHOLE: Final[Mapping[str, Callable[[argparse.Namespace, Context], str]]] = MappingProxyType(
     {
         "shared": _shared,
@@ -281,7 +275,7 @@ _WHOLE: Final[Mapping[str, Callable[[argparse.Namespace, Context], str]]] = Mapp
         "representativeness": _representativeness,
         "contradictions": _contradictions,
         "widening": _widening,
-        "paired": _paired,
+        "paired": run_paired,
     }
 )
 """The subcommands that read the whole context and return their CSV, by name."""

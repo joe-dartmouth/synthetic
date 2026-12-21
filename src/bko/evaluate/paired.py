@@ -36,7 +36,7 @@ from bko.evaluate.criteria import (
 )
 from bko.evaluate.errors import EvaluationError
 from bko.evaluate.named_runs import DEFAULT_RUN
-from bko.evaluate.paired_across import across, add_arguments, is_across
+from bko.evaluate.paired_across import across, add_across_arguments, against_series, is_across
 from bko.evaluate.paired_inputs import (
     ADDED_SOURCE,
     COUNTS_SCOPE,
@@ -46,8 +46,8 @@ from bko.evaluate.paired_inputs import (
     SeriesKey,
     check_fidelity,
     check_holdouts,
+    check_keys,
     check_kinds,
-    check_series,
     confidence,
     count_series,
     joined,
@@ -58,6 +58,7 @@ from bko.evaluate.paired_inputs import (
     truth_series,
 )
 from bko.evaluate.provenance import log_versions
+from bko.evaluate.run_context import named as named_run
 from bko.evaluate.scores import Measure, Scope, Score, Source, decoded, parse
 
 
@@ -166,8 +167,8 @@ def read(
         EvaluationError: If `series` lacks a pair's first key, or `against_series` its second.
     """
     other = series if against_series is None else against_series
-    check_series(series, [(left, left) for left, _ in pairs])
-    check_series(other, [(right, right) for _, right in pairs])
+    check_keys(series, [left for left, _ in pairs])
+    check_keys(other, [right for _, right in pairs])
     parts = []
     for left, right in pairs:
         ours, theirs = [], []
@@ -227,10 +228,10 @@ def table(found: Sequence[Paired], *, confidence: float) -> str:
     return pd.DataFrame(rows, columns=list(PAIRED_COLUMNS)).to_csv(index=False, lineterminator="\n")
 
 
-def run_paired(args: argparse.Namespace, named: Context, against: Context | None = None) -> str:
-    """The `paired` command over `named`, the context of the run `args.run`.
+def run_paired(args: argparse.Namespace, context: Context) -> str:
+    """The `paired` command over the run `args.run` of `context`.
 
-    Across two files (`bko.evaluate.paired_across`), `against` is the run `args.against_run`'s.
+    Across two files (`bko.evaluate.paired_across`), the second is of the run `args.against_run`.
 
     Logs the `versions` line first and the CSV's rows and sha256 last.
 
@@ -238,25 +239,28 @@ def run_paired(args: argparse.Namespace, named: Context, against: Context | None
         The paired CSV.
 
     Raises:
-        EvaluationError: As `_mode`, if the file's holdouts are not the run's, it lacks a series
-            a pair reads or holds no held-out ratio, or as `joined`, `ratio_from` and `across`.
+        EvaluationError: As `_mode` and `is_across`, if a run is not named, the file's holdouts
+            are not the run's, it lacks a series a pair reads or holds no held-out ratio, or as
+            `joined`, `ratio_from`, `across` and `against_series`.
         ScoresFormatError: If the file is not a scores CSV, or with `--kind` a counts CSV
             (`count_series`), or with `--fidelity` a truth CSV (`truth_series`), or as `joined`,
             `ratio_from` and `across`.
         OSError: If a file cannot be read.
     """
     log_versions()
-    mode = _mode(args)
+    two = is_across(args)
+    mode = _mode(args, two=two)
+    named = named_run(args.run, context)
     holdouts = list(named.experiment.holdout_seeds)
     level = named.experiment.confidence if args.confidence is None else args.confidence
-    path: Path = args.file
-    raw = path.read_bytes()
+    raw = args.file.read_bytes()
     series, sizes, scores = _series(args, decoded(raw), holdouts, mode=mode)
+    second = across(args, named, named_run(args.against_run, context), scores) if two else None
     logger.info(
         "paired run=%s input=%s path=%s sha256=%s holdouts=%d confidence=%s",
         args.run,
         mode,
-        path,
+        args.file,
         hashlib.sha256(raw).hexdigest(),
         len(holdouts),
         level,
@@ -270,9 +274,11 @@ def run_paired(args: argparse.Namespace, named: Context, against: Context | None
     theirs = None
     if mode != "scores":
         log_sizes(sizes, args.pairs)
-    elif is_across(args):
-        theirs, holdouts = across(args, named, against, scores, pairs)
-    others = joined(args.holm_with, args.run, [(a[0], b[0], *a[1:]) for a, b in pairs])
+    elif second is not None:
+        theirs, holdouts = against_series(second, scores, pairs), second.holdouts
+    others = joined(
+        args.holm_with, args.run, [(a[0], b[0], *a[1:]) for a, b in pairs], against=args.against_run
+    )
     found = read(
         series,
         pairs,
@@ -282,16 +288,27 @@ def run_paired(args: argparse.Namespace, named: Context, against: Context | None
         others=others,
         against_series=theirs,
     )
-    family = sum(f.interval is not None for f in found) + len(others)
+    return _written(found, others=len(others), confidence=level, against=args.against_run)
+
+
+def _written(
+    found: Sequence[Paired], *, others: int, confidence: float, against: str | None
+) -> str:
+    """`found`'s CSV, after logging each contrast's line and the closing line.
+
+    `others` counts the joined files' p values; `against` is the second file's run, or None.
+    """
+    family = sum(f.interval is not None for f in found) + others
     for f in found:
         _log(f, family=family)
-    out = table(found, confidence=level)
+    out = table(found, confidence=confidence)
     logger.info(
-        "paired rows=%d sha256=%s family=%d undefined=%d",
+        "paired rows=%d sha256=%s family=%d undefined=%d%s",
         len(found),
         hashlib.sha256(out.encode()).hexdigest(),
         family,
         sum(f.interval is None for f in found),
+        "" if against is None else f" against={against}",
     )
     return out
 
@@ -335,15 +352,16 @@ def _pairs(args: argparse.Namespace, *, mode: Mode) -> list[tuple[SeriesKey, Ser
     ]
 
 
-def _mode(args: argparse.Namespace) -> Mode:
+def _mode(args: argparse.Namespace, *, two: bool) -> Mode:
     """Whether `args` read scores (`--measure`), counts (`--kind`) or truth (`--fidelity`).
+
+    `two` says whether they read across two files (`is_across`), where one arm may stand twice.
 
     Raises:
         EvaluationError: If a pair names one arm twice in one file, a pair, measure, kind or
             fidelity measure repeats, `--measure` comes without `--scope` or with `--ratio-from` or
-            `--total`, or as `is_across`, `check_kinds` or `check_fidelity`.
+            `--total`, or as `check_kinds` or `check_fidelity`.
     """
-    two = is_across(args)
     for arm, against in args.pairs:
         if arm == against and not two:
             msg = f"the pair {arm}:{against} names one arm twice"
@@ -479,4 +497,4 @@ def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
         metavar="PAIRED_CSV",
         help="another reading's paired.csv, of any run, joined to Holm's family; repeatable",
     )
-    add_arguments(reading)
+    add_across_arguments(reading)

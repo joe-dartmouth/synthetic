@@ -9,6 +9,7 @@ from __future__ import annotations
 import dataclasses
 import io
 import logging
+import re
 from fractions import Fraction
 from pathlib import Path
 
@@ -20,7 +21,7 @@ from bko.evaluate.criteria import corrected_interval
 from bko.evaluate.dataset import Dataset
 from bko.evaluate.experiment import Removal
 from bko.evaluate.named_run import NamedRun
-from bko.evaluate.paired import two_sided_p
+from bko.evaluate.paired import holm, two_sided_p
 from bko.evaluate.scores import HELD_OUT_ARM, Measure, Scope, Score, Source
 from bko.gaps.quota import QuotaRule
 from tests._guided_fixtures import YOUNG_SICK
@@ -33,7 +34,10 @@ pytestmark = pytest.mark.filterwarnings("error::FutureWarning")
 OURS = {"bko": [0.5, 0.6, 0.55, 0.7], "none": [0.4, 0.45, 0.5, 0.4]}
 """The run's arms' recall by holdout 0 to 3."""
 
-THEIRS = {"bko": [0.45, 0.5, 0.6, 0.5], "smote": [0.4, 0.4, 0.4, 0.4]}
+THEIRS = {
+    "bko": [0.45, 0.5, 0.6, 0.5],
+    "smote": [0.4, 0.4, 0.4, 0.4],
+}
 """The other file's arms' recall by holdout 0 to 3."""
 
 
@@ -42,16 +46,20 @@ def scores_file(tmp_path: Path, name: str, values: dict, extra: tuple[Score, ...
 
 
 def run(argv: list[str], caplog, *, other=FOUR, dataset=Dataset.UCI) -> tuple[int, str]:
-    """`main`'s exit code and output for `argv`, `e1` being `FOUR` and `other` the run `b`."""
+    """`main`'s exit code and output for `argv`, `e1` and `c` being `FOUR`, `other` the run `b`."""
     out = io.StringIO()
-    context = Context(experiment=FOUR, runs={"b": NamedRun(other, dataset=dataset)})
+    context = Context(
+        experiment=FOUR, runs={"b": NamedRun(other, dataset=dataset), "c": NamedRun(FOUR)}
+    )
     caplog.clear()
     with caplog.at_level(logging.INFO):
         code = main(argv, context=context, out=out)
     return code, out.getvalue()
 
 
-def across(ours: Path, theirs: Path, pair: str = "bko:bko", *extra: str) -> list[str]:
+def across(
+    ours: Path, theirs: Path, pair: str = "bko:bko", *extra: str, against: str = "b"
+) -> list[str]:
     return [
         "paired",
         str(ours),
@@ -62,11 +70,20 @@ def across(ours: Path, theirs: Path, pair: str = "bko:bko", *extra: str) -> list
         "--scope",
         "all",
         "--against-run",
-        "b",
+        against,
         "--against-scores",
         str(theirs),
         *extra,
     ]
+
+
+def save(tmp_path: Path, name: str, out: str, caplog) -> Path:
+    """Write a reading's CSV and its log, from `caplog`, into the folder `name`."""
+    folder = tmp_path / name
+    folder.mkdir()
+    (folder / "paired.csv").write_text(out, encoding="utf-8")
+    (folder / "paired.log").write_text("\n".join(caplog.messages) + "\n", encoding="utf-8")
+    return folder / "paired.csv"
 
 
 def counts_line(caplog) -> str:
@@ -144,18 +161,81 @@ def test_a_blank_value_on_a_paired_holdout_is_counted_undefined(tmp_path, caplog
 def test_holm_with_joins_another_reading(tmp_path, caplog):
     ours = scores_file(tmp_path, "ours.csv", OURS)
     theirs = scores_file(tmp_path, "theirs.csv", THEIRS)
-    folder = tmp_path / "first"
-    folder.mkdir()
     argv = ["paired", str(ours), "--pair", "bko:none", "--measure", "recall", "--scope", "all"]
     code, out = run(argv, caplog)
     assert code == 0
-    (folder / "paired.csv").write_text(out, encoding="utf-8")
-    (folder / "paired.log").write_text("\n".join(caplog.messages) + "\n", encoding="utf-8")
-    code, out = run(
-        across(ours, theirs, "bko:bko", "--holm-with", str(folder / "paired.csv")), caplog
-    )
+    first = save(tmp_path, "first", out, caplog)
+    code, out = run(across(ours, theirs, "bko:bko", "--holm-with", str(first)), caplog)
     assert code == 0
     assert next(m for m in caplog.messages if m.startswith("paired arm=")).endswith(" family=2")
+
+
+def test_an_across_reading_joins_an_in_file_reading_of_the_same_pair(tmp_path, caplog):
+    path = scores_file(tmp_path, "scores.csv", OURS)
+    argv = ["paired", str(path), "--pair", "bko:none", "--measure", "recall", "--scope", "all"]
+    code, out = run(argv, caplog)
+    assert code == 0
+    inside = save(tmp_path, "inside", out, caplog)
+    code, out = run(across(path, path, "bko:none", "--holm-with", str(inside)), caplog)
+    assert code == 0
+    assert next(m for m in caplog.messages if m.startswith("paired arm=")).endswith(" family=2")
+
+
+def test_across_readings_against_two_runs_join(tmp_path, caplog):
+    ours = scores_file(tmp_path, "ours.csv", OURS)
+    theirs = scores_file(tmp_path, "theirs.csv", THEIRS)
+    code, out = run(across(ours, theirs), caplog)
+    assert code == 0
+    first_p = frame(out)["p"][0]
+    first = save(tmp_path, "first", out, caplog)
+    assert caplog.messages[-1].endswith(" against=b")
+    code, out = run(across(ours, theirs, "bko:bko", "--holm-with", str(first), against="c"), caplog)
+    assert code == 0
+    [row] = frame(out).to_dict("records")
+    assert row["p_holm"] == pytest.approx(holm([row["p"], first_p])[0])
+    assert row["p_holm"] > row["p"]
+    assert re.search(
+        r"paired holm-with path=\S+ sha256=\S+ run=e1 defined=1 against=b$",
+        caplog.text,
+        re.MULTILINE,
+    )
+    assert caplog.messages[-1].endswith(" family=2 undefined=0 against=c")
+
+
+def test_one_across_reading_read_twice_exits_two(tmp_path, caplog):
+    ours = scores_file(tmp_path, "ours.csv", OURS)
+    theirs = scores_file(tmp_path, "theirs.csv", THEIRS)
+    code, out = run(across(ours, theirs), caplog)
+    assert code == 0
+    first = save(tmp_path, "first", out, caplog)
+    code, out = run(across(ours, theirs, "bko:bko", "--holm-with", str(first)), caplog)
+    assert (code, out) == (2, "")
+    assert "read twice" in caplog.messages[-1]
+    assert "against run b" in caplog.messages[-1]
+
+
+def test_a_replica_reading_pairs_its_replica_series(tmp_path, caplog):
+    def replica(values: dict[str, list[float]]) -> list[Score]:
+        return [
+            Score(h, arm, Source.REPLICA, Measure.RECALL, Scope.ALL, value)
+            for arm, by_holdout in values.items()
+            for h, value in enumerate(by_holdout)
+        ]
+
+    holdouts = held(FOUR.holdout_seeds)
+    ours = write(tmp_path, "ours.csv", [*holdouts, *replica(OURS)])
+    theirs = write(tmp_path, "theirs.csv", [*holdouts, *replica(THEIRS)])
+    code, out = run(across(ours, theirs, "bko:bko", "--source", "replica"), caplog)
+    assert code == 0
+    [row] = frame(out).to_dict("records")
+    assert (row["source"], row["holdouts"], row["undefined"]) == ("replica", 4, 0)
+
+
+def test_an_unknown_against_run_exits_two(tmp_path, caplog):
+    path = scores_file(tmp_path, "scores.csv", OURS)
+    code, out = run(across(path, path, against="nope"), caplog)
+    assert (code, out) == (2, "")
+    assert "'nope'" in caplog.messages[-1]
 
 
 @pytest.mark.parametrize("flag", ["--against-run", "--against-scores"])
