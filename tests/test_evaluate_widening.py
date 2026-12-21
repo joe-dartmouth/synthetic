@@ -325,11 +325,13 @@ def test_the_against_mask_is_its_own_redraws(world):
         assert {m: found[m] for m in expected} == expected
 
 
-def test_a_family_that_widens_more_than_the_run_is_refused(world):
+def test_a_family_that_widens_more_than_the_run_is_refused_before_any_form(world, caplog):
+    caplog.set_level(logging.INFO)
     run = _family(world, "h", "hand", ROWS_AGAINST)
     against = _family(world, "w", "w", ROWS_RUN)
-    with pytest.raises(EvaluationError, match="exceed the drop count 0"):
+    with pytest.raises(EvaluationError, match=r"holdout 0's against fill widens \d+ records"):
         widening(run, against)
+    assert not any(m.startswith("widening holdout=") for m in caplog.messages)
 
 
 def test_the_reading_covers_the_regression_and_the_boosting_model(world):
@@ -535,7 +537,7 @@ def test_two_families_with_equal_frames_that_are_not_one_object_are_paired(world
     assert widening(run, paired) == widening(run, against)
     other = dataclasses.replace(against.data.frame, name="uci-other")
     moved = dataclasses.replace(against, data=dataclasses.replace(against.data, frame=other))
-    with pytest.raises(EvaluationError, match="score the frames"):
+    with pytest.raises(EvaluationError, match="score frames whose name differs"):
         widening(run, moved)
 
 
@@ -610,7 +612,10 @@ def _marking(rows: int, run: str) -> Callable[..., Marked]:
 
 @pytest.mark.parametrize(
     ("rows", "run", "message"),
-    [(27, "w", "fewer than"), (20, "h", "exceed the drop count")],
+    [
+        (27, "w", "holdout 0's run fill: widening:uci-heart-disease: 0 unwidened rows are fewer"),
+        (20, "h", "holdout 0's against fill widens 2"),
+    ],
     ids=["short-pool", "against-widens-more"],
 )
 def test_a_drop_the_fill_cannot_make_exits_2_and_writes_nothing(
@@ -619,3 +624,8 @@ def test_a_drop_the_fill_cannot_make_exits_2_and_writes_nothing(
     monkeypatch.setattr(widening_module, "masks", _marking(rows, run))
     assert _main(world, *_paths(world, "w", "h", ["w"], ["h"])) == (2, "")
     assert message in caplog.text
+
+
+def test_the_families_and_their_marks_compare_by_identity():
+    assert Family.__eq__ is object.__eq__
+    assert Marked.__eq__ is object.__eq__

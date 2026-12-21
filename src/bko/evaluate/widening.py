@@ -32,6 +32,7 @@ from bko.datasets.frames import FrameSpec
 from bko.evaluate.direct_arms import TREE_ARM
 from bko.evaluate.errors import EvaluationError, IdentityError
 from bko.evaluate.experiment import DIRECT_ARM, Experiment, flagged
+from bko.evaluate.fit_memo import FitMemo
 from bko.evaluate.named_runs import wholes_of
 from bko.evaluate.prepare import held_out_ratio
 from bko.evaluate.provenance import experiment_line
@@ -106,7 +107,8 @@ def widening(run: Family, against: Family) -> str:
 
     Raises:
         EvaluationError: As `_require`; if the `against` fill of a holdout widens more records
-            than the `run` fill, or a fill's unwidened records are fewer than a count (`drops`).
+            than the `run` fill, or a fill's unwidened records are fewer than a count (`drops`),
+            each found before the holdout's first fit.
         IdentityError: As `_holdouts`, `_stored` and `masks`; if the families' `split` lines of a
             holdout differ, or a `full` form's scores are not its folder's.
     """
@@ -121,14 +123,22 @@ def widening(run: Family, against: Family) -> str:
             raise IdentityError(msg)
         marked = (masks(run, ours, holdout), masks(against, theirs, holdout))
         k = len(marked[0].widened)
+        if len(marked[1].widened) > k:
+            msg = f"holdout {holdout}'s against fill widens {len(marked[1].widened)} records,"
+            msg += f" more than the run fill's {k}"
+            raise EvaluationError(msg)
+        chosen = [
+            _drops(side, each, holdout, mark, k)
+            for side, each, mark in zip(SIDES, (run, against), marked, strict=True)
+        ]
         ratio = held_out_ratio(marked[0].ready.sized, axes=run.data.frame.cell_axes)
         scores.append(
             Score(holdout, HELD_OUT_ARM, Source.HELD_OUT, Measure.HELD_OUT_RATIO, Scope.ALL, ratio)
         )
-        for side, each, folder, mark in zip(
-            SIDES, (run, against), (ours, theirs), marked, strict=True
+        for side, each, folder, mark, dropped in zip(
+            SIDES, (run, against), (ours, theirs), marked, chosen, strict=True
         ):
-            scores += _forms(side, each, folder, holdout, mark, k, stored[folder.path])
+            scores += _forms(side, each, folder, holdout, mark, k, dropped, stored[folder.path])
     text = render(scores)
     logger.info(
         "widening rows=%d sha256=%s", len(scores), hashlib.sha256(text.encode()).hexdigest()
@@ -170,9 +180,11 @@ def _require(run: Family, against: Family) -> None:
         msg = f"one of the runs {run.run!r} and {against.run!r} holds {TREE_ARM}, whose"
         msg += " code-share error every arm of its run writes, and the other does not"
         raise EvaluationError(msg)
-    if _frame_fields(run.data.frame) != _frame_fields(against.data.frame):
-        msg = f"the runs {run.run!r} and {against.run!r} score the frames"
-        msg += f" {run.data.frame.name} and {against.data.frame.name}"
+    ours, theirs = _frame_fields(run.data.frame), _frame_fields(against.data.frame)
+    differing = [name for name in ours if ours[name] != theirs[name]]
+    if differing:
+        msg = f"the runs {run.run!r} and {against.run!r} score frames whose {differing[0]}"
+        msg += f" differs: {run.data.frame.name} and {against.data.frame.name}"
         raise EvaluationError(msg)
 
 
@@ -254,28 +266,28 @@ def _forms(
     holdout: int,
     marked: Marked,
     k: int,
+    dropped: tuple[frozenset[int], frozenset[int]],
     stored: Sequence[Score],
 ) -> list[Score]:
     """One family's three forms of its fill on `holdout`, scored, then its `widening` line.
 
-    Each form is scored as `bko.evaluate.run.score_holdout` scores the arm, on the whole test
-    split, which a run that keeps copies scores.
+    `dropped` holds the unwidened form's and the placebo's drops (`_drops`). Each form is scored
+    as `bko.evaluate.run.score_holdout` scores the arm, on the whole test split, which a run that
+    keeps copies scores, its fits shared through one `FitMemo` of the family's holdout.
 
     Raises:
-        EvaluationError: As `drops`.
         IdentityError: If the `full` form's scores are not the folder's `bko-direct` scores.
     """
     data, experiment = family.data, family.experiment
     frame, ready, rows = data.frame, marked.ready, marked.rows
-    split, placebo = drops(
-        len(rows), marked.widened, k, seed=holdout, label=f"widening:{data.name}"
-    )
+    split, placebo = dropped
     train = ready.ablated.train
+    memo = FitMemo(ready.ablated.test, frame, holdout)
     cells = flagged(train, experiment, axes=frame.cell_axes)
     removed = _removed_shares(ready.removed, data.field_rows, experiment, frame)
     scores: list[Score] = []
-    for form, dropped in zip(FORMS, (frozenset(), split, placebo), strict=True):
-        kept = number(rows.iloc[[i for i in range(len(rows)) if i not in dropped]])
+    for form, left_out in zip(FORMS, (frozenset(), split, placebo), strict=True):
+        kept = number(rows.iloc[[i for i in range(len(rows)) if i not in left_out]])
         found = _arm_scores(
             holdout,
             f"{side}-{form}",
@@ -290,6 +302,7 @@ def _forms(
             kept=ready.kept,
             share_error=removed,
             roc=experiment.flagged_cell is not None,
+            memo=memo,
         )
         if form == "full":
             _require_full(found, stored, holdout, folder)
@@ -311,6 +324,22 @@ def _forms(
         marked.sha256,
     )
     return scores
+
+
+def _drops(
+    side: str, family: Family, holdout: int, marked: Marked, k: int
+) -> tuple[frozenset[int], frozenset[int]]:
+    """`drops` of one family's fill on `holdout`, its refusal naming the holdout and side.
+
+    Raises:
+        EvaluationError: As `drops`.
+    """
+    label = f"widening:{family.data.name}"
+    try:
+        return drops(len(marked.rows), marked.widened, k, seed=holdout, label=label)
+    except EvaluationError as exc:
+        msg = f"holdout {holdout}'s {side} fill: {exc}"
+        raise EvaluationError(msg) from exc
 
 
 def _require_full(

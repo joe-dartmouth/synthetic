@@ -34,7 +34,7 @@ if TYPE_CHECKING:
     from bko.evaluate.context import Context
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, eq=False)
 class Family:
     """One family's run, data and folders, as `widening` reads them.
 
@@ -85,7 +85,7 @@ def family(name: str, paths: Sequence[Path], context: Context, root: Path) -> Fa
     )
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, eq=False)
 class Marked:
     """One family's `bko-direct` gap fill on one holdout, each row with its draw's steps.
 
