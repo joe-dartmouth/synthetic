@@ -381,7 +381,7 @@ def test_a_path_outside_runs_is_refused(root: Path, monkeypatch: pytest.MonkeyPa
 
 @pytest.mark.parametrize(
     ("raised", "expected"),
-    [(SystemExit(None), ([], 1)), (SystemExit("x"), (["reading r-2: paired exited 1"], 0))],
+    [(SystemExit(None), ([], 1)), (SystemExit("x"), (["reading r-2: paired exited 1: x"], 0))],
 )
 def test_a_system_exit_reads_as_its_exit_code(
     root: Path,
@@ -426,7 +426,10 @@ def test_an_exception_of_the_reader_is_a_problem(
     recall, hgb = figures(root)
     monkeypatch.setattr(_evidence_figures, "main", fake("", raised=RuntimeError("broke")))
     found = checked(register(recall, hgb), root)
-    assert found == ["reading r-2: paired raised RuntimeError: broke"]
+    assert len(found) == 1
+    head, trace = found[0].split("\n", 1)
+    assert head == "reading r-2: paired raised RuntimeError: broke"
+    assert trace.startswith("Traceback (most recent call last):")
 
 
 @pytest.mark.parametrize(

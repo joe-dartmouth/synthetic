@@ -1,6 +1,6 @@
 # Direct method: work-unit index
 
-**What this set is.** The units that study `bko-direct` as the candidate of the direct-method study,
+**What this set is.** The units that study `bko-direct-2` as the candidate of the direct-method study,
 each one pull request. The plan is [`docs/RESEARCH.md`](../docs/RESEARCH.md); a unit that changes a
 criterion, a definition or a decision an ADR records edits that document in its own PR. Each
 unit's `milestone` is `direct-method-research`, the
@@ -10,16 +10,15 @@ unit's `milestone` is `direct-method-research`, the
 
 1. E18's share 1: [`evaluate-share-one-results`](evaluate-share-one-results.md) runs share 1 at
    a commit with the runtime units landed. It blocks no unit.
-2. The composite chain:
-   [`evaluate-composite-dev-results`](evaluate-composite-dev-results.md) is ready, with
-   [E21](../docs/EVIDENCE.md#e21-share-based-quota-sweep-on-the-diabetes-130-removal)'s
-   supported rule recorded.
-3. The comparators: [`paper-baselines-results`](paper-baselines-results.md) is ready, with
+2. The comparators: [`paper-baselines-results`](paper-baselines-results.md) is ready, with
    [E19](../docs/EVIDENCE.md#e19-matched-knowledge-controls-on-the-diabetes-130-removal)'s
    decision recorded, and runs the comparators' registered runs, B5's slice `a` of `empty` and
-   `synthea` alone; `evaluate-confirmatory-registration` waits for it and the composite chain.
+   `synthea` alone; `evaluate-confirmatory-registration` waits for it.
    [`paper-baselines-llm-rest`](paper-baselines-llm-rest.md) runs the rest of B5 after it and
    blocks no unit.
+3. The LoRA comparison: [`slm-lora-results`](slm-lora-results.md) is ready, and its run waits on
+   the user's decision recorded in ADR
+   [`research/slm-comparison-design`](../docs/adr/research/slm-comparison-design.md) Decision 8.
 
 Landing-order constraints that are not dependencies:
 
@@ -37,15 +36,14 @@ Landing-order constraints that are not dependencies:
 
 | Unit | Status | Depends on | Milestone |
 |---|---|---|---|
-| [`evaluate-composite-dev-results`](evaluate-composite-dev-results.md) | ready | -- | direct-method-research |
-| [`evaluate-confirmatory-registration`](evaluate-confirmatory-registration.md) | blocked | evaluate-composite-dev-results, paper-baselines-results | direct-method-research |
+| [`evaluate-confirmatory-registration`](evaluate-confirmatory-registration.md) | blocked | paper-baselines-results | direct-method-research |
 | [`evaluate-confirmatory-results`](evaluate-confirmatory-results.md) | blocked | evaluate-confirmatory-registration | direct-method-research |
 
 ### Follow-ups
 
 | Unit | Status | Depends on | Milestone |
 |---|---|---|---|
-| [`slm-lora-results`](slm-lora-results.md) | blocked | evaluate-composite-dev-results | direct-method-research |
+| [`slm-lora-results`](slm-lora-results.md) | ready | -- | direct-method-research |
 | [`paper-baselines-llm-rest`](paper-baselines-llm-rest.md) | blocked | paper-baselines-results | direct-method-research |
 | [`evaluate-share-one-results`](evaluate-share-one-results.md) | ready | -- | direct-method-research |
 | [`evaluate-widening-split-results`](evaluate-widening-split-results.md) | ready | -- | direct-method-research |
@@ -62,8 +60,7 @@ Benchmarks" among them; limits the main paper to 8 pages; gives a "Suggested Ope
 creation deadline: December 31, 2026 AOE"; states "All submissions must include an AI Disclosure
 Statement."; and has each submission designate one author as a reciprocal reviewer.
 
-The graph below holds the chain to `paper-manuscript`, from the comparators' results unit and
-from the composite chain.
+The graph below holds the chain to `paper-manuscript`, from the comparators' results unit.
 
 | Unit | Status | Depends on | Milestone |
 |---|---|---|---|
@@ -80,10 +77,8 @@ flowchart LR
     p3x --> p3y[paper-baselines-llm-rest]
     p4[paper-scarcity] --> p5[paper-scarcity-results]
     p5[paper-scarcity-results] --> p6[paper-manuscript]
-    u29[evaluate-composite-dev-results] --> u30
     u30 --> u31[evaluate-confirmatory-results]
     u31 --> u42[evaluate-crc-acs-results]
-    u29 --> u36[slm-lora-results]
 ```
 
 ## What every unit relies on

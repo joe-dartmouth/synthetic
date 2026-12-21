@@ -122,7 +122,7 @@ fused BKB alone, with no API call: each mapped concept present at its share, fie
 from training records that show the drawn concepts (ADR
 [research/bkb-direct-generation](adr/research/bkb-direct-generation.md)); it isolates what the
 mapping table and the data's concept shares contribute. No section 4 criterion reads it, and the
-direct-method study ([section 11](#11-direct-method-study)) takes it as its candidate. Each candidate
+direct-method study ([section 11](#11-direct-method-study)) builds its candidate on it. Each candidate
 record is validated before augmentation. The validity criterion counts the records that pass the
 model's consistency checks, and the completeness criterion counts the detected gaps that close
 after fusion ([section 4](#4-success-criteria)). ADR
@@ -757,9 +757,12 @@ rule beside the other counts; each entry holds its own decision and runs.
 
 ### Candidate
 
-`bko-direct` is the study's candidate (ADR
-[`research/bkb-direct-generation`](adr/research/bkb-direct-generation.md) defines its draw). E1's
-registered `candidate` stays `bko`.
+`bko-direct-2`, the [composite arm](#composite-arm), is the study's candidate: E23 reads its
+removed-cell recall non-inferior to `bko-direct`'s on all three development runs, so the
+[variant inclusion rule](#variant-inclusion-rule) names it (ADR
+[`research/bko-direct-candidate`](adr/research/bko-direct-candidate.md); ADR
+[`research/bkb-direct-generation`](adr/research/bkb-direct-generation.md) defines the draw it
+builds on). `bko-direct` is an ablation arm beside it. E1's registered `candidate` stays `bko`.
 
 ### Ablations and comparators
 

@@ -70,7 +70,87 @@ E13_8 = Reading(
 )
 """E13's Brier control contrasts."""
 
-READINGS = (E13_6, E13_8)
+PAIR = ("--pair", "bko-direct-2:bko-direct")
+"""E23's one pair, the composite against the in-run `bko-direct`."""
+
+COHERENCE = ("drug-without-med", "change-without-med", "dose-without-change")
+"""E17's three coherence kinds, in E23's readings' kind order."""
+
+TOTAL = "+".join(COHERENCE)
+"""The measure `paired --total` names for the three kinds' sum."""
+
+
+def e23_recall(name: str, run: str, home: str) -> Reading:
+    """E23's deciding contrast on `run`, read from its merge `home`."""
+    return Reading(
+        name,
+        (
+            "paired",
+            run,
+            f"runs/{home}/scores.csv",
+            *PAIR,
+            "--measure",
+            "recall",
+            "--measure",
+            "recall-hgb",
+            "--scope",
+            "flagged-subgroups",
+        ),
+    )
+
+
+def e23_counts(name: str, run: str, home: str, kinds: tuple[str, ...], *, total: bool) -> Reading:
+    """E23's contrast of `kinds` in `run`'s `contradictions --rows` CSV at its merge `home`."""
+    return Reading(
+        name,
+        (
+            "paired",
+            run,
+            f"runs/{home}/contradictions.csv",
+            *PAIR,
+            "--ratio-from",
+            f"runs/{home}/scores.csv",
+            *(arg for kind in kinds for arg in ("--kind", kind)),
+            *(("--total",) if total else ()),
+        ),
+    )
+
+
+E23_35 = e23_recall("e23-35", "e23-thin", "e23-11")
+"""E23's deciding contrast on `e23-thin`."""
+E23_40 = e23_recall("e23-40", "e23-empty", "e23-22")
+"""E23's deciding contrast on `e23-empty`."""
+E23_45 = e23_recall("e23-45", "e23-synthea", "e23-33")
+"""E23's deciding contrast on `e23-synthea`."""
+E23_36 = e23_counts("e23-36", "e23-thin", "e23-11", ("narrow-without-broad",), total=False)
+"""E16's target, narrow-without-broad, on `e23-thin`."""
+E23_41 = e23_counts("e23-41", "e23-empty", "e23-22", ("narrow-without-broad",), total=False)
+"""E16's target, narrow-without-broad, on `e23-empty`."""
+E23_46 = e23_counts("e23-46", "e23-synthea", "e23-33", ("narrow-without-broad",), total=False)
+"""E16's target, narrow-without-broad, on `e23-synthea`."""
+E23_37 = e23_counts("e23-37", "e23-thin", "e23-11", COHERENCE, total=True)
+"""E17's target, the coherence kinds' sum, on `e23-thin`."""
+E23_38 = e23_counts("e23-38", "e23-thin", "e23-11", COHERENCE, total=False)
+"""E17's target, each coherence kind, on `e23-thin`."""
+E23_42 = e23_counts("e23-42", "e23-empty", "e23-22", COHERENCE, total=True)
+"""E17's target, the coherence kinds' sum, on `e23-empty`."""
+E23_43 = e23_counts("e23-43", "e23-empty", "e23-22", COHERENCE, total=False)
+"""E17's target, each coherence kind, on `e23-empty`."""
+
+READINGS = (
+    E13_6,
+    E13_8,
+    E23_35,
+    E23_40,
+    E23_45,
+    E23_36,
+    E23_41,
+    E23_46,
+    E23_37,
+    E23_38,
+    E23_42,
+    E23_43,
+)
 """Every reading the groups re-derive."""
 
 CONTROL_GROUPS = tuple(
@@ -110,7 +190,48 @@ SUMMARY_GROUPS = (
 )
 """E13's Summary sentences, which repeat four of the control contrasts."""
 
-GROUPS = (*SUMMARY_GROUPS, *CONTROL_GROUPS)
+E23_RECALL_GROUPS = tuple(
+    Group(
+        "E23",
+        anchor,
+        (
+            (reading, "bko-direct-2", "bko-direct", "recall"),
+            (reading, "bko-direct-2", "bko-direct", "recall-hgb"),
+        ),
+    )
+    for anchor, reading in (
+        ("Recall on `e23-thin` (0.985):", E23_35),
+        ("Recall on `e23-empty` (1.0):", E23_40),
+        ("Recall on `e23-synthea`:", E23_45),
+    )
+)
+"""E23's deciding contrasts, one Result sentence per run."""
+
+E23_PART_GROUPS = (
+    Group(
+        "E23",
+        "**Narrow-without-broad**",
+        tuple(
+            (reading, "bko-direct-2", "bko-direct", "narrow-without-broad")
+            for reading in (E23_36, E23_41, E23_46)
+        ),
+    ),
+    Group(
+        "E23",
+        "**Coherence counts**",
+        tuple(
+            (reading, "bko-direct-2", "bko-direct", measure)
+            for total_reading, kind_reading in ((E23_37, E23_38), (E23_42, E23_43))
+            for reading, measure in (
+                (total_reading, TOTAL),
+                *((kind_reading, kind) for kind in COHERENCE),
+            )
+        ),
+    ),
+)
+"""E23's parts' targets: E16's count on each run, E17's counts on E6's frame."""
+
+GROUPS = (*SUMMARY_GROUPS, *CONTROL_GROUPS, *E23_RECALL_GROUPS, *E23_PART_GROUPS)
 """Every registered Result sentence."""
 
 
@@ -121,5 +242,6 @@ def test_every_listed_figure_equals_its_derivation() -> None:
     text = (ROOT / "docs" / "EVIDENCE.md").read_text(encoding="utf-8")
     found, compared = check(text, GROUPS, ROOT)
     assert not found, "Result figures that differ from their derivation:\n" + "\n".join(found)
-    assert compared == sum(len(group.rows) for group in GROUPS), "a listed figure was not compared"
+    listed = sum(len(group.rows) for group in GROUPS)
+    assert compared == listed, f"compared {compared} of {listed} listed figures"
     assert compared > 0, "no figure was compared"

@@ -2,9 +2,9 @@
 status: accepted
 topic: research
 created: 2026-11-22
-updated: 2026-12-14
+updated: 2026-12-21
 ---
-# `bko-direct` is the candidate of the direct-method study, and E1's candidate stays `bko`
+# `bko-direct-2` is the candidate of the direct-method study, and E1's candidate stays `bko`
 
 ## Context
 
@@ -26,8 +26,9 @@ study may lean on.
 
 ## Decision
 
-We will make **`bko-direct` the candidate of the direct-method study only**, as
-[`docs/RESEARCH.md` section 11](../../RESEARCH.md#11-direct-method-study) states it. E1's and E6's
+We will make **`bko-direct-2` the candidate of the direct-method study only**, as
+[`docs/RESEARCH.md` section 11](../../RESEARCH.md#11-direct-method-study) states it, with
+`bko-direct` an ablation arm beside it. E1's and E6's
 registered candidate stays `bko`, and their verdicts stand. The study's question, data, ablations,
 comparators, published comparisons, synthetic-share ablation, control reading rule, variant
 inclusion rule and composite arm's reading live in section 11 and are not copied here.
@@ -40,9 +41,10 @@ the rule passed their own entries ([E16](../../EVIDENCE.md#e16-conditional-is_a-
 [E21](../../EVIDENCE.md#e21-share-based-quota-sweep-on-the-diabetes-130-removal)); the composite's
 own runs, [E23](../../EVIDENCE.md#e23-composite-arm-on-the-diabetes-130-and-synthea-removals), read
 whether the composition holds. In those runs `bko-direct-2` is the `Experiment.candidate`, so
-`compare` reads it against `bko-direct` and `none`; the study's candidate, the arm section 11's
-readings and the confirmatory registration judge, stays `bko-direct` until the variant inclusion
-rule's reading names the composite.
+`compare` reads it against `bko-direct` and `none`. E23's Result reads the composite's
+removed-cell recall under the regression non-inferior to `bko-direct`'s on all three runs, so the
+variant inclusion rule names it the study's candidate, the arm section 11's readings and the
+confirmatory registration judge.
 
 ## Rationale
 
@@ -70,6 +72,7 @@ the study's claims rest on runs not yet made.
 | Rewriting section 4's criteria around `bko-direct` | Section 4 judges E1; a study chosen after E6 adds readings, not criteria | 2026-11-22 |
 | Keeping `bko` as the study's candidate | The study asks about the direct method; `bko` is one of its ablations | 2026-11-22 |
 | A companion page for the task set under `docs/` | A set has no companion page; the plan holds the study and the board holds its units | 2026-11-22 |
+| `bko-direct` as the study's candidate | E23 read the composite non-inferior to it on removed-cell recall under the regression on all three development runs, so the variant inclusion rule names the composite | 2026-12-21 |
 | Making `bko-direct-2` the study's candidate on the strength of its parts' entries | Each part passed alone; whether they hold together is what E23 reads, and a composite becomes the study's candidate only through the variant inclusion rule | 2026-12-14 |
 | Reading the composite at `expected-size` against E12's recorded `bko-direct` at `fill-to` | The contrast would mix the composition with the quota rule | 2026-12-14 |
 

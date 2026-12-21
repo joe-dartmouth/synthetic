@@ -25,8 +25,8 @@ split per run.
   numbers on the same test records.
 * **Must leave every existing dataset, frame and run folder byte for byte**: the `diabetes` frame,
   its field rows and `bko-direct`'s draw are re-read under identity checks.
-* **Must draw with `bko-direct`**, the study's candidate, which needs a donor showing exactly the
-  drawn set of concepts.
+* **Must draw with `bko-direct`**, the direct arm the study's candidate builds on, which needs a
+  donor showing exactly the drawn set of concepts.
 * **Must add no dependency**: neither `tableshift` nor scikit-learn in `bko.datasets`.
 
 ## Decision
