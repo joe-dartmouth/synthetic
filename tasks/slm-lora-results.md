@@ -1,8 +1,8 @@
 ---
 id: slm-lora-results
 title: Run the LoRA comparison of the arms on E6's frame
-status: blocked
-depends_on: evaluate-composite-dev-results
+status: ready
+depends_on: --
 blocks: --
 parallel_safe: true
 milestone: direct-method-research
@@ -30,8 +30,9 @@ Whether the differences between generators survive in a fine-tuned language mode
   of ADR [`research/slm-comparison-design`](../docs/adr/research/slm-comparison-design.md), in
   the environment ADR [`tooling/slm-extra`](../docs/adr/tooling/slm-extra.md) sets, with these
   arms:
-  - the confirmatory candidate that unit
-    [`evaluate-composite-dev-results`](evaluate-composite-dev-results.md) names;
+  - the confirmatory candidate, `bko-direct-2`, that
+    [E23](../docs/EVIDENCE.md#e23-composite-arm-on-the-diabetes-130-and-synthea-removals)'s
+    Result names;
   - `bko-direct`, `label-bootstrap`, `ctgan`, `tabddpm` and `smote`;
   - `prior-shift`, which with `label-bootstrap` is a control E12 records in the `below` branch.
 - Each arm's fills drawn on E6's frame by this unit, including `label-bootstrap`'s (ADR

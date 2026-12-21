@@ -2,7 +2,7 @@
 id: evaluate-confirmatory-registration
 title: Register the confirmatory runs, endpoint and contrasts on the new datasets and tag the commit
 status: blocked
-depends_on: evaluate-composite-dev-results, paper-baselines-results
+depends_on: paper-baselines-results
 blocks: evaluate-confirmatory-results, paper-scarcity
 parallel_safe: false
 milestone: direct-method-research
@@ -31,10 +31,10 @@ readings are fixed before any score exists on the new datasets.
   [`research/physionet2012-frame`](../docs/adr/research/physionet2012-frame.md) and
   [`research/nhamcs-frame`](../docs/adr/research/nhamcs-frame.md)) and ACS PUMS, framed by ADR
   [`research/acs-frame`](../docs/adr/research/acs-frame.md), a separate exploratory family:
-  - candidate from unit [`evaluate-composite-dev-results`](evaluate-composite-dev-results.md).
-    When that unit reports the composite failing the non-inferiority margin, `bko-direct` is
-    candidate and `bko-direct-2` an ablation arm. Otherwise `bko-direct-2` is candidate and
-    `bko-direct` an ablation arm. ADR
+  - candidate `bko-direct-2`, which
+    [E23](../docs/EVIDENCE.md#e23-composite-arm-on-the-diabetes-130-and-synthea-removals)'s
+    Result names: its removed-cell recall is non-inferior to `bko-direct`'s within the margin on
+    all three development runs, so `bko-direct` is an ablation arm. ADR
     [`research/bko-direct-candidate`](../docs/adr/research/bko-direct-candidate.md)'s reversal
     condition, a named comparator `below` on the confirmatory primary measure, cannot be read
     while E12's endpoint is none;
