@@ -28,7 +28,7 @@ from bko.evaluate.named_runs import NamedRun
 from bko.evaluate.privacy import distances
 from bko.evaluate.run_folder import Folder
 from bko.evaluate.run_scores import _arm_scores
-from bko.evaluate.scores import Measure, Scope, Source, parse, render
+from bko.evaluate.scores import Measure, Scope, Score, Source, parse, render
 from bko.evaluate.widening import drops, widening
 from bko.evaluate.widening_fill import Family, Marked, family, masks
 from bko.ontology.schema import Codes, FieldMapping
@@ -92,6 +92,13 @@ def test_a_short_pool_is_refused() -> None:
         drops(6, {0}, 7, seed=1, label="widening:a")
     with pytest.raises(EvaluationError):
         drops(6, {0, 1}, 5, seed=1, label="widening:a")
+
+
+def test_the_fixture_case_is_pinned_by_hand() -> None:
+    assert drops(N, WIDENED, K, seed=1, label="widening:a") == (
+        frozenset({3, 7, 11, 20, 31}),
+        frozenset({0, 7, 9, 28, 38}),
+    )
 
 
 def test_the_choice_varies_with_the_seed_and_is_pinned_for_a_tiny_fill() -> None:
@@ -214,12 +221,13 @@ def _context(rows: tuple[FieldMapping, ...] = ROWS_RUN) -> Context:
 
 @pytest.fixture(scope="module")
 def world(tmp_path_factory) -> Path:
-    """Folders `w`, `h` and `w`'s slices under `ROWS_RUN`, `hand` (`h` under `ROWS_AGAINST`)."""
+    """`w`, `h` and `w`'s slices under `ROWS_RUN`; `hand` and `whand` under `ROWS_AGAINST`."""
     base = tmp_path_factory.mktemp("widening")
     for name, run, rows in (
         ("w", "w", ROWS_RUN),
         ("h", "h", ROWS_RUN),
         ("hand", "h", ROWS_AGAINST),
+        ("whand", "w", ROWS_AGAINST),
         ("wa", "wa", ROWS_RUN),
         ("wb", "wb", ROWS_RUN),
     ):
@@ -279,6 +287,11 @@ def test_each_fill_is_split_at_its_widened_records(world, caplog):
         assert ours[holdout]["count"] == theirs[holdout]["count"] == str(k)
         assert (ours[holdout]["made_up"], theirs[holdout]["made_up"]) == ("0", str(k))
         assert theirs[holdout]["widened"] == "0"
+        steps = masks(run, run.folders[0], holdout).steps
+        assert ours[holdout]["either"] == str(sum("either" in s for s in steps))
+        assert ours[holdout]["nearest"] == str(sum("nearest" in s for s in steps))
+        assert ours[holdout]["placebo"] == theirs[holdout]["placebo"] == str(k)
+        assert (theirs[holdout]["either"], theirs[holdout]["nearest"]) == ("0", "0")
         n = int(ours[holdout]["rows"])
         rows = {
             s.arm: s.value
@@ -372,8 +385,7 @@ def test_the_reading_covers_the_regression_and_the_boosting_model(world):
             measures = [s for s in augmented if s.measure.value.endswith(f"recall{suffix}")]
             assert measures, f"no recall{suffix}"
         moved = {s.measure for s in augmented if not _same(full[s.measure], s.value)}
-        assert any(m.value.endswith("-hgb") for m in moved)
-        assert any("-" not in m.value.removeprefix("auc-") for m in moved)
+        assert {Measure("auc-pr"), Measure("precision"), Measure("precision-hgb")} <= moved
 
 
 def _same(a: float, b: float) -> bool:
@@ -629,3 +641,50 @@ def test_a_drop_the_fill_cannot_make_exits_2_and_writes_nothing(
 def test_the_families_and_their_marks_compare_by_identity():
     assert Family.__eq__ is object.__eq__
     assert Marked.__eq__ is object.__eq__
+
+
+def _form_rows(scores: list[Score], holdout: int, arm: str) -> str:
+    return render(
+        dataclasses.replace(s, arm="form") for s in scores if (s.holdout, s.arm) == (holdout, arm)
+    )
+
+
+def test_a_run_that_widens_nothing_scores_three_equal_forms(world, caplog):
+    caplog.set_level(logging.INFO)
+    run = _family(world, "w", "whand", ROWS_AGAINST)
+    against = _family(world, "h", "hand", ROWS_AGAINST)
+    scores = parse(widening(run, against))
+    for holdout in W.holdout_seeds:
+        for side in ("run", "against"):
+            full = _form_rows(scores, holdout, f"{side}-full")
+            assert full
+            assert _form_rows(scores, holdout, f"{side}-unwidened") == full
+            assert _form_rows(scores, holdout, f"{side}-placebo") == full
+    for side in ("run", "against"):
+        assert {line["count"] for line in _lines(caplog, side).values()} == {"0"}
+
+
+def test_an_against_fill_that_widens_fewer_makes_up_the_rest(world, caplog, monkeypatch):
+    caplog.set_level(logging.INFO)
+    monkeypatch.setattr(widening_module, "masks", _marking(3, "h"))
+    run = _family(world, "w", "w", ROWS_RUN)
+    against = _family(world, "h", "hand", ROWS_AGAINST)
+    scores = parse(widening(run, against))
+    ours, theirs = _lines(caplog, "run"), _lines(caplog, "against")
+    for holdout in W.holdout_seeds:
+        k = int(ours[holdout]["widened"])
+        assert k > 3
+        assert (theirs[holdout]["widened"], theirs[holdout]["made_up"]) == ("3", str(k - 3))
+        marked = widening_module.masks(against, against.folders[0], holdout)
+        form, _ = drops(
+            len(marked.rows), {0, 1, 2}, k, seed=holdout, label="widening:uci-heart-disease"
+        )
+        assert {0, 1, 2} <= form
+        kept = marked.rows.drop(marked.rows.index[sorted(form)])
+        expected = distances(kept, marked.ready.ablated.train, frame=against.data.frame)
+        found = {
+            s.measure: s.value
+            for s in scores
+            if (s.holdout, s.arm, s.source) == (holdout, "against-unwidened", Source.ADDED)
+        }
+        assert {m: found[m] for m in expected} == expected

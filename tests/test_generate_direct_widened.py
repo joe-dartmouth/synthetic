@@ -174,3 +174,39 @@ def test_a_draw_widened_in_two_groups_at_one_step_counts_that_step_once():
     assert all(set(d.widened.values()) == {"nearest"} for d in twice)
     assert steps == Counter(step for d in draws for step in set(d.widened.values()))
     assert steps["nearest"] == sum(bool(d.widened) for d in draws)
+
+
+MIXED_STEPS: Final = frame(
+    [
+        *(planted(age=40, sex=0, target=1, cp=1, exang=1, fbs=1, restecg=2) for _ in range(5)),
+        *(planted(age=40, sex=0, target=1, cp=4, exang=0, fbs=0, restecg=0) for _ in range(5)),
+        planted(age=63, sex=1, target=0, cp=2, exang=0, fbs=1, restecg=2),
+        planted(age=63, sex=1, target=0, cp=4, exang=1, fbs=0, restecg=0),
+    ]
+)
+"""`BOTH_OR_NEITHER`, with the other label's records showing each `cp`+`exang` concept alone and
+the `fbs`+`restecg` concepts both or neither."""
+
+
+def test_two_groups_widened_at_different_steps_keep_each_groups_step():
+    steps: Counter[str] = Counter()
+    draws = sample(
+        MIXED_STEPS,
+        {YOUNG_WOMEN_1: 200},
+        rows=TWO_GROUPS,
+        ontologies=ONTOLOGIES,
+        name=NAME,
+        seed=0,
+        frame=UCI_FRAME,
+        steps=steps,
+    )[YOUNG_WOMEN_1]
+    twice = [d for d in draws if set(d.widened) == {"cp", "exang", "fbs", "restecg"}]
+    assert twice, "no draw widened both blocks in 200 records"
+    assert all(
+        d.widened == {"cp": "either", "exang": "either", "fbs": "nearest", "restecg": "nearest"}
+        for d in twice
+    )
+    assert all(set(d.widened) <= d.fallback for d in draws)
+    assert steps == Counter(step for d in draws for step in set(d.widened.values()))
+    assert steps["either"] == sum("either" in d.widened.values() for d in draws)
+    assert steps["nearest"] == sum("nearest" in d.widened.values() for d in draws)

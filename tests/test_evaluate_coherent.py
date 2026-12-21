@@ -232,10 +232,20 @@ def test_a_redrawn_free_field_is_no_widened_field_and_leaf_sourced_carries_widen
             frame=UCI_FRAME,
         )[cell]
     ]
+    assert all(set(draw.widened) <= draw.fallback for draw in drawn)
     seeded = dataclasses.replace(request, quota={cell: 4})
     changed = coherent_draws(reduced, seeded, drawn, fields=FIELDS)
     assert all(new.widened == {"cp": "nearest"} for new in changed)
-    seen = Seen(None, "<55/female/1", 0, {"age": 40}, None, "kept", ())
+    assert all(set(new.widened) <= new.fallback for new in changed)
+    seen = Seen(
+        call=None,
+        cell="<55/female/1",
+        position=0,
+        candidate={"age": 40},
+        undecoded=None,
+        outcome="kept",
+        failed=(),
+    )
     line = Candidate(0, COHERENT_ARM, "gap", 1, True, seen)
     paired = [(line, dict(new.record), old) for old, new in zip(drawn, changed, strict=True)]
     found, why = trace_perturb.leaf_sourced(paired, changed)
