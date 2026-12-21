@@ -89,7 +89,7 @@ def coherent_draws(
     """Each of `draws`, in generation order, as the arm changes it: `coherent_records` of them.
 
     Each draw's record is its redrawn one, each of `fields` names its leaf donor as its source,
-    and none of `fields` is a fallback field.
+    and none of `fields` is a fallback or widened field.
     """
     records, donors = coherent_records(
         train, request, [dict(draw.record) for draw in draws], fields=fields
@@ -100,6 +100,7 @@ def coherent_draws(
             record=record,
             sources={**draw.sources, **ids},
             fallback=draw.fallback - set(fields),
+            widened={name: step for name, step in draw.widened.items() if name not in fields},
         )
         for draw, record, ids in zip(draws, records, donors, strict=True)
     ]

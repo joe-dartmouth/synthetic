@@ -1,7 +1,8 @@
 """The record a direct draw yields and the draw log's line for it.
 
 `Draw` holds one record drawn for a cell, with the concepts drawn present, their closure under
-`is_a`, the fields read from the label group's records and each copied field's training record id.
+`is_a`, the fields read from the label group's records, each copied field's training record id
+and each field read from a widened pool, with its widening step.
 `draw_line` writes the draw log's line for one record. `bko.generate.direct` re-exports all three.
 """
 
@@ -37,6 +38,8 @@ class Draw:
             follow the cell and have none. An averaged field's is its primary donor's.
         averaged: Each averaged field's donor ids, the primary's first, under a spec that sets
             `microaggregate` (`bko.generate.micro`); empty otherwise.
+        widened: Each field read from a widened pool, a subset of `fallback`, to its step,
+            `either` or `nearest` (`bko.generate.patterns.widen`); empty when none was.
     """
 
     cell: Cell
@@ -48,11 +51,13 @@ class Draw:
     averaged: Mapping[str, tuple[int, ...]] = dataclasses.field(
         default_factory=lambda: MappingProxyType({})
     )
+    widened: Mapping[str, str] = dataclasses.field(default_factory=lambda: MappingProxyType({}))
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "record", MappingProxyType(dict(self.record)))
         object.__setattr__(self, "sources", MappingProxyType(dict(self.sources)))
         object.__setattr__(self, "averaged", MappingProxyType(dict(self.averaged)))
+        object.__setattr__(self, "widened", MappingProxyType(dict(self.widened)))
 
 
 def draw_line(call: int, position: int, draw: Draw) -> str:

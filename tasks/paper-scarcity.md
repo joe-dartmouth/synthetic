@@ -36,8 +36,9 @@ information and measure the amount retained.
   `bko.ontology.automatic.permuted` (ADR `research/automatic-mapping`, Decision 8).
 - "P3 masks" means P3's registered removals (`bko.evaluate.runs_published.P3`), not its results.
 - The sweep's mapping perturbation draws through the same widening as E22's `above` contrast;
-  unit [`evaluate-widening-split`](evaluate-widening-split.md) builds the reading that separates
-  the two.
+  the widening split of ADR
+  [`research/automatic-mapping`](../docs/adr/research/automatic-mapping.md), Decision 10, is the
+  reading that separates the two.
 
 ## Acceptance
 

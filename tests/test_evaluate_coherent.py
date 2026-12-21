@@ -26,7 +26,15 @@ from bko.evaluate.direct import WRAPPERS, DirectArm
 from bko.evaluate.direct_arms import COHERENT_ARM, COHERENT_ARMS
 from bko.evaluate.errors import EvaluationError, IdentityError
 from bko.evaluate.experiment import DIRECT_ARM, DIRECT_ARMS, PRAM_ARM
-from bko.evaluate.holdout_candidates import CHANGED, KEPT, PERTURBS, UNCHANGED, read
+from bko.evaluate.holdout_candidates import (
+    CHANGED,
+    KEPT,
+    PERTURBS,
+    UNCHANGED,
+    Candidate,
+    Seen,
+    read,
+)
 from bko.evaluate.named_runs import RUNS, NamedRun
 from bko.evaluate.pram import PramArm
 from bko.evaluate.reference import REFERENCE
@@ -205,6 +213,34 @@ def test_a_free_field_the_draw_fell_back_on_is_no_fallback_once_redrawn():
     for old, new in zip(drawn, coherent_draws(reduced, seeded, drawn, fields=FIELDS), strict=True):
         assert not set(FIELDS) & new.fallback
         assert new.fallback == old.fallback - set(FIELDS)
+
+
+def test_a_redrawn_free_field_is_no_widened_field_and_leaf_sourced_carries_widened():
+    train, request, _ = varied_arm()
+    keys = cell_keys(train, axes=UCI_FRAME.cell_axes)
+    cell = next(iter(request.quota))
+    reduced = train[[tuple(key) != cell for key in keys.itertuples(index=False, name=None)]]
+    drawn = [
+        dataclasses.replace(draw, widened={FIELDS[0]: "either", "cp": "nearest"})
+        for draw in sample(
+            reduced,
+            {cell: 4},
+            rows=(ANGINA, STENOSIS),
+            ontologies={},
+            name="uci-test",
+            seed=0,
+            frame=UCI_FRAME,
+        )[cell]
+    ]
+    seeded = dataclasses.replace(request, quota={cell: 4})
+    changed = coherent_draws(reduced, seeded, drawn, fields=FIELDS)
+    assert all(new.widened == {"cp": "nearest"} for new in changed)
+    seen = Seen(None, "<55/female/1", 0, {"age": 40}, None, "kept", ())
+    line = Candidate(0, COHERENT_ARM, "gap", 1, True, seen)
+    paired = [(line, dict(new.record), old) for old, new in zip(drawn, changed, strict=True)]
+    found, why = trace_perturb.leaf_sourced(paired, changed)
+    assert why == ""
+    assert [draw.widened for _, _, draw in found] == [new.widened for new in changed]
 
 
 def test_coherent_records_refuses_a_field_outside_the_frame_by_name():

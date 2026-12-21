@@ -2283,6 +2283,47 @@ undefined. It makes no API call:
   of the given sources holds, a repeated measure, scope or source (the message names the value),
   or a missing scores file; 3 a scores file that is not UTF-8 or breaks its format.
 
+**`widening`** splits each `bko-direct` gap fill of two run families at its widened records (ADR
+[`research/automatic-mapping`](adr/research/automatic-mapping.md), Decision 10): `<run>`, the
+automatic family, and `--against <run>`, the family it is read against. Each `--folder` is a
+folder of `<run>` or of one of its slices, and the folders' holdouts are `<run>`'s, each once; the
+same holds for `--against-folder` and the `--against` run. It first checks each folder as
+`shared` does (`bko.evaluate.run_folder.check_folders`); then per holdout it checks that both
+families' `split` lines are the holdout's, rebuilds each family's fill from its candidates file, and re-draws it at its `arm`
+line's seed (`bko.evaluate.redraw.redraw`), refusing a re-draw that does not hash to the line's
+sha256. A record is widened when its draw's `Draw.widened` names a field. Each family's fill is
+then scored in three forms under the run's own models on its family's test split
+(`bko.evaluate.run_scores`): `full`, which must reproduce the folder's `bko-direct` scores;
+`unwidened`, less its widened records and enough of its other records to drop the `run` fill's
+widened count; and `placebo`, less that count of its unwidened records, the make-up and placebo
+records chosen by `bko.baselines.records.keep` at the holdout's seed. It writes no verdict, is
+not queued, and makes no API call:
+
+    mkdir -p runs/<run-id> && test ! -e runs/<run-id>/widening.csv && test ! -e runs/<run-id>/widening.log && env VECLIB_MAXIMUM_THREADS=1 OMP_NUM_THREADS=1 uv run --no-sync python -m bko.evaluate widening <run> --against <run> $(printf -- '--folder %s ' runs/<slice-id> <more>...) $(printf -- '--against-folder %s ' runs/<slice-id> <more>...) [--data-dir DIR] > runs/<run-id>/widening.csv 2> runs/<run-id>/widening.log </dev/null
+
+- **What it writes**: the scores CSV's columns (`bko.evaluate.scores.SCORE_COLUMNS`); per
+  holdout in the run's order, the held-out ratio under `none`, then the `added` and `augmented`
+  rows of `run-full`, `run-unwidened`, `run-placebo`, `against-full`, `against-unwidened` and
+  `against-placebo`, so `paired <run>` reads it unchanged, a pair such as
+  `run-unwidened:against-unwidened` included.
+- **Log lines**: `versions commit=` first; the dataset loaders' lines; one
+  `widening folder=%s side=%s run=%s log_sha256=%s candidates_sha256=%s scores_sha256=%s` line
+  per folder; then per holdout and family
+  `widening holdout=%d side=%s run=%s rows=%d widened=%d either=%d nearest=%d count=%d made_up=%d placebo=%d sha256=%s`,
+  the fill's rows, its widened records, those with an `either` and a `nearest` field, the `run`
+  fill's widened count, the records made up, the placebo's drops and the fill's sha256; and last
+  `widening rows=%d sha256=%s`, the CSV's rows and sha256.
+- **Exit codes**: 0 the CSV is written; 1 an unexpected error, with its traceback; 2 a run
+  without `bko-direct`, two runs whose experiments differ outside their arms, ceiling and
+  criteria, whose frames' fields differ, or of which one holds `bko-tree`, whose run writes
+  `code-share-error` for every arm, and the other does not, a run that sets `decontaminate`, a folder given twice, a
+  holdout where the `against` fill widens more records than the `run` fill, a fill whose
+  unwidened records are fewer than a count to drop, or a missing file; 3 a folder of another run,
+  missing or overlapping holdouts, a folder that fails `shared`'s checks, a `split` line that
+  differs, a `scores.csv` whose sha256 is not its `scores` line's, a fill whose rebuilt or
+  re-drawn rows do not hash to its `arm` line's sha256, or a `full` form whose scores differ from
+  the folder's.
+
 ## BKB fixtures
 
 `bko.bkb` ([README](../src/bko/bkb/README.md)) is tested against what pybkb computes on its own
@@ -3216,6 +3257,8 @@ home; this table mirrors it, and `tests/test_run_folders.py` holds the two equal
 | `accuracy.log` | its stderr |
 | `means.csv` | `python -m bko.evaluate means`'s stdout |
 | `means.log` | its stderr |
+| `widening.csv` | `python -m bko.evaluate widening`'s stdout |
+| `widening.log` | its stderr |
 | `candidates.jsonl` | `python -m bko.generate`'s stdout |
 | `candidates.log` | its stderr |
 | `draws.jsonl` | `python -m bko.generate direct`'s draw log |

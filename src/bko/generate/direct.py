@@ -349,7 +349,7 @@ class _Plan:
         fallback: set[str] = set()
         read: dict[str, int] = {}
         shown: set[str] = set()
-        stepped: set[str] = set()
+        stepped: dict[str, str] = {}
         for column in self._frame.columns:
             if column == self._frame.cell_axes.first.field:
                 picked, fell, ids = self._choose(
@@ -391,7 +391,9 @@ class _Plan:
         record = {column: record[column] for column in self._frame.columns}
         concepts = frozenset(present | shown)
         closure = self._closure(concepts)
-        return Draw(sources.cell, record, concepts, closure, frozenset(fallback), read, averaged)
+        return Draw(
+            sources.cell, record, concepts, closure, frozenset(fallback), read, averaged, stepped
+        )
 
     def _group(
         self,
@@ -399,23 +401,22 @@ class _Plan:
         present: set[str],
         sources: Sources,
         rng: np.random.Generator,
-        stepped: set[str],
+        stepped: dict[str, str],
     ) -> tuple[_Source, bool, tuple[int, ...]]:
         """A field group's pick: a record showing exactly its drawn concepts, else `widen`'s.
 
-        The cell's records first, else the label group's. When neither shows the drawn pattern,
-        the pick reads `widen`'s pool and counts in `widened`, and the draw counts in `steps`
-        once per step, which `stepped`, the draw's steps so far, records; a `nearest` pick sets
-        the group's concepts in `present` to the ones its record shows.
+        The cell's records first, else the label group's, else `widen`'s pool, logged in
+        `self.widened`, the draw in `steps` once per step `stepped` (its `Draw.widened`) lacks;
+        a `nearest` pick sets the group's concepts in `present` to the ones its record shows.
         """
         own, other = matching(group, present, sources, self._by_concept)
         if own or other:
             return self._choose(sources.cell, group.fields, own, other, rng)
         other, widening = widen(group, present, sources, self._by_concept)
         step = widening.step
-        if step not in stepped:
-            stepped.add(step)
+        if step not in stepped.values():
             self.steps[step] += 1
+        stepped.update(dict.fromkeys(group.fields, step))
         picked = self._choose(sources.cell, group.fields, own, other, rng)
         apart = swap(widening, group, present, picked[0][1], self._by_concept)
         self.widened.update((field, step, len(other), *apart) for field in group.fields)

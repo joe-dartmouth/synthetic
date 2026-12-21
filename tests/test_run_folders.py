@@ -40,6 +40,10 @@ def test_the_means_reading_has_its_roles():
     assert {"means.csv", "means.log"} <= set(ROLES)
 
 
+def test_the_widening_reading_has_its_roles():
+    assert {"widening.csv", "widening.log"} <= set(ROLES)
+
+
 def test_the_paired_and_merge_roles_are_named():
     assert {"paired.csv", "paired.log", "merge.log"} <= set(ROLES)
 

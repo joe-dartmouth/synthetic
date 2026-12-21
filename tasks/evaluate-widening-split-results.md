@@ -1,8 +1,8 @@
 ---
 id: evaluate-widening-split-results
 title: Run and record the widening split of E22's contrast
-status: blocked
-depends_on: evaluate-widening-split
+status: ready
+depends_on: --
 blocks: --
 parallel_safe: true
 milestone: direct-method-research
@@ -16,8 +16,9 @@ The set's graph is [`direct-index.md`](direct-index.md).
 
 ## Why this unit exists
 
-[`evaluate-widening-split`](evaluate-widening-split.md) builds the reading that splits each
-`bko-direct` fill at its widened records. This unit runs it over E22's `above` branch, so
+The widening split of ADR
+[`research/automatic-mapping`](../docs/adr/research/automatic-mapping.md), Decision 10, splits
+each `bko-direct` fill at its widened records. This unit runs it over E22's `above` branch, so
 [E22](../docs/EVIDENCE.md#e22-automatic-mappings-on-the-diabetes-130-removal)'s Read against can
 say how much of that contrast travels through the widened records.
 
