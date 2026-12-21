@@ -11,11 +11,13 @@ run, and no shell is started.
 
 from __future__ import annotations
 
+import contextlib
 import csv
 import io
+import logging
 import math
 import re
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Final, NamedTuple
 
@@ -95,14 +97,17 @@ def derive(
 ) -> tuple[dict[Key, list[Figure]], list[str]]:
     """Each contrast `reading` derives, with the problems that stopped it.
 
-    The reader runs only if it is in `READERS` and every `runs/` path resolves under the root's
-    `runs/`, in a run folder that exists.
+    The reader runs only if it is in `READERS`, every argument holding `/` is a `runs/` path, and
+    each resolves under the root's `runs/`, in a run folder that exists. A non-zero exit, an
+    exception of the reader and a CSV that cannot be read are problems, not failures.
     """
     reader = reading.argv[0] if reading.argv else ""
     if reader not in READERS:
         return {}, [f"reading {reading.name}: reader {reader!r} is not one of {sorted(READERS)}"]
     argv = []
     for arg in reading.argv:
+        if "/" in arg and not arg.startswith("runs/"):
+            return {}, [f"reading {reading.name}: {arg} is a path outside runs/"]
         if arg.startswith("runs/"):
             path = (root / arg).resolve()
             if not inside(root / "runs", path):
@@ -113,14 +118,49 @@ def derive(
             arg = str(path)
         argv.append(arg)
     out = io.StringIO()
+    errors = io.StringIO()
+    handler = logging.StreamHandler(errors)
+    handler.setLevel(logging.WARNING)
+    logging.getLogger("bko").addHandler(handler)
     try:
-        code = main(argv, context=context, out=out)
-    except SystemExit as exc:
-        code = exc.code
+        with contextlib.redirect_stderr(errors):
+            code = _exit_code(main, argv, context, out)
+    except Exception as exc:  # any failure of the reader is a problem to report
+        return {}, [f"reading {reading.name}: {reader} raised {type(exc).__name__}: {exc}"]
+    finally:
+        logging.getLogger("bko").removeHandler(handler)
     if code != 0:
-        return {}, [f"reading {reading.name}: {reader} exited {code}"]
+        last = next((line for line in reversed(errors.getvalue().splitlines()) if line.strip()), "")
+        return {}, [
+            f"reading {reading.name}: {reader} exited {code}" + (f": {last}" if last else "")
+        ]
+    try:
+        return _parsed(out.getvalue()), []
+    except (KeyError, ValueError) as exc:
+        return {}, [f"reading {reading.name}: {reader}'s CSV cannot be read: {exc!r}"]
+
+
+def _exit_code(
+    reader: Callable[..., int], argv: list[str], context: Context | None, out: io.StringIO
+) -> int:
+    """`reader`'s exit code, a `SystemExit` read as the process would: None 0, a non-int 1."""
+    try:
+        return reader(argv, context=context, out=out)
+    except SystemExit as exc:
+        if exc.code is None:
+            return 0
+        return exc.code if isinstance(exc.code, int) else 1
+
+
+def _parsed(text: str) -> dict[Key, list[Figure]]:
+    """Each contrast of a paired CSV, its values signed at 6 decimals or `undefined`.
+
+    Raises:
+        KeyError: If a column is missing.
+        ValueError: If a value is not a number.
+    """
     derived: dict[Key, list[Figure]] = {}
-    for row in csv.DictReader(io.StringIO(out.getvalue())):
+    for row in csv.DictReader(io.StringIO(text)):
         values = [row["mean"], row["low"], row["high"]]
         figure = Figure(
             *(
@@ -129,7 +169,7 @@ def derive(
             )
         )
         derived.setdefault(Key(row["arm"], row["against"], row["measure"]), []).append(figure)
-    return derived, []
+    return derived
 
 
 def problems(
@@ -167,7 +207,7 @@ def check(
             key = Key(arm, against, measure)
             rows = readings[reading].get(key, [])
             if len(rows) != 1:
-                found.append(f"{_where(group)}: {reading.name} has {len(rows)} rows {_named(key)}")
+                found.append(_unmatched(group, reading, key, readings[reading]))
                 continue
             compared += 1
             if problem := _compare(group, reading, key, Figure(*match.groups()), rows[0]):
@@ -231,6 +271,27 @@ def _where(group: Group) -> str:
 def _named(key: Key) -> str:
     """A contrast's name in a problem."""
     return f"{key.arm}:{key.against} {key.measure}"
+
+
+def _unmatched(group: Group, reading: Reading, key: Key, derived: dict[Key, list[Figure]]) -> str:
+    """The problem with a contrast its reading has no single row for.
+
+    A listed reading gives one row per arm, against and measure, so one scope and one source.
+    """
+    count = len(derived.get(key, []))
+    if count:
+        return (
+            f"{_where(group)}: {reading.name} has {count} rows for {_named(key)} "
+            "(several scopes or sources)"
+        )
+    near = [
+        other
+        for other in derived
+        if (other.arm, other.against) == (key.arm, key.against) or other.measure == key.measure
+    ]
+    return f"{_where(group)}: {reading.name} has no row for {_named(key)}; its rows: " + ", ".join(
+        _named(other) for other in sorted(near or derived)
+    )
 
 
 def _compare(group: Group, reading: Reading, key: Key, printed: Figure, derived: Figure) -> str:

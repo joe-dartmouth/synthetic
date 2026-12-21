@@ -223,3 +223,112 @@ def test_a_runs_path_that_leaves_runs_is_refused(root, monkeypatch):
     group = Group("E1", GROUP.anchor, tuple((escaping, *row[1:]) for row in GROUP.rows))
     found = checked(register(recall, hgb), root, (group,))
     assert any("r-5" in line and "runs/../outside/scores.csv" in line for line in found)
+
+
+def fake(text: str, code: int = 0, raised: BaseException | None = None) -> object:
+    """A `main` that writes `text` and returns `code`, or raises `raised`."""
+
+    def reader(argv: list[str], **kwargs: object) -> int:
+        out = kwargs["out"]
+        assert isinstance(out, io.StringIO)
+        out.write(text)
+        if raised is not None:
+            raise raised
+        return code
+
+    return reader
+
+
+def csv_rows(*rows: tuple[str, str, str, str]) -> str:
+    """A paired CSV whose rows hold `(arm, against, measure, mean)`, low and high equal to mean."""
+    lines = [",".join(PAIRED_COLUMNS)]
+    for arm, against, measure, mean in rows:
+        lines.append(f"{arm},{against},augmented,{measure},all,0.95,{mean},{mean},{mean},4,4,0,,")
+    return "\n".join(lines) + "\n"
+
+
+def test_a_mistyped_contrast_names_the_readings_near_rows(root: Path) -> None:
+    recall, hgb = figures(root)
+    group = Group("E1", GROUP.anchor, ((READING, "smote", "none", "recal"), GROUP.rows[1]))
+    found = checked(register(recall, hgb), root, (group,))
+    assert found == [
+        (
+            "E1 '`smote`: recall LR': r-2 has no row for smote:none recal; "
+            "its rows: smote:none recall, smote:none recall-hgb"
+        )
+    ]
+
+
+def test_several_rows_for_one_contrast_are_reported(root: Path, monkeypatch) -> None:
+    recall, hgb = figures(root)
+    text = csv_rows(("smote", "none", "recall", "0.1"), ("smote", "none", "recall", "0.2"))
+    monkeypatch.setattr(_evidence_figures, "main", fake(text))
+    found = checked(register(recall, hgb), root, (Group("E1", GROUP.anchor, GROUP.rows[:1]),))
+    assert found == [
+        "E1 '`smote`: recall LR': r-2 has 2 rows for smote:none recall (several scopes or sources)"
+    ]
+
+
+def test_a_path_outside_runs_is_refused(root: Path, monkeypatch) -> None:
+    recall, hgb = figures(root)
+    monkeypatch.setattr(_evidence_figures, "main", fake("", raised=AssertionError("ran")))
+    other = Reading("r-6", (*READING.argv, "--holm-with", "data/paired.csv"))
+    group = Group("E1", GROUP.anchor, tuple((other, *row[1:]) for row in GROUP.rows))
+    found = checked(register(recall, hgb), root, (group,))
+    assert found == ["reading r-6: data/paired.csv is a path outside runs/"]
+
+
+@pytest.mark.parametrize(("raised", "problem"), [(SystemExit(None), None), (SystemExit("x"), 1)])
+def test_a_system_exit_reads_as_its_exit_code(
+    root: Path, monkeypatch, raised: SystemExit, problem: int | None
+) -> None:
+    recall, hgb = figures(root)
+    text = csv_rows(("smote", "none", "recall", recall.split(" ")[0]))
+    monkeypatch.setattr(_evidence_figures, "main", fake(text, raised=raised))
+    group = Group("E1", GROUP.anchor, GROUP.rows[:1])
+    found = checked(register(recall, hgb), root, (group,))
+    if problem is None:
+        assert len(found) == 1
+        assert "reads" in found[0]
+    else:
+        assert found == ["reading r-2: paired exited 1"]
+
+
+def test_an_exit_problem_carries_the_readers_last_error_line(root: Path) -> None:
+    recall, hgb = figures(root)
+    usage = Reading("r-7", (*READING.argv, "--bogus"))
+    absent = Reading("r-4", (*READING.argv[:-3], "auc-pr", *READING.argv[-2:]))
+    groups = (
+        Group("E1", GROUP.anchor, ((usage, "smote", "none", "recall"),)),
+        Group("E1", "HGB", ((absent, "smote", "none", "recall"),)),
+    )
+    found = checked(register(recall, hgb), root, groups)
+    assert found == [
+        (
+            "reading r-7: paired exited 2: python -m bko.evaluate: error: unrecognized "
+            "arguments: --bogus"
+        ),
+        (
+            "reading r-4: paired exited 2: the file holds no series arm=smote "
+            "source=augmented measure=auc-pr scope=all"
+        ),
+    ]
+
+
+def test_an_exception_of_the_reader_is_a_problem(root: Path, monkeypatch) -> None:
+    recall, hgb = figures(root)
+    monkeypatch.setattr(_evidence_figures, "main", fake("", raised=RuntimeError("broke")))
+    found = checked(register(recall, hgb), root)
+    assert found == ["reading r-2: paired raised RuntimeError: broke"]
+
+
+@pytest.mark.parametrize(
+    ("text", "error"),
+    [("a,b\n1,2\n", "KeyError"), (csv_rows(("smote", "none", "recall", "x")), "ValueError")],
+)
+def test_an_unreadable_csv_is_a_problem(root: Path, monkeypatch, text: str, error: str) -> None:
+    recall, hgb = figures(root)
+    monkeypatch.setattr(_evidence_figures, "main", fake(text))
+    found = checked(register(recall, hgb), root)
+    assert len(found) == 1
+    assert found[0].startswith(f"reading r-2: paired's CSV cannot be read: {error}")
