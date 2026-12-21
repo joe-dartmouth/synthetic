@@ -80,7 +80,7 @@ TOTAL = "+".join(COHERENCE)
 """The measure `paired --total` names for the three kinds' sum."""
 
 
-def recall(name: str, run: str, home: str) -> Reading:
+def e23_recall(name: str, run: str, home: str) -> Reading:
     """E23's deciding contrast on `run`, read from its merge `home`."""
     return Reading(
         name,
@@ -99,7 +99,7 @@ def recall(name: str, run: str, home: str) -> Reading:
     )
 
 
-def counts(name: str, run: str, home: str, kinds: tuple[str, ...], *, total: bool) -> Reading:
+def e23_counts(name: str, run: str, home: str, kinds: tuple[str, ...], *, total: bool) -> Reading:
     """E23's contrast of `kinds` in `run`'s `contradictions --rows` CSV at its merge `home`."""
     return Reading(
         name,
@@ -116,16 +116,26 @@ def counts(name: str, run: str, home: str, kinds: tuple[str, ...], *, total: boo
     )
 
 
-E23_35 = recall("e23-35", "e23-thin", "e23-11")
-E23_40 = recall("e23-40", "e23-empty", "e23-22")
-E23_45 = recall("e23-45", "e23-synthea", "e23-33")
-E23_36 = counts("e23-36", "e23-thin", "e23-11", ("narrow-without-broad",), total=False)
-E23_41 = counts("e23-41", "e23-empty", "e23-22", ("narrow-without-broad",), total=False)
-E23_46 = counts("e23-46", "e23-synthea", "e23-33", ("narrow-without-broad",), total=False)
-E23_37 = counts("e23-37", "e23-thin", "e23-11", COHERENCE, total=True)
-E23_38 = counts("e23-38", "e23-thin", "e23-11", COHERENCE, total=False)
-E23_42 = counts("e23-42", "e23-empty", "e23-22", COHERENCE, total=True)
-E23_43 = counts("e23-43", "e23-empty", "e23-22", COHERENCE, total=False)
+E23_35 = e23_recall("e23-35", "e23-thin", "e23-11")
+"""E23's deciding contrast on `e23-thin`."""
+E23_40 = e23_recall("e23-40", "e23-empty", "e23-22")
+"""E23's deciding contrast on `e23-empty`."""
+E23_45 = e23_recall("e23-45", "e23-synthea", "e23-33")
+"""E23's deciding contrast on `e23-synthea`."""
+E23_36 = e23_counts("e23-36", "e23-thin", "e23-11", ("narrow-without-broad",), total=False)
+"""E16's target, narrow-without-broad, on `e23-thin`."""
+E23_41 = e23_counts("e23-41", "e23-empty", "e23-22", ("narrow-without-broad",), total=False)
+"""E16's target, narrow-without-broad, on `e23-empty`."""
+E23_46 = e23_counts("e23-46", "e23-synthea", "e23-33", ("narrow-without-broad",), total=False)
+"""E16's target, narrow-without-broad, on `e23-synthea`."""
+E23_37 = e23_counts("e23-37", "e23-thin", "e23-11", COHERENCE, total=True)
+"""E17's target, the coherence kinds' sum, on `e23-thin`."""
+E23_38 = e23_counts("e23-38", "e23-thin", "e23-11", COHERENCE, total=False)
+"""E17's target, each coherence kind, on `e23-thin`."""
+E23_42 = e23_counts("e23-42", "e23-empty", "e23-22", COHERENCE, total=True)
+"""E17's target, the coherence kinds' sum, on `e23-empty`."""
+E23_43 = e23_counts("e23-43", "e23-empty", "e23-22", COHERENCE, total=False)
+"""E17's target, each coherence kind, on `e23-empty`."""
 
 READINGS = (
     E13_6,
@@ -211,8 +221,11 @@ E23_PART_GROUPS = (
         "**Coherence counts**",
         tuple(
             (reading, "bko-direct-2", "bko-direct", measure)
-            for total, kinds in ((E23_37, E23_38), (E23_42, E23_43))
-            for reading, measure in ((total, TOTAL), *((kinds, kind) for kind in COHERENCE))
+            for total_reading, kind_reading in ((E23_37, E23_38), (E23_42, E23_43))
+            for reading, measure in (
+                (total_reading, TOTAL),
+                *((kind_reading, kind) for kind in COHERENCE),
+            )
         ),
     ),
 )
@@ -229,5 +242,6 @@ def test_every_listed_figure_equals_its_derivation() -> None:
     text = (ROOT / "docs" / "EVIDENCE.md").read_text(encoding="utf-8")
     found, compared = check(text, GROUPS, ROOT)
     assert not found, "Result figures that differ from their derivation:\n" + "\n".join(found)
-    assert compared == sum(len(group.rows) for group in GROUPS), "a listed figure was not compared"
+    listed = sum(len(group.rows) for group in GROUPS)
+    assert compared == listed, f"compared {compared} of {listed} listed figures"
     assert compared > 0, "no figure was compared"
