@@ -3294,6 +3294,19 @@ checked.
 Without `--evidence` the gate skips the test. It reads `runs/` and `scratchpad/`, runs no
 command the register quotes, and writes nothing.
 
+Each Result figure that `tests/test_evidence_figures.py` lists is checked by a second opt-in
+test (Decision 7 of the same ADR):
+
+    uv run --no-sync pytest tests/test_evidence_figures.py --evidence -q -p no:cacheprovider --no-cov </dev/null
+
+The file holds each reading's argument list, copied from its entry's Runs row, and each Result
+sentence's anchor phrase with its figures' contrasts in order. The test calls `paired` in process
+on the run folders under `runs/`, fails on a missing folder or a reading with no rows, and
+compares each `mean [low, high]` at 6 decimals with the figures that follow the anchor in the
+entry's Result cell, up to the next listed anchor. A figure the
+file does not list is not checked. Without `--evidence` the gate skips the test; it reads
+`runs/` and writes nothing.
+
 ## App
 
 `bko.app` ([README](../src/bko/app/README.md)) serves a Streamlit page over the stages, with

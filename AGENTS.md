@@ -211,6 +211,10 @@ import it (ADR `tooling/agent-config-single-home`).
   check that each file name or path a Runs cell of `docs/EVIDENCE.md` cites by sha256 still
   holds those bytes under `runs/` or the `scratchpad/` directory the cell names
   ([`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md#runs)).
+- `uv run --no-sync pytest tests/test_evidence_figures.py --evidence -q -p no:cacheprovider --no-cov </dev/null`:
+  check that each Result figure of `docs/EVIDENCE.md` the test file lists still equals what
+  `paired`, called in process on its run folder under `runs/`, derives
+  ([`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md#runs)).
 - `uv run --no-sync python -m bko.gaps uci`, `uv run --no-sync python -m bko.gaps support2`,
   `uv run --no-sync python -m bko.gaps acs`, `uv run --no-sync python -m bko.gaps nhanes`,
   `uv run --no-sync python -m bko.gaps nhamcs`, `uv run --no-sync python -m bko.gaps physionet2012`,

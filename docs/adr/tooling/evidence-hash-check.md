@@ -2,7 +2,7 @@
 status: accepted
 topic: tooling
 created: 2026-12-18
-updated: 2026-12-18
+updated: 2026-12-20
 ---
 # Check EVIDENCE's cited sha256 under an opt-in flag
 
@@ -19,6 +19,7 @@ stays unnoticed until a reader recomputes it by hand.
   holds the runs.
 * **Must keep the gate free of `runs/`**, which other machines lack.
 * **Must run no text of the register**: its quoted commands hold placeholders and redirects.
+* **Must prove a Result figure still equals what its run folder derives.**
 
 ## Decision
 
@@ -42,8 +43,16 @@ stays unnoticed until a reader recomputes it by hand.
    as `runs/g3-<n>/criteria.csv`.
 5. A candidate whose real path, links followed, leaves `runs/`, or `scratchpad/` for a scratch
    candidate, is left out.
-6. No command quoted in `docs/EVIDENCE.md` is run. A Result figure is not checked here; unit
-   `evidence-figures-check` holds that work.
+6. No command quoted in `docs/EVIDENCE.md` is run. A Result figure is checked under Decision 7,
+   not by its citation.
+7. Each Result figure listed in `tests/test_evidence_figures.py` is re-derived by a reader in
+   `READERS` (`paired`), called in process with the argument list that file holds. A `runs/` path
+   in it must resolve under the repository's `runs/`, and a missing run folder fails the check
+   before the reader runs; so does a reading that derives no rows. The figure,
+   `mean [low, high]`, is compared at 6 decimals at its anchor and position in the entry's Result
+   cell: a registered Result sentence has one anchor phrase, which occurs once in the cell, and
+   its figures follow it in the reading's row order, before the next registered anchor. The
+   file's list is the coverage; a figure outside it is not checked.
 
 ## Rationale
 
@@ -66,11 +75,15 @@ only once its folder is in that machine's `runs/`. The run reads every cited fil
 | Re-running each figure's quoted command parsed from the markdown | Runs docs text as shell; the commands hold placeholders, brace expansions and redirects | 2026-12-18 |
 | Attributing each citation to one folder from the row's prose | The prose gives id ranges; cell-level attribution verifies every file citation without it | 2026-12-18 |
 | Checking only names in `ROLES` and `PER_ARM` | Leaves cited non-role files unchecked, and a mistyped role name reads as a label | 2026-12-18 |
+| Finding a figure by substring search in the register | A figure printed twice hides an edit to one copy | 2026-12-20 |
+| Reading a figure from the stored `paired.csv` | The hash check already proves those bytes; re-deriving proves the figure follows from the scores | 2026-12-20 |
+| Running a reader as a subprocess or through a shell | In-process calls with a fixed argument list run no shell text and need no environment | 2026-12-20 |
 
 ## Enforcement
 
-- Owner: `tests/_evidence.py`
+- Owner: `tests/_evidence.py`, and `tests/_evidence_figures.py` for Decision 7
 - Pinned by: `tests/test_evidence_citations.py`
+- Also pinned by: `tests/test_evidence_figure_rules.py` (Decision 7)
 - Also `tests/test_skip_policy.py` (the `--evidence` opt-in that `tests/conftest.py` holds).
 
 ## Reversal Conditions
