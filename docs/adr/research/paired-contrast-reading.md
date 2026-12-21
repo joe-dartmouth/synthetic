@@ -2,7 +2,7 @@
 status: accepted
 topic: research
 created: 2026-11-29
-updated: 2026-11-29
+updated: 2026-12-21
 ---
 # One paired reading for any contrast of a run's scores or contradiction counts
 
@@ -20,8 +20,10 @@ family.
 
 ## Decision Drivers
 
-* **Must read any pair, measure, scope and source of a scores CSV**, and any kind of a counts
-  CSV, with a tested command rather than an inline computation.
+* **Must read any pair, measure, scope and source of a scores CSV**, any kind of a counts
+  CSV, and either aggregate fidelity measure of a `truth` CSV (ADR
+  [`research/removed-truth-reading`](removed-truth-reading.md)), with a tested command rather
+  than an inline computation.
 * **Must give the interval `compare` gives** for the same pair, measure and scope.
 * **Must correct for the contrasts a unit reads together**, across invocations when one unit
   reads scores and counts.
@@ -31,7 +33,8 @@ family.
 
 1. **The reader.** `python -m bko.evaluate paired` reads one run's scores CSV, by pair, measure,
    scope and source, or one run's `contradictions --rows` CSV, by kind or by the sum of kinds
-   (`--total`), and writes one row per contrast.
+   (`--total`), or one run's `truth` CSV by fidelity measure (Decision 8), and writes one row
+   per contrast.
 2. **The interval.** The corrected resampled t interval `compare` uses
    (`bko.evaluate.criteria.corrected_interval`), family 1, at the run's confidence unless
    `--confidence` names another; a scores CSV's held-out ratio is read as `compare` reads it
@@ -57,6 +60,12 @@ family.
    fills' sizes differ, and the reading names it.
 7. **No verdict.** The reader writes intervals and p values; a unit's Read against interprets
    them.
+8. **Fidelity.** `--fidelity` names a measure of a `truth` CSV whose rows have an empty
+   `column`, `column-shapes` or `column-pair-trends`, repeatable, in place of `--measure` or
+   `--kind`. Each is a series keyed by arm, source `added`, the measure and scope
+   `removed-cell`; a blank value is an undefined holdout under Decision 5; the held-out ratio
+   comes from `--ratio-from` as Decision 6 has it for counts; and it takes no `--scope`,
+   `--source` or `--total`. A per-column `column-shape` row is not read.
 
 ## Rationale
 
@@ -69,7 +78,9 @@ a unit read scores and counts as one family while each invocation stays one comm
 the run's n2/n1 ratio to a contradiction count is a heuristic, not a derivation: the correction
 is derived for a score of a model trained on n1 records and tested on n2, and a count describes
 a fill's rows, not a test split. The heuristic takes the ratio from the run's scores file
-because the fills come from the same training splits.
+because the fills come from the same training splits. A `truth` fidelity score compares a
+fill's rows in the removed cell with the records the removal took, not a model's test records,
+so its ratio is the same heuristic, taken the same way.
 
 ## Consequences
 
@@ -78,9 +89,9 @@ interval equal to `compare`'s where both read it, and a family-wise correction a
 across scores and counts.
 **Accepted**: a `--holm-with` family is as wide as the files a unit names, so the unit's Runs
 must list every file, and an earlier file is read again to carry the family-wide `p_holm`; a
-Holm family may span runs, which widens it; a counts reading needs the run's scores file as well
-as its counts; and since the ratio applied to counts is a heuristic, the count intervals may be
-too narrow.
+Holm family may span runs, which widens it; a counts or fidelity reading needs the run's scores
+file as well as its counts or `truth` CSV; and since the ratio applied to counts and to fidelity
+scores is a heuristic, their intervals may be too narrow.
 
 ## Ruled Out
 
@@ -89,14 +100,17 @@ too narrow.
 | Extending `compare` | Its table is E1's criteria with verdicts; another pair or source would change what its CSV means | 2026-11-27 |
 | A reading inside `contradictions --rows` | That command counts; a contrast needs a held-out ratio from the scores, which it does not read | 2026-11-27 |
 | Refusing a `--holm-with` file of another run | RESEARCH section 11's E19 family spans two runs, so a same-run rule would split it | 2026-11-29 |
+| A separate command for `truth`'s fidelity | It would restate the interval, p and Holm code `paired` holds | 2026-12-21 |
+| Reading `truth`'s per-column `column-shape` rows | One contrast per column widens the Holm family by the frame's width | 2026-12-21 |
 | Inline `python -c` in a unit's Result | An untested computation cannot be checked against `compare`'s interval | 2026-11-27 |
 
 ## Enforcement
 
-- Owner: `src/bko/evaluate/paired.py`, its counts, ratio and `--holm-with` files read in
+- Owner: `src/bko/evaluate/paired.py`, its counts, truth, ratio and `--holm-with` files read in
   `src/bko/evaluate/paired_inputs.py`, reusing `corrected_interval` and `held_out_ratio_of` of
-  `src/bko/evaluate/criteria.py`
-- Pinned by: `tests/test_evaluate_paired.py`
+  `src/bko/evaluate/criteria.py` and `TRUTH_COLUMNS` of `src/bko/evaluate/truth.py`
+- Pinned by: `tests/test_evaluate_paired.py`; the fidelity form by
+  `tests/test_evaluate_paired_truth.py`
 
 ## Reversal Conditions
 

@@ -3,12 +3,14 @@
 `count_series` reads a `contradictions --rows` CSV (`bko.evaluate.added_contradictions`) as
 series by kind, or by the sum of kinds; `ratio_from` reads the held-out ratio a counts reading
 takes from a scores file of the same run; `joined` reads the `p` values of other invocations'
-`paired.csv` files, of any run, for Holm's family. `bko.evaluate.paired` holds the reading
+`paired.csv` files, of any run, for Holm's family; `truth_series` reads a `truth` CSV
+(`bko.evaluate.truth`) as series by fidelity measure. `bko.evaluate.paired` holds the reading
 (ADR `research/paired-contrast-reading`).
 """
 
 from __future__ import annotations
 
+import argparse
 import csv
 import hashlib
 import io
@@ -23,6 +25,7 @@ from bko.evaluate.added_contradictions import ADDED_COLUMNS, ADDED_KINDS
 from bko.evaluate.criteria import held_out_ratio_of, series_of
 from bko.evaluate.errors import EvaluationError, ScoresFormatError
 from bko.evaluate.scores import Source, decoded, parse
+from bko.evaluate.truth import TRUTH_COLUMNS
 
 
 logger = logging.getLogger("bko.evaluate")
@@ -56,6 +59,12 @@ COUNTS_SOURCE: Final = str(Source.ADDED)
 
 COUNTS_SCOPE: Final = "all"
 """The scope a counts series is written with."""
+
+FIDELITY_MEASURES: Final = ("column-shapes", "column-pair-trends")
+"""The `truth` measures `--fidelity` reads: those written on rows with an empty `column`."""
+
+TRUTH_SCOPE: Final = "removed-cell"
+"""The scope a fidelity series is written with: the run's removed cell."""
 
 RUN_LINE: Final = re.compile(r"\bpaired run=(\S+) input=")
 """The opening line of a `paired.log`, which names its run."""
@@ -93,6 +102,29 @@ def check_arms(arms: Collection[str], run_arms: Sequence[str], run: str) -> None
     stray = sorted(set(arms) - set(run_arms))
     if stray:
         msg = f"the scores name {stray}, which are not arms of the run {run!r}"
+        raise EvaluationError(msg)
+
+
+def check_fidelity(fidelities: Sequence[str], args: argparse.Namespace) -> None:
+    """Refuse a `--fidelity` reading's `args` unless they are a truth reading's.
+
+    Raises:
+        EvaluationError: If a fidelity measure repeats, `--scope`, `--source` or `--total` is
+            given, or `--ratio-from` is not.
+    """
+    if len(set(fidelities)) != len(fidelities):
+        msg = "a --fidelity is given twice"
+        raise EvaluationError(msg)
+    if args.scope is not None or args.source is not None or args.total:
+        msg = (
+            "--fidelity reads added rows in the removed cell, so it takes no --scope, --source "
+            "or --total"
+        )
+        raise EvaluationError(msg)
+    if args.ratio_from is None:
+        msg = (
+            "--fidelity reads truth scores, which hold no held-out ratio, so it needs --ratio-from"
+        )
         raise EvaluationError(msg)
 
 
@@ -171,6 +203,70 @@ def count_series(
     return series, sizes
 
 
+def truth_series(
+    text: str, measures: Sequence[str]
+) -> tuple[dict[SeriesKey, dict[int, float]], dict[str, dict[int, int]]]:
+    """A `truth` CSV's series of `measures`, and each arm's `rows` by holdout.
+
+    Only rows with an empty `column` are read into series; each measure's series is keyed
+    `(arm, "added", measure, "removed-cell")`, and a blank value is NaN. A per-column row is
+    checked but not read.
+
+    Raises:
+        ScoresFormatError: If the text is not CSV (`rows`), the columns are not `TRUTH_COLUMNS`,
+            a row's width differs, its holdout or `rows` is not a whole number (`WHOLE`), its arm
+            is empty, its non-blank value is not a finite number, a holdout, arm and measure
+            repeat among empty-column rows, or one holdout's arm has two `rows`.
+    """
+    rows = _rows(text, "the truth file")
+    if not rows or tuple(rows[0]) != TRUTH_COLUMNS:
+        msg = f"the truth file's columns are {rows[0] if rows else []}, not {list(TRUTH_COLUMNS)}"
+        raise ScoresFormatError(msg)
+    series: dict[SeriesKey, dict[int, float]] = {}
+    sizes: dict[str, dict[int, int]] = {}
+    for number, row in enumerate(rows[1:], start=2):
+        if len(row) != len(TRUTH_COLUMNS):
+            msg = f"truth line {number} holds {len(row)} fields, not {len(TRUTH_COLUMNS)}"
+            raise ScoresFormatError(msg)
+        holdout_text, arm, size_text, measure, column, value_text = row
+        if not arm:
+            msg = f"truth line {number} has an empty arm"
+            raise ScoresFormatError(msg)
+        holdout = _whole(holdout_text, number)
+        size = _whole(size_text, number)
+        value = _finite(value_text, number)
+        if sizes.setdefault(arm, {}).setdefault(holdout, size) != size:
+            msg = f"truth line {number} gives holdout {holdout}'s {arm} a second rows"
+            raise ScoresFormatError(msg)
+        if column:
+            continue
+        held = series.setdefault((arm, COUNTS_SOURCE, measure, TRUTH_SCOPE), {})
+        if holdout in held:
+            msg = f"truth line {number} repeats holdout {holdout}, arm {arm} and measure {measure}"
+            raise ScoresFormatError(msg)
+        held[holdout] = value
+    wanted = {key: held for key, held in series.items() if key[2] in measures}
+    return wanted, sizes
+
+
+def _finite(text: str, number: int) -> float:
+    """`text`, a value of truth line `number`, as a finite float; blank is NaN.
+
+    Raises:
+        ScoresFormatError: If it is not blank and not a finite number.
+    """
+    if not text:
+        return math.nan
+    try:
+        value = float(text)
+    except ValueError:
+        value = math.nan
+    if not math.isfinite(value):
+        msg = f"truth line {number} holds {text!r}, which is not a finite number"
+        raise ScoresFormatError(msg)
+    return value
+
+
 def _rows(text: str, name: str) -> list[list[str]]:
     """`text`'s CSV rows; `name` names the file in the refusal.
 
@@ -185,13 +281,13 @@ def _rows(text: str, name: str) -> list[list[str]]:
 
 
 def _whole(text: str, number: int) -> int:
-    """`text` as a whole number, from counts line `number`.
+    """`text` as a whole number, from counts or truth line `number`.
 
     Raises:
         ScoresFormatError: If it is not one of `WHOLE`'s digits.
     """
     if WHOLE.fullmatch(text) is None:
-        msg = f"counts line {number} holds {text!r}, which is not a whole number"
+        msg = f"line {number} holds {text!r}, which is not a whole number"
         raise ScoresFormatError(msg)
     return int(text)
 

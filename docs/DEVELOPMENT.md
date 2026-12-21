@@ -2186,15 +2186,24 @@ writes for a fill it cannot count, is left out and counted as a blank score is:
 
     mkdir -p runs/<run-id> && test ! -e runs/<run-id>/paired.csv && test ! -e runs/<run-id>/paired.log && uv run --no-sync python -m bko.evaluate paired <run> runs/<counts-id>/contradictions.csv --pair <arm>:<against> --kind <kind> [--kind <kind>]... [--total] --ratio-from runs/<scores-id>/scores.csv [--confidence <level>] [--holm-with runs/<paired-id>/paired.csv]... > runs/<run-id>/paired.csv 2> runs/<run-id>/paired.log </dev/null
 
+Over a `truth` CSV, `--fidelity` names `column-shapes` or `column-pair-trends`, repeatable, the
+measures whose rows have an empty `column`, and `--ratio-from` the run's scores file, as for
+counts. A fidelity row has source `added` and scope `removed-cell`; a per-column
+`column-shape` row is not read, and a blank value, which `truth` writes for a side of fewer
+than 2 rows, is left out and counted as a blank score is:
+
+    mkdir -p runs/<run-id> && test ! -e runs/<run-id>/paired.csv && test ! -e runs/<run-id>/paired.log && uv run --no-sync python -m bko.evaluate paired <run> runs/<truth-id>/truth.csv --pair <arm>:<against> --fidelity <measure> [--fidelity <measure>]... --ratio-from runs/<scores-id>/scores.csv [--confidence <level>] [--holm-with runs/<paired-id>/paired.csv]... > runs/<run-id>/paired.csv 2> runs/<run-id>/paired.log </dev/null
+
 - **What it writes**: the columns
   `arm,against,source,measure,scope,confidence,mean,low,high,holdouts,differing,undefined,p,p_holm`,
-  one row per pair and measure or kind, each pair's in turn in the order given; `holdouts`
+  one row per pair and measure, kind or fidelity measure, each pair's in turn in the order
+  given; `holdouts`
   counts the defined holdouts and `differing` those whose two values differ.
 - **Log lines**: `versions commit=` first; then
-  `paired run=%s input=%s path=%s sha256=%s holdouts=%d confidence=%s`, `input` `scores` or
-  `counts`; for counts, `paired ratio=%r path=%s sha256=%s` and one
+  `paired run=%s input=%s path=%s sha256=%s holdouts=%d confidence=%s`, `input` `scores`,
+  `counts` or `truth`; for counts and truth, `paired ratio=%r path=%s sha256=%s` and one
   `paired sizes arm=%s against=%s holdouts=%d differing=%d` line per pair, the holdouts whose two
-  fills' `rows` differ; one `paired holm-with path=%s sha256=%s run=%s defined=%d` line per
+  `rows` differ; one `paired holm-with path=%s sha256=%s run=%s defined=%d` line per
   `--holm-with` file; one
   `paired arm=%s against=%s source=%s measure=%s scope=%s mean=%.6f low=%.6f high=%.6f holdouts=%d differing=%d undefined=%d p=%.6g p_holm=%.6g family=%d`
   line per defined contrast, or
@@ -2203,11 +2212,13 @@ writes for a fill it cannot count, is left out and counted as a blank score is:
   and last `paired rows=%d sha256=%s family=%d undefined=%d`, the CSV's rows, its sha256, the
   Holm family's size and the contrasts with no interval.
 - **Exit codes**: 0 the CSV is written; 1 an unexpected error, with its traceback; 2 a usage
-  error (no `--pair`, both or neither of `--measure` and `--kind`, a measure, scope or source
-  the scores do not name, a kind `contradictions --rows` does not write, or a confidence outside
-  (0, 1)), a pair naming one arm twice, a repeated pair, measure or kind, `--measure` without
-  `--scope` or with `--ratio-from` or `--total`, `--kind` with `--scope` or `--source`, without
-  `--ratio-from` or with `--total` and one kind, a file or `--ratio-from` file whose holdouts are
+  error (no `--pair`, other than one of `--measure`, `--kind` and `--fidelity`, a measure,
+  scope or source the scores do not name, a kind `contradictions --rows` does not write, a
+  fidelity measure other than the two above, or a confidence outside (0, 1)), a pair naming one
+  arm twice, a repeated pair, measure, kind or fidelity measure, `--measure` without `--scope` or
+  with `--ratio-from` or `--total`, `--kind` with `--scope` or `--source`, without
+  `--ratio-from` or with `--total` and one kind, `--fidelity` with `--scope`, `--source` or
+  `--total` or without `--ratio-from`, a file or `--ratio-from` file whose holdouts are
   not the run's, a series the file lacks (named by arm, source, measure and scope), no held-out
   ratio, a missing file, or a `--holm-with` file with no sibling log (the file's name with
   `.log`), whose sibling log is not UTF-8, holds other than exactly one `paired run=` line or
@@ -2217,7 +2228,11 @@ writes for a fill it cannot count, is left out and counted as a blank score is:
   counts file or `--holm-with` file the CSV reader refuses, a counts file whose columns are not
   `holdout,arm,rows,kind,count`, whose holdout, fill size or non-blank count is not a whole
   number of at most 15 digits, whose kind is not one it writes, that repeats a holdout, arm and
-  kind or gives one holdout's fill of an arm two sizes, or a `--holm-with` file whose columns are
+  kind or gives one holdout's fill of an arm two sizes, a `truth` file whose columns are not
+  `holdout,arm,rows,measure,column,value`, a row of another width, whose holdout or `rows` is not
+  a whole number of at most 15 digits, whose arm is empty, whose non-blank value is not a finite
+  number, that repeats a holdout, arm and measure among its empty-`column` rows or gives one
+  holdout's arm two `rows`, or a `--holm-with` file whose columns are
   not the ones above, a row of another width, or a non-blank `p` that is not a number in [0, 1];
   a blank `p` stays out of the family.
 
