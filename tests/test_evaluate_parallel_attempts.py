@@ -3,20 +3,23 @@ which method arms may run their attempts in a child."""
 
 from __future__ import annotations
 
+import _multiprocessing
 import dataclasses
 import logging
 import multiprocessing
 import os
 import pickle  # ruff: ignore[suspicious-pickle-import]
 import re
+import threading
 import time
 from collections.abc import Callable, Sequence
 from pathlib import Path
 from types import SimpleNamespace
-from typing import NoReturn, cast
+from typing import TYPE_CHECKING, NoReturn, cast
 
 import pandas as pd
 import pytest
+from joblib.externals.loky.backend.synchronize import Lock
 
 from bko.baselines.errors import BaselineError, OutputContractError, ToolError
 from bko.baselines.fills import CURRENT_FILL, Fill
@@ -51,6 +54,10 @@ from tests._log_masks import masked
 from tests._pool_fixtures import guarded
 from tests._retry_fixtures import Pickled, RefuseHere, Scripted, warn
 from tests.test_evaluate_run import shorting
+
+
+if TYPE_CHECKING:
+    from multiprocessing.connection import Connection
 
 
 pytestmark = pytest.mark.usefixtures("pinned")
@@ -508,6 +515,39 @@ def test_a_stopped_attempts_grandchild_is_stopped_too(tmp_path, caplog):
     assert "stopped holdout=4 arm=smote attempt=3" in lines
     assert _gone(tmp_path / "pid-3")
     assert _gone(tmp_path / "grand-3")
+
+
+def _hold_semaphore(names: Connection) -> None:
+    """An attempt child's stand-in: its own session, a loky `SemLock`, its name sent, then block.
+
+    The lock is created as CTGAN's joblib workers create theirs, so loky's resource tracker
+    starts in this process's group and holds the name.
+    """
+    os.setsid()
+    lock = Lock()
+    names.send(lock._semlock.name)  # the name the tracker holds
+    names.close()
+    threading.Event().wait()
+
+
+def test_a_stopped_attempts_tracker_unlinks_its_semaphores():
+    names, sending = workers.CONTEXT.Pipe(duplex=False)
+    process = workers.CONTEXT.Process(target=_hold_semaphore, args=(sending,), daemon=False)
+    with guarded(GUARD_SECONDS):
+        process.start()
+        sending.close()
+        assert names.poll(GUARD_SECONDS)
+        name = names.recv()
+        pid = cast("int", process.pid)
+        child = parallel_attempts._Child(2, process, pid, names, threading.Thread())
+        children = {2: child}
+        tally = parallel_attempts.Tally()
+        assert (
+            parallel_attempts._stop(children, fill=Fill(4, "gap"), name="ctgan", tally=tally)
+            is None
+        )
+    with pytest.raises(FileNotFoundError):
+        _multiprocessing.sem_unlink(name)
 
 
 def test_a_killed_attempt_stops_the_run_with_exit_2(tmp_path, caplog):

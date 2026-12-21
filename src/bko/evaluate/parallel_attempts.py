@@ -19,7 +19,9 @@ transform uses), which runs `bko.evaluate.workers.child_setup`, then `outcome`, 
 lowest unfinished attempts running, and stops every attempt still live when it is closed or
 raises, the `KeyboardInterrupt` a SIGTERM raises included. Each child starts a session of its
 own, so stopping it signals its process group and no grandchild, such as a joblib worker,
-outlives it. `window` bounds the count by the attempts, the cores and memory.
+outlives it; once the child has exited, the group has `STOP_SECONDS` to empty before it is killed,
+so loky's resource tracker, which ignores SIGTERM, unlinks the semaphores the child left.
+`window` bounds the count by the attempts, the cores and memory.
 """
 
 from __future__ import annotations
@@ -29,6 +31,7 @@ import logging
 import os
 import signal
 import threading
+import time
 from collections.abc import Callable, Generator, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from multiprocessing import connection
@@ -71,7 +74,10 @@ PROCESS_BYTES: Final = 1 << 30
 
 STOP_SECONDS: Final = 5.0
 """How long a stopped attempt has to exit after SIGTERM, or a read one after sending, before it
-is killed."""
+is killed, and a stopped attempt's process group to empty before it is killed."""
+
+POLL_SECONDS: Final = 0.05
+"""How often a stopped attempt's process group is checked for emptiness."""
 
 
 def call(runner: Runner, train: pd.DataFrame, request: Request, fill: Fill) -> Baseline:
@@ -442,8 +448,9 @@ def _stop(
 
     First every unread child's process group gets SIGTERM; then each read child, which sent its
     outcome, has `STOP_SECONDS` to exit before SIGTERM, any child still alive `STOP_SECONDS` more
-    before SIGKILL, and each is joined, its group killed, and its pipe closed. A failure on one
-    child does not skip the others.
+    before SIGKILL, and each is joined, its group given `STOP_SECONDS` to empty (`_emptied`) so
+    a resource tracker can unlink the child's semaphores, then killed, and its pipe closed. A
+    failure on one child does not skip the others.
 
     Returns:
         The first exception a child's stop raised, or None.
@@ -478,6 +485,7 @@ def _end(child: _Child, signaled: bool) -> None:
     if process.is_alive():
         _signal(child.pid, signal.SIGKILL)
     process.join()
+    _emptied(child.pid)
     # Any grandchild left: while one lives, the group's id cannot be taken by a new process.
     with contextlib.suppress(ProcessLookupError, PermissionError):
         os.killpg(child.pid, signal.SIGKILL)
@@ -485,6 +493,22 @@ def _end(child: _Child, signaled: bool) -> None:
     child.results.close()
     if child.sender.ident is not None:
         child.sender.join(STOP_SECONDS)
+
+
+def _emptied(pgid: int) -> None:
+    """Wait up to `STOP_SECONDS` for process group `pgid` to empty, polling every `POLL_SECONDS`.
+
+    A grandchild that outlives the child, such as loky's resource tracker, which ignores SIGTERM
+    and unlinks the child's leaked semaphores once the child is gone, gets that long to exit. On
+    macOS a group of only exited processes raises `PermissionError`.
+    """
+    deadline = time.monotonic() + STOP_SECONDS
+    while time.monotonic() < deadline:
+        try:
+            os.killpg(pgid, 0)
+        except ProcessLookupError, PermissionError:
+            return
+        time.sleep(POLL_SECONDS)
 
 
 def _signal(pid: int, signum: int) -> None:

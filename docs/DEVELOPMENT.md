@@ -1160,7 +1160,10 @@ gpus=N runner=<pid> resumed=<jobs already complete>`, and `queue done complete=N
 skipped=N refused=N queued=N stopped=yes|no` last. Hazards: a family stays on one machine and commit, since `merge`
 refuses slices whose `versions` lines differ; a job killed with SIGKILL can leave a comparator's
 child process running, since those children run in their own sessions, so check for one before a
-resume on a machine with bench arms. On SIGTERM, SIGINT or SIGHUP the runner logs
+resume on a machine with bench arms; macOS caps named POSIX semaphores at `kern.posix.sem.max`, and
+a long queue of attempt children (`--parallel-attempts`) needs it at least 500000, read with
+`sysctl -n kern.posix.sem.max` and raised with `sudo sysctl -w kern.posix.sem.max=500000`, which
+resets on reboot. On SIGTERM, SIGINT or SIGHUP the runner logs
 `queue stop signal=<name>`, sends SIGTERM to each running job's process group, then SIGKILL to
 every group after a grace period, records each job `failed`, reason `stopped`, with the signals it
 sent, leaves the queued jobs queued for the resume, and exits 2. So `nohup` does not keep a
