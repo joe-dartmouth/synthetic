@@ -3,7 +3,6 @@ which method arms may run their attempts in a child."""
 
 from __future__ import annotations
 
-import _multiprocessing
 import dataclasses
 import logging
 import multiprocessing
@@ -13,6 +12,7 @@ import re
 import threading
 import time
 from collections.abc import Callable, Sequence
+from multiprocessing.synchronize import sem_unlink  # ty: ignore[unresolved-import]  (a C name typeshed omits)
 from pathlib import Path
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, NoReturn, cast
@@ -547,7 +547,7 @@ def test_a_stopped_attempts_tracker_unlinks_its_semaphores():
             is None
         )
     with pytest.raises(FileNotFoundError):
-        _multiprocessing.sem_unlink(name)
+        sem_unlink(name)
 
 
 def test_a_killed_attempt_stops_the_run_with_exit_2(tmp_path, caplog):
