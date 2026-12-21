@@ -18,6 +18,7 @@ import io
 import logging
 import math
 import re
+import traceback
 from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Final, NamedTuple
@@ -127,9 +128,10 @@ def derive(
     logging.getLogger("bko").addHandler(handler)
     try:
         with contextlib.redirect_stderr(errors):
-            code = _exit_code(main, argv, context, out)
+            code = _exit_code(main, argv, context, out, errors)
     except Exception as exc:  # any failure of the reader is a problem to report
-        return {}, [f"reading {reading.name}: {reader} raised {type(exc).__name__}: {exc}"]
+        trace = traceback.format_exc()
+        return {}, [f"reading {reading.name}: {reader} raised {type(exc).__name__}: {exc}\n{trace}"]
     finally:
         logging.getLogger("bko").removeHandler(handler)
     if code != 0:
@@ -144,15 +146,25 @@ def derive(
 
 
 def _exit_code(
-    reader: Callable[..., int], argv: list[str], context: Context | None, out: io.StringIO
+    reader: Callable[..., int],
+    argv: list[str],
+    context: Context | None,
+    out: io.StringIO,
+    errors: io.StringIO,
 ) -> int:
-    """`reader`'s exit code, a `SystemExit` read as the process would: None 0, a non-int 1."""
+    """`reader`'s exit code, a `SystemExit` read as the process would: None 0, a non-int 1.
+
+    A non-int code is written to `errors`, as the process would print it.
+    """
     try:
         return reader(argv, context=context, out=out)
     except SystemExit as exc:
         if exc.code is None:
             return 0
-        return exc.code if isinstance(exc.code, int) else 1
+        if isinstance(exc.code, int):
+            return exc.code
+        errors.write(f"{exc.code}\n")
+        return 1
 
 
 def _parsed(text: str) -> dict[Key, list[Figure]]:
