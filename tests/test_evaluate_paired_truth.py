@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 
 from bko.evaluate.errors import ScoresFormatError
-from bko.evaluate.paired import read
+from bko.evaluate.paired import holm, read
 from bko.evaluate.paired_inputs import TRUTH_SCOPE, truth_series
 from tests.test_evaluate_compare import UNJUDGED
 from tests.test_evaluate_paired import FOUR, RATIO, frame, held, run, write
@@ -95,25 +95,54 @@ def test_a_blank_value_is_nan():
     assert math.isnan(series["smote", "added", "column-shapes", TRUTH_SCOPE][1])
 
 
+ROW = "0,smote,10,column-shapes,,0.9\n"
+"""The first aggregate row of `truth_text()`."""
+
+PER_COLUMN = "0,smote,10,column-shape,age,0.123\n"
+"""The first per-column row of `truth_text()`."""
+
+
 @pytest.mark.parametrize(
-    ("old", "new"),
+    ("old", "new", "match"),
     [
-        ("holdout,arm,rows,measure,column,value", "holdout,arm,size,measure,column,value"),
-        ("0,smote,10,column-shapes,,0.9\n", "0,smote,10,column-shapes,0.9\n"),
-        ("0,smote,10,column-shapes,,0.9\n", "zero,smote,10,column-shapes,,0.9\n"),
-        ("0,smote,10,column-shapes,,0.9\n", "0,smote,1.5,column-shapes,,0.9\n"),
-        ("0,smote,10,column-shapes,,0.9\n", "0,smote,10,column-shapes,,high\n"),
-        ("0,smote,10,column-shapes,,0.9\n", "0,smote,10,column-shapes,,inf\n"),
-        ("0,smote,10,column-shapes,,0.9\n", "0,,10,column-shapes,,0.9\n"),
-        ("0,smote,10,column-shapes,,0.9\n", "0,smote,11,column-shapes,,0.9\n"),
+        (
+            "holdout,arm,rows,measure,column,value",
+            "holdout,arm,size,measure,column,value",
+            "columns",
+        ),
+        (ROW, "0,smote,10,column-shapes,0.9\n", "holds 5 fields"),
+        (ROW, "zero,smote,10,column-shapes,,0.9\n", "truth line 2 holds 'zero'.*whole"),
+        (ROW, "0,smote,1.5,column-shapes,,0.9\n", "truth line 2 holds '1.5'.*whole"),
+        (ROW, "0,smote,10,column-shapes,,high\n", "'high'.*finite"),
+        (ROW, "0,smote,10,column-shapes,,inf\n", "'inf'.*finite"),
+        (ROW, "0,,10,column-shapes,,0.9\n", "empty arm"),
+        (ROW, "0,smote,11,column-shapes,,0.9\n", "second rows"),
+        (PER_COLUMN, "0,smote,10,column-shape,age,x\n", "'x'.*finite"),
+        (PER_COLUMN, "0,smote,11,column-shape,age,0.123\n", "second rows"),
     ],
-    ids=["columns", "width", "holdout", "rows", "value", "infinite", "empty-arm", "two-rows"],
+    ids=[
+        "columns",
+        "width",
+        "holdout",
+        "rows",
+        "value",
+        "infinite",
+        "empty-arm",
+        "two-rows",
+        "per-column-value",
+        "per-column-rows",
+    ],
 )
-def test_other_columns_are_refused(old, new):
+def test_other_columns_are_refused(old, new, match):
     text = truth_text()
     assert old in text
-    with pytest.raises(ScoresFormatError):
+    with pytest.raises(ScoresFormatError, match=match):
         truth_series(text.replace(old, new, 1), MEASURES)
+
+
+def test_an_empty_file_is_refused():
+    with pytest.raises(ScoresFormatError, match="the truth file is empty"):
+        truth_series("", MEASURES)
 
 
 def test_a_repeated_holdout_arm_and_measure_is_refused():
@@ -139,6 +168,7 @@ def test_a_fidelity_contrast_has_the_corrected_interval(tmp_path, caplog):
         (("smote", "added", m, TRUTH_SCOPE), ("none", "added", m, TRUTH_SCOPE)) for m in MEASURES
     ]
     expected = read(series, pairs, holdouts=FOUR.holdout_seeds, ratio=RATIO, confidence=0.95)
+    assert found["mean"].tolist() == pytest.approx([0.55 / 4, 0.4 / 4])
     for (_, row), want in zip(found.iterrows(), expected, strict=True):
         assert want.interval is not None
         assert (row["mean"], row["low"], row["high"], row["p"], row["p_holm"]) == pytest.approx(
@@ -160,18 +190,59 @@ def test_fidelity_needs_ratio_from(tmp_path, caplog):
 
 
 @pytest.mark.parametrize(
-    "argv",
+    ("argv", "message"),
     [
-        ["--fidelity", "column-shapes", "--scope", "all"],
-        ["--fidelity", "column-shapes", "--source", "added"],
-        ["--fidelity", "column-shapes", "--fidelity", "column-pair-trends", "--total"],
-        ["--fidelity", "column-shapes", "--fidelity", "column-shapes"],
+        (["--fidelity", "column-shapes", "--scope", "all"], "takes no --scope"),
+        (["--fidelity", "column-shapes", "--source", "added"], "takes no --scope"),
+        (
+            ["--fidelity", "column-shapes", "--fidelity", "column-pair-trends", "--total"],
+            "takes no --scope",
+        ),
+        (["--fidelity", "column-shapes", "--fidelity", "column-shapes"], "given twice"),
     ],
     ids=["scope", "source", "total", "repeated"],
 )
-def test_fidelity_takes_no_scope_source_or_total(tmp_path, caplog, argv):
+def test_fidelity_takes_no_scope_source_or_total(tmp_path, caplog, argv, message):
     code, out = fidelity(tmp_path, caplog, *argv)
     assert (code, out) == (2, "")
+    assert message in caplog.messages[-1]
+
+
+def test_a_measure_the_file_lacks_is_refused(tmp_path, caplog):
+    values = {key: by for key, by in VALUES.items() if key[1] == "column-shapes"}
+    text = truth_text(values)
+    code, out = fidelity(tmp_path, caplog, "--fidelity", "column-pair-trends", text=text)
+    assert (code, out) == (2, "")
+    assert "column-pair-trends" in caplog.messages[-1]
+
+
+def test_an_arm_the_file_lacks_is_refused(tmp_path, caplog):
+    values = {key: by for key, by in VALUES.items() if key[0] == "smote"}
+    text = truth_text(values, {"smote": ROWS["smote"]})
+    code, out = fidelity(tmp_path, caplog, "--fidelity", "column-shapes", text=text)
+    assert (code, out) == (2, "")
+    assert "none" in caplog.messages[-1]
+
+
+def test_holm_with_joins_another_fidelity_reading(tmp_path, caplog):
+    folder = tmp_path / "a"
+    folder.mkdir()
+    code, out = fidelity(tmp_path, caplog, "--fidelity", "column-shapes")
+    assert code == 0
+    (folder / "paired.csv").write_text(out, encoding="utf-8")
+    (folder / "paired.log").write_text("\n".join(caplog.messages) + "\n", encoding="utf-8")
+    first = frame(out)["p"][0]
+    code, out = fidelity(
+        tmp_path,
+        caplog,
+        "--fidelity",
+        "column-pair-trends",
+        "--holm-with",
+        str(folder / "paired.csv"),
+    )
+    assert code == 0
+    second = frame(out)
+    assert second["p_holm"][0] == pytest.approx(holm([first, second["p"][0]])[1])
 
 
 @pytest.mark.parametrize(

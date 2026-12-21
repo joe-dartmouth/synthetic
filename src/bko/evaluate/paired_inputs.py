@@ -24,7 +24,7 @@ from typing import Final
 from bko.evaluate.added_contradictions import ADDED_COLUMNS, ADDED_KINDS
 from bko.evaluate.criteria import held_out_ratio_of, series_of
 from bko.evaluate.errors import EvaluationError, ScoresFormatError
-from bko.evaluate.scores import Source, decoded, parse
+from bko.evaluate.scores import Measure, Source, decoded, parse
 from bko.evaluate.truth import TRUTH_COLUMNS
 
 
@@ -54,13 +54,13 @@ PAIRED_COLUMNS: Final = (
 CONTRAST: Final = ("arm", "against", "source", "measure", "scope")
 """The paired CSV's columns that name a contrast."""
 
-COUNTS_SOURCE: Final = str(Source.ADDED)
-"""The source a counts series is written with: the fill's added rows."""
+ADDED_SOURCE: Final = str(Source.ADDED)
+"""The source a counts or fidelity series is written with: the fill's added rows."""
 
 COUNTS_SCOPE: Final = "all"
 """The scope a counts series is written with."""
 
-FIDELITY_MEASURES: Final = ("column-shapes", "column-pair-trends")
+FIDELITY_MEASURES: Final = (str(Measure.COLUMN_SHAPES), str(Measure.COLUMN_PAIR_TRENDS))
 """The `truth` measures `--fidelity` reads: those written on rows with an empty `column`."""
 
 TRUTH_SCOPE: Final = "removed-cell"
@@ -102,6 +102,27 @@ def check_arms(arms: Collection[str], run_arms: Sequence[str], run: str) -> None
     stray = sorted(set(arms) - set(run_arms))
     if stray:
         msg = f"the scores name {stray}, which are not arms of the run {run!r}"
+        raise EvaluationError(msg)
+
+
+def check_kinds(kinds: Sequence[str], args: argparse.Namespace) -> None:
+    """Refuse a `--kind` reading's `args` unless they are a counts reading's.
+
+    Raises:
+        EvaluationError: If a kind repeats, `--scope` or `--source` is given, `--total` comes
+            with one kind, or `--ratio-from` is not given.
+    """
+    if len(set(kinds)) != len(kinds):
+        msg = "a --kind is given twice"
+        raise EvaluationError(msg)
+    if args.scope is not None or args.source is not None:
+        msg = "--kind reads counts of added rows in scope all, so it takes no --scope or --source"
+        raise EvaluationError(msg)
+    if args.total and len(kinds) < 2:
+        msg = "--total reads the sum of two or more kinds"
+        raise EvaluationError(msg)
+    if args.ratio_from is None:
+        msg = "--kind reads counts, which hold no held-out ratio, so it needs --ratio-from"
         raise EvaluationError(msg)
 
 
@@ -176,13 +197,15 @@ def count_series(
         if not arm or kind not in ADDED_KINDS:
             msg = f"counts line {number} has an empty arm or a kind not of {list(ADDED_KINDS)}"
             raise ScoresFormatError(msg)
-        holdout = _whole(holdout_text, number)
-        size = _whole(size_text, number)
+        holdout = _whole(holdout_text, f"counts line {number}")
+        size = _whole(size_text, f"counts line {number}")
         held = values.setdefault((arm, kind), {})
         if holdout in held:
             msg = f"counts line {number} repeats holdout {holdout}, arm {arm} and kind {kind}"
             raise ScoresFormatError(msg)
-        held[holdout] = math.nan if not count_text else float(_whole(count_text, number))
+        held[holdout] = (
+            math.nan if not count_text else float(_whole(count_text, f"counts line {number}"))
+        )
         if sizes.setdefault(arm, {}).setdefault(holdout, size) != size:
             msg = f"counts line {number} gives holdout {holdout}'s fill of {arm} a second size"
             raise ScoresFormatError(msg)
@@ -190,13 +213,13 @@ def count_series(
     if not total:
         for (arm, kind), held in values.items():
             if kind in kinds:
-                series[arm, COUNTS_SOURCE, kind, COUNTS_SCOPE] = held
+                series[arm, ADDED_SOURCE, kind, COUNTS_SCOPE] = held
         return series, sizes
     for arm, held in sizes.items():
         parts = [values.get((arm, kind)) for kind in kinds]
         if any(part is None for part in parts):
             continue
-        series[arm, COUNTS_SOURCE, "+".join(kinds), COUNTS_SCOPE] = {
+        series[arm, ADDED_SOURCE, "+".join(kinds), COUNTS_SCOPE] = {
             holdout: sum(part.get(holdout, math.nan) for part in parts if part is not None)
             for holdout in held
         }
@@ -219,8 +242,11 @@ def truth_series(
             repeat among empty-column rows, or one holdout's arm has two `rows`.
     """
     rows = _rows(text, "the truth file")
-    if not rows or tuple(rows[0]) != TRUTH_COLUMNS:
-        msg = f"the truth file's columns are {rows[0] if rows else []}, not {list(TRUTH_COLUMNS)}"
+    if not rows:
+        msg = "the truth file is empty"
+        raise ScoresFormatError(msg)
+    if tuple(rows[0]) != TRUTH_COLUMNS:
+        msg = f"the truth file's columns are {rows[0]}, not {list(TRUTH_COLUMNS)}"
         raise ScoresFormatError(msg)
     series: dict[SeriesKey, dict[int, float]] = {}
     sizes: dict[str, dict[int, int]] = {}
@@ -232,21 +258,20 @@ def truth_series(
         if not arm:
             msg = f"truth line {number} has an empty arm"
             raise ScoresFormatError(msg)
-        holdout = _whole(holdout_text, number)
-        size = _whole(size_text, number)
+        holdout = _whole(holdout_text, f"truth line {number}")
+        size = _whole(size_text, f"truth line {number}")
         value = _finite(value_text, number)
         if sizes.setdefault(arm, {}).setdefault(holdout, size) != size:
             msg = f"truth line {number} gives holdout {holdout}'s {arm} a second rows"
             raise ScoresFormatError(msg)
-        if column:
+        if column or measure not in measures:
             continue
-        held = series.setdefault((arm, COUNTS_SOURCE, measure, TRUTH_SCOPE), {})
+        held = series.setdefault((arm, ADDED_SOURCE, measure, TRUTH_SCOPE), {})
         if holdout in held:
             msg = f"truth line {number} repeats holdout {holdout}, arm {arm} and measure {measure}"
             raise ScoresFormatError(msg)
         held[holdout] = value
-    wanted = {key: held for key, held in series.items() if key[2] in measures}
-    return wanted, sizes
+    return series, sizes
 
 
 def _finite(text: str, number: int) -> float:
@@ -257,12 +282,12 @@ def _finite(text: str, number: int) -> float:
     """
     if not text:
         return math.nan
+    msg = f"truth line {number} holds {text!r}, which is not a finite number"
     try:
         value = float(text)
     except ValueError:
-        value = math.nan
+        raise ScoresFormatError(msg) from None
     if not math.isfinite(value):
-        msg = f"truth line {number} holds {text!r}, which is not a finite number"
         raise ScoresFormatError(msg)
     return value
 
@@ -280,14 +305,14 @@ def _rows(text: str, name: str) -> list[list[str]]:
         raise ScoresFormatError(msg) from exc
 
 
-def _whole(text: str, number: int) -> int:
-    """`text` as a whole number, from counts or truth line `number`.
+def _whole(text: str, line: str) -> int:
+    """`text` as a whole number, from `line`, which names the file and line in the refusal.
 
     Raises:
         ScoresFormatError: If it is not one of `WHOLE`'s digits.
     """
     if WHOLE.fullmatch(text) is None:
-        msg = f"line {number} holds {text!r}, which is not a whole number"
+        msg = f"{line} holds {text!r}, which is not a whole number"
         raise ScoresFormatError(msg)
     return int(text)
 

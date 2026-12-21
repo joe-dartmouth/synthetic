@@ -37,14 +37,15 @@ from bko.evaluate.criteria import (
 from bko.evaluate.errors import EvaluationError
 from bko.evaluate.named_runs import DEFAULT_RUN
 from bko.evaluate.paired_inputs import (
+    ADDED_SOURCE,
     COUNTS_SCOPE,
-    COUNTS_SOURCE,
     FIDELITY_MEASURES,
     PAIRED_COLUMNS,
     TRUTH_SCOPE,
     SeriesKey,
     check_fidelity,
     check_holdouts,
+    check_kinds,
     check_series,
     count_series,
     joined,
@@ -308,9 +309,9 @@ def _pairs(args: argparse.Namespace, *, mode: Mode) -> list[tuple[SeriesKey, Ser
     """Each contrast's keys, each pair's in turn, its measures or kinds in the order given."""
     if mode == "counts":
         measures = ["+".join(args.kinds)] if args.total else list(args.kinds)
-        source, scope = COUNTS_SOURCE, COUNTS_SCOPE
+        source, scope = ADDED_SOURCE, COUNTS_SCOPE
     elif mode == "truth":
-        measures, source, scope = list(args.fidelities), COUNTS_SOURCE, TRUTH_SCOPE
+        measures, source, scope = list(args.fidelities), ADDED_SOURCE, TRUTH_SCOPE
     else:
         measures = [str(measure) for measure in args.measures]
         source, scope = str(args.source or Source.AUGMENTED), str(args.scope)
@@ -327,8 +328,7 @@ def _mode(args: argparse.Namespace) -> Mode:
     Raises:
         EvaluationError: If a pair names one arm twice, a pair, measure, kind or fidelity
             measure repeats, `--measure` comes without `--scope` or with `--ratio-from` or
-            `--total`, `--kind` comes with `--scope` or `--source`, without `--ratio-from`, or
-            with `--total` and one kind, or as `check_fidelity`.
+            `--total`, or as `check_kinds` or `check_fidelity`.
     """
     for arm, against in args.pairs:
         if arm == against:
@@ -345,24 +345,13 @@ def _mode(args: argparse.Namespace) -> Mode:
             msg = "--measure reads its scores in one scope, so it needs --scope"
             raise EvaluationError(msg)
         if args.ratio_from is not None or args.total:
-            msg = "--ratio-from and --total read counts, so they need --kind, not --measure"
+            msg = "--ratio-from and --total need --kind or --fidelity, not --measure"
             raise EvaluationError(msg)
         return "scores"
     if args.fidelities is not None:
         check_fidelity(args.fidelities, args)
         return "truth"
-    if len(set(args.kinds)) != len(args.kinds):
-        msg = "a --kind is given twice"
-        raise EvaluationError(msg)
-    if args.scope is not None or args.source is not None:
-        msg = "--kind reads counts of added rows in scope all, so it takes no --scope or --source"
-        raise EvaluationError(msg)
-    if args.total and len(args.kinds) < 2:
-        msg = "--total reads the sum of two or more kinds"
-        raise EvaluationError(msg)
-    if args.ratio_from is None:
-        msg = "--kind reads counts, which hold no held-out ratio, so it needs --ratio-from"
-        raise EvaluationError(msg)
+    check_kinds(args.kinds, args)
     return "counts"
 
 
