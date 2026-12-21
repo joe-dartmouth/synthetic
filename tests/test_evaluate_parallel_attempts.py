@@ -3,20 +3,26 @@ which method arms may run their attempts in a child."""
 
 from __future__ import annotations
 
+import contextlib
 import dataclasses
 import logging
 import multiprocessing
 import os
 import pickle  # ruff: ignore[suspicious-pickle-import]
 import re
+import subprocess
+import sys
+import threading
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Generator, Sequence
+from multiprocessing.synchronize import sem_unlink  # ty: ignore[unresolved-import]  (a C name typeshed omits)
 from pathlib import Path
 from types import SimpleNamespace
-from typing import NoReturn, cast
+from typing import TYPE_CHECKING, NoReturn, cast
 
 import pandas as pd
 import pytest
+from joblib.externals.loky.backend.synchronize import Lock
 
 from bko.baselines.errors import BaselineError, OutputContractError, ToolError
 from bko.baselines.fills import CURRENT_FILL, Fill
@@ -26,7 +32,7 @@ from bko.baselines.request import Method, Request, plan
 from bko.baselines.synthesizers import MAX_DRAWN_ROWS
 from bko.datasets.split import split
 from bko.datasets.uci import UCI_FRAME
-from bko.evaluate import parallel_attempts, workers
+from bko.evaluate import parallel_attempts, process_group, workers
 from bko.evaluate.data import digest
 from bko.evaluate.errors import EvaluationError, IdentityError, ReplayError
 from bko.evaluate.experiment import PRIOR_SHIFT_ARM
@@ -51,6 +57,10 @@ from tests._log_masks import masked
 from tests._pool_fixtures import guarded
 from tests._retry_fixtures import Pickled, RefuseHere, Scripted, warn
 from tests.test_evaluate_run import shorting
+
+
+if TYPE_CHECKING:
+    from multiprocessing.connection import Connection
 
 
 pytestmark = pytest.mark.usefixtures("pinned")
@@ -508,6 +518,131 @@ def test_a_stopped_attempts_grandchild_is_stopped_too(tmp_path, caplog):
     assert "stopped holdout=4 arm=smote attempt=3" in lines
     assert _gone(tmp_path / "pid-3")
     assert _gone(tmp_path / "grand-3")
+
+
+@contextlib.contextmanager
+def _stand_in(
+    attempt: int, target: Callable[..., None], *args: object
+) -> Generator[tuple[parallel_attempts._Child, object]]:
+    """Attempt `attempt`'s child running `target(sending, *args)`, with the first thing it sends.
+
+    Its pipes are closed, and its group killed if `_stop` did not end it, however the block ends.
+    """
+    names, sending = workers.CONTEXT.Pipe(duplex=False)
+    process = workers.CONTEXT.Process(target=target, args=(sending, *args), daemon=False)
+    try:
+        process.start()
+        sending.close()
+        assert names.poll(GUARD_SECONDS)
+        sent = names.recv()
+        pid = cast("int", process.pid)
+        yield parallel_attempts._Child(attempt, process, pid, names, threading.Thread()), sent
+    finally:
+        names.close()
+        sending.close()
+        with contextlib.suppress(ValueError):  # `_stop` closed the process
+            if process.is_alive():
+                process_group.kill_group(cast("int", process.pid))
+                process.join()
+
+
+def _stopped(children: Sequence[parallel_attempts._Child]) -> None:
+    """`_stop` over `children`, which must end without an error."""
+    by_attempt = {child.attempt: child for child in children}
+    tally = parallel_attempts.Tally()
+    assert (
+        parallel_attempts._stop(by_attempt, fill=Fill(4, "gap"), name="ctgan", tally=tally) is None
+    )
+
+
+def _hold_semaphore(names: Connection) -> None:
+    """An attempt child's stand-in: its own session, a loky `SemLock`, its name sent, then block.
+
+    The lock is created as CTGAN's joblib workers create theirs, so loky's resource tracker
+    starts in this process's group and holds the name.
+    """
+    os.setsid()
+    lock = Lock()
+    names.send(lock._semlock.name)  # the name the tracker holds
+    names.close()
+    threading.Event().wait()
+
+
+def test_a_stopped_attempts_tracker_unlinks_its_semaphores():
+    with guarded(GUARD_SECONDS), _stand_in(2, _hold_semaphore) as (child, name):
+        _stopped([child])
+    with pytest.raises(FileNotFoundError):
+        sem_unlink(name)
+
+
+LINGER = """
+import signal, sys, time
+from pathlib import Path
+signal.signal(signal.SIGTERM, signal.SIG_IGN)
+print("ready", flush=True)
+time.sleep(float(sys.argv[1]))
+Path(sys.argv[2]).write_text("emptied", encoding="utf-8")
+"""
+"""A grandchild that ignores SIGTERM, sleeps `argv[1]` seconds, then writes the file `argv[2]`."""
+
+
+def _hold_grandchild(names: Connection, seconds: float, folder: Path) -> None:
+    """An attempt child's stand-in: its own session and a `LINGER` grandchild, then block.
+
+    The grandchild's id goes to `folder/grand`, and its file is `folder/marker`; `ready` is sent
+    once the grandchild ignores SIGTERM.
+    """
+    os.setsid()
+    marker = str(folder / "marker")
+    grandchild = subprocess.Popen(  # ruff: ignore[subprocess-without-shell-equals-true]
+        [sys.executable, "-c", LINGER, str(seconds), marker], stdout=subprocess.PIPE
+    )
+    assert grandchild.stdout is not None
+    grandchild.stdout.readline()
+    (folder / "grand").write_text(str(grandchild.pid), encoding="utf-8")
+    names.send("ready")
+    names.close()
+    threading.Event().wait()
+
+
+def test_a_stop_waits_for_its_childs_group_to_empty(tmp_path):
+    with guarded(GUARD_SECONDS), _stand_in(2, _hold_grandchild, 1.0, tmp_path) as (child, _):
+        _stopped([child])
+    assert (tmp_path / "marker").read_text(encoding="utf-8") == "emptied"
+
+
+def test_a_group_left_at_the_shared_deadline_is_logged_and_killed(tmp_path, monkeypatch, caplog):
+    monkeypatch.setattr(parallel_attempts, "EMPTY_SECONDS", 0.3)
+    deadlines: list[float] = []
+    real = process_group.emptied
+
+    def spied(pgid: int, deadline: float) -> bool:
+        deadlines.append(deadline)
+        return real(pgid, deadline)
+
+    monkeypatch.setattr(process_group, "emptied", spied)
+    folders = [tmp_path / "a", tmp_path / "b"]
+    for folder in folders:
+        folder.mkdir()
+    with (
+        caplog.at_level(logging.INFO),
+        guarded(GUARD_SECONDS),
+        _stand_in(2, _hold_grandchild, 600.0, folders[0]) as (first, _),
+        _stand_in(3, _hold_grandchild, 600.0, folders[1]) as (second, _),
+    ):
+        began = time.monotonic()
+        _stopped([first, second])
+        elapsed = time.monotonic() - began
+    assert elapsed < 3.0
+    assert len(deadlines) == 2
+    assert deadlines[0] == deadlines[1]
+    lines = [record.getMessage() for record in caplog.records if record.levelno == logging.WARNING]
+    assert lines == [
+        f"group not emptied holdout=4 arm=ctgan attempt=2 pgid={first.pid}",
+        f"group not emptied holdout=4 arm=ctgan attempt=3 pgid={second.pid}",
+    ]
+    assert all(_gone(folder / "grand") for folder in folders)
+    assert not any((folder / "marker").exists() for folder in folders)
 
 
 def test_a_killed_attempt_stops_the_run_with_exit_2(tmp_path, caplog):

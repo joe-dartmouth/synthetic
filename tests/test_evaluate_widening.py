@@ -553,6 +553,18 @@ def test_two_families_with_equal_frames_that_are_not_one_object_are_paired(world
         widening(run, moved)
 
 
+@pytest.mark.parametrize("change", ["fewer", "reordered"])
+def test_two_families_whose_models_alone_differ_are_refused_naming_the_models(world, change):
+    run = _family(world, "w", "w", ROWS_RUN)
+    against = _family(world, "h", "hand", ROWS_AGAINST)
+    assert widening_module._require(run, against) is None
+    items = list(against.models.items())
+    assert len(items) > 1
+    models = dict(items[:-1]) if change == "fewer" else dict(reversed(items))
+    with pytest.raises(EvaluationError, match="or their models differ"):
+        widening(run, dataclasses.replace(against, models=models))
+
+
 def _edit(folder: Path, name: str, edit: Callable[[str], str]) -> None:
     path = folder / name
     text = path.read_text(encoding="utf-8")
