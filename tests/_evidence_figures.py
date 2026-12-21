@@ -2,11 +2,12 @@
 
 A figure is `mean [low, high]`, each signed with 6 decimals. A `Group` names one Result sentence
 by its entry and an anchor phrase that occurs once in the entry's Result cell; the figures after
-the anchor are the group's rows in order. Each row's reading is re-derived by calling
-`bko.evaluate.__main__.main` in process with the argument list its `Reading` holds, a `runs/` path
-resolved under the root's `runs/`, and the derived mean, low and high are compared with the text
-at 6 decimals (ADR `tooling/evidence-hash-check`, Decision 7). No command quoted in the register is
-run, and no shell is started.
+the anchor, up to the entry's next listed anchor or the cell's end, are the group's listed rows in
+order. Each row's reading is re-derived by calling `bko.evaluate.__main__.main` in process with
+the argument list its `Reading` holds, a `runs/` path resolved under the root's `runs/`, and the
+derived mean, low and high are compared with the text at 6 decimals; a blank or NaN value reads as
+`undefined` and never equals a printed figure (ADR `tooling/evidence-hash-check`, Decision 7). No
+command quoted in the register is run, and no shell is started.
 """
 
 from __future__ import annotations
@@ -74,8 +75,10 @@ class Group(NamedTuple):
     Attributes:
         entry: The entry's id, such as `E13`.
         anchor: A phrase that occurs exactly once in the entry's Result cell.
-        rows: Each figure after the anchor in order: its reading, arm, against and measure (the
-            measure or kind as the reading's CSV names it).
+        rows: Each figure after the anchor, in the group's listed row order: its reading, arm,
+            against and measure (the measure or kind as the reading's CSV names it). A listed
+            reading gives one row per arm, against and measure, so one scope and one source;
+            printed figures after the listed rows are not checked.
     """
 
     entry: str

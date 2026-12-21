@@ -3300,12 +3300,13 @@ test (Decision 7 of the same ADR):
     uv run --no-sync pytest tests/test_evidence_figures.py --evidence -q -p no:cacheprovider --no-cov </dev/null
 
 The file holds each reading's argument list, copied from its entry's Runs row, and each Result
-sentence's anchor phrase with its figures' contrasts in order. The test calls `paired` in process
-on the run folders under `runs/`, fails on a missing folder or a reading with no rows, and
-compares each `mean [low, high]` at 6 decimals with the figures that follow the anchor in the
-entry's Result cell, up to the next listed anchor. A figure the
-file does not list is not checked. Without `--evidence` the gate skips the test; it reads
-`runs/` and writes nothing.
+sentence's anchor phrase with its figures' contrasts in the order the sentence prints them. The
+test calls `paired` in process on the run folders under `runs/`; a missing folder, a path outside
+`runs/`, a failed reader or a reading with no rows fails it. It compares each `mean [low, high]`
+at 6 decimals with the figures that follow the anchor in the entry's Result cell: up to the next
+listed anchor, or to the cell's end after the last one. A blank derived value never equals a
+printed figure. A figure the file does not list is not checked. Without `--evidence` the gate
+skips the test; it reads `runs/` and writes nothing.
 
 ## App
 
