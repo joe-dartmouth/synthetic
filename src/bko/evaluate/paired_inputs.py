@@ -4,8 +4,9 @@
 series by kind, or by the sum of kinds; `ratio_from` reads the held-out ratio a counts reading
 takes from a scores file of the same run; `joined` reads the `p` values of other invocations'
 `paired.csv` files, of any run, for Holm's family; `truth_series` reads a `truth` CSV
-(`bko.evaluate.truth`) as series by fidelity measure. `bko.evaluate.paired` holds the reading
-(ADR `research/paired-contrast-reading`).
+(`bko.evaluate.truth`) as series by fidelity measure; `score_series` keys a scores CSV's series
+by their text; `pair` and `confidence` check the values of `--pair` and `--confidence`.
+`bko.evaluate.paired` holds the reading (ADR `research/paired-contrast-reading`).
 """
 
 from __future__ import annotations
@@ -24,7 +25,7 @@ from typing import Final
 from bko.evaluate.added_contradictions import ADDED_COLUMNS, ADDED_KINDS
 from bko.evaluate.criteria import held_out_ratio_of, series_of
 from bko.evaluate.errors import EvaluationError, ScoresFormatError
-from bko.evaluate.scores import Measure, Source, decoded, parse
+from bko.evaluate.scores import Measure, Score, Source, decoded, parse
 from bko.evaluate.truth import TRUTH_COLUMNS
 
 
@@ -69,8 +70,11 @@ TRUTH_SCOPE: Final = "removed-cell"
 RUN_LINE: Final = re.compile(r"\bpaired run=(\S+) input=")
 """The opening line of a `paired.log`, which names its run."""
 
-ROWS_LINE: Final = re.compile(r"\bpaired rows=[0-9]+ sha256=([0-9a-f]{64}) ")
-"""The closing line of a `paired.log`, which holds the sha256 of the CSV its run wrote."""
+ROWS_LINE: Final = re.compile(
+    r"\bpaired rows=[0-9]+ sha256=([0-9a-f]{64}) .*?(?: against=(\S+))?$", re.MULTILINE
+)
+"""The closing line of a `paired.log`: the sha256 of the CSV its run wrote and, across two
+files, the run the second file is of."""
 
 WHOLE: Final = re.compile(r"[0-9]{1,15}")
 """A count, a fill's size or a holdout: a whole number of at most 15 decimal digits, exact as a
@@ -149,23 +153,28 @@ def check_fidelity(fidelities: Sequence[str], args: argparse.Namespace) -> None:
         raise EvaluationError(msg)
 
 
-def check_series(
-    series: Mapping[SeriesKey, object], pairs: Sequence[tuple[SeriesKey, SeriesKey]]
-) -> None:
-    """Refuse `pairs` unless `series` holds every key they read.
+def check_keys(series: Mapping[SeriesKey, object], keys: Sequence[SeriesKey]) -> None:
+    """Refuse `keys` unless `series` holds each of them.
 
     Raises:
         EvaluationError: If it lacks one, named by arm, source, measure and scope.
     """
-    for pair in pairs:
-        for key in pair:
-            if key not in series:
-                arm, source, measure, scope = key
-                msg = (
-                    f"the file holds no series arm={arm} source={source} measure={measure} "
-                    f"scope={scope}"
-                )
-                raise EvaluationError(msg)
+    for key in keys:
+        if key not in series:
+            arm, source, measure, scope = key
+            msg = (
+                f"the file holds no series arm={arm} source={source} measure={measure} "
+                f"scope={scope}"
+            )
+            raise EvaluationError(msg)
+
+
+def score_series(scores: Sequence[Score]) -> dict[SeriesKey, dict[int, float]]:
+    """Each (arm, source, measure, scope)'s score by holdout, keyed by their text."""
+    return {
+        (key.arm, str(key.source), str(key.measure), str(key.scope)): values
+        for key, values in series_of(scores).items()
+    }
 
 
 def count_series(
@@ -347,13 +356,24 @@ def ratio_from(path: Path, holdouts: Sequence[int], run: str) -> float:
     return ratio
 
 
-def joined(paths: Sequence[Path], run: str, own: Collection[tuple[str, ...]]) -> list[float]:
+def joined(
+    paths: Sequence[Path],
+    run: str,
+    own: Collection[tuple[str, ...]],
+    *,
+    against: str | None = None,
+) -> list[float]:
     """The defined `p` values of each `--holm-with` file, logged per file.
+
+    A contrast is named by its run, the run its second file is of (none in one file) and
+    `CONTRAST`'s values, so the same pair read in one file and across files, or across files
+    against two runs, is two contrasts.
 
     Args:
         paths: The `paired.csv` files.
-        run: The run the invocation reads; a contrast is read twice only within one run.
+        run: The run the invocation reads.
         own: The invocation's contrasts, each as `CONTRAST`'s values.
+        against: The run the invocation's second file is of; None in one file.
 
     Raises:
         EvaluationError: If a file has no sibling `.log`, or its log names no run or several, is
@@ -363,7 +383,7 @@ def joined(paths: Sequence[Path], run: str, own: Collection[tuple[str, ...]]) ->
             `PAIRED_COLUMNS`, a row's width differs, or a non-blank `p` is not a number in [0, 1].
         OSError: If a file cannot be read.
     """
-    seen = {(run, *contrast) for contrast in own}
+    seen = {(run, against or "", *contrast) for contrast in own}
     found: list[float] = []
     for path in paths:
         raw = path.read_bytes()
@@ -371,18 +391,19 @@ def joined(paths: Sequence[Path], run: str, own: Collection[tuple[str, ...]]) ->
         if not rows or tuple(rows[0]) != PAIRED_COLUMNS:
             msg = f"{path}'s columns are {rows[0] if rows else []}, not {list(PAIRED_COLUMNS)}"
             raise ScoresFormatError(msg)
-        file_run = _run_of(path, raw)
+        file_run, file_against = _run_of(path, raw)
         defined = 0
         for row in rows[1:]:
             if len(row) != len(PAIRED_COLUMNS):
                 msg = f"{path} holds a row of {len(row)} fields, not {len(PAIRED_COLUMNS)}"
                 raise ScoresFormatError(msg)
             fields = dict(zip(PAIRED_COLUMNS, row, strict=True))
-            contrast = (file_run, *(fields[column] for column in CONTRAST))
+            contrast = (file_run, file_against, *(fields[column] for column in CONTRAST))
             if contrast in seen:
+                across = f" against run {file_against}" if file_against else ""
                 msg = (
-                    f"the contrast {' '.join(contrast[1:])} of run {file_run} is read twice; "
-                    f"{path} holds it again"
+                    f"the contrast {' '.join(contrast[2:])} of run {file_run}{across} is read "
+                    f"twice; {path} holds it again"
                 )
                 raise EvaluationError(msg)
             seen.add(contrast)
@@ -391,11 +412,12 @@ def joined(paths: Sequence[Path], run: str, own: Collection[tuple[str, ...]]) ->
             found.append(_probability(fields["p"], path))
             defined += 1
         logger.info(
-            "paired holm-with path=%s sha256=%s run=%s defined=%d",
+            "paired holm-with path=%s sha256=%s run=%s defined=%d%s",
             path,
             hashlib.sha256(raw).hexdigest(),
             file_run,
             defined,
+            f" against={file_against}" if file_against else "",
         )
     return found
 
@@ -416,8 +438,11 @@ def _probability(text: str, path: Path) -> float:
     return value
 
 
-def _run_of(path: Path, raw: bytes) -> str:
-    """The run named by the one `paired run=` line of `path`'s sibling `.log`.
+def _run_of(path: Path, raw: bytes) -> tuple[str, str]:
+    """The runs `path`'s sibling `.log` names: its run, and its second file's run or "".
+
+    The run is the one `paired run=` line's, and the second file's run the closing line's
+    `against=`, absent for a reading in one file.
 
     Args:
         path: The `paired.csv`.
@@ -445,7 +470,29 @@ def _run_of(path: Path, raw: bytes) -> str:
         msg = f"{log} holds {len(closing)} closing `paired rows=` lines, not 1"
         raise EvaluationError(msg)
     digest = hashlib.sha256(raw).hexdigest()
-    if closing[0] != digest:
-        msg = f"{log} closes on sha256={closing[0]}, but {path} hashes to {digest}"
+    sha, against = closing[0]
+    if sha != digest:
+        msg = f"{log} closes on sha256={sha}, but {path} hashes to {digest}"
         raise EvaluationError(msg)
-    return runs[0]
+    return runs[0], against
+
+
+def pair(text: str) -> tuple[str, str]:
+    """`--pair`'s value: two non-empty arm names, `ARM:AGAINST`."""
+    parts = text.split(":")
+    if len(parts) != 2 or not all(parts):
+        msg = f"a pair is ARM:AGAINST, two arm names, not {text!r}"
+        raise argparse.ArgumentTypeError(msg)
+    return parts[0], parts[1]
+
+
+def confidence(text: str) -> float:
+    """`--confidence`'s value: a two-sided level strictly between 0 and 1."""
+    try:
+        value = float(text)
+    except ValueError:
+        value = math.nan
+    if not 0 < value < 1:
+        msg = f"the confidence must lie strictly between 0 and 1, not {text!r}"
+        raise argparse.ArgumentTypeError(msg)
+    return value

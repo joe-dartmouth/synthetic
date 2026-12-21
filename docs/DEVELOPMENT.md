@@ -2170,7 +2170,7 @@ takes one or more files:
   under an arm that is not a perturbation arm; or a direct line whose arm is not a direct arm.
   For a frame built from its records, the dataset loader's errors exit as they do for `score`.
 
-**`paired`** reads contrasts of one run outside E1's criteria (ADR
+**`paired`** reads contrasts of one run, or of two runs' scores, outside E1's criteria (ADR
 [`research/paired-contrast-reading`](adr/research/paired-contrast-reading.md)). Over a scores CSV,
 each `--pair ARM:AGAINST` and `--measure` is read in one `--scope` and `--source` (default
 `augmented`) as `compare` reads its intervals: `ARM` less `AGAINST` per holdout, the corrected
@@ -2180,7 +2180,8 @@ the run's confidence). For the same pair, measure and scope its interval is `com
 holdout. Each row adds a two-sided p from the same t scale and Holm's step-down adjusted
 p over the invocation's defined contrasts and the defined `p` values of each `--holm-with` file,
 an earlier invocation's `paired.csv` of any run, as when a family spans E19's two frames, each
-file naming its run in its sibling log; the same pair read on two runs is two contrasts.
+file naming its run in its sibling log; the same pair read on two runs is two contrasts, as is
+the same pair read in one file and across files, or across files against two runs.
 Holm's family runs one way: a file's
 `p_holm` is family-wide only when its invocation's `--holm-with` named every other file of the
 family, so an earlier file is read again, into a new folder, with `--holm-with` naming the later
@@ -2189,6 +2190,16 @@ blank is left out and counted; a contrast with fewer than 2 defined holdouts is 
 empty cells and stays out of the Holm family. It writes no verdict and makes no API call:
 
     mkdir -p runs/<run-id> && test ! -e runs/<run-id>/paired.csv && test ! -e runs/<run-id>/paired.log && uv run --no-sync python -m bko.evaluate paired <run> runs/<scores-id>/scores.csv --pair <arm>:<against> --measure <measure> --scope <scope> [--source <source>] [--confidence <level>] [--holm-with runs/<paired-id>/paired.csv]... > runs/<run-id>/paired.csv 2> runs/<run-id>/paired.log </dev/null
+
+Across two scores files, `--against-run` names a second run and `--against-scores` its scores
+file: each pair reads `ARM` from the first file and `AGAINST` from the second, so one arm name
+may stand on both sides. The two runs must share their frame, removal, training fraction,
+cutoff, quota rule and `decontaminate`. A holdout is read when both files hold it and
+`bko.evaluate.beside.pairable` pairs it, as `compare --beside` does, copies allowed where the
+run keeps them; the held-out ratio is the first file's, and the interval, p and Holm are the
+in-file reading's. Read across itself, a file gives the in-file reading's bytes:
+
+    mkdir -p runs/<run-id> && test ! -e runs/<run-id>/paired.csv && test ! -e runs/<run-id>/paired.log && uv run --no-sync python -m bko.evaluate paired <run> runs/<scores-id>/scores.csv --pair <arm>:<against> --measure <measure> --scope <scope> --against-run <run2> --against-scores runs/<scores-id-2>/scores.csv [--source <source>] [--confidence <level>] [--holm-with runs/<paired-id>/paired.csv]... > runs/<run-id>/paired.csv 2> runs/<run-id>/paired.log </dev/null
 
 Over a `contradictions --rows` CSV, `--kind` names a kind of its `kind` column, repeatable, and
 `--ratio-from` the run's scores file, which gives the held-out ratio; `--total` reads the
@@ -2210,32 +2221,46 @@ than 2 rows, is left out and counted as a blank score is:
   `arm,against,source,measure,scope,confidence,mean,low,high,holdouts,differing,undefined,p,p_holm`,
   one row per pair and measure, kind or fidelity measure, each pair's in turn in the order
   given; `holdouts`
-  counts the defined holdouts and `differing` those whose two values differ.
+  counts the defined holdouts and `differing` those whose two values differ; across two files,
+  `undefined` counts among the paired holdouts.
 - **Log lines**: `versions commit=` first; then
   `paired run=%s input=%s path=%s sha256=%s holdouts=%d confidence=%s`, `input` `scores`,
-  `counts` or `truth`; for counts and truth, `paired ratio=%r path=%s sha256=%s` and one
+  `scores-across`, `counts` or `truth`, `holdouts` the run's, or across two files the paired
+  ones; for counts and truth, `paired ratio=%r path=%s sha256=%s` and one
   `paired sizes arm=%s against=%s holdouts=%d differing=%d` line per pair, the holdouts whose two
-  `rows` differ; one `paired holm-with path=%s sha256=%s run=%s defined=%d` line per
-  `--holm-with` file; one
+  `rows` differ; across two files, one `paired across flagged holdout=%d ours=%d theirs=%d` line
+  per mismatched holdout whose flagged cells differ, one
+  `paired across copies_excluded=%s shared=%d paired=%d excluded=%d copied=%d mismatched=%d run=%s path=%s sha256=%s`
+  line, `beside`'s counts, and, when a shared holdout does not pair, a warning
+  `paired across excluded=%d shared=%d paired=%d: a shared holdout that does not pair is left out of every contrast`;
+  one `paired holm-with path=%s sha256=%s run=%s defined=%d` line per `--holm-with` file, ending
+  ` against=%s` for a file read across two files; one
   `paired arm=%s against=%s source=%s measure=%s scope=%s mean=%.6f low=%.6f high=%.6f holdouts=%d differing=%d undefined=%d p=%.6g p_holm=%.6g family=%d`
   line per defined contrast, or
   `paired skip arm=%s against=%s source=%s measure=%s scope=%s reason=undefined defined=%d total=%d`,
-  `total` the run's holdouts;
+  `total` the run's holdouts, or across two files the paired ones;
   and last `paired rows=%d sha256=%s family=%d undefined=%d`, the CSV's rows, its sha256, the
-  Holm family's size and the contrasts with no interval.
+  Holm family's size and the contrasts with no interval, ending ` against=%s`, the second file's
+  run, across two files; `--holm-with` reads a file's run from its log's `paired run=` line and
+  its second file's run from that closing line, which holds the file's sha256.
 - **Exit codes**: 0 the CSV is written; 1 an unexpected error, with its traceback; 2 a usage
   error (no `--pair`, other than one of `--measure`, `--kind` and `--fidelity`, a measure,
   scope or source the scores do not name, a kind `contradictions --rows` does not write, a
   fidelity measure other than the two above, or a confidence outside (0, 1)), a pair naming one
-  arm twice, a repeated pair, measure, kind or fidelity measure, `--measure` without `--scope` or
-  with `--ratio-from` or `--total`, `--kind` with `--scope` or `--source`, without
-  `--ratio-from` or with `--total` and one kind, `--fidelity` with `--scope`, `--source` or
-  `--total` or without `--ratio-from`, a file or `--ratio-from` file whose holdouts are
-  not the run's, a series the file lacks (named by arm, source, measure and scope), no held-out
-  ratio, a missing file, or a `--holm-with` file with no sibling log (the file's name with
-  `.log`), whose sibling log is not UTF-8, holds other than exactly one `paired run=` line or
-  one closing `paired rows=` line, or closes on a sha256 other than its file's, or
-  holding a contrast of its run that this invocation or another `--holm-with` file reads; 3 a
+  arm twice in one file, a repeated pair, measure, kind or fidelity measure, `--measure`
+  without `--scope` or with `--ratio-from` or `--total`, `--kind` with `--scope` or `--source`,
+  without `--ratio-from` or with `--total` and one kind, `--fidelity` with `--scope`,
+  `--source` or `--total` or without `--ratio-from`, a file or `--ratio-from` file whose
+  holdouts are not the run's, a series the file lacks (named by arm, source, measure and
+  scope), one of `--against-run` and `--against-scores` without the other or beside `--kind`,
+  `--fidelity` or `--ratio-from`, an `--against-run` that names no run, a second run of another
+  frame, removal, training fraction, cutoff, quota rule or `decontaminate`, a second file whose
+  holdouts are not its run's, fewer than 2 paired holdouts, an arm with no scores of the
+  reading's source in its file, no held-out ratio, a missing file, or a `--holm-with` file with
+  no sibling log (the file's name with `.log`), whose sibling log is not UTF-8, holds other than
+  exactly one `paired run=` line or one closing `paired rows=` line, or closes on a sha256 other
+  than its file's, or holding a contrast of its run, and across two files of its second file's
+  run, that this invocation or another `--holm-with` file reads; 3 a
   file that is not UTF-8, a scores file or `--ratio-from` file that breaks the scores' format, a
   counts file or `--holm-with` file the CSV reader refuses, a counts file whose columns are not
   `holdout,arm,rows,kind,count`, whose holdout, fill size or non-blank count is not a whole

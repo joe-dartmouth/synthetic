@@ -4,7 +4,7 @@ topic: research
 created: 2026-11-29
 updated: 2026-12-21
 ---
-# One paired reading for any contrast of a run's scores, contradiction counts or truth fidelity
+# One paired reading for any contrast of a run's scores, counts or truth fidelity, or across runs
 
 ## Context
 
@@ -28,13 +28,15 @@ family.
 * **Must correct for the contrasts a unit reads together**, across invocations when one unit
   reads scores and counts.
 * **Must state no verdict**: the registered criteria are `compare`'s.
+* **Must read one arm across two runs**, such as the same arm on two frames' variants, with
+  `paired`'s p and Holm, pairing holdouts by the rule `compare --beside` reads.
 
 ## Decision
 
 1. **The reader.** `python -m bko.evaluate paired` reads one run's scores CSV, by pair, measure,
    scope and source, or one run's `contradictions --rows` CSV, by kind or by the sum of kinds
-   (`--total`), or one run's `truth` CSV by fidelity measure (Decision 8), and writes one row
-   per contrast.
+   (`--total`), or one run's `truth` CSV by fidelity measure (Decision 8), or a pair across two
+   runs' scores CSVs (Decision 9), and writes one row per contrast.
 2. **The interval.** The corrected resampled t interval `compare` uses
    (`bko.evaluate.criteria.corrected_interval`), family 1, at the run's confidence unless
    `--confidence` names another; a scores CSV's held-out ratio is read as `compare` reads it
@@ -46,7 +48,10 @@ family.
 4. **Holm.** Holm's step-down adjustment over the defined contrasts of one invocation and the
    defined `p` values of each `paired.csv` named by `--holm-with`. A family may span runs, such as
    E19's two frames; each file names its run in its sibling log, whose closing line must hold the
-   file's sha256, and the same pair read on two runs is two contrasts. Each row carries its `p`
+   file's sha256 and, for a reading across two files, names the second file's run (`against=`).
+   A contrast is its run, its second file's run (none in one file), pair, source, measure and
+   scope, so the same pair read on two runs, in one file and across files, or across files
+   against two runs is two contrasts. Each row carries its `p`
    and its `p_holm`. The join runs one way: a file's `p_holm` is family-wide only when its
    invocation's `--holm-with` named every other file of the family, so an earlier file is read
    again, into a new folder, with `--holm-with` naming the later ones.
@@ -66,6 +71,19 @@ family.
    `removed-cell`; a blank value is an undefined holdout under Decision 5; the held-out ratio
    comes from `--ratio-from` as Decision 6 has it for counts; and it takes no `--scope`,
    `--source` or `--total`. A per-column `column-shape` row is not read.
+9. **Across two scores files.** `--against-run` and `--against-scores`, given together, read each
+   pair's `ARM` from the run's scores file and its `AGAINST` from the named run's, so one arm
+   name may stand on both sides. A holdout is read when both files hold it and
+   `bko.evaluate.beside.pairable` pairs it, the one home of the rule `compare --beside` reads,
+   with copies allowed where the run keeps them (`Experiment.decontaminate` false); `undefined`
+   counts among those holdouts, the run line's `holdouts` counts them, a log line gives
+   `beside`'s counts of shared, paired, copied and mismatched holdouts, and a warning names the
+   shared holdouts that do not pair. The held-out ratio is the run's file's, and the interval, p
+   and Holm are Decisions 2 to 4's. It refuses either flag without the other, the form beside
+   `--kind`, `--fidelity` or `--ratio-from`, an `--against-run` that names no run, two runs whose
+   frame, removal, training fraction, cutoff, quota rule or `decontaminate` differ, fewer than 2
+   paired holdouts, and an arm with no scores of the reading's source in its file. Read across
+   itself, a file gives the in-file reading's bytes.
 
 ## Rationale
 
@@ -80,7 +98,10 @@ is derived for a score of a model trained on n1 records and tested on n2, and a 
 a fill's rows, not a test split. The heuristic takes the ratio from the run's scores file
 because the fills come from the same training splits. A `truth` fidelity score compares a
 fill's rows in the removed cell with the records the removal took, not a model's test records,
-so its ratio is the same heuristic, taken the same way.
+so its ratio is the same heuristic, taken the same way. Pairing two files' holdouts through
+`pairable` keeps one home for the evidence that two runs scored the same held-out records, and
+refusing runs of another configuration keeps a contrast across files from reading a design
+difference as an arm's.
 
 ## Consequences
 
@@ -102,15 +123,20 @@ scores is a heuristic, their intervals may be too narrow.
 | Refusing a `--holm-with` file of another run | RESEARCH section 11's E19 family spans two runs, so a same-run rule would split it | 2026-11-29 |
 | A separate command for `truth`'s fidelity | It would restate the interval, p and Holm code `paired` holds | 2026-12-21 |
 | Reading `truth`'s per-column `column-shape` rows | One contrast per column widens the Holm family by the frame's width | 2026-12-21 |
+| Copying `pairable`'s rule into `paired` | Two homes for one rule drift; `compare --beside` and `paired` would pair different holdouts | 2026-12-21 |
+| `compare --beside` for a cross-run contrast | It reads a fixed series set at the run's confidence with no p or Holm | 2026-12-21 |
 | Inline `python -c` in a unit's Result | An untested computation cannot be checked against `compare`'s interval | 2026-11-27 |
 
 ## Enforcement
 
 - Owner: `src/bko/evaluate/paired.py`, its counts, truth, ratio and `--holm-with` files read in
-  `src/bko/evaluate/paired_inputs.py`, reusing `corrected_interval` and `held_out_ratio_of` of
-  `src/bko/evaluate/criteria.py` and `TRUTH_COLUMNS` of `src/bko/evaluate/truth.py`
+  `src/bko/evaluate/paired_inputs.py`, its across form in `src/bko/evaluate/paired_across.py`
+  through `pairable` and `check` of `src/bko/evaluate/beside.py`, reusing `corrected_interval`
+  and `held_out_ratio_of` of `src/bko/evaluate/criteria.py` and `TRUTH_COLUMNS` of
+  `src/bko/evaluate/truth.py`
 - Pinned by: `tests/test_evaluate_paired.py`; the fidelity form by
-  `tests/test_evaluate_paired_truth.py`
+  `tests/test_evaluate_paired_truth.py`; the across form by
+  `tests/test_evaluate_paired_across.py`
 
 ## Reversal Conditions
 

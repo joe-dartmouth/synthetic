@@ -7,8 +7,10 @@ Holm's step-down adjusted p over the invocation's defined contrasts and the `p` 
 `paired.csv` files `--holm-with` names (ADR `research/paired-contrast-reading`). With `--kind`
 it reads a `contradictions --rows` CSV instead, by kind or by the sum of kinds, and with
 `--fidelity` a `truth` CSV by aggregate fidelity measure, each at the held-out ratio of a scores
-file of the same run (`bko.evaluate.paired_inputs`). A holdout where either
-value is absent or blank is left out and counted. It writes no verdict and makes no API call.
+file of the same run (`bko.evaluate.paired_inputs`). With `--against-run` and `--against-scores`
+it reads each pair's second arm from another run's scores file (`bko.evaluate.paired_across`).
+A holdout where either value is absent or blank is left out and counted. It writes no verdict
+and makes no API call.
 """
 
 from __future__ import annotations
@@ -36,6 +38,7 @@ from bko.evaluate.criteria import (
 )
 from bko.evaluate.errors import EvaluationError
 from bko.evaluate.named_runs import DEFAULT_RUN
+from bko.evaluate.paired_across import across, add_across_arguments, against_series, is_across
 from bko.evaluate.paired_inputs import (
     ADDED_SOURCE,
     COUNTS_SCOPE,
@@ -45,15 +48,19 @@ from bko.evaluate.paired_inputs import (
     SeriesKey,
     check_fidelity,
     check_holdouts,
+    check_keys,
     check_kinds,
-    check_series,
+    confidence,
     count_series,
     joined,
     log_sizes,
+    pair,
     ratio_from,
+    score_series,
     truth_series,
 )
 from bko.evaluate.provenance import log_versions
+from bko.evaluate.run_context import named as named_run
 from bko.evaluate.scores import Measure, Scope, Score, Source, decoded, parse
 
 
@@ -80,7 +87,8 @@ class Paired:
         interval: The contrast's interval, family 1; None with fewer than 2 defined holdouts.
         holdouts: The holdouts where both values are defined.
         differing: Those of them where the two values differ.
-        undefined: The run's holdouts where either value is absent or blank.
+        undefined: The holdouts read, the run's or across two files the paired ones, where
+            either value is absent or blank.
         p: The two-sided p; NaN with no interval.
         p_holm: Holm's adjusted p over the family; NaN with no interval.
     """
@@ -144,6 +152,7 @@ def read(
     ratio: float,
     confidence: float,
     others: Sequence[float] = (),
+    against_series: Mapping[SeriesKey, Mapping[int, float]] | None = None,
 ) -> list[Paired]:
     """Each pair's contrast over `holdouts`, with its p and Holm's p over the defined ones.
 
@@ -154,16 +163,19 @@ def read(
         ratio: The held-out ratio, n2/n1.
         confidence: The two-sided level of each interval.
         others: The defined p values of other invocations Holm's family holds.
+        against_series: The series each pair's second key is read from; `series` when None.
 
     Raises:
-        EvaluationError: If `series` lacks a key of a pair.
+        EvaluationError: If `series` lacks a pair's first key, or `against_series` its second.
     """
-    check_series(series, pairs)
+    other = series if against_series is None else against_series
+    check_keys(series, [left for left, _ in pairs])
+    check_keys(other, [right for _, right in pairs])
     parts = []
     for left, right in pairs:
         ours, theirs = [], []
         for holdout in sorted(holdouts):
-            a, b = series[left].get(holdout, math.nan), series[right].get(holdout, math.nan)
+            a, b = series[left].get(holdout, math.nan), other[right].get(holdout, math.nan)
             if math.isfinite(a) and math.isfinite(b):
                 ours.append(a)
                 theirs.append(b)
@@ -194,14 +206,6 @@ def read(
     ]
 
 
-def score_series(scores: Sequence[Score]) -> dict[SeriesKey, dict[int, float]]:
-    """Each (arm, source, measure, scope)'s score by holdout, keyed by their text."""
-    return {
-        (key.arm, str(key.source), str(key.measure), str(key.scope)): values
-        for key, values in series_of(scores).items()
-    }
-
-
 def table(found: Sequence[Paired], *, confidence: float) -> str:
     """Write `found` as the paired CSV, in the order given; an undefined cell is empty."""
     rows = [
@@ -226,34 +230,39 @@ def table(found: Sequence[Paired], *, confidence: float) -> str:
     return pd.DataFrame(rows, columns=list(PAIRED_COLUMNS)).to_csv(index=False, lineterminator="\n")
 
 
-def run_paired(args: argparse.Namespace, named: Context) -> str:
-    """The `paired` command over `named`, the context of the run `args.run`.
+def run_paired(args: argparse.Namespace, context: Context) -> str:
+    """The `paired` command over the run `args.run` of `context`.
 
+    Across two files (`bko.evaluate.paired_across`), the second is of the run `args.against_run`.
     Logs the `versions` line first and the CSV's rows and sha256 last.
 
     Returns:
         The paired CSV.
 
     Raises:
-        EvaluationError: As `_mode`, if the file's holdouts are not the run's, it lacks a series
-            a pair reads or holds no held-out ratio, or as `joined` and `ratio_from`.
+        EvaluationError: As `_mode` and `is_across`, if a run is not named, the file's holdouts
+            are not the run's, it lacks a series a pair reads or holds no held-out ratio, or as
+            `joined`, `ratio_from`, `across` and `against_series`.
         ScoresFormatError: If the file is not a scores CSV, or with `--kind` a counts CSV
-            (`count_series`), or with `--fidelity` a truth CSV (`truth_series`), or as `joined`
-            and `ratio_from`.
+            (`count_series`), or with `--fidelity` a truth CSV (`truth_series`), or as `joined`,
+            `ratio_from` and `across`.
         OSError: If a file cannot be read.
     """
     log_versions()
-    mode = _mode(args)
+    two = is_across(args)
+    mode = _mode(args, two=two)
+    named = named_run(args.run, context)
     holdouts = list(named.experiment.holdout_seeds)
     level = named.experiment.confidence if args.confidence is None else args.confidence
-    path: Path = args.file
-    raw = path.read_bytes()
+    raw = args.file.read_bytes()
     series, sizes, scores = _series(args, decoded(raw), holdouts, mode=mode)
+    second = across(args, named, named_run(args.against_run, context), scores) if two else None
+    holdouts = holdouts if second is None else second.holdouts
     logger.info(
         "paired run=%s input=%s path=%s sha256=%s holdouts=%d confidence=%s",
         args.run,
-        mode,
-        path,
+        "scores-across" if two else mode,
+        args.file,
         hashlib.sha256(raw).hexdigest(),
         len(holdouts),
         level,
@@ -264,21 +273,44 @@ def run_paired(args: argparse.Namespace, named: Context) -> str:
         else held_out_ratio_of(series_of(scores))
     )
     pairs = _pairs(args, mode=mode)
+    theirs = None
     if mode != "scores":
         log_sizes(sizes, args.pairs)
-    own = [(left[0], right[0], *left[1:]) for left, right in pairs]
-    others = joined(args.holm_with, args.run, own)
-    found = read(series, pairs, holdouts=holdouts, ratio=ratio, confidence=level, others=others)
-    family = sum(f.interval is not None for f in found) + len(others)
+    elif second is not None:
+        theirs = against_series(second, scores, pairs)
+    others = joined(
+        args.holm_with, args.run, [(a[0], b[0], *a[1:]) for a, b in pairs], against=args.against_run
+    )
+    found = read(
+        series,
+        pairs,
+        holdouts=holdouts,
+        ratio=ratio,
+        confidence=level,
+        others=others,
+        against_series=theirs,
+    )
+    return _written(found, others=len(others), confidence=level, against=args.against_run)
+
+
+def _written(
+    found: Sequence[Paired], *, others: int, confidence: float, against: str | None
+) -> str:
+    """`found`'s CSV, after logging each contrast's line and the closing line.
+
+    `others` counts the joined files' p values; `against` is the second file's run, or None.
+    """
+    family = sum(f.interval is not None for f in found) + others
     for f in found:
         _log(f, family=family)
-    out = table(found, confidence=level)
+    out = table(found, confidence=confidence)
     logger.info(
-        "paired rows=%d sha256=%s family=%d undefined=%d",
+        "paired rows=%d sha256=%s family=%d undefined=%d%s",
         len(found),
         hashlib.sha256(out.encode()).hexdigest(),
         family,
         sum(f.interval is None for f in found),
+        "" if against is None else f" against={against}",
     )
     return out
 
@@ -322,16 +354,16 @@ def _pairs(args: argparse.Namespace, *, mode: Mode) -> list[tuple[SeriesKey, Ser
     ]
 
 
-def _mode(args: argparse.Namespace) -> Mode:
+def _mode(args: argparse.Namespace, *, two: bool) -> Mode:
     """Whether `args` read scores (`--measure`), counts (`--kind`) or truth (`--fidelity`).
 
     Raises:
-        EvaluationError: If a pair names one arm twice, a pair, measure, kind or fidelity
-            measure repeats, `--measure` comes without `--scope` or with `--ratio-from` or
+        EvaluationError: If a pair names one arm twice in one file, a pair, measure, kind or
+            fidelity measure repeats, `--measure` comes without `--scope` or with `--ratio-from` or
             `--total`, or as `check_kinds` or `check_fidelity`.
     """
     for arm, against in args.pairs:
-        if arm == against:
+        if arm == against and not two:
             msg = f"the pair {arm}:{against} names one arm twice"
             raise EvaluationError(msg)
     if len(set(args.pairs)) != len(args.pairs):
@@ -388,27 +420,6 @@ def _log(f: Paired, *, family: int) -> None:
         f.p_holm,
         family,
     )
-
-
-def pair(text: str) -> tuple[str, str]:
-    """`--pair`'s value: two non-empty arm names, `ARM:AGAINST`."""
-    parts = text.split(":")
-    if len(parts) != 2 or not all(parts):
-        msg = f"a pair is ARM:AGAINST, two arm names, not {text!r}"
-        raise argparse.ArgumentTypeError(msg)
-    return parts[0], parts[1]
-
-
-def confidence(text: str) -> float:
-    """`--confidence`'s value: a two-sided level strictly between 0 and 1."""
-    try:
-        value = float(text)
-    except ValueError:
-        value = math.nan
-    if not 0 < value < 1:
-        msg = f"the confidence must lie strictly between 0 and 1, not {text!r}"
-        raise argparse.ArgumentTypeError(msg)
-    return value
 
 
 def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
@@ -486,3 +497,4 @@ def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
         metavar="PAIRED_CSV",
         help="another reading's paired.csv, of any run, joined to Holm's family; repeatable",
     )
+    add_across_arguments(reading)
