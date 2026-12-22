@@ -46,7 +46,6 @@ Landing-order constraints that are not dependencies:
 | [`slm-lora-results`](slm-lora-results.md) | ready | -- | direct-method-research |
 | [`paper-baselines-llm-rest`](paper-baselines-llm-rest.md) | blocked | paper-baselines-results | direct-method-research |
 | [`evaluate-share-one-results`](evaluate-share-one-results.md) | ready | -- | direct-method-research |
-| [`evaluate-widening-split-results`](evaluate-widening-split-results.md) | ready | -- | direct-method-research |
 
 ### Paper readiness
 

@@ -570,7 +570,7 @@ inner's codes lie inside the outer's and no record shows the inner without the o
   [E22](EVIDENCE.md#e22-automatic-mappings-on-the-diabetes-130-removal) counts its runs' widened
   draws and reads its one `above` branch as confounded by them; the widening split of ADR
   [`research/automatic-mapping`](adr/research/automatic-mapping.md), Decision 10, is the reading
-  that separates the two.
+  that separates the two, and E22 records it.
 - **(K) Knowledge.** Each concept indicator is the function of its block that its mapping rows
   state, the blocks are Decision 5's field groups, and a field K leaves out is a singleton
   block, a free field of Decision 6.
