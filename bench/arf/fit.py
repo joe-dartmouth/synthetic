@@ -36,7 +36,9 @@ def _point_mass(np: Any, stats: Any, progress: Callable[[str, str], None]) -> An
     bound is NaN, from a zero spread whose mean sits on that bound (0/0); it already draws a leaf
     of zero scale and infinite bounds as its `loc`. Each refused leaf becomes such a leaf, in the
     same single `rvs(size=n)` call: SciPy draws one uniform per leaf, so every other leaf keeps
-    its value, and a call it accepts passes through unchanged, its bytes arfpy's own. A call with
+    its value, and a call it accepts passes through unchanged, its bytes arfpy's own. It treats a
+    negative scale or equal finite bounds, which SciPy also refuses, the same way, though arfpy's
+    standard deviations and its leaf's min and max never give either. A call with
     a refused leaf writes one `progress` line counting them; an accepted call writes none.
     """
 
