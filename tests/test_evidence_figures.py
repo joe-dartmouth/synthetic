@@ -138,7 +138,7 @@ E23_43 = e23_counts("e23-43", "e23-empty", "e23-22", COHERENCE, total=False)
 """E17's target, each coherence kind, on `e23-empty`."""
 
 FORMS = ("full", "unwidened", "placebo")
-"""The widening split's forms, in E22's Result order."""
+"""The widening split's forms in E22's Result sentence order, not `E22_226`'s pair order."""
 
 E22_226 = Reading(
     "e22-226",
@@ -163,9 +163,9 @@ E22_226 = Reading(
 """E22's widening split of `codes-auto-local` against `codes-hand` at 0.985."""
 
 READINGS = (
-    E22_226,
     E13_6,
     E13_8,
+    E22_226,
     E23_35,
     E23_40,
     E23_45,
