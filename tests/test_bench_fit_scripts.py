@@ -2,8 +2,10 @@
 
 Each script imports its tool inside `main`, so loading it by path imports the standard library
 alone: ForestDiffusion's encoding and its decoding fix run here on pandas and NumPy from the lock,
-with a stand-in for the package's class; GReaT's Trainer arguments, load flags, model directory,
-prompts and batched generation, and REaLTabFormer's column order, seed encoding and empty-sample
+with a stand-in for the package's class; ARF's `truncnorm`, drawing a leaf SciPy refuses as its
+mean, and its install into a stand-in for `arfpy.arf` run on the lock's NumPy and SciPy; GReaT's
+Trainer arguments, load flags, model directory, prompts and batched generation, and
+REaLTabFormer's column order, seed encoding and empty-sample
 fallback, run through stand-ins for their packages; the shared upstream check runs on a real git
 repository; and `bench/common/fit_script.py`'s provenance, driver, determinism and probe run on a
 stand-in torch, its draw helpers on the lock's pandas (ADR `tooling/out-of-lock-comparator-arms`;
@@ -25,6 +27,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 import pytest
+import scipy.stats
 
 from bko.baselines.bench_given import given_fields, given_of, schema
 from bko.baselines.bench_spec import BENCH
@@ -109,6 +112,178 @@ def test_the_decoding_fix_leaves_a_frame_without_categorical_columns_alone():
     model.cat_indexes = []
     values = np.array([[0.3]])
     assert model.clean_onehot_data(values) is values
+
+
+def leaves(loc: list[float], scale: list[float]) -> dict[str, pd.Series]:
+    """arfpy's `forge` arguments for one column over leaves of these means and spreads in 0-10."""
+    index = range(3, 3 + len(loc))
+    mean, spread = pd.Series(loc, index=index), pd.Series(scale, index=index)
+    return {"a": (0.0 - mean) / spread, "b": (10.0 - mean) / spread, "loc": mean, "scale": spread}
+
+
+def drawn_at(seed: int, distribution: Any, size: int) -> np.ndarray:
+    """`distribution.rvs(size=size)` after seeding NumPy's global generator, as `fit.py` does."""
+    np.random.seed(seed)
+    return distribution.rvs(size=size)
+
+
+def point_mass() -> Callable[..., Any]:
+    """ARF's `truncnorm`, its lines written through `bench/common/fit_script.py`'s `progress`."""
+    return script("arf")._point_mass(np, scipy.stats, common().progress)
+
+
+def test_arfs_truncnorm_passes_a_call_scipy_accepts_through_byte_for_byte(capsys):
+    """Spread leaves and a zero-spread leaf inside its bounds: arfpy's own call and bytes."""
+    truncnorm = point_mass()
+    arguments = leaves([2.0, 5.0, 7.5, 9.0], [1.0, 0.0, 2.0, 0.25])
+    expected = drawn_at(87, scipy.stats.truncnorm(**arguments), 4)
+    assert expected[[1]].tolist() == [5.0]
+    assert drawn_at(87, truncnorm(**arguments), 4).tobytes() == expected.tobytes()
+    assert capsys.readouterr().err == ""
+
+
+def test_arfs_truncnorm_draws_a_leaf_scipy_refuses_as_its_value_and_keeps_the_others(capsys):
+    """A one-record leaf's NaN spread and a zero spread on its bound: SciPy refuses the call."""
+    truncnorm = point_mass()
+    arguments = leaves([0.0, 5.0, 7.5, 9.0], [0.0, 1.0, float("nan"), 0.25])
+    with pytest.raises(ValueError, match="Domain error"):
+        scipy.stats.truncnorm(**arguments).rvs(size=4)
+    accepted = leaves([2.0, 5.0, 7.5, 9.0], [1.0, 1.0, 1.0, 0.25])
+    others = drawn_at(87, scipy.stats.truncnorm(**accepted), 4)[[1, 3]]
+    drawn = drawn_at(87, truncnorm(**arguments), 4)
+    assert drawn[[0, 2]].tolist() == [0.0, 7.5]
+    assert drawn[[1, 3]].tobytes() == others.tobytes()
+    assert capsys.readouterr().err == (
+        "arf: point-mass leaves=2 of 4 nan_scale=1 nan_bound=1 other=0\n"
+    )
+
+
+def test_arfs_truncnorm_draws_nothing_when_scipy_refuses_every_leaf():
+    truncnorm = point_mass()
+    np.random.seed(87)
+    state = np.random.get_state()[1].copy()
+    drawn = truncnorm(**leaves([0.0, 5.0], [0.0, float("nan")])).rvs(size=2)
+    assert drawn.tolist() == [0.0, 5.0]
+    assert (np.random.get_state()[1] == state).all()
+
+
+@pytest.mark.parametrize("scale", [[1.0, 2.0], [0.0, 1.0]], ids=["accepted", "refused"])
+def test_arfs_truncnorm_refuses_a_size_other_than_its_leaves(scale):
+    truncnorm = point_mass()
+    with pytest.raises(ValueError, match=r"^truncnorm asked for 3 draws over \(2,\) leaves$"):
+        truncnorm(**leaves([2.0, 5.0], scale)).rvs(size=3)
+
+
+@pytest.mark.parametrize(
+    ("arguments", "value"),
+    [
+        (leaves([10.0, 5.0], [0.0, 1.0]), 10.0),
+        ({"a": [-1.0, -1.0], "b": [1.0, 1.0], "loc": [5.0, 5.0], "scale": [-1.0, 1.0]}, 5.0),
+        ({"a": [1.0, -1.0], "b": [1.0, 1.0], "loc": [5.0, 5.0], "scale": [1.0, 1.0]}, 5.0),
+    ],
+    ids=["nan-upper-bound", "negative-scale", "equal-finite-bounds"],
+)
+def test_arfs_truncnorm_draws_each_other_leaf_scipy_refuses_as_its_value(arguments, value):
+    """A zero spread on its upper bound, and two leaves arfpy's spreads never give."""
+    with pytest.raises(ValueError, match="Domain error"):
+        scipy.stats.truncnorm(**arguments).rvs(size=2)
+    drawn = drawn_at(87, point_mass()(**arguments), 2)
+    assert drawn[0] == value
+    assert 0.0 <= drawn[1] <= 10.0
+
+
+ARFPY = """import pandas as pd
+import scipy
+
+
+class arf:
+    def __init__(self, x, **parameters):
+        self.x = x
+
+    def forde(self):
+        return None
+
+    def forge(self, n):
+        loc = pd.Series([4.0] * n)
+        scale = pd.Series([0.0] * n)
+        a, b = (4.0 - loc) / scale, (4.0 - loc) / scale
+        x = scipy.stats.truncnorm(a=a, b=b, loc=loc, scale=scale).rvs(size=n)
+        return pd.DataFrame({"x": x, "y": self.x["y"].iloc[:n].reset_index(drop=True)})
+"""
+"""A stand-in for `arfpy.arf`: `forge` reaches SciPy as arfpy does, every leaf of zero spread."""
+
+
+def stand_in_arfpy(tmp_path: Path, source: str = ARFPY) -> ModuleType:
+    """`source` written to `tmp_path` and loaded as its own module, where `inspect` reads it."""
+    path = tmp_path / "stand_in_arf.py"
+    path.write_text(source, encoding="utf-8")
+    spec = importlib.util.spec_from_file_location("stand_in_arf", path)
+    assert spec is not None
+    assert spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_arfs_install_gives_forge_the_point_mass_and_leaves_scipy_alone(tmp_path, capsys):
+    arf_module = stand_in_arfpy(tmp_path)
+    scipys = scipy.stats.truncnorm
+    with pytest.raises(ValueError, match="Domain error"):
+        arf_module.arf(pd.DataFrame({"y": [0, 1]})).forge(2)
+    script("arf").install(arf_module, np, scipy.stats, common().progress)
+    drawn = arf_module.arf(pd.DataFrame({"y": [0, 1]})).forge(2)
+    assert drawn["x"].tolist() == [4.0, 4.0]
+    assert "arf: point-mass leaves=2 of 2 " in capsys.readouterr().err
+    assert scipy.stats.truncnorm is scipys
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        lambda source: source + "\nCHI = scipy.stats.chi2\n",
+        lambda source: source.replace("scipy.stats.truncnorm(", "scipy.stats.norm("),
+        lambda source: source.replace("import scipy\n", "import scipy\nscipy = None\n"),
+    ],
+    ids=["another-scipy-use", "no-truncnorm-call", "scipy-not-scipy"],
+)
+def test_arfs_install_refuses_an_arfpy_reaching_scipy_otherwise(tmp_path, change):
+    arf_module = stand_in_arfpy(tmp_path, change(ARFPY))
+    with pytest.raises(RuntimeError, match="no longer reaches SciPy"):
+        script("arf").install(arf_module, np, scipy.stats, common().progress)
+
+
+def test_arfs_main_installs_the_point_mass_before_it_fits(tmp_path, monkeypatch, capsys):
+    """`main` on a stand-in `arfpy.arf` whose every leaf SciPy refuses draws each as its value."""
+    fit_script = common()
+    monkeypatch.setattr(fit_script, "upstream_commit", lambda here, tool: "arfpy-url@c0ffee")
+
+    def serve(fit: Callable[[], None], draw: Callable[[int, Path], None]) -> int:
+        fit()
+        draw(3, tmp_path / "drawn.csv")
+        return 0
+
+    monkeypatch.setattr(sys, "path", list(sys.path))
+    monkeypatch.setitem(sys.modules, "fit_script", fit_script)
+    monkeypatch.setitem(sys.modules, "session", SimpleNamespace(serve=serve))
+    monkeypatch.setitem(sys.modules, "arfpy.arf", stand_in_arfpy(tmp_path))
+    pd.DataFrame({"x": [4.0, 4.0, 4.0], "y": [0, 1, 0]}).to_csv(tmp_path / "train.csv", index=False)
+    columns = [{"name": "x", "kind": "fractional"}, {"name": "y", "kind": "label", "codes": [0, 1]}]
+    (tmp_path / "schema.json").write_text(json.dumps({"label": "y", "columns": columns}))
+    (tmp_path / "parameters.json").write_text(json.dumps({"parameters": {}}))
+    argv = ["--train", str(tmp_path / "train.csv"), "--schema", str(tmp_path / "schema.json")]
+    argv += ["--seed", "87", "--device", "cpu", "--parameters", str(tmp_path / "parameters.json")]
+    argv += ["--work", str(tmp_path), "--provenance", str(tmp_path / "provenance.json")]
+    assert script("arf").main(argv) == 0
+    drawn = pd.read_csv(tmp_path / "drawn.csv")
+    assert drawn["x"].tolist() == [4.0, 4.0, 4.0]
+    assert drawn["y"].tolist() == [0, 1, 0]
+    provenance = json.loads((tmp_path / "provenance.json").read_text())
+    assert provenance["implementation"] == (
+        "arfpy arfpy-url@c0ffee, forge's truncnorm drawn by fit.py's _point_mass"
+    )
+    assert "arf: point-mass leaves=3 of 3 nan_scale=0 nan_bound=3 other=0\n" in (
+        capsys.readouterr().err
+    )
 
 
 def git(cwd: Path, *argv: str) -> str:

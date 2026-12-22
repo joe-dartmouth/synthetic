@@ -2,7 +2,7 @@
 status: accepted
 topic: research
 created: 2026-12-14
-updated: 2026-12-21
+updated: 2026-12-22
 ---
 # ARF and ForestDiffusion are comparator arms outside the lock, at their authors' defaults, on E6 at both fractions and E3
 
@@ -112,6 +112,13 @@ We will run **`arf` and `forest-diffusion` as comparator arms outside the lock**
    `forge` can draw a continuous value past the data's extremes; the runner rejects such a row
    in the lock (ADR
    [`tooling/out-of-lock-comparator-arms`](../tooling/out-of-lock-comparator-arms.md), Decision).
+   A leaf whose numeric column has zero or undefined spread draws its value, as arfpy's comment
+   beside its `truncnorm` call intends; `fit.py` gives `forge` a `truncnorm` that draws each leaf
+   the pinned SciPy refuses, a one-record leaf's NaN spread or a zero spread whose mean sits on
+   its bound, as its mean, in the same one call, so every leaf SciPy accepts keeps its bytes.
+   Each call with such a leaf writes one stderr line, `arf: point-mass leaves=<k> of <n>` with
+   its counts by cause, to the fit's log, whose tail `fits.jsonl` keeps as `log_tail`.
+   `b6-arf-empty`'s holdout 87 met such a leaf, and SciPy's refusal stopped that run.
 2. **ForestDiffusion** as `ForestDiffusion==1.0.6`, at the constructor's defaults but for `seed`,
    which takes the arm's seed, `n_jobs`, which takes the spec's 8 threads, and `label_y`, which
    takes the frame's label; the parameters `n_t` 50, `duplicate_K` 100, `max_depth` 7,
@@ -155,23 +162,25 @@ We will run **`arf` and `forest-diffusion` as comparator arms outside the lock**
 ## Rationale
 
 The authors' defaults keep each baseline theirs, as ADR
-[`research/diffusion-baseline`](diffusion-baseline.md) keeps TabDDPM the authors'; a search on
-our splits would be a tuning of ours read against our own results. ARF comes from the repository
-commit because the release breaks on the locked NumPy and the commit fixes the one call. Asking
-neither tool for a stratum is the strongest form each public API offers. The tier rule spends 100
-holdouts where a tool's fit allows it within two days of compute per run and 10 otherwise, and
-every contrast reports its own n and interval, so a slow tool is read at a wider interval rather
-than cut. A ceiling at twice the quiet-machine projection leaves room for the load a fit meets
-beside other work, 1.44 to 1.73 times by the measurements, and stops a fit that has gone wrong
-within a day or two rather than a week; every registered run is committed, so the ceiling bounds
-a fit, not a budget. The shared arms and quota rule are E23's because `bko-direct-2` is the
-candidate and `expected-size` the only rule it has run under: every arm of a run is asked the same
-count per flagged cell, read from the data rather than a hand-set target, so each contrast reads
-the method, and `none`'s, `real`'s and `bko-direct`'s fills equal E23's. `attempts=1` follows from
-the contract's no-retry rule and loses no `bko-direct` fill,
-since `bko-direct` never retried in E12, E13 or E21. Prediction and correlation fidelity are read
-apart because a fill can help the classifier while its joint structure in the removed cell is
-poor, and the unit asks for both.
+[`research/diffusion-baseline`](diffusion-baseline.md) keeps TabDDPM the authors'; a search on our
+splits would be a tuning of ours read against our own results. ARF comes from the repository commit
+because the release breaks on the locked NumPy and the commit fixes the one call. The point-mass
+`truncnorm` is a second change beside that commit's `np.isin`: it keeps the intent arfpy states
+beside its `truncnorm` call, leaves every accepted leaf's bytes as they were, and changes no
+setting, so it is not a tuning. Asking neither tool for a stratum is the strongest form each public
+API offers. The tier rule spends 100 holdouts where a tool's fit allows it within two days of
+compute per run and 10 otherwise, and every contrast reports its own n and interval, so a slow tool
+is read at a wider interval rather than cut. A ceiling at twice the quiet-machine projection leaves
+room for the load a fit meets beside other work, 1.44 to 1.73 times by the measurements, and stops a
+fit that has gone wrong within a day or two rather than a week; every registered run is committed,
+so the ceiling bounds a fit, not a budget. The shared arms and quota rule are E23's because
+`bko-direct-2` is the candidate and `expected-size` the only rule it has run under: every arm of a
+run is asked the same count per flagged cell, read from the data rather than a hand-set target, so
+each contrast reads the method, and `none`'s, `real`'s and `bko-direct`'s fills equal E23's.
+`attempts=1` follows from the contract's no-retry rule and loses no `bko-direct` fill, since
+`bko-direct` never retried in E12, E13 or E21. Prediction and correlation fidelity are read apart
+because a fill can help the classifier while its joint structure in the removed cell is poor, and
+the unit asks for both.
 
 ## Consequences
 
@@ -198,6 +207,9 @@ repository of ForestDiffusion carries no licence file of its own, so the wheel's
 | Asking ForestDiffusion for the cell through `X_covs` | Its covariates are fixed at training, so the cell would become a covariate of our choosing, not the published model | 2026-12-14 |
 | One shared 7-day fit ceiling, 604,800 s, for every tool | Seven days lets a stalled fit hold its machine for a week before the run stops; each tool's quiet-machine pilot gives its own ceiling (Rationale) | 2026-12-21 |
 | `bko-direct` the candidate at `fill-to` | `bko-direct-2` is the study's candidate, and ADR `research/bko-direct-candidate` rules out a contrast that mixes quota rules | 2026-12-21 |
+| Patching `truncnorm` in `upstream/` | The pinned clone stays the authors' bytes, which `make arf-env` and `fit.py` check; `fit.py` holds the change | 2026-12-22 |
+| Recording `b6-arf-empty` did-not-finish | A crash in a leaf arfpy's own comment says to draw as its value is a bug against the authors' intent, not the method's limit | 2026-12-22 |
+| Retrying holdout 87 at another seed | Every arm of a holdout shares its seed; another seed would read `arf` on a different draw than the arms it is compared with | 2026-12-22 |
 
 ## Enforcement
 
@@ -207,7 +219,8 @@ repository of ForestDiffusion carries no licence file of its own, so the wheel's
 - Pinned by: `tests/test_baselines_methods.py` (each tool's runner fills the common split's
   quota through a fake `fit.py` in its own interpreter), `tests/test_repo_gate_bench.py` (each
   tool's files, Make pair and `ruff.toml` entry), `tests/test_bench_fit_scripts.py`
-  (ForestDiffusion's dummy grouping and the clean-checkout check ARF's script calls),
+  (ForestDiffusion's dummy grouping, ARF's point-mass leaf, its install guard and `main`'s
+  wiring, and the clean-checkout check ARF's script calls),
   `tests/test_evaluate_comparator_runs.py` (each run's arms, attempts, holdouts, slices and
   reference arm, and every earlier run unchanged); outside the gate, `bench/arf/tests/test_fit.py`
   and `bench/forest-diffusion/tests/test_fit.py` (a real fit returns the asked rows with the
