@@ -36,3 +36,16 @@ passes close enough to pay it.
 `tests/test_cleanup_backlog.py` enforces the key form, the topic set, unique keys, that every cited
 key resolves, that each entry names what discharges it and its trigger, and that a blocked entry
 links to where its blocker is tracked.
+
+## tests
+
+- **`cleanup:tests/figure-check-skips-p-holm`: the evidence figures check compares a printed
+  contrast's mean and interval only.** `_compare` (`tests/_evidence_figures.py`) compares the
+  `Figure` a group parses, its mean, low and high, so a Result that prints a wrong Holm-adjusted p
+  beside a `paired` contrast, such as E22's `p_holm=0.00584607` in its Widening split paragraph,
+  still passes `tests/test_evidence_figures.py --evidence`. Deferred because the check is shared by
+  every registered group, and each group's text prints p differently or not at all, so comparing it
+  needs a per-group parse the PR that found it did not add.
+  **What discharges it:** each group that prints a p beside a contrast has it compared with the
+  `p_holm` column its reading derives, and a test shows a wrong printed p fails.
+  **Trigger:** the next change to `tests/_evidence_figures.py` or a new Result that prints `p_holm`.
