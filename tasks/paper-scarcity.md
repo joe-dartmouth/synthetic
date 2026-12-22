@@ -38,7 +38,8 @@ information and measure the amount retained.
 - The sweep's mapping perturbation draws through the same widening as E22's `above` contrast;
   the widening split of ADR
   [`research/automatic-mapping`](../docs/adr/research/automatic-mapping.md), Decision 10, is the
-  reading that separates the two.
+  reading that separates the two, and
+  [E22](../docs/EVIDENCE.md#e22-automatic-mappings-on-the-diabetes-130-removal) records it.
 
 ## Acceptance
 
