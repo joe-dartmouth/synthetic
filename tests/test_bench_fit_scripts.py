@@ -2,7 +2,8 @@
 
 Each script imports its tool inside `main`, so loading it by path imports the standard library
 alone: ForestDiffusion's encoding and its decoding fix run here on pandas and NumPy from the lock,
-with a stand-in for the package's class; GReaT's Trainer arguments, load flags, model directory,
+with a stand-in for the package's class; ARF's `truncnorm`, drawing a leaf SciPy refuses as its
+mean, runs on the lock's NumPy and SciPy; GReaT's Trainer arguments, load flags, model directory,
 prompts and batched generation, and REaLTabFormer's column order, seed encoding and empty-sample
 fallback, run through stand-ins for their packages; the shared upstream check runs on a real git
 repository; and `bench/common/fit_script.py`'s provenance, driver, determinism and probe run on a
@@ -25,6 +26,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 import pytest
+import scipy.stats
 
 from bko.baselines.bench_given import given_fields, given_of, schema
 from bko.baselines.bench_spec import BENCH
@@ -109,6 +111,56 @@ def test_the_decoding_fix_leaves_a_frame_without_categorical_columns_alone():
     model.cat_indexes = []
     values = np.array([[0.3]])
     assert model.clean_onehot_data(values) is values
+
+
+def leaves(loc: list[float], scale: list[float]) -> dict[str, pd.Series]:
+    """arfpy's `forge` arguments for one column over leaves of these means and spreads in 0-10."""
+    index = range(3, 3 + len(loc))
+    mean, spread = pd.Series(loc, index=index), pd.Series(scale, index=index)
+    return {"a": (0.0 - mean) / spread, "b": (10.0 - mean) / spread, "loc": mean, "scale": spread}
+
+
+def drawn_at(seed: int, distribution: Any, size: int) -> np.ndarray:
+    """`distribution.rvs(size=size)` after seeding NumPy's global generator, as `fit.py` does."""
+    np.random.seed(seed)
+    return distribution.rvs(size=size)
+
+
+def test_arfs_truncnorm_passes_a_call_scipy_accepts_through_byte_for_byte():
+    """Spread leaves and a zero-spread leaf inside its bounds: arfpy's own call and bytes."""
+    truncnorm = script("arf")._point_mass(np, scipy.stats)
+    arguments = leaves([2.0, 5.0, 7.5, 9.0], [1.0, 0.0, 2.0, 0.25])
+    expected = drawn_at(87, scipy.stats.truncnorm(**arguments), 4)
+    assert expected[[1]].tolist() == [5.0]
+    assert drawn_at(87, truncnorm(**arguments), 4).tobytes() == expected.tobytes()
+
+
+def test_arfs_truncnorm_draws_a_leaf_scipy_refuses_as_its_value_and_keeps_the_others():
+    """A one-record leaf's NaN spread and a zero spread on its bound: SciPy refuses the call."""
+    truncnorm = script("arf")._point_mass(np, scipy.stats)
+    arguments = leaves([0.0, 5.0, 7.5, 9.0], [0.0, 1.0, float("nan"), 0.25])
+    with pytest.raises(ValueError, match="Domain error"):
+        scipy.stats.truncnorm(**arguments).rvs(size=4)
+    accepted = leaves([2.0, 5.0, 7.5, 9.0], [1.0, 1.0, 1.0, 0.25])
+    others = drawn_at(87, scipy.stats.truncnorm(**accepted), 4)[[1, 3]]
+    drawn = drawn_at(87, truncnorm(**arguments), 4)
+    assert drawn[[0, 2]].tolist() == [0.0, 7.5]
+    assert drawn[[1, 3]].tobytes() == others.tobytes()
+
+
+def test_arfs_truncnorm_draws_nothing_when_scipy_refuses_every_leaf():
+    truncnorm = script("arf")._point_mass(np, scipy.stats)
+    np.random.seed(87)
+    state = np.random.get_state()[1].copy()
+    drawn = truncnorm(**leaves([0.0, 5.0], [0.0, float("nan")])).rvs(size=2)
+    assert drawn.tolist() == [0.0, 5.0]
+    assert (np.random.get_state()[1] == state).all()
+
+
+def test_arfs_truncnorm_refuses_a_size_other_than_its_leaves():
+    truncnorm = script("arf")._point_mass(np, scipy.stats)
+    with pytest.raises(ValueError, match="size"):
+        truncnorm(**leaves([0.0, 5.0], [0.0, 1.0])).rvs(size=3)
 
 
 def git(cwd: Path, *argv: str) -> str:

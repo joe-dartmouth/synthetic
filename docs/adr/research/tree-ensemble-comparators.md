@@ -2,7 +2,7 @@
 status: accepted
 topic: research
 created: 2026-12-14
-updated: 2026-12-21
+updated: 2026-12-22
 ---
 # ARF and ForestDiffusion are comparator arms outside the lock, at their authors' defaults, on E6 at both fractions and E3
 
@@ -112,6 +112,11 @@ We will run **`arf` and `forest-diffusion` as comparator arms outside the lock**
    `forge` can draw a continuous value past the data's extremes; the runner rejects such a row
    in the lock (ADR
    [`tooling/out-of-lock-comparator-arms`](../tooling/out-of-lock-comparator-arms.md), Decision).
+   A leaf whose numeric column has zero spread draws its value, as arfpy's comment beside its
+   `truncnorm` call intends; `fit.py` gives `forge` a `truncnorm` that draws each leaf the pinned
+   SciPy refuses, a one-record leaf's NaN spread or a zero spread whose mean sits on its bound, as
+   its mean, in the same one call, so every leaf SciPy accepts keeps its bytes. `b6-arf-empty`'s
+   holdout 87 met such a leaf.
 2. **ForestDiffusion** as `ForestDiffusion==1.0.6`, at the constructor's defaults but for `seed`,
    which takes the arm's seed, `n_jobs`, which takes the spec's 8 threads, and `label_y`, which
    takes the frame's label; the parameters `n_t` 50, `duplicate_K` 100, `max_depth` 7,
@@ -207,7 +212,8 @@ repository of ForestDiffusion carries no licence file of its own, so the wheel's
 - Pinned by: `tests/test_baselines_methods.py` (each tool's runner fills the common split's
   quota through a fake `fit.py` in its own interpreter), `tests/test_repo_gate_bench.py` (each
   tool's files, Make pair and `ruff.toml` entry), `tests/test_bench_fit_scripts.py`
-  (ForestDiffusion's dummy grouping and the clean-checkout check ARF's script calls),
+  (ForestDiffusion's dummy grouping, ARF's point-mass leaf and the clean-checkout check ARF's
+  script calls),
   `tests/test_evaluate_comparator_runs.py` (each run's arms, attempts, holdouts, slices and
   reference arm, and every earlier run unchanged); outside the gate, `bench/arf/tests/test_fit.py`
   and `bench/forest-diffusion/tests/test_fit.py` (a real fit returns the asked rows with the
