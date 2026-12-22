@@ -41,6 +41,8 @@ def test_a_real_fit_fills_the_quota_and_one_seed_gives_equal_bytes():
     assert first == second
     assert record["device"] == "cpu"
     url, commit = LOCK.read_text(encoding="utf-8").split()
-    assert record["implementation"] == f"arfpy {url}@{commit}"
+    assert record["implementation"] == (
+        f"arfpy {url}@{commit}, forge's truncnorm drawn by fit.py's _point_mass"
+    )
     assert record["error"] is None
     assert record["kept_rows"] == sum(QUOTA.values())

@@ -7,15 +7,17 @@ observed codes; the other columns are continuous. arfpy draws from NumPy's globa
 the seed sets once before the fit, so one seed and one sequence of draws give one set of bytes.
 `forge` draws a leaf of zero spread as its value, the intent arfpy's comment states, also where
 the pinned SciPy refuses the leaf's NaN bound or scale; every other leaf keeps SciPy's bytes
-(`_point_mass`).
+(`_point_mass`), and each call with such a leaf writes one stderr line counting them.
 It imports no `bko` (ADR `tooling/out-of-lock-comparator-arms`).
 """
 
 from __future__ import annotations
 
 import importlib
+import inspect
 import json
 import sys
+from collections.abc import Callable
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -27,40 +29,71 @@ NO_CUDA = 1
 """`--probe`'s exit status: this tool runs on the CPU and has no torch."""
 
 
-def _point_mass(np: Any, stats: Any) -> Any:
+def _point_mass(np: Any, stats: Any, progress: Callable[[str, str], None]) -> Any:
     """`stats.truncnorm` for arfpy's `forge`, drawing each leaf SciPy refuses as its `loc`.
 
     SciPy refuses the whole call when any leaf's scale is NaN, from a one-record leaf, or its
     bound is NaN, from a zero spread whose mean sits on that bound (0/0); it already draws a leaf
     of zero scale and infinite bounds as its `loc`. Each refused leaf becomes such a leaf, in the
     same single `rvs(size=n)` call: SciPy draws one uniform per leaf, so every other leaf keeps
-    its value, and a call it accepts passes through unchanged, its bytes arfpy's own.
+    its value, and a call it accepts passes through unchanged, its bytes arfpy's own. A call with
+    a refused leaf writes one `progress` line counting them; an accepted call writes none.
     """
 
-    class PointMass:
-        def __init__(self, a: Any, b: Any, loc: Any, scale: Any) -> None:
-            self.a, self.b, self.loc, self.scale = a, b, loc, scale
-
-        def rvs(self, size: int) -> Any:
+    def truncnorm(a: Any, b: Any, loc: Any, scale: Any) -> SimpleNamespace:
+        def rvs(size: int) -> Any:
             """One draw per leaf, at `size` leaves."""
-            a = np.asarray(self.a, dtype=float)
-            b = np.asarray(self.b, dtype=float)
-            scale = np.asarray(self.scale, dtype=float)
-            refused = ~((a < b) & (scale >= 0))
+            low = np.asarray(a, dtype=float)
+            high = np.asarray(b, dtype=float)
+            spread = np.asarray(scale, dtype=float)
+            if spread.shape != (size,):
+                raise ValueError(f"truncnorm asked for {size} draws over {spread.shape} leaves")
+            refused = ~((low < high) & (spread >= 0))
             if not refused.any():
-                return stats.truncnorm(a=self.a, b=self.b, loc=self.loc, scale=self.scale).rvs(
-                    size=size
-                )
-            if scale.shape != (size,):
-                raise ValueError(f"size {size} for {scale.shape} leaves")
+                return stats.truncnorm(a=a, b=b, loc=loc, scale=scale).rvs(size=size)
+            nan_scale = int(np.isnan(spread).sum())
+            nan_bound = int((refused & ~np.isnan(spread) & (np.isnan(low) | np.isnan(high))).sum())
+            other = int(refused.sum()) - nan_scale - nan_bound
+            progress(
+                "arf",
+                f"point-mass leaves={int(refused.sum())} of {size} nan_scale={nan_scale} "
+                f"nan_bound={nan_bound} other={other}",
+            )
             return stats.truncnorm(
-                a=np.where(refused, -np.inf, a),
-                b=np.where(refused, np.inf, b),
-                loc=np.asarray(self.loc, dtype=float),
-                scale=np.where(refused, 0.0, scale),
+                a=np.where(refused, -np.inf, low),
+                b=np.where(refused, np.inf, high),
+                loc=np.asarray(loc, dtype=float),
+                scale=np.where(refused, 0.0, spread),
             ).rvs(size=size)
 
-    return PointMass
+        return SimpleNamespace(rvs=rvs)
+
+    return truncnorm
+
+
+def install(arf_module: Any, np: Any, stats: Any, progress: Callable[[str, str], None]) -> None:
+    """Point `arf_module`'s `scipy` at a namespace whose `stats.truncnorm` is `_point_mass`'s.
+
+    The namespace holds `stats.truncnorm` alone, which is safe only while arfpy reaches SciPy
+    through that one name: so it refuses a module whose `scipy` is not SciPy, whose source uses
+    `scipy.` anywhere but one `scipy.stats.truncnorm(` call, or whose `arf.forge` lacks that call.
+    SciPy itself stays as it is for every other caller.
+    """
+    source = inspect.getsource(arf_module)
+    forge = inspect.getsource(arf_module.arf.forge)
+    reached = getattr(getattr(getattr(arf_module, "scipy", None), "stats", None), "truncnorm", None)
+    if (
+        reached is not stats.truncnorm
+        or source.count("scipy.") != 1
+        or forge.count("scipy.stats.truncnorm(") != 1
+    ):
+        raise RuntimeError(
+            "arfpy no longer reaches SciPy through one scipy.stats.truncnorm call in forge; "
+            "fit.py's point-mass truncnorm would not cover it"
+        )
+    arf_module.scipy = SimpleNamespace(
+        stats=SimpleNamespace(truncnorm=_point_mass(np, stats, progress))
+    )
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -77,7 +110,7 @@ def main(argv: list[str] | None = None) -> int:
     pd = importlib.import_module("pandas")
     arf_module = importlib.import_module("arfpy.arf")
     stats = importlib.import_module("scipy.stats")
-    arf_module.scipy = SimpleNamespace(stats=SimpleNamespace(truncnorm=_point_mass(np, stats)))
+    install(arf_module, np, stats, fit_script.progress)
     schema = json.loads(Path(args.schema).read_text(encoding="utf-8"))
     parameters = json.loads(Path(args.parameters).read_text(encoding="utf-8"))["parameters"]
     columns = [column["name"] for column in schema["columns"]]
@@ -103,7 +136,7 @@ def main(argv: list[str] | None = None) -> int:
     fit_script.write_provenance(
         Path(args.provenance),
         device=args.device,
-        implementation=f"arfpy {commit}",
+        implementation=f"arfpy {commit}, forge's truncnorm drawn by fit.py's _point_mass",
         packages=("numpy", "pandas", "scikit-learn", "scipy"),
     )
     return session.serve(fit, draw)
