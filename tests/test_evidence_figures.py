@@ -137,7 +137,33 @@ E23_42 = e23_counts("e23-42", "e23-empty", "e23-22", COHERENCE, total=True)
 E23_43 = e23_counts("e23-43", "e23-empty", "e23-22", COHERENCE, total=False)
 """E17's target, each coherence kind, on `e23-empty`."""
 
+FORMS = ("full", "unwidened", "placebo")
+"""The widening split's forms, in E22's Result order."""
+
+E22_226 = Reading(
+    "e22-226",
+    (
+        "paired",
+        "e22-codes-auto-local-thin",
+        "runs/e22-225/widening.csv",
+        "--pair",
+        "run-unwidened:against-unwidened",
+        "--pair",
+        "run-placebo:against-placebo",
+        "--pair",
+        "run-full:against-full",
+        "--measure",
+        "recall",
+        "--measure",
+        "recall-hgb",
+        "--scope",
+        "flagged-subgroups",
+    ),
+)
+"""E22's widening split of `codes-auto-local` against `codes-hand` at 0.985."""
+
 READINGS = (
+    E22_226,
     E13_6,
     E13_8,
     E23_35,
@@ -231,7 +257,26 @@ E23_PART_GROUPS = (
 )
 """E23's parts' targets: E16's count on each run, E17's counts on E6's frame."""
 
-GROUPS = (*SUMMARY_GROUPS, *CONTROL_GROUPS, *E23_RECALL_GROUPS, *E23_PART_GROUPS)
+E22_WIDENING_GROUPS = (
+    Group(
+        "E22",
+        "**Widening split**",
+        tuple(
+            (E22_226, f"run-{form}", f"against-{form}", measure)
+            for form in FORMS
+            for measure in ("recall", "recall-hgb")
+        ),
+    ),
+)
+"""E22's widening split, each form's regression then boosting contrast."""
+
+GROUPS = (
+    *SUMMARY_GROUPS,
+    *CONTROL_GROUPS,
+    *E22_WIDENING_GROUPS,
+    *E23_RECALL_GROUPS,
+    *E23_PART_GROUPS,
+)
 """Every registered Result sentence."""
 
 
