@@ -2,7 +2,7 @@
 id: evaluate-confirmatory-registration
 title: Register the confirmatory runs, endpoint and contrasts on the new datasets and tag the commit
 status: blocked
-depends_on: paper-baselines-results
+depends_on: direct-three-results
 blocks: evaluate-confirmatory-results, paper-scarcity
 parallel_safe: false
 milestone: direct-method-research
@@ -83,7 +83,7 @@ readings are fixed before any score exists on the new datasets.
   [`research/physionet2012-frame`](../docs/adr/research/physionet2012-frame.md) PhysioNet 2012's
   zero rule and `map_min` over `MAP` and `NIMAP` together. The exception of `direct-index.md`,
   What every unit relies on, ends with this unit's entries.
-- A signed tag.
+- The tag.
 - ADR [`research/e1-evaluation-protocol`](../docs/adr/research/e1-evaluation-protocol.md) revised
   in place.
 
@@ -94,6 +94,31 @@ readings are fixed before any score exists on the new datasets.
 
 **Findings from planning.**
 
+- Settled by the user, each before any score on a confirmatory dataset; this unit writes them into
+  the ADRs, RESEARCH and its own Scope where they differ:
+  - It does not wait for [`paper-baselines-results`](paper-baselines-results.md). The candidate,
+    endpoint, margin, holdout count and cells read none of B4's, B5's or B6's figures, and the
+    comparators are every arm those units build, whatever it scores.
+  - The candidate is the arm [`direct-three-results`](direct-three-results.md) names.
+    `bko-direct-2` refuses every confirmatory frame ([`direct-three-arm`](direct-three-arm.md)).
+  - The removed cell is the label-1 cell with the most training records among those that pass the
+    count filter. Grid order picks a label-0 cell on every dataset, whose removal removed-cell
+    recall, which reads label-1 records, does not measure. The ADR says the rule changed after the
+    training counts were read.
+  - The tag is annotated and unsigned, and pushed to origin.
+  - `bko-logic`, `hb-marginals` and `cuts` on ACS and `tabsyn` on NHAMCS are recorded not runnable,
+    each with its reason ([`confirmatory-arm-limits`](confirmatory-arm-limits.md)).
+  - The paid `bko` ablation is registered on SUPPORT2 and PhysioNet 2012 alone. Both are open data
+    under no agreement and the arm sends no record. Each launch waits for the user's word.
+- The cells that rule picks, with the removal fraction and cutoff the count filter gives:
+  - SUPPORT2 `(65-79, male, 1)`, 420 training records, 0.953, 0.2591;
+  - PhysioNet 2012 `(65-79, male, 1)`, 256, 0.922, 0.1422;
+  - NHAMCS `(>=65, female, 1)`, 408, 0.951, 0.1324;
+  - ACS `(30-44, male, 1)`, 3,674, 0.995, 0.5852.
+- NHANES leaves the confirmatory set by the count filter: `(<40, female, 1)` holds 10 training
+  records and `(<40, male, 1)` 9, and every cell but the removed one must hold 20.
+- The health cells hold fewer test positives than E6's 317, about a quarter of the training counts
+  above, so their intervals may be wider than the margin and read inconclusive.
 - Its comparator set is fixed after the three comparator units land, and holds the four matched
   controls `label-bootstrap`, `prior-shift`, `hb-marginals` and `eb-marginals` and every arm those
   units build.
@@ -109,5 +134,6 @@ readings are fixed before any score exists on the new datasets.
 - The registered comparators include every arm the three comparator units build.
 - A test constructs every confirmatory `NamedRun` (`bko.evaluate.named_run`) in
   `bko.evaluate.named_runs.RUNS`.
-- `git tag -v <tag>` verifies the signed tag, and each Configuration names the tagged commit.
+- `git ls-remote --tags origin <tag>` lists the annotated tag, and each Configuration names the
+  tagged commit.
 - `make check` passes.

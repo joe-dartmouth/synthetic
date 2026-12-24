@@ -11,10 +11,14 @@ unit's `milestone` is `direct-method-research`, the
 1. The comparators: [`paper-baselines-results`](paper-baselines-results.md) is ready, with
    [E19](../docs/EVIDENCE.md#e19-matched-knowledge-controls-on-the-diabetes-130-removal)'s
    decision recorded, and runs the comparators' registered runs, B5's slice `a` of `empty` and
-   `synthea` alone; `evaluate-confirmatory-registration` waits for it.
+   `synthea` alone.
    [`paper-baselines-llm-rest`](paper-baselines-llm-rest.md) runs the rest of B5 after it and
    blocks no unit.
-2. The LoRA comparison: [`slm-lora-results`](slm-lora-results.md) is ready, and its run waits on
+2. The confirmatory candidate: [`direct-three-arm`](direct-three-arm.md) builds `bko-direct-3` and
+   [`direct-three-results`](direct-three-results.md) runs it, since `bko-direct-2` refuses every
+   confirmatory frame; `evaluate-confirmatory-registration` waits for them.
+   [`confirmatory-arm-limits`](confirmatory-arm-limits.md) blocks no unit.
+3. The LoRA comparison: [`slm-lora-results`](slm-lora-results.md) is ready, and its run waits on
    the user's decision recorded in ADR
    [`research/slm-comparison-design`](../docs/adr/research/slm-comparison-design.md) Decision 8.
 
@@ -34,7 +38,9 @@ Landing-order constraints that are not dependencies:
 
 | Unit | Status | Depends on | Milestone |
 |---|---|---|---|
-| [`evaluate-confirmatory-registration`](evaluate-confirmatory-registration.md) | blocked | paper-baselines-results | direct-method-research |
+| [`direct-three-arm`](direct-three-arm.md) | ready | -- | direct-method-research |
+| [`direct-three-results`](direct-three-results.md) | blocked | direct-three-arm | direct-method-research |
+| [`evaluate-confirmatory-registration`](evaluate-confirmatory-registration.md) | blocked | direct-three-results | direct-method-research |
 | [`evaluate-confirmatory-results`](evaluate-confirmatory-results.md) | blocked | evaluate-confirmatory-registration | direct-method-research |
 
 ### Follow-ups
@@ -42,6 +48,7 @@ Landing-order constraints that are not dependencies:
 | Unit | Status | Depends on | Milestone |
 |---|---|---|---|
 | [`slm-lora-results`](slm-lora-results.md) | ready | -- | direct-method-research |
+| [`confirmatory-arm-limits`](confirmatory-arm-limits.md) | ready | -- | direct-method-research |
 | [`paper-baselines-llm-rest`](paper-baselines-llm-rest.md) | blocked | paper-baselines-results | direct-method-research |
 
 ### Paper readiness
@@ -56,7 +63,7 @@ Benchmarks" among them; limits the main paper to 8 pages; gives a "Suggested Ope
 creation deadline: December 31, 2026 AOE"; states "All submissions must include an AI Disclosure
 Statement."; and has each submission designate one author as a reciprocal reviewer.
 
-The graph below holds the chain to `paper-manuscript`, from the comparators' results unit.
+The graph below holds the chain to `paper-manuscript`, from the candidate's arm unit.
 
 | Unit | Status | Depends on | Milestone |
 |---|---|---|---|
@@ -69,8 +76,9 @@ The graph below holds the chain to `paper-manuscript`, from the comparators' res
 flowchart LR
     u30[evaluate-confirmatory-registration] --> p4[paper-scarcity]
     u31[evaluate-confirmatory-results] --> p5[paper-scarcity-results]
-    p3x[paper-baselines-results] --> u30
-    p3x --> p3y[paper-baselines-llm-rest]
+    d3a[direct-three-arm] --> d3r[direct-three-results]
+    d3r --> u30
+    p3x[paper-baselines-results] --> p3y[paper-baselines-llm-rest]
     p4[paper-scarcity] --> p5[paper-scarcity-results]
     p5[paper-scarcity-results] --> p6[paper-manuscript]
     u30 --> u31[evaluate-confirmatory-results]
