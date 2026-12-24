@@ -8,15 +8,13 @@ unit's `milestone` is `direct-method-research`, the
 
 ## Order of work
 
-1. E18's share 1: [`evaluate-share-one-results`](evaluate-share-one-results.md) runs share 1 at
-   a commit with the runtime units landed. It blocks no unit.
-2. The comparators: [`paper-baselines-results`](paper-baselines-results.md) is ready, with
+1. The comparators: [`paper-baselines-results`](paper-baselines-results.md) is ready, with
    [E19](../docs/EVIDENCE.md#e19-matched-knowledge-controls-on-the-diabetes-130-removal)'s
    decision recorded, and runs the comparators' registered runs, B5's slice `a` of `empty` and
    `synthea` alone; `evaluate-confirmatory-registration` waits for it.
    [`paper-baselines-llm-rest`](paper-baselines-llm-rest.md) runs the rest of B5 after it and
    blocks no unit.
-3. The LoRA comparison: [`slm-lora-results`](slm-lora-results.md) is ready, and its run waits on
+2. The LoRA comparison: [`slm-lora-results`](slm-lora-results.md) is ready, and its run waits on
    the user's decision recorded in ADR
    [`research/slm-comparison-design`](../docs/adr/research/slm-comparison-design.md) Decision 8.
 
@@ -45,7 +43,6 @@ Landing-order constraints that are not dependencies:
 |---|---|---|---|
 | [`slm-lora-results`](slm-lora-results.md) | ready | -- | direct-method-research |
 | [`paper-baselines-llm-rest`](paper-baselines-llm-rest.md) | blocked | paper-baselines-results | direct-method-research |
-| [`evaluate-share-one-results`](evaluate-share-one-results.md) | ready | -- | direct-method-research |
 
 ### Paper readiness
 
