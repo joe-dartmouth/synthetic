@@ -2,12 +2,12 @@
 id: evaluate-confirmatory-registration
 title: Register the confirmatory runs, endpoint and contrasts on the new datasets and tag the commit
 status: blocked
-depends_on: paper-baselines-results
+depends_on: direct-three-results
 blocks: evaluate-confirmatory-results, paper-scarcity
 parallel_safe: false
 milestone: direct-method-research
 paid: false
-adrs: --
+adrs: research/confirmatory-dataset-selection, research/e1-evaluation-protocol, research/bko-direct-candidate, research/language-model-comparators
 ---
 
 # Register the confirmatory runs, endpoint and contrasts on the new datasets and tag the commit
@@ -23,18 +23,15 @@ readings are fixed before any score exists on the new datasets.
 
 **In.**
 
-- Confirmatory `RUNS` entries per new dataset, the four health datasets of
-  [`docs/RESEARCH.md`](../docs/RESEARCH.md) section 11 (SUPPORT2, NHANES, the PhysioNet/CinC
-  Challenge 2012 set and NHAMCS 2022 ED, framed by ADRs
+- Confirmatory `RUNS` entries per new dataset, the three health datasets SUPPORT2, the
+  PhysioNet/CinC Challenge 2012 set and NHAMCS 2022 ED, framed by ADRs
   [`research/support2-frame`](../docs/adr/research/support2-frame.md),
-  [`research/nhanes-frame`](../docs/adr/research/nhanes-frame.md),
   [`research/physionet2012-frame`](../docs/adr/research/physionet2012-frame.md) and
-  [`research/nhamcs-frame`](../docs/adr/research/nhamcs-frame.md)) and ACS PUMS, framed by ADR
+  [`research/nhamcs-frame`](../docs/adr/research/nhamcs-frame.md), and ACS PUMS, framed by ADR
   [`research/acs-frame`](../docs/adr/research/acs-frame.md), a separate exploratory family:
-  - candidate `bko-direct-2`, which
-    [E23](../docs/EVIDENCE.md#e23-composite-arm-on-the-diabetes-130-and-synthea-removals)'s
-    Result names: its removed-cell recall under the regression is non-inferior to `bko-direct`'s
-    within the margin on all three development runs, so `bko-direct` is an ablation arm. ADR
+  - candidate the arm [`direct-three-results`](direct-three-results.md) names. `bko-direct-2`
+    refuses every confirmatory frame ([`direct-three-arm`](direct-three-arm.md)). `bko-direct` is an
+    ablation arm. ADR
     [`research/bko-direct-candidate`](../docs/adr/research/bko-direct-candidate.md)'s reversal
     condition, a named comparator `below` on the confirmatory primary measure, cannot be read
     while E12's endpoint is none;
@@ -53,21 +50,22 @@ readings are fixed before any score exists on the new datasets.
     [`research/modern-comparators`](../docs/adr/research/modern-comparators.md)), and the arms
     `great` and `realtabformer` (ADR
     [`research/language-model-comparators`](../docs/adr/research/language-model-comparators.md)),
-    each read in [`paper-baselines-results`](paper-baselines-results.md), `great` and
-    `realtabformer` from slice `a` of their `empty` and `synthea` runs;
-  - ablations `bko-nomap`, `bko-logic`, and `bko` where the
-    dataset's agreement permits sending records. `bko-logic`'s draw widens as `bko-direct`'s does
-    (ADR `research/logic-only-ablation`).
-- The removed cells, each picked from its dataset's training split by the count filter and grid
-  order of ADR `research/confirmatory-dataset-selection`, with the registered cutoff at the training
-  split's prevalence, and recorded with that split's sha256. A dataset on which no cell passes is
-  excluded and that ADR revised before the tag.
+    whatever their development runs score. `bko-logic`, `hb-marginals` and `cuts` on ACS and
+    `tabsyn` on NHAMCS are recorded not runnable, each with its reason
+    ([`confirmatory-arm-limits`](confirmatory-arm-limits.md));
+  - ablations `bko-nomap` and `bko-logic`, whose draw widens as `bko-direct`'s does (ADR
+    `research/logic-only-ablation`), and the paid `bko` on SUPPORT2 and PhysioNet 2012 alone.
+- The removed cells, each the label-1 cell with the most training records among those that pass the
+  count filter of ADR `research/confirmatory-dataset-selection`, ties in grid order, with the
+  registered cutoff at the training split's prevalence, and recorded with that split's sha256 and
+  the command that derives it. That ADR is revised for the rule and for NHANES, which the count
+  filter excludes, and RESEARCH sections 6 and 11 with it.
 - In [`docs/RESEARCH.md`](../docs/RESEARCH.md) section 11:
   - the primary endpoint: none, as
     [E12](../docs/EVIDENCE.md#e12-control-arms-on-the-diabetes-130-removal) records, so the
     control reading rule registers no superiority hypothesis and no primary contrast, and the run
     reports equivalence, privacy and attribution readings, as the rule says;
-  - Holm's correction across the comparators and the four health datasets, with its registry
+  - Holm's correction across the comparators and the three health datasets, with its registry
     entry in [`docs/literature.md`](../docs/literature.md); ACS PUMS is a separate exploratory
     family outside it;
   - the equivalence margin;
@@ -83,7 +81,7 @@ readings are fixed before any score exists on the new datasets.
   [`research/physionet2012-frame`](../docs/adr/research/physionet2012-frame.md) PhysioNet 2012's
   zero rule and `map_min` over `MAP` and `NIMAP` together. The exception of `direct-index.md`,
   What every unit relies on, ends with this unit's entries.
-- A signed tag.
+- The tag, annotated and unsigned, pushed to origin.
 - ADR [`research/e1-evaluation-protocol`](../docs/adr/research/e1-evaluation-protocol.md) revised
   in place.
 
@@ -94,9 +92,36 @@ readings are fixed before any score exists on the new datasets.
 
 **Findings from planning.**
 
-- Its comparator set is fixed after the three comparator units land, and holds the four matched
-  controls `label-bootstrap`, `prior-shift`, `hb-marginals` and `eb-marginals` and every arm those
-  units build.
+- Decided by the user, each before any score on a confirmatory dataset:
+  - The registration does not wait for [`paper-baselines-results`](paper-baselines-results.md). The
+    endpoint, margin, holdout count and cells read none of B4's, B5's or B6's figures, and neither
+    does the comparator set. ADR
+    [`research/language-model-comparators`](../docs/adr/research/language-model-comparators.md)'s
+    last reversal condition names this registration and is revised with it.
+  - The removed-cell rule. Grid order over both labels picks a label-0 cell on every dataset, and
+    removed-cell recall, which reads label-1 records, does not measure its removal. The ADR says the
+    rule changed after the training counts were read.
+  - The unsigned tag. The repository is public and an unsigned tag can be moved, so the pull request
+    that registers the runs, or the results entry, records the tag object's sha and its commit.
+  - The arms recorded not runnable.
+  - The paid `bko` ablation on two datasets, provided the data may be sent to a remote model. Both
+    are open data under no agreement, and ADR `research/confirmatory-dataset-selection` reads their
+    terms as admitting the arm; ICPSR's separate terms for SUPPORT2 are unopened. The arm sends no
+    whole record. It does send each numeric field's training minimum and maximum, which are single
+    patients' values, with quartiles, counts and concept shares. NHAMCS and ACS are left out for
+    cost and for the size of the code lists their reply schema would hold, which is untested. Each
+    launch waits for the user's word.
+- The cells that rule picks, with the removal fraction and cutoff the count filter gives:
+  - SUPPORT2 `(65-79, male, 1)`, 420 training records, 0.953, 0.2591;
+  - PhysioNet 2012 `(65-79, male, 1)`, 256, 0.922, 0.1422;
+  - NHAMCS `(>=65, female, 1)`, 408, 0.951, 0.1324;
+  - ACS `(30-44, male, 1)`, 3,674, 0.995, 0.5852.
+- NHANES leaves the confirmatory set by the count filter: `(<40, female, 1)` holds 10 training
+  records and `(<40, male, 1)` 9, and every cell but the removed one must hold 20.
+- The health cells hold fewer test positives than E6's 317, about a quarter of the training counts
+  above, so their intervals may be wider than the margin and read inconclusive.
+- Its comparator set holds the four matched controls `label-bootstrap`, `prior-shift`,
+  `hb-marginals` and `eb-marginals` and every arm the three comparator units build.
   [E19](../docs/EVIDENCE.md#e19-matched-knowledge-controls-on-the-diabetes-130-removal)'s decision carries
   `hb-marginals` and `eb-marginals` forward beside E12's two, a choice made after E19's data were
   read; the matched-control reading calls E19's secondaries descriptive.
@@ -106,8 +131,11 @@ readings are fixed before any score exists on the new datasets.
 
 ## Acceptance
 
-- The registered comparators include every arm the three comparator units build.
+- The registered comparators include every arm the three comparator units build, but for an arm
+  recorded not runnable on that dataset.
 - A test constructs every confirmatory `NamedRun` (`bko.evaluate.named_run`) in
-  `bko.evaluate.named_runs.RUNS`.
-- `git tag -v <tag>` verifies the signed tag, and each Configuration names the tagged commit.
+  `bko.evaluate.named_runs.RUNS`, and holds its candidate, cell, removal fraction and cutoff equal
+  to literal values.
+- `git ls-remote origin 'refs/tags/<tag>' 'refs/tags/<tag>^{}'` prints two lines, which an annotated
+  tag alone does, and the `^{}` sha is the commit each Configuration names.
 - `make check` passes.

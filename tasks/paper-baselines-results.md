@@ -3,7 +3,7 @@ id: paper-baselines-results
 title: Run the registered comparator runs and record B4, B5 and B6
 status: ready
 depends_on: --
-blocks: evaluate-confirmatory-registration, paper-baselines-llm-rest
+blocks: paper-baselines-llm-rest, paper-scarcity-results
 parallel_safe: true
 milestone: direct-method-research
 paid: false
@@ -17,9 +17,8 @@ The set's graph is [`direct-index.md`](direct-index.md).
 ## Why this unit exists
 
 The comparator code units land each tool's arm, its pilot and its registered development runs;
-a results unit runs them ([`direct-index.md`](direct-index.md#what-every-unit-relies-on)). The
-full runs take days to weeks of compute per tool, and the confirmatory registration fixes its
-comparators only after their development results are read.
+a results unit runs them ([`direct-index.md`](direct-index.md#what-every-unit-relies-on)), since
+the full runs take days to weeks of compute per tool.
 
 ## Scope
 

@@ -432,6 +432,19 @@ Adopting it means a weight field on the draw spec under new arm names, and a cha
 
 **Sources.** None in the brief or the 2-pager.
 
+## The exact chance of any narrow concept in the `is_a` draw
+
+**What it is.** [`direct-three-arm`](../tasks/direct-three-arm.md) draws a broad concept given
+whether any of its narrow ones is present, and reads that chance as if the narrow concepts were
+independent. An exact reading would take the chance from the draw's own joint distribution, so the
+broad concept's marginal would equal its fused share where narrow concepts share a descendant.
+
+**Why it is not in the plan.** The product is the smaller change, and that arm's results unit reads
+how far it moves the marginal. The exact chance is worth its enumeration only if that reading is
+large. It would be a new arm with its own development entry.
+
+**Sources.** None in the brief or the 2-pager.
+
 ## The matched controls on UCI Heart Disease
 
 **What it is.** E19's matched knowledge controls (ADR `research/matched-knowledge-controls`) run

@@ -53,5 +53,5 @@ the tree-ensemble arms `arf` and `forest-diffusion` (ADR
 BKO. Fix subgroup and overall
 recall, AUC-PR, false-positive rate at a training-selected cutoff, calibration metric,
 denominators and paired intervals. Set undefined metric and multiplicity rules. Target four to six real datasets including nonmedical ACS. Register
-distinct sweep entries after the signed confirmatory registration releases the protected frames.
+distinct sweep entries after the confirmatory registration releases the protected frames.
 Keep ACS exploratory.
