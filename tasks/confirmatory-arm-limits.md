@@ -33,7 +33,9 @@ code and counting training rows, with no fit.
 - `cuts` on `acs`: every `is_a` pair joins two codes of the single-valued `OCCP`, so each
   implication would forbid the narrow occupation. The program would state only pairs one record can
   hold, computed per frame at fit time, since these frames are built from their records.
-- For each, a change with its development reading, or a recorded decision to leave it.
+- For each, the change, with its named `RUNS` entry and `docs/EVIDENCE.md` Configuration at
+  `not yet run`, or a recorded decision to leave it. A results unit of its own runs what this unit
+  registers.
 
 **Out.**
 
@@ -42,5 +44,7 @@ code and counting training rows, with no fit.
 ## Acceptance
 
 - Each of the four is changed under test or its ADR records why it stays.
-- Every existing run's draws keep their bytes.
+- The digest tests of the changed arms' existing draws pass unchanged.
+- A `tabsyn` change passes `make tabsyn-test` and a `cuts` change `make cuts-test` on a CUDA host,
+  since the gate runs neither tool.
 - `make check` passes.

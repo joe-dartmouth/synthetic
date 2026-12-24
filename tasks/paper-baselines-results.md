@@ -3,7 +3,7 @@ id: paper-baselines-results
 title: Run the registered comparator runs and record B4, B5 and B6
 status: ready
 depends_on: --
-blocks: paper-baselines-llm-rest
+blocks: paper-baselines-llm-rest, paper-scarcity-results
 parallel_safe: true
 milestone: direct-method-research
 paid: false

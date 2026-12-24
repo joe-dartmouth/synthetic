@@ -1,6 +1,6 @@
 ---
 id: direct-three-results
-title: Run bko-direct-3 on the Diabetes codes frame and name the confirmatory candidate
+title: Run bko-direct-3 on its development frame and name the confirmatory candidate
 status: blocked
 depends_on: direct-three-arm
 blocks: evaluate-confirmatory-registration
@@ -10,7 +10,7 @@ paid: false
 adrs: research/bko-direct-candidate
 ---
 
-# Run bko-direct-3 on the Diabetes codes frame and name the confirmatory candidate
+# Run bko-direct-3 on its development frame and name the confirmatory candidate
 
 The set's graph is [`direct-index.md`](direct-index.md).
 
@@ -23,10 +23,12 @@ frame before this run.
 
 **In.**
 
-- The registered `diabetes-codes` runs of [`direct-three-arm`](direct-three-arm.md), with `rows`,
-  `panel`, `privacy` and `contradictions --rows`.
-- The entry's Runs, Result and Read against, and that unit's decision rule applied: the candidate
-  ADR and RESEARCH section 11 name the arm the rule picks.
+- The runs [`direct-three-arm`](direct-three-arm.md) registers, with `rows`, `panel`, `privacy` and
+  `contradictions --rows`.
+- For each broad concept with several narrow ones, its share in the drawn rows against its fused
+  share, which reads how far the independence product moves the marginal.
+- That unit's `docs/EVIDENCE.md` entry: its Runs, Result and Read against, with the candidate rule of
+  its Configuration applied. The candidate ADR and RESEARCH section 11 name the arm the rule picks.
 
 **Out.**
 

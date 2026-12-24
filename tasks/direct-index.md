@@ -1,7 +1,7 @@
 # Direct method: work-unit index
 
-**What this set is.** The units that study `bko-direct-2` as the candidate of the direct-method study,
-each one pull request. The plan is [`docs/RESEARCH.md`](../docs/RESEARCH.md); a unit that changes a
+**What this set is.** The units of the direct-method study, whose development candidate is
+`bko-direct-2`, each one pull request. The plan is [`docs/RESEARCH.md`](../docs/RESEARCH.md); a unit that changes a
 criterion, a definition or a decision an ADR records edits that document in its own PR. Each
 unit's `milestone` is `direct-method-research`, the
 [ROADMAP milestone](../docs/ROADMAP.md#direct-method-research) this set serves.
@@ -63,13 +63,14 @@ Benchmarks" among them; limits the main paper to 8 pages; gives a "Suggested Ope
 creation deadline: December 31, 2026 AOE"; states "All submissions must include an AI Disclosure
 Statement."; and has each submission designate one author as a reciprocal reviewer.
 
-The graph below holds the chain to `paper-manuscript`, from the candidate's arm unit.
+The graph below holds the chain to `paper-manuscript`, from the candidate's arm unit and from the
+comparators' results unit.
 
 | Unit | Status | Depends on | Milestone |
 |---|---|---|---|
 | [`paper-baselines-results`](paper-baselines-results.md) | ready | -- | direct-method-research |
 | [`paper-scarcity`](paper-scarcity.md) | blocked | evaluate-confirmatory-registration | direct-method-research |
-| [`paper-scarcity-results`](paper-scarcity-results.md) | blocked | paper-scarcity, evaluate-confirmatory-results | direct-method-research |
+| [`paper-scarcity-results`](paper-scarcity-results.md) | blocked | paper-scarcity, evaluate-confirmatory-results, paper-baselines-results | direct-method-research |
 | [`paper-manuscript`](paper-manuscript.md) | blocked | paper-scarcity-results | direct-method-research |
 
 ```mermaid
@@ -79,6 +80,7 @@ flowchart LR
     d3a[direct-three-arm] --> d3r[direct-three-results]
     d3r --> u30
     p3x[paper-baselines-results] --> p3y[paper-baselines-llm-rest]
+    p3x --> p5[paper-scarcity-results]
     p4[paper-scarcity] --> p5[paper-scarcity-results]
     p5[paper-scarcity-results] --> p6[paper-manuscript]
     u30 --> u31[evaluate-confirmatory-results]

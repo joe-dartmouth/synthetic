@@ -20,8 +20,7 @@ B5's thirty fits a tool outlast the comparators' first reading, by ADR
 [`research/language-model-comparators`](../docs/adr/research/language-model-comparators.md)'s
 Idle-GPU measurements and Pilot measurements. Its Decision 6 cuts each B5 run into two slices of five holdouts and reads slice `a` of `empty` and
 `synthea` first, in [`paper-baselines-results`](paper-baselines-results.md). This unit runs the
-rest into the same registered runs. It blocks no unit, so the confirmatory registration does not
-wait for it.
+rest into the same registered runs. It blocks no unit.
 
 ## Scope
 

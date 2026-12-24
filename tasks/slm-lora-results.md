@@ -30,7 +30,7 @@ Whether the differences between generators survive in a fine-tuned language mode
   of ADR [`research/slm-comparison-design`](../docs/adr/research/slm-comparison-design.md), in
   the environment ADR [`tooling/slm-extra`](../docs/adr/tooling/slm-extra.md) sets, with these
   arms:
-  - the confirmatory candidate, `bko-direct-2`, that
+  - the development candidate, `bko-direct-2`, that
     [E23](../docs/EVIDENCE.md#e23-composite-arm-on-the-diabetes-130-and-synthea-removals)'s
     Result names;
   - `bko-direct`, `label-bootstrap`, `ctgan`, `tabddpm` and `smote`;
