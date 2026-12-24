@@ -70,6 +70,30 @@ E13_8 = Reading(
 )
 """E13's Brier control contrasts."""
 
+
+def e18_recall(name: str, measure: str) -> Reading:
+    """E18's share-1 contrast of `bko-direct` against `real` on `measure`, from its merge."""
+    return Reading(
+        name,
+        (
+            "paired",
+            "e18-all",
+            "runs/e18-88/scores.csv",
+            "--pair",
+            "bko-direct:real",
+            "--measure",
+            measure,
+            "--scope",
+            "flagged-subgroups",
+        ),
+    )
+
+
+E18_89 = e18_recall("e18-89", "recall")
+"""E18's share-1 contrast under the regression."""
+E18_90 = e18_recall("e18-90", "recall-hgb")
+"""E18's share-1 contrast under the boosting model."""
+
 PAIR = ("--pair", "bko-direct-2:bko-direct")
 """E23's one pair, the composite against the in-run `bko-direct`."""
 
@@ -165,6 +189,8 @@ E22_226 = Reading(
 READINGS = (
     E13_6,
     E13_8,
+    E18_89,
+    E18_90,
     E22_226,
     E23_35,
     E23_40,
@@ -257,6 +283,18 @@ E23_PART_GROUPS = (
 )
 """E23's parts' targets: E16's count on each run, E17's counts on E6's frame."""
 
+E18_SHARE_ONE_GROUPS = (
+    Group(
+        "E18",
+        "1 (`e18-all`, `runs/e18-89`, `runs/e18-90`):",
+        (
+            (E18_89, "bko-direct", "real", "recall"),
+            (E18_90, "bko-direct", "real", "recall-hgb"),
+        ),
+    ),
+)
+"""E18's share-1 Primary figures, the regression's then the boosting model's."""
+
 E22_WIDENING_GROUPS = (
     Group(
         "E22",
@@ -273,6 +311,7 @@ E22_WIDENING_GROUPS = (
 GROUPS = (
     *SUMMARY_GROUPS,
     *CONTROL_GROUPS,
+    *E18_SHARE_ONE_GROUPS,
     *E22_WIDENING_GROUPS,
     *E23_RECALL_GROUPS,
     *E23_PART_GROUPS,

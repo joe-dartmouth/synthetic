@@ -2,7 +2,7 @@
 status: accepted
 topic: research
 created: 2026-11-25
-updated: 2026-12-17
+updated: 2026-12-24
 ---
 # The synthetic-share ablation on E6's frame
 
@@ -84,9 +84,10 @@ and stopping would not help, since fills are seeded and a rerun stops the same w
 
 ## Consequences
 
-**Gained**: the shares 1/50 to 1/2 read on a real frame against `real`, with every privacy
-reading contrasted with `bko-direct`, at no API spend; share 1 can read under Decision 6 when a fill
-holds one label, as `tvae`'s does in [E18](../../EVIDENCE.md#e18-synthetic-share-sweep-on-the-diabetes-130-frame).
+**Gained**: every share, 1/50 to 1, reads on a real frame against `real`, with every privacy
+reading contrasted with `bko-direct`, at no API spend; share 1 reads under Decision 6, `tvae` blank
+at each holdout where its fill holds one label, in
+[E18](../../EVIDENCE.md#e18-synthetic-share-sweep-on-the-diabetes-130-frame).
 **Accepted**: five runs fit each generator once per share and holdout, so each generator's fit on
 the whole split, TabDDPM's and CTGAN's the longest, repeats at every share (ADR
 [`research/diffusion-baseline`](diffusion-baseline.md)); the runs run as parallel slices.
