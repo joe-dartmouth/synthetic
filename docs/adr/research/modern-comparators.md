@@ -2,7 +2,7 @@
 status: accepted
 topic: research
 created: 2026-12-14
-updated: 2026-12-21
+updated: 2026-12-25
 ---
 # TabSyn and CuTS are comparator arms outside the lock, TabPFN a classifier for its run families, and ReTabSyn does not run
 
@@ -207,7 +207,9 @@ as a classifier** for the run families `bko.evaluate.panel.EXTRA` names, and **n
    source and limits are text; the releases' hierarchy above the mapped concepts names no field;
    and an `at least` clause on a measured field holds only at CuTS's bucket resolution.
 4. **Conditioning.** CuTS is asked for each stratum through its rejection sampler, under the
-   stratum's conditions as row constraints beside K's. TabSyn has no conditional sampler and
+   stratum's conditions as row constraints beside K's. The sampler stops at 1000 trials, so a draw
+   may hold fewer rows than asked, or none; `fit.py` returns what it accepted, and the runner asks
+   again for the rest (`bko.baselines.bench_given.fill_given`). TabSyn has no conditional sampler and
    draws unconditionally. Every returned row is keyed in the lock and kept only if it is in the
    stratum.
 5. **TabPFN** as `tabpfn==10.3.0` with `bko.baselines.bench_weights.TABPFN_3_5`, fetched from the
@@ -315,7 +317,8 @@ The ReTabSyn row of the comparator set is a record, not a result.
   constraints on the Diabetes frame), `tests/test_baselines_cuts_constraints.py` (the constraints
   name only mapped fields and the pinned pairs, read no record, and match the releases under
   `--releases`), `tests/test_bench_fit_scripts.py` (the clean-checkout check TabSyn's and
-  CuTS's scripts call, and CuTS's script refusing its spec on another frame), `tests/test_baselines_bench_weights.py` (each weights pin's revision URL, size and
+  CuTS's scripts call, and CuTS's script refusing its spec on another frame and
+  returning a draw with no accepted row), `tests/test_baselines_bench_weights.py` (each weights pin's revision URL, size and
   sha256), `tests/test_evaluate_bench_classifier.py` (TabPFN outside the default panel, unit
   weights, the child's environment, the fits line and its 3600 s fit ceiling), `tests/test_evaluate_panel.py` (a family's
   slice scored under `tabpfn`, `--fits` required), `tests/test_repo_gate_bench.py` (each tool's

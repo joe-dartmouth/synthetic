@@ -15,7 +15,8 @@ states K, the mapping table and its pinned releases, and nothing else:
   the base model and fine-tunes it on K's program at the spec's epochs, upstream's per-epoch lines
   on, writing a stderr line as each phase starts, and answers each
   stratum's draw by upstream's rejection sampling under the stratum's conditions and K's, through
-  `bench/common/session.py`. It refuses parameters without K's constraints or with another
+  `bench/common/session.py`; a draw whose trials accept no row returns none, and the runner asks
+  again. It refuses parameters without K's constraints or with another
   frame's, seeds torch, NumPy and `random`, turns deterministic algorithms and TF32 on, refuses an
   `upstream/` at another commit or with a file its commit does not hold, and imports no `bko`;
   `bko.baselines.bench` runs it as a child process (ADR

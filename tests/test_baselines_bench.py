@@ -355,6 +355,20 @@ def test_a_conditional_arm_asks_each_stratum_and_keeps_only_its_rows(tmp_path):
     assert asked == expected
 
 
+def test_a_conditional_draw_of_no_row_is_asked_again(tmp_path):
+    asks: list[int] = []
+
+    def every_other_empty(train: pd.DataFrame, n: int, given: Given | None) -> pd.DataFrame:
+        asks.append(n)
+        return half_outside(train, n, given).head(0 if len(asks) % 2 else n)
+
+    arm = runner(tmp_path, FakeTool(every_other_empty), CONDITIONAL)
+    baseline = augment(TRAIN, Method.CTGAN, REQUEST, methods={Method.CTGAN: arm})
+    keys = stratum_keys(baseline.added, REQUEST.strata, axes=UCI_FRAME.cell_axes)
+    assert keys == [stratum for stratum, n in REQUEST.quota.items() for _ in range(n)]
+    assert asks[::2] == asks[1::2]
+
+
 def test_given_of_reads_coded_banded_and_label_columns():
     assert given_of((f"<{EDGE}", "female", 1), REQUEST) == {
         "age": {"range": [18, EDGE - 1]},
