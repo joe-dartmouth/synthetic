@@ -20,6 +20,7 @@ import pytest
 
 from bko.baselines.bench import BENCH, FIT_SINK, bench_method
 from bko.baselines.cuts_constraints import constraints
+from bko.baselines.errors import ShortfallError
 from bko.baselines.request import Method
 from bko.datasets.uci import UCI_FRAME
 from bko.ontology.mapping import FIELD_MAPPINGS
@@ -144,3 +145,17 @@ def test_a_draw_returns_the_frames_columns():
     assert list(added.columns) == EVALUATION_COLUMNS
     assert cells_of(added) == QUOTA
     assert record["kept_rows"] == sum(QUOTA.values())
+
+
+def test_a_program_no_row_can_meet_draws_none_and_is_a_shortfall():
+    train, request = common_split()
+    found = dict(constraints(FIELD_MAPPINGS, PAIRS, UCI_FRAME))
+    never = {
+        **dict(CUT),
+        **found,
+        "row_constraints": (*found["row_constraints"], "sex == 0", "sex == 1"),
+    }
+    spec = replace(BENCH[Method.CUTS], parameters=tuple(never.items()), limit=request.rows)
+    with pytest.raises(ShortfallError) as raised:
+        bench_method(spec)(train, request)
+    assert raised.value.added.empty

@@ -175,7 +175,9 @@ def _drawn(synthesizer: Any, rows: int, program: str, out: Path, schema: Mapping
 
     At least two rows are sampled, as the denoiser's batch normalization needs, and the first
     `rows` kept; rejection sampling may return fewer, once its trials are spent, which a stderr
-    line notes.
+    line notes. When it returns none, `out` holds the header alone, since upstream's decoder raises
+    on a batch of no row, and `bko.baselines.bench_given.fill_given` asks again for what is missing,
+    up to the spec's `limit`.
     """
     pd = importlib.import_module("pandas")
     columns = [column["name"] for column in schema["columns"]]
@@ -188,6 +190,9 @@ def _drawn(synthesizer: Any, rows: int, program: str, out: Path, schema: Mapping
     )[:rows]
     if len(batch) < rows:
         _progress(f"rejection sampling asked {rows} rows, got {len(batch)}")
+    if not len(batch):
+        pd.DataFrame(columns=columns).to_csv(out, index=False)
+        return
     values = dataset.decode_full_one_hot_batch(batch, with_label=True, input_torch=True)
     frame = pd.DataFrame(values, columns=list(dataset.features)).loc[:, columns]
     for column in schema["columns"]:
