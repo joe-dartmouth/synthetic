@@ -526,6 +526,22 @@ def test_a_cuts_draw_with_no_accepted_row_writes_the_header_and_a_line(
     assert f"rejection sampling asked {asked} rows, got 0\n" in capsys.readouterr().err
 
 
+def test_a_cuts_draw_short_of_its_rows_writes_the_ones_accepted(tmp_path, monkeypatch, capsys):
+    monkeypatch.syspath_prepend(str(REPO_ROOT / "bench" / "common"))
+    row = {"age": "61", "sex": "1", "cp": "4", "one": "5", "chol": "233.5", "y": "0"}
+    synthesizer = SimpleNamespace(
+        dataset=SimpleNamespace(
+            features=dict.fromkeys(row),
+            decode_full_one_hot_batch=lambda batch, **_: [list(row.values())] * len(batch),
+        ),
+        generate_data_with_rejection_sampling=lambda *_, **__: np.zeros((2, 12)),
+    )
+    out = tmp_path / "draw.csv"
+    script("cuts")._drawn(synthesizer, 3, "PROGRAM", out, SCHEMA)
+    assert out.read_text(encoding="utf-8") == "age,sex,cp,one,chol,y\n" + "61.0,1,4,5,233.5,0\n" * 2
+    assert "rejection sampling asked 3 rows, got 2\n" in capsys.readouterr().err
+
+
 class FakeGReaT:
     """Stands in for `be_great.great.GReaT`: keeps the base model's path and keyword arguments."""
 

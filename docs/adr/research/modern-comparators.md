@@ -44,8 +44,8 @@ The paper compares `bko-direct` with modern synthesis and prediction methods. Ta
   domain as strings and buckets each continuous one in 32 over its range; a binary label is one
   bit. Its program language states row constraints and implications over feature values, among
   other kinds; a constraint with no `PARAM` takes the default weight 0.01.
-  `generate_data_with_rejection_sampling(size, rejection_program, max_trials=1000)` redraws until
-  each row meets the program's row constraints and implications. Its denoiser's defaults are 2000
+  `generate_data_with_rejection_sampling(size, rejection_program, max_trials=1000)` redraws, for
+  at most `max_trials` rounds, until each row meets the program's row constraints and implications. Its denoiser's defaults are 2000
   base-model epochs and 200 fine-tuning epochs.
 - **TabPFN** ([`hollmann-2025`](../../literature.md#evaluation-and-failure-modes), Nature
   637:319-326). The PyPI package `tabpfn==10.3.0` (Apache-2.0) runs the v3.5 checkpoint
@@ -194,7 +194,8 @@ as a classifier** for the run families `bko.evaluate.panel.EXTRA` names, and **n
    on E6's Diabetes 130 frame alone. A draw for `b4-cuts-empty`'s removed cell, which the fit saw
    no row of, may run its rejection sampler past the draw timeout; no pilot measured one. Under
    `attempts=1` such a draw stops the run with a tool error, its fit's line in the run's
-   `fits.jsonl` holding the error, and the results unit records it.
+   `fits.jsonl` holding the error, and the results unit records it. A draw that spends its trials
+   inside the timeout returns what it accepted (Decision 4).
 3. **CuTS's program is K.** `bko.baselines.cuts_constraints.constraints` writes, into the spec's
    parameters, one row constraint per field a mapping row names, holding it to its codebook or
    plausible range, and one implication per `is_a` pair of mapped concepts in the pinned releases,
@@ -209,7 +210,9 @@ as a classifier** for the run families `bko.evaluate.panel.EXTRA` names, and **n
 4. **Conditioning.** CuTS is asked for each stratum through its rejection sampler, under the
    stratum's conditions as row constraints beside K's. The sampler stops at 1000 trials, so a draw
    may hold fewer rows than asked, or none; `fit.py` returns what it accepted, and the runner asks
-   again for the rest (`bko.baselines.bench_given.fill_given`). TabSyn has no conditional sampler and
+   again for the rest until the rows asked reach the spec's `limit`, when the fill is a shortfall
+   (`bko.baselines.bench_given.fill_given`). No time bounds a fill; a WARNING names a stratum
+   whose asks keep nothing. TabSyn has no conditional sampler and
    draws unconditionally. Every returned row is keyed in the lock and kept only if it is in the
    stratum.
 5. **TabPFN** as `tabpfn==10.3.0` with `bko.baselines.bench_weights.TABPFN_3_5`, fetched from the

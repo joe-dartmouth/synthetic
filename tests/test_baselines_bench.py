@@ -355,6 +355,22 @@ def test_a_conditional_arm_asks_each_stratum_and_keeps_only_its_rows(tmp_path):
     assert asked == expected
 
 
+def test_a_conditional_arm_that_never_draws_a_row_warns_and_is_a_shortfall(tmp_path, caplog):
+    tool = FakeTool(lambda train, _, __: train.head(0))
+    with (
+        caplog.at_level(logging.WARNING, logger="bko.baselines.bench_given"),
+        pytest.raises(ShortfallError) as raised,
+    ):
+        runner(tmp_path, tool, CONDITIONAL)(TRAIN, REQUEST)
+    asks = [command["draw"] for command in tool.commands]
+    assert sum(asks) == CONDITIONAL.limit
+    assert raised.value.added.empty
+    stratum, need = next(iter(REQUEST.quota.items()))
+    idle = [message for message in caplog.messages if message.startswith("idle asks ")]
+    assert len(idle) == len(asks) // 10
+    assert f"stratum={'/'.join(map(str, stratum))} asks=10 lacks={need} " in idle[0]
+
+
 def test_a_conditional_draw_of_no_row_is_asked_again(tmp_path):
     asks: list[int] = []
 

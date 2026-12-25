@@ -176,7 +176,8 @@ def _drawn(synthesizer: Any, rows: int, program: str, out: Path, schema: Mapping
     At least two rows are sampled, as the denoiser's batch normalization needs, and the first
     `rows` kept; rejection sampling may return fewer, once its trials are spent, which a stderr
     line notes. When it returns none, `out` holds the header alone, since upstream's decoder raises
-    on a batch of no row, and `bko.baselines.bench_given.fill_given` asks again for what is missing.
+    on a batch of no row, and `bko.baselines.bench_given.fill_given` asks again for what is missing,
+    up to the spec's `limit`.
     """
     pd = importlib.import_module("pandas")
     columns = [column["name"] for column in schema["columns"]]

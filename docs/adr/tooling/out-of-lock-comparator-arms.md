@@ -196,7 +196,8 @@ it.
 - Pinned by: `tests/test_baselines_bench.py` (no credential in the child's environment, the fit
   timeout, no retry of a `ToolError`, the shortfall with partial rows, the output contract, a row
   past the split's range rejected, equal draw commands for one request, a drawn file's sha256,
-  the CUDA probe, a weights file's sha256, the conditional arm's stratum check and `given_of`,
+  the CUDA probe, a weights file's sha256, the conditional arm's stratum check, its asking again after an empty draw,
+  its warning on idle asks and `given_of`,
   and the `given` fields in `schema.json`), `tests/test_baselines_bench_given.py`
   (each band's edges, a fractional field's included, the draw limit and `given_fields`),
   `tests/test_baselines_bench_files.py` (the provenance, drawn-file, event and environment

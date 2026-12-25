@@ -25,6 +25,9 @@ from bko.datasets.frames import FrameSpec
 
 logger = logging.getLogger(__name__)
 
+IDLE_ASKS = 10
+"""A WARNING follows each multiple of this many asks in a row that keep none of a stratum's rows."""
+
 type Given = Mapping[str, Mapping[str, Sequence[float]]]
 """A stratum as conditions on record fields: `{"in": [codes]}` or `{"range": [low, high]}`."""
 
@@ -91,7 +94,8 @@ def fill_given(
     """Ask for each stratum's rows in quota order with its `given`, keeping only its own rows.
 
     Each ask is for the rows the stratum still needs; a returned row is kept only if its own
-    values key it to the stratum. Asking stops at `limit` rows over the whole fill.
+    values key it to the stratum. Asking stops at `limit` rows over the whole fill. No time bounds
+    the fill, so every `IDLE_ASKS` asks in a row that keep nothing log a WARNING naming the stratum.
 
     Raises:
         BaselineError: If the request exceeds `limit`.
@@ -106,6 +110,7 @@ def fill_given(
     asked = 0
     for stratum in request.quota:
         given = given_of(stratum, request)
+        idle = 0
         while needed[stratum]:
             if asked >= limit:
                 short = {"/".join(map(str, s)): n for s, n in needed.items() if n}
@@ -119,6 +124,14 @@ def fill_given(
             hits = rows.loc[[key == stratum for key in keys]].head(needed[stratum])
             kept[stratum].append(hits)
             needed[stratum] -= len(hits)
+            idle = 0 if len(hits) else idle + 1
+            if idle and idle % IDLE_ASKS == 0:
+                logger.warning(
+                    "idle asks holdout=%d fill=%s method=%s stratum=%s asks=%d lacks=%d asked=%d "
+                    "limit=%d",
+                    *(*fill_names(), method, "/".join(map(str, stratum)), idle),
+                    *(needed[stratum], asked, limit),
+                )
     logger.info(
         "filled holdout=%d fill=%s method=%s drawn=%d added=%d",
         *fill_names(),
