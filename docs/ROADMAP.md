@@ -51,8 +51,8 @@ within it.
 ## Direct-method research
 
 This milestone is the team's own; the 2-pager does not schedule it. It follows the Final Report
-and its proposed work windows are the board's
-[paper-readiness windows](../tasks/direct-index.md#paper-readiness). Its units are in
+and its target venue and readiness notes are the board's
+[Paper readiness](../tasks/direct-index.md#paper-readiness) section. Its units are in
 [tasks/direct-index.md](../tasks/direct-index.md).
 
 ## Workload

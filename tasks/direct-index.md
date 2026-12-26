@@ -53,15 +53,31 @@ Landing-order constraints that are not dependencies:
 
 ### Paper readiness
 
-Proposed ICML 2027 work windows: matched controls by Dec 4, broader comparisons Dec 5-18,
-robustness and theory Dec 19-Jan 3, writing, novelty and coauthor review Jan 4-13, and final
-checks Jan 14-22. Submission opens Jan 8, abstract due Jan 14, paper due Jan 22.
-First-stage decisions are due Feb 23 and final decisions May 3. Conference July 31-Aug 6.
-Check the [official call](https://icml.cc/Conferences/2027/CallForPapers) before submission. As
-read on 2026-11-26, the call lists contribution types, not tracks, "Datasets, Evaluations and
-Benchmarks" among them; limits the main paper to 8 pages; gives a "Suggested OpenReview account
-creation deadline: December 31, 2026 AOE"; states "All submissions must include an AI Disclosure
-Statement."; and has each submission designate one author as a reciprocal reviewer.
+The paper is an evaluation study of the direct arms against matched controls. Its target is
+Transactions on Machine Learning Research (TMLR), which takes submissions at any time, so the chain
+below sets the date. The paper's name for the method is chosen when the manuscript is written.
+
+As read on 2026-12-26, TMLR's [author guide](https://jmlr.org/tmlr/author-guide.html),
+[acceptance criteria](https://jmlr.org/tmlr/acceptance-criteria.html) and
+[editorial policies](https://jmlr.org/tmlr/editorial-policies.html):
+
+- review double blind, so the submission and its supplement are anonymized;
+- ask every author for a complete, active OpenReview profile;
+- set no page limit, but the content must justify the length, and an unusually long paper is likely
+  to be reviewed late; an appendix follows the references, read at the reviewers' discretion;
+- need a broader impact statement only where the work carries a significant risk of harm;
+- accept on two questions: whether accurate, convincing evidence supports the claims, and whether
+  some of TMLR's audience would be interested in findings the paper communicates clearly. Novelty
+  of the method is not required;
+- hold the authors responsible for all content, a language model's included, and admit no language
+  model as an author;
+- refuse an expanded version of a conference paper, and any text, figure or result shared with a
+  paper published, accepted or under review at another archival venue.
+
+**Retarget rule.** The authors reconsider the main track of NeurIPS 2027 if
+`concept-confirmatory-results` reads its registered primary contrast `above`. TMLR's last point
+means one paper goes to one of the two venues, so the choice comes before the submission. NeurIPS
+2027's call is unpublished as read on 2026-12-26, so no date is given.
 
 The graph below holds the chain to `paper-manuscript`, from the candidate's arm unit and from the
 comparators' results unit.
