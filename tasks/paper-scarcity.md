@@ -22,37 +22,54 @@ needs performance indexed by surviving target-cell observations.
 ## Scope
 
 Reuse matching P3 masks and existing splits. Nest removals within several prespecified cells per
-dataset from full support through zero. Keep the test split fixed and train every method only on
-retained rows. For `bko-draw` and each core ablation that reads it, perturb the field-to-concept
-mapping used to select donors. At each severity, use the same seeded subset of mappings for
-plausible incorrect assignments and for deletion. Require a fixture where the perturbation changes
-the eligible donor pool and the generated records with the seed fixed. Treat a closure-only edge
-deletion as a trace control. Test probability or relation corruption only on a named variant whose
+dataset from full support through zero, every level at the same holdout seeds. Keep the test split
+fixed, and train every method only on retained rows.
+
+**The arms, by the removal levels they run at.**
+
+- Every level: `bko-draw`, the matched controls (the four the confirmatory registration holds, with
+  `bko-pool-random` and the permuted mapping on development frames alone), oversampling, no
+  augmentation, the full-data reference, `arf` and the classifier `tabpfn`.
+- Every level, in runs of their own beside `none`, `real` and `bko-draw`: the six core ablations of
+  [`draw-ablations`](draw-ablations.md), so an ablation's refusal cannot stop `bko-draw`.
+- Every level, in further runs, descriptive: the appendix variants `draw-ablations` lists. A refusal
+  ends that run alone.
+- Two levels alone, zero support and one scarce level, on one cell per dataset: the slow generators
+  `forest-diffusion`, `tabsyn`, `cuts`, `great` and `realtabformer`. The cell and the scarce level
+  are those of the confirmatory registration, its thin fraction, or on a development frame those of
+  the comparators' runs.
+
+An arm that cannot run on a frame, such as those
+[`confirmatory-arm-limits`](confirmatory-arm-limits.md) names, is left out there with its reason. An
+arm that refuses a level is recorded as refused at it. The paid `bko` is not on the sweep.
+
+**Reuse.** A slow generator is not fitted again where a recorded run holds its fits at an equal
+experiment: full removal on the registered cells, and both levels on the development frames. The
+unit registers, per slow generator, dataset and level, either a new fit or the source run with its
+commit and the sha256 of its scores. Reuse needs an equal experiment outside the arms, frame digest,
+split and settings, and the reused scores join through `paired --against-run`.
+
+**The mapping perturbation.** For `bko-draw` and each core ablation that reads it, perturb the
+field-to-concept mapping, for its donors and its `is_a` pairs alike. At each severity, use the same
+seeded subset of mappings for plausible incorrect assignments and for deletion. Require a fixture
+per arm where the perturbation changes the generated records with the seed fixed. Treat the deletion
+of an edge that joins no drawn pair as a trace control: `bko-draw` draws from its `is_a` pairs, so
+any other deletion changes its records. Test probability corruption only on a named variant whose
 draw consumes that input. Include zero external information and measure the amount retained.
-
-The arms, by the removal levels they run at:
-
-- every level: `bko-draw`, the six core ablations of [`draw-ablations`](draw-ablations.md), the
-  matched controls, oversampling, no augmentation, the full-data reference, `arf` and the
-  classifier `tabpfn`. An ablation that cannot plan on a frame is left out there, with its reason;
-- every level, in runs of their own: the appendix variants `draw-ablations` lists, descriptive. One
-  that refuses at a level is recorded so, and stops no other arm;
-- two levels alone, zero support and one scarce level: the slow generators `forest-diffusion`,
-  `tabsyn`, `cuts`, `great` and `realtabformer`. The scarce level is the thin fraction the
-  confirmatory registration fixes for the cell, or a development run's own.
-
-A generator is not fitted again where a recorded run has an equal experiment: full removal on the
-registered cells, and the levels the comparators' development runs hold.
 
 **Findings from planning.**
 
-- Decided by the user: `bko-draw` and all the ablations run on the sweep, and the slow generators at
-  two levels, since each level needs new fits of each.
+- Decided by the user: `bko-draw` and all the ablations run on the sweep, and the slow generators
+  run at two levels.
+- Each level needs new fits of each generator, which is what makes the slow ones costly here. `arf`
+  and `tabpfn` fit quickly, so they run at every level.
 - `bko-capped` refused a thinned cell in
-  [E14](../docs/EVIDENCE.md#e14-donor-floor-and-reuse-cap-on-the-diabetes-130-removal) and E20,
-  which is why the appendix variants run apart.
-- An ablation reads what its part of the method adds at each level of support, so the figure can
-  say where the hierarchy, the mapping, the data prior and the donors each help.
+  [E14](../docs/EVIDENCE.md#e14-donor-floor-and-reuse-cap-on-the-diabetes-130-removal) and
+  [E20](../docs/EVIDENCE.md#e20-microaggregated-count-fields-on-the-diabetes-130-removal), which is
+  why the ablations run apart.
+- `bko-draw-nohier` and `bko-draw-nocoherent` each read one part of the method at each level of
+  support. `bko-draw-nomap`, `bko-draw-logic` and `bko-draw-kb` lose the `is_a` draw with their own
+  part (`draw-ablations`, Findings from planning), so their contrasts mix the two.
 - The mapping perturbation reuses the hand rows' permutation
   `bko.ontology.automatic.permuted` (ADR `research/automatic-mapping`, Decision 8).
 - "P3 masks" means P3's registered removals (`bko.evaluate.runs_published.P3`), not its results.
@@ -72,8 +89,12 @@ arms `tabsyn` and `cuts` and the classifier `tabpfn` (ADR
 [`research/modern-comparators`](../docs/adr/research/modern-comparators.md)), the tree-ensemble arms
 `arf` and `forest-diffusion` (ADR
 [`research/tree-ensemble-comparators`](../docs/adr/research/tree-ensemble-comparators.md)). A test
-holds each entry's arms and removal level to literals. Fix subgroup and overall recall, AUC-PR,
-false-positive rate at a training-selected cutoff, calibration metric, denominators and paired
-intervals. Set undefined metric and multiplicity rules. Target four to six real datasets including
-nonmedical ACS. Register distinct sweep entries after the confirmatory registration releases the
-protected frames. Keep ACS exploratory.
+holds the full list of entries by name, and each one's dataset, cell, removal level, arms, holdout
+seeds, quota rule, cutoff and `decontaminate=False` to literals. A test holds each reused run's
+experiment equal to its level's outside the arms. Per arm that reads the mapping, a fixture shows
+its records change under the perturbation, and `bko-draw-nomap`'s stay byte-equal. The
+`docs/EVIDENCE.md` Configurations are written at `not yet run`, and `make check` passes. Fix
+subgroup and overall recall, AUC-PR, false-positive rate at a training-selected cutoff, calibration
+metric, denominators and paired intervals. Set undefined metric and multiplicity rules. Target four
+to six real datasets including nonmedical ACS. Register distinct sweep entries after the
+confirmatory registration releases the protected frames. Keep ACS exploratory.

@@ -54,20 +54,23 @@ readings are fixed before any score exists on the new datasets.
     ([`confirmatory-arm-limits`](confirmatory-arm-limits.md)). The reason `bko-logic` has on ACS
     holds for every arm that draws presence from logic, `bko-draw-logic` and `bko-draw-kb` too;
   - ablations the six core arms of [`draw-ablations`](draw-ablations.md), and the paid `bko` on
-    SUPPORT2 and PhysioNet 2012 alone, at both fractions. The core arms run in a family of their own
-    per dataset, with `none`, `real` and `bko-draw`, so an ablation's refusal cannot stop the
+    SUPPORT2 and PhysioNet 2012 alone, at both fractions, in a run of its own per dataset and
+    fraction, since the queue refuses a run with a paid arm. The core arms run in a family of their
+    own per dataset, with `none`, `real` and `bko-draw`, so an ablation's refusal cannot stop the
     candidate's run. One that cannot plan on a frame, as `bko-draw-kb` on a frame with a free field,
     is recorded not runnable there;
   - the quota rule, named in each Configuration. `draw-arm`'s runs draw at `expected-size`, E12's
     and E13's at `fill-to`;
   - what a refusal or a fit that does not finish after the tag means: the run is recorded as it
-    ended, and nothing registered changes;
+    ended, and nothing registered changes. Each paid run's estimate and ceiling are registered, and
+    a run its ceiling stops is resumed at a higher one only on the user's word, given before its
+    scores are read;
   - two fractions per cell: 1.0, and the thin fraction the count filter gives, as E6 has `empty`
     and `thin`. 1.0 runs first and is read first. At 1.0 the cell is missing, a question of
     identification; at the thin fraction it is scarce, a question of estimation;
   - the comparators outside the lock (ARF, ForestDiffusion, TabSyn, CuTS, GReaT, REaLTabFormer and
-    TabPFN) at 1.0 alone. The thin run holds the BKO arms, the matched controls and the baselines
-    in the lock, so each tool still fits once per holdout and dataset;
+    TabPFN) at 1.0 alone. The thin run holds the free BKO arms, the matched controls and the
+    baselines in the lock, so each tool still fits once per holdout and dataset;
   - the appendix variants `draw-ablations` lists, in a run family of their own per dataset, on the
     same holdouts, outside the Holm family, descriptive, each read against `bko-draw-base`. A
     refusal then ends that family alone. A variant that cannot draw on a frame is recorded not
@@ -129,11 +132,15 @@ readings are fixed before any score exists on the new datasets.
     patients' values, with quartiles, counts and concept shares. NHAMCS and ACS are left out for
     cost and for the size of the code lists their reply schema would hold, which is untested. Each
     launch waits for the user's word.
-- Decided by the user: the paid `bko` runs at both fractions, on the cheapest generator or a
-  self-hosted one. It keeps `bko.generate.messages.SETTINGS`' model, `claude-haiku-5-5`, the
-  cheapest API model of `bko.generate.spend.PRICES`. Beside it on UCI Heart Disease the local Gemma
-  reads lower replica fidelity and no clear difference in prediction
+- Decided by the user: the paid `bko` runs at both fractions, on the cheapest and weakest generator,
+  such as Haiku, or on a self-hosted model on one of the Linux machines.
+- Of those two, the unit registers `claude-haiku-5-5`, `bko.generate.messages.SETTINGS`' model and
+  the cheapest API model of `bko.generate.spend.PRICES`. On UCI Heart Disease the local Gemma with
+  thinking off reads lower replica fidelity than it and no clear difference in prediction
   ([G6](../docs/EVIDENCE.md#g6-generator-model)).
+- At the thin fraction the paid `bko` also sends findings read from the removed cell's own kept
+  records, 5 to 19 patients: which mapped concepts they show or lack (`bko.generate.guidance`). At
+  1.0 the cell holds no record. Each launch request says so.
 - Full removal alone cannot show an ontology gain here. Every removed cell is an age band, a sex and
   a label (`Removal.cell`, a `Stratum`, `src/bko/evaluate/experiment.py`), and the ontology says
   nothing about age or sex. At 1.0 `bko-direct` takes every concept share from the label group, and
@@ -171,8 +178,9 @@ readings are fixed before any score exists on the new datasets.
 - The registered comparators at 1.0 include every arm the three comparator units build, but for an
   arm recorded not runnable on that dataset.
 - A test constructs every confirmatory `NamedRun` (`bko.evaluate.named_run`) in
-  `bko.evaluate.named_runs.RUNS`, and holds its candidate, arms, holdout seeds, quota rule, cell,
-  removal fraction and cutoff equal to literal values.
+  `bko.evaluate.named_runs.RUNS`, and holds the full list of their names, and each one's dataset,
+  candidate, arms, holdout seeds, quota rule, cell, removal fraction and cutoff, equal to literal
+  values, with the model and spend ceiling of each paid one.
 - `git ls-remote origin 'refs/tags/<tag>' 'refs/tags/<tag>^{}'` prints two lines, which an annotated
   tag alone does, and the `^{}` sha is the commit each Configuration names.
 - `make check` passes.

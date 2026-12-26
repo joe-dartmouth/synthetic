@@ -2,12 +2,12 @@
 id: paper-scarcity-results
 title: Measure scarcity curves and knowledge failure regimes
 status: blocked
-depends_on: paper-scarcity, evaluate-confirmatory-results, paper-baselines-results
+depends_on: paper-scarcity, evaluate-confirmatory-results, paper-baselines-results, paper-baselines-llm-rest
 blocks: paper-manuscript, paper-freeze-rerun
 parallel_safe: false
 milestone: direct-method-research
 paid: false
-adrs: --
+adrs: research/removed-truth-reading
 ---
 
 # Measure scarcity curves and knowledge failure regimes
@@ -34,8 +34,10 @@ variation across splits.
 
 ## Acceptance
 
-Produce a reproducible figure of performance versus remaining cell count with paired intervals and
-a full-data reference, `bko-draw` beside its core ablations, and the slow generators as points at
-their two levels. Show dataset and subgroup variation, calibration and false-positive costs.
+Produce a reproducible figure of performance versus remaining cell count with paired intervals and a
+full-data reference, `bko-draw` beside its core ablations, and the slow generators as points at
+their two levels. Name each arm and level left out or refused, with its reason. A reading against a
+reused run whose `excluded` is not 0 is recorded as failed. Cite the command that draws the figure
+from the run folders. Show dataset and subgroup variation, calibration and false-positive costs.
 Report crossover regions or the absence of one and compare corruption and deletion at matched
 severity.

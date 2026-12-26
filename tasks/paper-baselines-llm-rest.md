@@ -3,7 +3,7 @@ id: paper-baselines-llm-rest
 title: Run B5's remaining slices and frame and complete B5
 status: blocked
 depends_on: paper-baselines-results
-blocks: --
+blocks: paper-scarcity-results
 parallel_safe: true
 milestone: direct-method-research
 paid: false
@@ -20,7 +20,8 @@ B5's thirty fits a tool outlast the comparators' first reading, by ADR
 [`research/language-model-comparators`](../docs/adr/research/language-model-comparators.md)'s
 Idle-GPU measurements and Pilot measurements. Its Decision 6 cuts each B5 run into two slices of five holdouts and reads slice `a` of `empty` and
 `synthea` first, in [`paper-baselines-results`](paper-baselines-results.md). This unit runs the
-rest into the same registered runs. It blocks no unit.
+rest into the same registered runs. [`paper-scarcity-results`](paper-scarcity-results.md) reuses
+their fits.
 
 ## Scope
 

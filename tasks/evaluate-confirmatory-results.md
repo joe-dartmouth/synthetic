@@ -7,7 +7,7 @@ blocks: evaluate-crc-acs-results, paper-scarcity-results
 parallel_safe: true
 milestone: direct-method-research
 paid: true
-adrs: --
+adrs: research/data-contradiction-handling, research/record-explainability, research/membership-inference-reading
 ---
 
 # Run every confirmatory run at the tag and report every registered contrast
@@ -25,8 +25,8 @@ The study's claim rests on these runs.
 - Every confirmatory run unit
   [`evaluate-confirmatory-registration`](evaluate-confirmatory-registration.md) registers, at its
   tag.
-- The `bko` ablation at both fractions through `launch`, each run under its own ceiling, with the
-  estimate in its Runs row first. These are the only paid calls, and each launch waits for the
+- The `bko` ablation at both fractions through `launch`, each run under its registered ceiling, with
+  the estimate in its Runs row first. These are the only paid calls, and each launch waits for the
   user's word.
 - `rows`, `panel`, `privacy` and `contradictions --rows` (ADR
   [`research/data-contradiction-handling`](../docs/adr/research/data-contradiction-handling.md),
