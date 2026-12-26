@@ -54,10 +54,10 @@ readings are fixed before any score exists on the new datasets.
     ([`confirmatory-arm-limits`](confirmatory-arm-limits.md)). The reason `bko-logic` has on ACS
     holds for every arm that draws presence from logic, `bko-draw-logic` and `bko-draw-kb` too;
   - ablations the six core arms of [`draw-ablations`](draw-ablations.md), and the paid `bko` on
-    SUPPORT2 and PhysioNet 2012 alone. The core arms run in a family of their own per dataset, with
-    `none`, `real` and `bko-draw`, so an ablation's refusal cannot stop the candidate's run. One
-    that cannot plan on a frame, as `bko-draw-kb` on a frame with a free field, is recorded not
-    runnable there;
+    SUPPORT2 and PhysioNet 2012 alone, at both fractions. The core arms run in a family of their own
+    per dataset, with `none`, `real` and `bko-draw`, so an ablation's refusal cannot stop the
+    candidate's run. One that cannot plan on a frame, as `bko-draw-kb` on a frame with a free field,
+    is recorded not runnable there;
   - the quota rule, named in each Configuration. `draw-arm`'s runs draw at `expected-size`, E12's
     and E13's at `fill-to`;
   - what a refusal or a fit that does not finish after the tag means: the run is recorded as it
@@ -129,8 +129,11 @@ readings are fixed before any score exists on the new datasets.
     patients' values, with quartiles, counts and concept shares. NHAMCS and ACS are left out for
     cost and for the size of the code lists their reply schema would hold, which is untested. Each
     launch waits for the user's word.
-- Not decided: whether the paid `bko` runs at both fractions, which doubles its calls, or at 1.0
-  alone. The user says before the tag.
+- Decided by the user: the paid `bko` runs at both fractions, on the cheapest generator or a
+  self-hosted one. It keeps `bko.generate.messages.SETTINGS`' model, `claude-haiku-5-5`, the
+  cheapest API model of `bko.generate.spend.PRICES`. Beside it on UCI Heart Disease the local Gemma
+  reads lower replica fidelity and no clear difference in prediction
+  ([G6](../docs/EVIDENCE.md#g6-generator-model)).
 - Full removal alone cannot show an ontology gain here. Every removed cell is an age band, a sex and
   a label (`Removal.cell`, a `Stratum`, `src/bko/evaluate/experiment.py`), and the ontology says
   nothing about age or sex. At 1.0 `bko-direct` takes every concept share from the label group, and

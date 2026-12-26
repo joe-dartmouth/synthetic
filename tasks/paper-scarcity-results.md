@@ -35,6 +35,7 @@ variation across splits.
 ## Acceptance
 
 Produce a reproducible figure of performance versus remaining cell count with paired intervals and
-a full-data reference. Show dataset and subgroup variation, calibration and false-positive costs.
+a full-data reference, `bko-draw` beside its core ablations, and the slow generators as points at
+their two levels. Show dataset and subgroup variation, calibration and false-positive costs.
 Report crossover regions or the absence of one and compare corruption and deletion at matched
 severity.

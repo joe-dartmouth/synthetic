@@ -25,8 +25,9 @@ The study's claim rests on these runs.
 - Every confirmatory run unit
   [`evaluate-confirmatory-registration`](evaluate-confirmatory-registration.md) registers, at its
   tag.
-- The `bko` ablation through `launch`, under its own ceiling, with the estimate in its Runs row
-  first. These are the only paid calls.
+- The `bko` ablation at both fractions through `launch`, each run under its own ceiling, with the
+  estimate in its Runs row first. These are the only paid calls, and each launch waits for the
+  user's word.
 - `rows`, `panel`, `privacy` and `contradictions --rows` (ADR
   [`research/data-contradiction-handling`](../docs/adr/research/data-contradiction-handling.md),
   Decision 2), `attribution` (ADR
