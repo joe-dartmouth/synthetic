@@ -2,7 +2,7 @@
 id: evaluate-confirmatory-registration
 title: Register the confirmatory runs, endpoint and contrasts on the new datasets and tag the commit
 status: blocked
-depends_on: direct-three-results
+depends_on: draw-results
 blocks: evaluate-confirmatory-results, paper-scarcity
 parallel_safe: false
 milestone: direct-method-research
@@ -29,9 +29,8 @@ readings are fixed before any score exists on the new datasets.
   [`research/physionet2012-frame`](../docs/adr/research/physionet2012-frame.md) and
   [`research/nhamcs-frame`](../docs/adr/research/nhamcs-frame.md), and ACS PUMS, framed by ADR
   [`research/acs-frame`](../docs/adr/research/acs-frame.md), a separate exploratory family:
-  - candidate the arm [`direct-three-results`](direct-three-results.md) names. `bko-direct-2`
-    refuses every confirmatory frame ([`direct-three-arm`](direct-three-arm.md)). `bko-direct` is an
-    ablation arm. ADR
+  - candidate `bko-draw`, once [`draw-results`](draw-results.md)'s candidate rule picks it.
+    `bko-direct-2` refuses every confirmatory frame ([`draw-arm`](draw-arm.md)). ADR
     [`research/bko-direct-candidate`](../docs/adr/research/bko-direct-candidate.md)'s reversal
     condition, a named comparator `below` on the confirmatory primary measure, cannot be read
     while E12's endpoint is none;
@@ -43,7 +42,7 @@ readings are fixed before any score exists on the new datasets.
     [E19](../docs/EVIDENCE.md#e19-matched-knowledge-controls-on-the-diabetes-130-removal)'s decision
     carries forward, chosen after its data were read.
     This is how the control reading rule's `below` branch is applied: `bko-nomap` reads
-    `equivalent` or `inconclusive` in E12 and E13, never `below`, so it stays an ablation. The
+    `equivalent` or `inconclusive` in E12 and E13, never `below`, so it is no comparator. The
     comparators also hold the tree-ensemble arms `arf` and `forest-diffusion` (ADR
     [`research/tree-ensemble-comparators`](../docs/adr/research/tree-ensemble-comparators.md)),
     the arms `tabsyn` and `cuts` and the classifier `tabpfn` (ADR
@@ -52,9 +51,20 @@ readings are fixed before any score exists on the new datasets.
     [`research/language-model-comparators`](../docs/adr/research/language-model-comparators.md)),
     whatever their development runs score. `bko-logic`, `hb-marginals` and `cuts` on ACS and
     `tabsyn` on NHAMCS are recorded not runnable, each with its reason
-    ([`confirmatory-arm-limits`](confirmatory-arm-limits.md));
-  - ablations `bko-nomap` and `bko-logic`, whose draw widens as `bko-direct`'s does (ADR
-    `research/logic-only-ablation`), and the paid `bko` on SUPPORT2 and PhysioNet 2012 alone.
+    ([`confirmatory-arm-limits`](confirmatory-arm-limits.md)). The reason `bko-logic` has on ACS
+    holds for every arm that draws presence from logic, `bko-draw-logic` and `bko-draw-kb` too;
+  - ablations the six core arms of [`draw-ablations`](draw-ablations.md), and the paid `bko` on
+    SUPPORT2 and PhysioNet 2012 alone;
+  - two fractions per cell: 1.0, and the thin fraction the count filter gives, as E6 has `empty`
+    and `thin`. 1.0 runs first and is read first. At 1.0 the cell is missing, a question of
+    identification; at the thin fraction it is scarce, a question of estimation;
+  - the comparators outside the lock (ARF, ForestDiffusion, TabSyn, CuTS, GReaT, REaLTabFormer and
+    TabPFN) at 1.0 alone. The thin run holds the BKO arms, the matched controls and the baselines
+    in the lock, so each tool still fits once per holdout and dataset;
+  - the appendix variants `draw-ablations` lists, in a run family of their own per dataset, on the
+    same holdouts, outside the Holm family, descriptive, each read against `bko-draw-base`. A
+    refusal then ends that family alone. A variant that cannot draw on a frame is recorded not
+    runnable.
 - The removed cells, each the label-1 cell with the most training records among those that pass the
   count filter of ADR `research/confirmatory-dataset-selection`, ties in grid order, with the
   registered cutoff at the training split's prevalence, and recorded with that split's sha256 and
@@ -65,7 +75,8 @@ readings are fixed before any score exists on the new datasets.
     [E12](../docs/EVIDENCE.md#e12-control-arms-on-the-diabetes-130-removal) records, so the
     control reading rule registers no superiority hypothesis and no primary contrast, and the run
     reports equivalence, privacy and attribution readings, as the rule says;
-  - Holm's correction across the comparators and the three health datasets, with its registry
+  - Holm's correction across the comparators and the three health datasets, saying whether each
+    fraction is a family of its own, as E19's are, with its registry
     entry in [`docs/literature.md`](../docs/literature.md); ACS PUMS is a separate exploratory
     family outside it;
   - the equivalence margin;
@@ -111,7 +122,23 @@ readings are fixed before any score exists on the new datasets.
     patients' values, with quartiles, counts and concept shares. NHAMCS and ACS are left out for
     cost and for the size of the code lists their reply schema would hold, which is untested. Each
     launch waits for the user's word.
-- The cells that rule picks, with the removal fraction and cutoff the count filter gives:
+- Not decided: whether the paid `bko` runs at both fractions, which doubles its calls, or at 1.0
+  alone. The user says before the tag.
+- Full removal alone cannot show an ontology gain here. Every removed cell is an age band, a sex and
+  a label (`Removal.cell`, a `Stratum`, `src/bko/evaluate/experiment.py`), and the ontology says
+  nothing about age or sex. At 1.0 `bko-direct` takes every concept share from the label group, and
+  on E6's frame it draws `bko-nomap`'s distribution (ADR
+  [`research/no-mapping-ablation`](../docs/adr/research/no-mapping-ablation.md), Consequences). At
+  1.0 [E12](../docs/EVIDENCE.md#e12-control-arms-on-the-diabetes-130-removal) and
+  [E19](../docs/EVIDENCE.md#e19-matched-knowledge-controls-on-the-diabetes-130-removal) read
+  `bko-direct` `above` no control that reads the training data.
+- The thin run is where E12's control finding can replicate in full: at 0.985 `label-bootstrap` and
+  `prior-shift` lead on every measure under both models, at 1.0 on some, and E19's primary contrast
+  was read at 0.985.
+- `e20-thin` stopped on `bko-capped`'s refusal at holdout 49
+  ([E20](../docs/EVIDENCE.md#e20-microaggregated-count-fields-on-the-diabetes-130-removal)), which
+  is why the appendix variants run apart.
+- The cells that rule picks, with the thin fraction and the cutoff the count filter gives:
   - SUPPORT2 `(65-79, male, 1)`, 420 training records, 0.953, 0.2591;
   - PhysioNet 2012 `(65-79, male, 1)`, 256, 0.922, 0.1422;
   - NHAMCS `(>=65, female, 1)`, 408, 0.951, 0.1324;
@@ -131,8 +158,8 @@ readings are fixed before any score exists on the new datasets.
 
 ## Acceptance
 
-- The registered comparators include every arm the three comparator units build, but for an arm
-  recorded not runnable on that dataset.
+- The registered comparators at 1.0 include every arm the three comparator units build, but for an
+  arm recorded not runnable on that dataset.
 - A test constructs every confirmatory `NamedRun` (`bko.evaluate.named_run`) in
   `bko.evaluate.named_runs.RUNS`, and holds its candidate, cell, removal fraction and cutoff equal
   to literal values.

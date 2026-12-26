@@ -14,9 +14,10 @@ unit's `milestone` is `direct-method-research`, the
    `synthea` alone.
    [`paper-baselines-llm-rest`](paper-baselines-llm-rest.md) runs the rest of B5 after it and
    blocks no unit.
-2. The confirmatory candidate: [`direct-three-arm`](direct-three-arm.md) builds `bko-direct-3` and
-   [`direct-three-results`](direct-three-results.md) runs it, since `bko-direct-2` refuses every
-   confirmatory frame; `evaluate-confirmatory-registration` waits for them.
+2. The confirmatory candidate: [`draw-arm`](draw-arm.md) builds `bko-draw`, since `bko-direct-2`
+   refuses every confirmatory frame, [`draw-ablations`](draw-ablations.md) registers its core
+   ablations, and [`draw-results`](draw-results.md) runs both;
+   `evaluate-confirmatory-registration` waits for them.
    [`confirmatory-arm-limits`](confirmatory-arm-limits.md) blocks no unit.
 3. The LoRA comparison: [`slm-lora-results`](slm-lora-results.md) is ready, and its run waits on
    the user's decision recorded in ADR
@@ -38,9 +39,10 @@ Landing-order constraints that are not dependencies:
 
 | Unit | Status | Depends on | Milestone |
 |---|---|---|---|
-| [`direct-three-arm`](direct-three-arm.md) | ready | -- | direct-method-research |
-| [`direct-three-results`](direct-three-results.md) | blocked | direct-three-arm | direct-method-research |
-| [`evaluate-confirmatory-registration`](evaluate-confirmatory-registration.md) | blocked | direct-three-results | direct-method-research |
+| [`draw-arm`](draw-arm.md) | ready | -- | direct-method-research |
+| [`draw-ablations`](draw-ablations.md) | blocked | draw-arm | direct-method-research |
+| [`draw-results`](draw-results.md) | blocked | draw-arm, draw-ablations | direct-method-research |
+| [`evaluate-confirmatory-registration`](evaluate-confirmatory-registration.md) | blocked | draw-results | direct-method-research |
 | [`evaluate-confirmatory-results`](evaluate-confirmatory-results.md) | blocked | evaluate-confirmatory-registration | direct-method-research |
 
 ### Follow-ups
@@ -88,17 +90,21 @@ comparators' results unit.
 | [`paper-scarcity`](paper-scarcity.md) | blocked | evaluate-confirmatory-registration | direct-method-research |
 | [`paper-scarcity-results`](paper-scarcity-results.md) | blocked | paper-scarcity, evaluate-confirmatory-results, paper-baselines-results | direct-method-research |
 | [`paper-manuscript`](paper-manuscript.md) | blocked | paper-scarcity-results | direct-method-research |
+| [`paper-freeze-rerun`](paper-freeze-rerun.md) | blocked | paper-scarcity-results | direct-method-research |
 
 ```mermaid
 flowchart LR
     u30[evaluate-confirmatory-registration] --> p4[paper-scarcity]
     u31[evaluate-confirmatory-results] --> p5[paper-scarcity-results]
-    d3a[direct-three-arm] --> d3r[direct-three-results]
+    d3a[draw-arm] --> d3b[draw-ablations]
+    d3a --> d3r[draw-results]
+    d3b --> d3r
     d3r --> u30
     p3x[paper-baselines-results] --> p3y[paper-baselines-llm-rest]
     p3x --> p5[paper-scarcity-results]
     p4[paper-scarcity] --> p5[paper-scarcity-results]
     p5[paper-scarcity-results] --> p6[paper-manuscript]
+    p5 --> p7[paper-freeze-rerun]
     u30 --> u31[evaluate-confirmatory-results]
     u31 --> u42[evaluate-crc-acs-results]
 ```
