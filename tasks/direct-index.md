@@ -14,13 +14,17 @@ unit's `milestone` is `direct-method-research`, the
    `synthea` alone.
    [`paper-baselines-llm-rest`](paper-baselines-llm-rest.md) runs the rest of B5 after it and
    blocks no unit.
-2. The confirmatory candidate: [`direct-three-arm`](direct-three-arm.md) builds `bko-direct-3` and
-   [`direct-three-results`](direct-three-results.md) runs it, since `bko-direct-2` refuses every
-   confirmatory frame; `evaluate-confirmatory-registration` waits for them.
+2. The confirmatory candidate: [`draw-arm`](draw-arm.md) builds `bko-draw`, since `bko-direct-2`
+   refuses every confirmatory frame, [`draw-ablations`](draw-ablations.md) registers its core
+   ablations, and [`draw-results`](draw-results.md) runs both;
+   `evaluate-confirmatory-registration` waits for them.
    [`confirmatory-arm-limits`](confirmatory-arm-limits.md) blocks no unit.
 3. The LoRA comparison: [`slm-lora-results`](slm-lora-results.md) is ready, and its run waits on
    the user's decision recorded in ADR
    [`research/slm-comparison-design`](../docs/adr/research/slm-comparison-design.md) Decision 8.
+4. The concept removals: [`concept-removal-arm`](concept-removal-arm.md) follows `draw-arm`, and its
+   chain tests whether the ontology adds anything where a whole concept is missing. The manuscript
+   does not wait for it, and the [retarget rule](#paper-readiness) reads its last unit.
 
 Landing-order constraints that are not dependencies:
 
@@ -38,10 +42,20 @@ Landing-order constraints that are not dependencies:
 
 | Unit | Status | Depends on | Milestone |
 |---|---|---|---|
-| [`direct-three-arm`](direct-three-arm.md) | ready | -- | direct-method-research |
-| [`direct-three-results`](direct-three-results.md) | blocked | direct-three-arm | direct-method-research |
-| [`evaluate-confirmatory-registration`](evaluate-confirmatory-registration.md) | blocked | direct-three-results | direct-method-research |
+| [`draw-arm`](draw-arm.md) | ready | -- | direct-method-research |
+| [`draw-ablations`](draw-ablations.md) | blocked | draw-arm | direct-method-research |
+| [`draw-results`](draw-results.md) | blocked | draw-arm, draw-ablations | direct-method-research |
+| [`evaluate-confirmatory-registration`](evaluate-confirmatory-registration.md) | blocked | draw-results | direct-method-research |
 | [`evaluate-confirmatory-results`](evaluate-confirmatory-results.md) | blocked | evaluate-confirmatory-registration | direct-method-research |
+
+### Concept removal
+
+| Unit | Status | Depends on | Milestone |
+|---|---|---|---|
+| [`concept-removal-arm`](concept-removal-arm.md) | blocked | draw-arm | direct-method-research |
+| [`concept-removal-results`](concept-removal-results.md) | blocked | concept-removal-arm | direct-method-research |
+| [`concept-confirmatory-registration`](concept-confirmatory-registration.md) | blocked | concept-removal-results, evaluate-confirmatory-registration | direct-method-research |
+| [`concept-confirmatory-results`](concept-confirmatory-results.md) | blocked | concept-confirmatory-registration | direct-method-research |
 
 ### Follow-ups
 
@@ -53,18 +67,38 @@ Landing-order constraints that are not dependencies:
 
 ### Paper readiness
 
-Proposed ICML 2027 work windows: matched controls by Dec 4, broader comparisons Dec 5-18,
-robustness and theory Dec 19-Jan 3, writing, novelty and coauthor review Jan 4-13, and final
-checks Jan 14-22. Submission opens Jan 8, abstract due Jan 14, paper due Jan 22.
-First-stage decisions are due Feb 23 and final decisions May 3. Conference July 31-Aug 6.
-Check the [official call](https://icml.cc/Conferences/2027/CallForPapers) before submission. As
-read on 2026-11-26, the call lists contribution types, not tracks, "Datasets, Evaluations and
-Benchmarks" among them; limits the main paper to 8 pages; gives a "Suggested OpenReview account
-creation deadline: December 31, 2026 AOE"; states "All submissions must include an AI Disclosure
-Statement."; and has each submission designate one author as a reciprocal reviewer.
+The paper is an evaluation study of the direct arms against matched controls. Its target is
+Transactions on Machine Learning Research (TMLR), which takes submissions at any time, so the chain
+below sets the date. The arm id is `bko-draw`; the paper's name for the method is chosen when the
+manuscript is written.
+
+As read on 2026-12-26, TMLR's [author guide](https://jmlr.org/tmlr/author-guide.html),
+[acceptance criteria](https://jmlr.org/tmlr/acceptance-criteria.html) and
+[editorial policies](https://jmlr.org/tmlr/editorial-policies.html):
+
+- review double blind, so the submission and its supplement are anonymized;
+- ask every author for a complete, active OpenReview profile;
+- set no page limit, but the content must justify the length, and an unusually long paper is likely
+  to be reviewed late; an appendix follows the references, read at the reviewers' discretion;
+- need a broader impact statement only where the work carries a significant risk of harm;
+- accept on two questions: whether accurate, convincing evidence supports the claims, and whether
+  some of TMLR's audience would be interested in findings the paper communicates clearly. Novelty
+  of the method is not required;
+- hold the authors responsible for all content, a language model's included, and admit no language
+  model as an author;
+- refuse an expanded version of a conference paper, and any text, figure or result shared with a
+  paper published, accepted or under review at another archival venue.
+
+**Retarget rule.** The authors reconsider the main track of NeurIPS 2027 if
+[`concept-confirmatory-results`](concept-confirmatory-results.md) reads its registered primary
+contrast `above`. TMLR's last point means one paper goes to one of the two venues, so the choice
+comes before the submission. If the manuscript is ready before that unit lands, the authors decide
+whether to wait for it. NeurIPS 2027's call is unpublished as read on 2026-12-26, so no date
+is given.
 
 The graph below holds the chain to `paper-manuscript`, from the candidate's arm unit and from the
-comparators' results unit.
+comparators' results unit, with the concept removals and the optional `paper-freeze-rerun` beside
+it.
 
 | Unit | Status | Depends on | Milestone |
 |---|---|---|---|
@@ -72,17 +106,26 @@ comparators' results unit.
 | [`paper-scarcity`](paper-scarcity.md) | blocked | evaluate-confirmatory-registration | direct-method-research |
 | [`paper-scarcity-results`](paper-scarcity-results.md) | blocked | paper-scarcity, evaluate-confirmatory-results, paper-baselines-results | direct-method-research |
 | [`paper-manuscript`](paper-manuscript.md) | blocked | paper-scarcity-results | direct-method-research |
+| [`paper-freeze-rerun`](paper-freeze-rerun.md) | blocked | paper-scarcity-results | direct-method-research |
 
 ```mermaid
 flowchart LR
     u30[evaluate-confirmatory-registration] --> p4[paper-scarcity]
     u31[evaluate-confirmatory-results] --> p5[paper-scarcity-results]
-    d3a[direct-three-arm] --> d3r[direct-three-results]
+    d3a[draw-arm] --> d3b[draw-ablations]
+    d3a --> d3r[draw-results]
+    d3b --> d3r
+    d3a --> c1[concept-removal-arm]
+    c1 --> c2[concept-removal-results]
+    c2 --> c3[concept-confirmatory-registration]
+    u30 --> c3
+    c3 --> c4[concept-confirmatory-results]
     d3r --> u30
     p3x[paper-baselines-results] --> p3y[paper-baselines-llm-rest]
     p3x --> p5[paper-scarcity-results]
     p4[paper-scarcity] --> p5[paper-scarcity-results]
     p5[paper-scarcity-results] --> p6[paper-manuscript]
+    p5 --> p7[paper-freeze-rerun]
     u30 --> u31[evaluate-confirmatory-results]
     u31 --> u42[evaluate-crc-acs-results]
 ```
@@ -97,6 +140,15 @@ flowchart LR
   `RUNS` entry reads the dataset: a frame no run folder reads changes under its own name.
   `tests/test_unrun_frames.py` fails when a `RUNS` entry reads a dataset a unit edits under
   that exception.
+- **A new arm, run or kind of removal leaves every recorded run readable.** Queue tags, merges and
+  readings look arms and runs up by name, those of a run in flight included. The unit's pull
+  request holds a test that every arm spec and `RUNS` entry of its base commit is present with an
+  equal value, against a digest taken before the change. A reader's test runs over every entry of
+  `DIRECT_ARMS`, so a new arm cannot miss one.
+- **A new run family registers what its readings look up.** Its reference arm goes in `REFERENCE`
+  (`bko.evaluate.reference`), and a family TabPFN scores goes in `EXTRA` (`bko.evaluate.panel`).
+  Without the entry the queue plans no `privacy` and `panel` scores no TabPFN, and neither says so.
+  A test holds the queue's planned jobs for the family.
 - **A code unit lands its runs' names and Configuration; a results unit runs them.** A code unit
   adds the arm or reading, its named `RUNS` entries and the
   [`docs/EVIDENCE.md`](../docs/EVIDENCE.md) entry's Configuration with status `not yet run`. A

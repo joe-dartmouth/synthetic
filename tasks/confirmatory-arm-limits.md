@@ -25,7 +25,8 @@ code and counting training rows, with no fit.
 
 **In.**
 
-- `bko-logic` on `acs`: a component of 13 concepts passes `bko.generate.logic.MAX_COMPONENT`.
+- `bko-logic` on `acs`: a component of 13 concepts passes `bko.generate.logic.MAX_COMPONENT`. Every
+  arm that draws presence from logic shares it, `bko-draw-logic` among them.
 - `hb-marginals` on `acs`: `OCCP` alone implies more free parameters than
   `bko.baselines.multilevel_fit.MAX_PARAMETERS`.
 - `tabsyn` on `nhamcs`: `bench/tabsyn/fit.py` needs a selection split that leaves every code in the

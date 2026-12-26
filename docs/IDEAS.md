@@ -434,7 +434,7 @@ Adopting it means a weight field on the draw spec under new arm names, and a cha
 
 ## The exact chance of any narrow concept in the `is_a` draw
 
-**What it is.** [`direct-three-arm`](../tasks/direct-three-arm.md) draws a broad concept given
+**What it is.** [`draw-arm`](../tasks/draw-arm.md) draws a broad concept given
 whether any of its narrow ones is present, and reads that chance as if the narrow concepts were
 independent. An exact reading would take the chance from the draw's own joint distribution, so the
 broad concept's marginal would equal its fused share where narrow concepts share a descendant.

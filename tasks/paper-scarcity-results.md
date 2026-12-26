@@ -3,7 +3,7 @@ id: paper-scarcity-results
 title: Measure scarcity curves and knowledge failure regimes
 status: blocked
 depends_on: paper-scarcity, evaluate-confirmatory-results, paper-baselines-results
-blocks: paper-manuscript
+blocks: paper-manuscript, paper-freeze-rerun
 parallel_safe: false
 milestone: direct-method-research
 paid: false
