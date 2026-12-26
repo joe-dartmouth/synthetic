@@ -12,8 +12,8 @@ unit's `milestone` is `direct-method-research`, the
    [E19](../docs/EVIDENCE.md#e19-matched-knowledge-controls-on-the-diabetes-130-removal)'s
    decision recorded, and runs the comparators' registered runs, B5's slice `a` of `empty` and
    `synthea` alone.
-   [`paper-baselines-llm-rest`](paper-baselines-llm-rest.md) runs the rest of B5 after it and
-   blocks no unit.
+   [`paper-baselines-llm-rest`](paper-baselines-llm-rest.md) runs the rest of B5 after it,
+   and `paper-scarcity-results` reuses its fits.
 2. The confirmatory candidate: [`draw-arm`](draw-arm.md) builds `bko-draw`, since `bko-direct-2`
    refuses every confirmatory frame, [`draw-ablations`](draw-ablations.md) registers its core
    ablations, and [`draw-results`](draw-results.md) runs both;
@@ -104,7 +104,7 @@ it.
 |---|---|---|---|
 | [`paper-baselines-results`](paper-baselines-results.md) | ready | -- | direct-method-research |
 | [`paper-scarcity`](paper-scarcity.md) | blocked | evaluate-confirmatory-registration | direct-method-research |
-| [`paper-scarcity-results`](paper-scarcity-results.md) | blocked | paper-scarcity, evaluate-confirmatory-results, paper-baselines-results | direct-method-research |
+| [`paper-scarcity-results`](paper-scarcity-results.md) | blocked | paper-scarcity, evaluate-confirmatory-results, paper-baselines-results, paper-baselines-llm-rest | direct-method-research |
 | [`paper-manuscript`](paper-manuscript.md) | blocked | paper-scarcity-results | direct-method-research |
 | [`paper-freeze-rerun`](paper-freeze-rerun.md) | blocked | paper-scarcity-results | direct-method-research |
 
@@ -123,6 +123,7 @@ flowchart LR
     d3r --> u30
     p3x[paper-baselines-results] --> p3y[paper-baselines-llm-rest]
     p3x --> p5[paper-scarcity-results]
+    p3y --> p5
     p4[paper-scarcity] --> p5[paper-scarcity-results]
     p5[paper-scarcity-results] --> p6[paper-manuscript]
     p5 --> p7[paper-freeze-rerun]
