@@ -24,7 +24,7 @@ A claim that the ontology helps rests on these runs, and the board's retarget ru
 **In.**
 
 - Every run [`concept-confirmatory-registration`](concept-confirmatory-registration.md) registers,
-  at its tag.
+  at its tag, with `rows`, `panel`, `privacy`, `truth`, `contradictions --rows` and `attribution`.
 - Every registered contrast, null or not, and a deviations paragraph.
 
 **Out.**
@@ -33,6 +33,7 @@ A claim that the ontology helps rests on these runs, and the board's retarget ru
 
 ## Acceptance
 
-- The entry is `complete`.
+- The entry is `complete`, its contrasts are the registered list, and each run's commit is the
+  tag's.
 - The board's Paper readiness section states the venue the retarget rule gives.
 - `make check` passes.

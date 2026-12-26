@@ -58,7 +58,8 @@ frame's mapping rows and pinned releases), with no draw, fit or score, reads:
   `expected-size`, at E6's two removals and holdouts, on `diabetes-codes-auto-local`, the frame of
   [E22](../docs/EVIDENCE.md#e22-automatic-mappings-on-the-diabetes-130-removal)'s model-judged
   mapping. It is the one Diabetes 130 or Synthea frame with a broad concept over several narrow
-  ones (two of them), so it is the one that tests that draw; `diabetes-codes` holds none. Its
+  ones in the reduced pairs (`MONDO:0005249` alone), so it is the one that tests that draw;
+  `diabetes-codes` holds none. Its
   mapping is judged by a model, not by hand, and the entry says so.
 - The candidate rule, written into that Configuration before the run: `bko-draw` is the
   confirmatory candidate if its removed-cell recall under the regression is non-inferior to
@@ -83,14 +84,20 @@ frame's mapping rows and pinned releases), with no draw, fit or score, reads:
 
 ## Acceptance
 
-- Gate tests on planted rows with literal expected values cover the dropped one-field pair and a
-  kept two-field pair, the no-pair draw equal to `bko-coherent`'s bytes, the several-narrow
-  conditional, complement and clamp, the transitive reduction, the log line, and each reader.
+- Gate tests on planted rows with literal expected values cover:
+  - the dropped one-field pair, and three kept pairs: on two fields, on one field with codes in
+    common, and with one concept that also holds on a second field;
+  - the no-pair draw equal to `bko-coherent`'s bytes, and the one-narrow draw equal to
+    `bko-direct-2`'s;
+  - the several-narrow conditional, with a record that shows two narrow concepts, its complement,
+    and a case where the clamp fires;
+  - the transitive reduction, the log line, and each reader.
 - `--releases` tests, in the pattern of `tests/test_generate_hierarchy_pinned.py`, are run and pass:
-  the arm plans on `support2`, `physionet2012`, `nhamcs`, `acs` and `diabetes-codes-auto-local`.
+  the arm plans on `support2`, `physionet2012`, `nhamcs`, `acs` and `diabetes-codes-auto-local`, and
+  each frame's kept pairs, dropped pairs and broad concepts over several narrow ones equal literals.
 - A recorded comparison re-draws `bko-draw` on E23's Diabetes 130 and Synthea holdouts and finds
-  each fill's sha256 equal to the `bko-direct-2` `arm` line of E23's runs. Its folder is cited in
-  the entry.
+  each fill's sha256 equal to the `bko-direct-2` `arm` line of E23's runs, one fill compared per
+  such line. Its folder is cited in the entry.
 - `bko-direct-2`'s and the `bko-hier` arms' existing tests pass unchanged.
 - The entry's Configuration holds the candidate rule.
 - `make check` passes.

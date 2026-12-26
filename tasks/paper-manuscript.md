@@ -36,6 +36,7 @@ coauthors.
 
 ## Acceptance
 
-Coauthors review the anonymized file, reproductions and substantive generative AI disclosure
+Coauthors review the anonymized file and supplement, with no link to the public repository or its
+tags, the reproductions, and substantive generative AI disclosure
 against TMLR's author guide, acceptance criteria and editorial policies. Record readiness and
 outstanding limitations. Submission belongs to the authors.

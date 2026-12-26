@@ -25,7 +25,7 @@ The registration needs a development reading of the primary contrast, and its in
 - The runs [`concept-removal-arm`](concept-removal-arm.md) registers, with `rows`, `panel`,
   `privacy`, `truth` and `contradictions --rows`.
 - That unit's `docs/EVIDENCE.md` entry: its Runs, Result and Read against, with the primary
-  contrast's branch.
+  contrast's branch, over the holdouts whose log shows the unseen fill ran.
 
 **Out.**
 
@@ -35,5 +35,5 @@ The registration needs a development reading of the primary contrast, and its in
 
 - The entry is `complete`.
 - RESEARCH section 11 records whether a superiority hypothesis goes to registration or the result
-  is reported as a second null.
+  is reported as a second null, after E22's `equivalent` for the same contrast.
 - `make check` passes.

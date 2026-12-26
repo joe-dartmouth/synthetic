@@ -7,7 +7,7 @@ blocks: --
 parallel_safe: true
 milestone: direct-method-research
 paid: false
-adrs: --
+adrs: research/call-log-replay
 ---
 
 # Reproduce every cited figure from one frozen commit
@@ -23,10 +23,12 @@ reproducible from one checkout.
 
 **In.**
 
-- An annotated tag on the frozen commit.
+- An annotated tag on the frozen commit, pushed to origin, with the tag object's sha and its commit
+  recorded.
 - Every run the manuscript cites, run again from scratch at that tag on its arm's machine: a free
-  run through `queue`, a paid arm through `score --replay` of its log, so nothing is spent. Each
-  goes to a new run folder, and the folder of record stays.
+  run through `queue`, a paid arm through `score --replay` of its log, so nothing is spent, and each
+  reading the queue does not plan, `paired` among them, by its Runs row's command. Each goes to a
+  new run folder, and the folder of record stays.
 - A Runs row per rerun in its `docs/EVIDENCE.md` entry, and each cited figure's change.
 
 **Out.**
@@ -37,13 +39,17 @@ reproducible from one checkout.
 
 **Findings from planning.**
 
-- The unit is optional and runs only on the user's word, since the comparator fits take days to
-  weeks per tool.
+- The unit is optional and runs only on the user's word, since every comparator is fitted again. It
+  starts once the manuscript's list of cited runs is fixed.
+- A replay is byte-equal at its run commit. At the frozen commit its score rows may differ, and the
+  difference is reported.
 - Replay refuses a request that differs from its log (ADR
   [`research/call-log-replay`](../docs/adr/research/call-log-replay.md)). A paid arm whose calls
   changed since its log is recorded as not replayable and is not paid for again.
 
 ## Acceptance
 
-- Each rerun figure is recorded beside the figure it reproduces.
+- Each rerun figure is recorded beside the figure it reproduces, as equal or with the difference
+  and its cause.
+- `git ls-remote origin 'refs/tags/<tag>' 'refs/tags/<tag>^{}'` prints two lines.
 - `make check` passes.

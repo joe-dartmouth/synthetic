@@ -2,7 +2,7 @@
 id: concept-confirmatory-registration
 title: Register the concept removals on NHAMCS, ACS and NVD and tag the commit
 status: blocked
-depends_on: concept-removal-results
+depends_on: concept-removal-results, evaluate-confirmatory-registration
 blocks: concept-confirmatory-results
 parallel_safe: false
 milestone: direct-method-research
@@ -22,23 +22,34 @@ The set's graph is [`direct-index.md`](direct-index.md).
 
 **In.**
 
-- Concept removals on NHAMCS, the health family, and on ACS and NVD, exploratory. The cells follow
-  the development rule of [`concept-removal-arm`](concept-removal-arm.md).
-- The primary hypothesis: the hand mapping minus the permuted mapping is `above` at 1.0, with Holm's
-  correction across the cells and datasets. The thin fraction is secondary.
+- Confirmatory `RUNS` entries of concept removals on NHAMCS, the health family, and on ACS and NVD,
+  exploratory. The cells follow the development rule of
+  [`concept-removal-arm`](concept-removal-arm.md), and the unit names the field and tree that stand
+  for `diag_1`'s on each frame.
+- The primary hypothesis: the hand mapping minus the permuted mapping is `above` at 1.0. Holm's
+  correction runs across the health family's cells, and the exploratory datasets stay outside it,
+  as [RESEARCH section 11](../docs/RESEARCH.md#data) keeps them. The thin fraction is secondary.
+- The rule that makes one verdict of the health cells' contrasts, which the board's retarget rule
+  reads.
 - The holdout count, from the development run's interval widths.
-- The comparators: the matched controls, and each registered comparator that adds rows. One that
-  emits no row of an unseen concept scores as `none`.
-- The `docs/EVIDENCE.md` Configurations and an annotated tag pushed to origin.
+- The comparators: the matched controls, and each comparator that adds rows which
+  [`evaluate-confirmatory-registration`](evaluate-confirmatory-registration.md) registers. One that
+  emits no row of an unseen concept scores as `none`, and its log says how many rows it emitted, so
+  a failed fit is not read as an empty one.
+- The `docs/EVIDENCE.md` Configurations, and RESEARCH section 11 and ADR
+  `research/confirmatory-dataset-selection` revised for the hypothesis and the concept cells.
+- An annotated tag pushed to origin, with the tag object's sha and its commit recorded.
 
 **Out.**
 
-- Any score on those cells before the tag.
+- Any score, rehearsal, fit or draw on those cells before the tag, and any change after it.
 
 **Findings from planning.**
 
-- NHAMCS holds 29 `is_a` pairs and ACS 247. SUPPORT2 holds 2 and PhysioNet 2012 none, so neither
-  can carry the contrast.
+- NHAMCS and ACS map enough `is_a` pairs to carry the contrast (ADRs `research/nhamcs-frame` and
+  `research/acs-frame` hold the counts). SUPPORT2 and PhysioNet 2012 do not.
+- It follows `evaluate-confirmatory-registration` so that no score on NHAMCS or ACS exists before
+  that unit's tag.
 - NVD joins only if scoring admits a frame that names its own axes, which ADR
   [`research/generalised-cell-axes`](../docs/adr/research/generalised-cell-axes.md), Decision 9,
   refuses.
@@ -49,7 +60,8 @@ The set's graph is [`direct-index.md`](direct-index.md).
 
 ## Acceptance
 
-- A test holds each `NamedRun`'s cell, fraction and candidate equal to literal values.
+- A test holds each `NamedRun`'s cell, fraction, candidate, arms and holdout seeds equal to literal
+  values.
 - `git ls-remote origin 'refs/tags/<tag>' 'refs/tags/<tag>^{}'` prints two lines, and the `^{}` sha
   is the commit each Configuration names.
 - `make check` passes.

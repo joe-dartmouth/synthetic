@@ -3,7 +3,7 @@ id: evaluate-confirmatory-registration
 title: Register the confirmatory runs, endpoint and contrasts on the new datasets and tag the commit
 status: blocked
 depends_on: draw-results
-blocks: evaluate-confirmatory-results, paper-scarcity
+blocks: evaluate-confirmatory-results, paper-scarcity, concept-confirmatory-registration
 parallel_safe: false
 milestone: direct-method-research
 paid: false
@@ -54,7 +54,14 @@ readings are fixed before any score exists on the new datasets.
     ([`confirmatory-arm-limits`](confirmatory-arm-limits.md)). The reason `bko-logic` has on ACS
     holds for every arm that draws presence from logic, `bko-draw-logic` and `bko-draw-kb` too;
   - ablations the six core arms of [`draw-ablations`](draw-ablations.md), and the paid `bko` on
-    SUPPORT2 and PhysioNet 2012 alone;
+    SUPPORT2 and PhysioNet 2012 alone. The core arms run in a family of their own per dataset, with
+    `none`, `real` and `bko-draw`, so an ablation's refusal cannot stop the candidate's run. One
+    that cannot plan on a frame, as `bko-draw-kb` on a frame with a free field, is recorded not
+    runnable there;
+  - the quota rule, named in each Configuration. `draw-arm`'s runs draw at `expected-size`, E12's
+    and E13's at `fill-to`;
+  - what a refusal or a fit that does not finish after the tag means: the run is recorded as it
+    ended, and nothing registered changes;
   - two fractions per cell: 1.0, and the thin fraction the count filter gives, as E6 has `empty`
     and `thin`. 1.0 runs first and is read first. At 1.0 the cell is missing, a question of
     identification; at the thin fraction it is scarce, a question of estimation;
@@ -131,7 +138,7 @@ readings are fixed before any score exists on the new datasets.
   [`research/no-mapping-ablation`](../docs/adr/research/no-mapping-ablation.md), Consequences). At
   1.0 [E12](../docs/EVIDENCE.md#e12-control-arms-on-the-diabetes-130-removal) and
   [E19](../docs/EVIDENCE.md#e19-matched-knowledge-controls-on-the-diabetes-130-removal) read
-  `bko-direct` `above` no control that reads the training data.
+  `bko-direct` `above` no data-only control.
 - The thin run is where E12's control finding can replicate in full: at 0.985 `label-bootstrap` and
   `prior-shift` lead on every measure under both models, at 1.0 on some, and E19's primary contrast
   was read at 0.985.
@@ -161,8 +168,8 @@ readings are fixed before any score exists on the new datasets.
 - The registered comparators at 1.0 include every arm the three comparator units build, but for an
   arm recorded not runnable on that dataset.
 - A test constructs every confirmatory `NamedRun` (`bko.evaluate.named_run`) in
-  `bko.evaluate.named_runs.RUNS`, and holds its candidate, cell, removal fraction and cutoff equal
-  to literal values.
+  `bko.evaluate.named_runs.RUNS`, and holds its candidate, arms, holdout seeds, quota rule, cell,
+  removal fraction and cutoff equal to literal values.
 - `git ls-remote origin 'refs/tags/<tag>' 'refs/tags/<tag>^{}'` prints two lines, which an annotated
   tag alone does, and the `^{}` sha is the commit each Configuration names.
 - `make check` passes.

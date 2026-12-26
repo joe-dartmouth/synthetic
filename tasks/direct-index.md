@@ -54,7 +54,7 @@ Landing-order constraints that are not dependencies:
 |---|---|---|---|
 | [`concept-removal-arm`](concept-removal-arm.md) | blocked | draw-arm | direct-method-research |
 | [`concept-removal-results`](concept-removal-results.md) | blocked | concept-removal-arm | direct-method-research |
-| [`concept-confirmatory-registration`](concept-confirmatory-registration.md) | blocked | concept-removal-results | direct-method-research |
+| [`concept-confirmatory-registration`](concept-confirmatory-registration.md) | blocked | concept-removal-results, evaluate-confirmatory-registration | direct-method-research |
 | [`concept-confirmatory-results`](concept-confirmatory-results.md) | blocked | concept-confirmatory-registration | direct-method-research |
 
 ### Follow-ups
@@ -69,7 +69,8 @@ Landing-order constraints that are not dependencies:
 
 The paper is an evaluation study of the direct arms against matched controls. Its target is
 Transactions on Machine Learning Research (TMLR), which takes submissions at any time, so the chain
-below sets the date. The paper's name for the method is chosen when the manuscript is written.
+below sets the date. The arm id is `bko-draw`; the paper's name for the method is chosen when the
+manuscript is written.
 
 As read on 2026-12-26, TMLR's [author guide](https://jmlr.org/tmlr/author-guide.html),
 [acceptance criteria](https://jmlr.org/tmlr/acceptance-criteria.html) and
@@ -91,11 +92,13 @@ As read on 2026-12-26, TMLR's [author guide](https://jmlr.org/tmlr/author-guide.
 **Retarget rule.** The authors reconsider the main track of NeurIPS 2027 if
 [`concept-confirmatory-results`](concept-confirmatory-results.md) reads its registered primary
 contrast `above`. TMLR's last point means one paper goes to one of the two venues, so the choice
-comes before the submission. NeurIPS 2027's call is unpublished as read on 2026-12-26, so no date
+comes before the submission. If the manuscript is ready before that unit lands, the authors decide
+whether to wait for it. NeurIPS 2027's call is unpublished as read on 2026-12-26, so no date
 is given.
 
 The graph below holds the chain to `paper-manuscript`, from the candidate's arm unit and from the
-comparators' results unit.
+comparators' results unit, with the concept removals and the optional `paper-freeze-rerun` beside
+it.
 
 | Unit | Status | Depends on | Milestone |
 |---|---|---|---|
@@ -115,6 +118,7 @@ flowchart LR
     d3a --> c1[concept-removal-arm]
     c1 --> c2[concept-removal-results]
     c2 --> c3[concept-confirmatory-registration]
+    u30 --> c3
     c3 --> c4[concept-confirmatory-results]
     d3r --> u30
     p3x[paper-baselines-results] --> p3y[paper-baselines-llm-rest]
@@ -136,6 +140,15 @@ flowchart LR
   `RUNS` entry reads the dataset: a frame no run folder reads changes under its own name.
   `tests/test_unrun_frames.py` fails when a `RUNS` entry reads a dataset a unit edits under
   that exception.
+- **A new arm, run or kind of removal leaves every recorded run readable.** Queue tags, merges and
+  readings look arms and runs up by name, those of a run in flight included. The unit's pull
+  request holds a test that every arm spec and `RUNS` entry of its base commit is present with an
+  equal value, against a digest taken before the change. A reader's test runs over every entry of
+  `DIRECT_ARMS`, so a new arm cannot miss one.
+- **A new run family registers what its readings look up.** Its reference arm goes in `REFERENCE`
+  (`bko.evaluate.reference`), and a family TabPFN scores goes in `EXTRA` (`bko.evaluate.panel`).
+  Without the entry the queue plans no `privacy` and `panel` scores no TabPFN, and neither says so.
+  A test holds the queue's planned jobs for the family.
 - **A code unit lands its runs' names and Configuration; a results unit runs them.** A code unit
   adds the arm or reading, its named `RUNS` entries and the
   [`docs/EVIDENCE.md`](../docs/EVIDENCE.md) entry's Configuration with status `not yet run`. A
