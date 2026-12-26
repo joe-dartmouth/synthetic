@@ -1,0 +1,39 @@
+---
+id: concept-removal-results
+title: Run the concept removals and read the hand mapping against the permuted one
+status: blocked
+depends_on: concept-removal-arm
+blocks: concept-confirmatory-registration
+parallel_safe: true
+milestone: direct-method-research
+paid: false
+adrs: --
+---
+
+# Run the concept removals and read the hand mapping against the permuted one
+
+The set's graph is [`direct-index.md`](direct-index.md).
+
+## Why this unit exists
+
+The registration needs a development reading of the primary contrast, and its interval width.
+
+## Scope
+
+**In.**
+
+- The runs [`concept-removal-arm`](concept-removal-arm.md) registers, with `rows`, `panel`,
+  `privacy`, `truth` and `contradictions --rows`.
+- That unit's `docs/EVIDENCE.md` entry: its Runs, Result and Read against, with the primary
+  contrast's branch.
+
+**Out.**
+
+- A change to the arm or the cell rule after its scores are read. A change is a new arm.
+
+## Acceptance
+
+- The entry is `complete`.
+- RESEARCH section 11 records whether a superiority hypothesis goes to registration or the result
+  is reported as a second null.
+- `make check` passes.

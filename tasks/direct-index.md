@@ -22,6 +22,9 @@ unit's `milestone` is `direct-method-research`, the
 3. The LoRA comparison: [`slm-lora-results`](slm-lora-results.md) is ready, and its run waits on
    the user's decision recorded in ADR
    [`research/slm-comparison-design`](../docs/adr/research/slm-comparison-design.md) Decision 8.
+4. The concept removals: [`concept-removal-arm`](concept-removal-arm.md) follows `draw-arm`, and its
+   chain tests whether the ontology adds anything where a whole concept is missing. The manuscript
+   does not wait for it, and the [retarget rule](#paper-readiness) reads its last unit.
 
 Landing-order constraints that are not dependencies:
 
@@ -44,6 +47,15 @@ Landing-order constraints that are not dependencies:
 | [`draw-results`](draw-results.md) | blocked | draw-arm, draw-ablations | direct-method-research |
 | [`evaluate-confirmatory-registration`](evaluate-confirmatory-registration.md) | blocked | draw-results | direct-method-research |
 | [`evaluate-confirmatory-results`](evaluate-confirmatory-results.md) | blocked | evaluate-confirmatory-registration | direct-method-research |
+
+### Concept removal
+
+| Unit | Status | Depends on | Milestone |
+|---|---|---|---|
+| [`concept-removal-arm`](concept-removal-arm.md) | blocked | draw-arm | direct-method-research |
+| [`concept-removal-results`](concept-removal-results.md) | blocked | concept-removal-arm | direct-method-research |
+| [`concept-confirmatory-registration`](concept-confirmatory-registration.md) | blocked | concept-removal-results | direct-method-research |
+| [`concept-confirmatory-results`](concept-confirmatory-results.md) | blocked | concept-confirmatory-registration | direct-method-research |
 
 ### Follow-ups
 
@@ -77,9 +89,10 @@ As read on 2026-12-26, TMLR's [author guide](https://jmlr.org/tmlr/author-guide.
   paper published, accepted or under review at another archival venue.
 
 **Retarget rule.** The authors reconsider the main track of NeurIPS 2027 if
-`concept-confirmatory-results` reads its registered primary contrast `above`. TMLR's last point
-means one paper goes to one of the two venues, so the choice comes before the submission. NeurIPS
-2027's call is unpublished as read on 2026-12-26, so no date is given.
+[`concept-confirmatory-results`](concept-confirmatory-results.md) reads its registered primary
+contrast `above`. TMLR's last point means one paper goes to one of the two venues, so the choice
+comes before the submission. NeurIPS 2027's call is unpublished as read on 2026-12-26, so no date
+is given.
 
 The graph below holds the chain to `paper-manuscript`, from the candidate's arm unit and from the
 comparators' results unit.
@@ -99,6 +112,10 @@ flowchart LR
     d3a[draw-arm] --> d3b[draw-ablations]
     d3a --> d3r[draw-results]
     d3b --> d3r
+    d3a --> c1[concept-removal-arm]
+    c1 --> c2[concept-removal-results]
+    c2 --> c3[concept-confirmatory-registration]
+    c3 --> c4[concept-confirmatory-results]
     d3r --> u30
     p3x[paper-baselines-results] --> p3y[paper-baselines-llm-rest]
     p3x --> p5[paper-scarcity-results]
