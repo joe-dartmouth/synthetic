@@ -71,7 +71,7 @@ from bko.generate.presence import Presence
 from bko.generate.tree import column_trees
 from bko.generate.tree_draw import TreeDraw, log_trees
 from bko.ontology.schema import FieldMapping
-from bko.ontology.terms import Ontology, ancestors
+from bko.ontology.terms import Ontology, closure
 
 
 logger = logging.getLogger(__name__)
@@ -306,7 +306,7 @@ class _Plan:
         self.pairs = () if self.hierarchy is None else self.hierarchy.pairs
         if spec.presence is Presence.LOGIC:
             implies = [(inner, outer) for outer, inner in self._inner_of.items()]
-            implies += [(c, a) for c in self._order for a in self._closure(frozenset({c})) - {c}]
+            implies += [(c, a) for c in self._order for a in closure({c}, self._ontologies) - {c}]
             self.components = components(self._drawn, implies)
 
     def sources(
@@ -390,9 +390,9 @@ class _Plan:
                 averaged.update(dict.fromkeys(averaged_fields(fields, self._frame), ids))
         record = {column: record[column] for column in self._frame.columns}
         concepts = frozenset(present | shown)
-        closure = self._closure(concepts)
+        closed = closure(concepts, self._ontologies)
         return Draw(
-            sources.cell, record, concepts, closure, frozenset(fallback), read, averaged, stepped
+            sources.cell, record, concepts, closed, frozenset(fallback), read, averaged, stepped
         )
 
     def _group(
@@ -479,21 +479,12 @@ class _Plan:
         while True:
             grown = (
                 present
-                | (self._closure(frozenset(present)) & self._drawn)
+                | (closure(frozenset(present), self._ontologies) & self._drawn)
                 | {outer for outer, inner in self._inner_of.items() if inner in present}
             )
             if grown == present:
                 return present
             present = grown
-
-    def _closure(self, concepts: frozenset[str]) -> frozenset[str]:
-        closed = set(concepts)
-        for concept in concepts:
-            prefix = concept.partition(":")[0]
-            ontology = self._ontologies.get(prefix)
-            if ontology is not None:
-                closed |= ancestors(ontology, concept, prefix=prefix)
-        return frozenset(closed)
 
     def _value(self, field: str, record: Mapping[str, float]) -> int | float:
         value = record[field]

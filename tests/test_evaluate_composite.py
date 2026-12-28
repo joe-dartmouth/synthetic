@@ -30,7 +30,13 @@ from bko.evaluate.attribution import CHANGED_CLASS, PERTURBATION_ARMS, Attributi
 from bko.evaluate.coherent import CoherentArm, coherent_draws
 from bko.evaluate.data import digest, load
 from bko.evaluate.direct import WRAPPERS, DirectArm
-from bko.evaluate.direct_arms import COHERENT_ARM, DIRECT_2_ARM, HIER_W_ARM
+from bko.evaluate.direct_arms import (
+    COHERENT_ARM,
+    DIRECT_2_ARM,
+    HIER_0_ARM,
+    HIER_CLOSED_ARM,
+    HIER_W_ARM,
+)
 from bko.evaluate.donor_attacks import donor_counts, match_groups
 from bko.evaluate.errors import EvaluationError
 from bko.evaluate.experiment import (
@@ -204,6 +210,29 @@ def test_with_no_free_field_the_reading_logs_fields_0(caplog):
         _composite(())(train, request)
     shapes = [m for m in caplog.messages if m.startswith(("perturb shapes", "perturb columns"))]
     assert shapes == [f"perturb shapes holdout=-1 arm={DIRECT_2_ARM} fields=0"]
+
+
+HIER_0_DIGEST: Final = "35201ec4664ba9305ea65535fbaa0ce2284633c5c3e39f3208fd4f0f3f28cc8c"
+HIER_W_DIGEST: Final = "f64e0966c5255b98f36686e206b2b748fb91634e613f974eb51e683e219527a3"
+HIER_CLOSED_DIGEST: Final = "e2490c54eb8b8a4ad08dd8d7ff6331ca6ea740758a0c195d91454536e402ac01"
+DIRECT_2_DIGEST: Final = "eaf4079fc03deaf55d613db5c756d1875f02ef956cffa373ccff5a926cd79b3a"
+"""The `digest` of each arm's added rows on `ROWS` and the planted split at seed 0."""
+
+
+def test_hier_and_composite_bytes_are_pinned():
+    """A change to the hierarchy draw, or to the composite's change, moves one of these."""
+    train, request = _request()
+    found = {
+        arm: digest(_direct(arm, DIRECT_ARMS[arm])(train, request).added)
+        for arm in (HIER_0_ARM, HIER_W_ARM, HIER_CLOSED_ARM)
+    }
+    found[DIRECT_2_ARM] = digest(_composite()(train, request).added)
+    assert found == {
+        HIER_0_ARM: HIER_0_DIGEST,
+        HIER_W_ARM: HIER_W_DIGEST,
+        HIER_CLOSED_ARM: HIER_CLOSED_DIGEST,
+        DIRECT_2_ARM: DIRECT_2_DIGEST,
+    }
 
 
 def test_bko_directs_digests_are_unchanged():
