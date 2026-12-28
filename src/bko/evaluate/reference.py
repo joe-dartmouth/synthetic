@@ -20,6 +20,7 @@ from bko.evaluate.errors import EvaluationError
 from bko.evaluate.experiment import DIRECT_ARM, REAL_ARM, Experiment
 from bko.evaluate.named_runs import NamedRun, wholes_of
 from bko.evaluate.runs_comparators import FAMILIES
+from bko.evaluate.runs_confirmatory import CONFIRMATORY_REFERENCE
 from bko.evaluate.runs_direct import E18_SHARES, E21, E22
 from bko.evaluate.runs_draw import E24, E25
 
@@ -36,6 +37,7 @@ REFERENCE: Final[Mapping[str, str]] = MappingProxyType(
     | {"e23-thin": DIRECT_ARM, "e23-empty": DIRECT_ARM, "e23-synthea": DIRECT_ARM}
     | {f"e24-{name}": DIRECT_ARM for name in E24}
     | {f"e25-{name}": DIRECT_ARM for name in E25}
+    | dict(CONFIRMATORY_REFERENCE)
     | dict.fromkeys(FAMILIES, DIRECT_ARM)
     | {f"e18-{share}": DIRECT_ARM for share in E18_SHARES}
     | {f"e22-{name}": DIRECT_ARM for name in E22}
@@ -58,7 +60,9 @@ donor-limit, tree-share and conditional `is_a` runs, whose arms change who donat
 draw, and for the synthetic-share runs, whose comparators each read against `bko-direct`, and for
 the automatic-mapping runs, whose families change the rows it draws from; or `bko-capped` for the
 microaggregation runs, whose candidate `bko-micro` refines `bko-capped`'s draw, so `bko-micro` and
-`bko-direct` each read against it."""
+`bko-direct` each read against it; or, for the confirmatory runs, none of which holds `bko-direct`,
+the candidate `bko-draw`, and `bko-draw-base`, which draws `bko-direct`'s bytes, for their appendix
+variants."""
 
 
 def _families(run: str, runs: Mapping[str, NamedRun]) -> AbstractSet[str]:

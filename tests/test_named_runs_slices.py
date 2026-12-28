@@ -66,6 +66,11 @@ def test_the_p4_runs_ask_a_replica_at_the_excerpts_row_count(name, dataset, rows
         "e25-groups",
         "e25-supported",
         *(
+            f"{dataset}{family}"
+            for dataset in ("e26-support", "e26-physionet", "e26-nhamcs", "e27-acs")
+            for family in ("", "-core", "-appendix")
+        ),
+        *(
             f"e21-{rule}"
             for rule in (
                 "coverage",

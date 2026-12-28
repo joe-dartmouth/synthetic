@@ -25,7 +25,7 @@ from bko.evaluate.direct_arms import COHERENT_ARMS, DIRECT_ARMS, DRAW_FLOOR, DRA
 from bko.evaluate.named_runs import RUNS
 from bko.ontology.frames import DIABETES_FIELD_ROWS, DIABETES_FRAME, DIABETES_INDICATORS
 from bko.ontology.icd9 import LAB_MAPPINGS
-from tests._named_run_keys import LETTERS
+from tests._named_run_keys import CONFIRMATORY_KEYS, LETTERS
 
 
 ADDED: Final[tuple[frozenset[str], ...]] = (
@@ -42,12 +42,14 @@ ADDED: Final[tuple[frozenset[str], ...]] = (
         )
         for letter in ("", *LETTERS)
     ),
+    frozenset(CONFIRMATORY_KEYS),
 )
 """The `RUNS` keys each unit after the base commit adds, in landing order."""
 
 ADDED_DIGESTS: Final[tuple[str, ...]] = (
     "53c5afc94db3103c22bf083355a828c50cf4cee812e488d2df422dbc79e5b1e0",
     "82d2047d3c971165ed8e97ed3a5db47288e255f57383b1862e6a49203c654e90",
+    "7dc146878e6517e0fd5a1c07be6b2a7eaa640fa511ec9b65a7d38d5759c1e75d",
 )
 """`_runs_digest` of each `ADDED` layer, taken when its unit lands; E25's holds `bko-draw-nofloor`
 in its four thinned runs, `e25-groups-thin`, `e25-thin`, `e25-synthea` and `e25-supported-thin`,
