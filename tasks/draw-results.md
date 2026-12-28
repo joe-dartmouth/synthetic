@@ -1,8 +1,8 @@
 ---
 id: draw-results
 title: Run bko-draw and its core ablations and name the confirmatory candidate
-status: blocked
-depends_on: draw-ablations
+status: ready
+depends_on: --
 blocks: evaluate-confirmatory-registration
 parallel_safe: true
 milestone: direct-method-research
@@ -24,10 +24,10 @@ frame before this run.
 **In.**
 
 - The runs of
-  [E24](../docs/EVIDENCE.md#e24-reduced-hierarchy-draw-on-the-diabetes-130-and-uci-removals)
-  and the ones [`draw-ablations`](draw-ablations.md) registers (E25), with the `rows`, `panel`,
-  `truth`, `privacy`, `representativeness` and `contradictions --rows` the queue plans for them. The
-  queues and the two steps of the candidate rule run in this order:
+  [E24](../docs/EVIDENCE.md#e24-reduced-hierarchy-draw-on-the-diabetes-130-and-uci-removals) and of
+  [E25](../docs/EVIDENCE.md#e25-core-ablations-of-bko-draw-on-the-diabetes-130-and-synthea-removals),
+  with the `rows`, `panel`, `truth`, `privacy`, `representativeness` and `contradictions --rows` the
+  queue plans for them. The queues and the two steps of the candidate rule run in this order:
   1. `mac-e24`: `e24-groups-thin`, `e24-groups-empty` and `e24-uci`;
   2. step 1: the rule's conditions 1 and 2, the four `diabetes-groups` intervals. One that is not
      wholly above -0.0480 stops the unit;
@@ -57,17 +57,22 @@ frame before this run.
   sha256 for `none`, `real`, `bko-direct` and `bko-draw` is equal between the `e24-groups-*` and
   `e25-groups-*` runs, `bko-coherent`'s equals `bko-draw-nohier`'s, and those arms' scores are
   equal. A difference is recorded in E25 and stops the readings of that run.
-- The readings of E25's Configuration, with `truth`, `panel`, `privacy` and `contradictions --rows`
-  recorded as the queue wrote them.
+- The readings of E25's Configuration, its integrity check among them, with `truth`, `panel`,
+  `privacy` and `contradictions --rows` recorded as the queue wrote them.
 - The pairing with the comparators' runs, for each run whose `docs/EVIDENCE.md` entry holds a Runs
   row at the `origin/main` commit the pairing starts from, which E25 records:
   - where the run's scores are on the Mac, each `bko-draw` fill's sha256 in the matching `e25` run
     is compared with that run's own `bko-direct-2` `arm` line. They are expected equal only where
-    that run's `hier` line reads `clamped=0`, and the count that differ is recorded;
+    that run's `hier` line reads `clamped=0`, and the count that differ is recorded.
+    A tool's contrast with `bko-direct-2` stands for its contrast with `bko-draw` only where every
+    fill reads `clamped=0`, which E23's thin run does not (E24's Configuration, Check against E23,
+    holds the count);
   - then `paired --against-run` of `bko-draw` and the core arms from the `e25` run. Holdouts pair
     only where both runs score `none` alike, and `paired` drops one that does not match with a
     warning alone, so a reading whose log does not show `excluded=0` with every shared holdout
     paired is recorded as failed, with no figure;
+  - no comparator is fitted again. `bko-draw-base` draws the bytes of those runs' `bko-direct`. A
+    core arm's TabPFN score is a new one, since TabPFN is a classifier that scores each arm's fill;
   - a run whose scores are not on the Mac is recorded as not paired for that reason. A run recorded
     later is paired by the unit that cites it.
 - E24's and E25's Runs, Result and Read against. E24's Result holds the six deciding intervals and

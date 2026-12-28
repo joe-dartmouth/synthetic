@@ -439,6 +439,14 @@ KEYS: Final[tuple[str, ...]] = (
         for run in ("groups-thin", "groups-empty", "auto-thin", "auto-empty", "uci")
         for letter in ("", *LETTERS)
     ),
+    *(
+        f"e25-{run}{letter}"
+        for run in (
+            *("groups-thin", "groups-empty", "thin", "empty"),
+            *("synthea", "supported-thin", "supported-empty"),
+        )
+        for letter in ("", *LETTERS)
+    ),
     *(f"b6-arf-{run}{letter}" for run in ("thin", "empty", "synthea") for letter in ("", *LETTERS)),
     *(
         f"b6-forest-diffusion-{run}{letter}"
@@ -474,7 +482,6 @@ tree-share runs E15, the conditional `is_a` runs E16, the coherent free-field ru
 removal fractions, the synthetic-share runs E18, the matched knowledge controls E19, the
 microaggregation runs E20, the quota sweep E21, the automatic-mapping runs E22, P1's partial
 runs' two-holdout slices, P4's CRC runs, the composite arm's runs E23, the reduced-pairs arm's
-runs E24, the tree-ensemble
-comparators' runs B6, the modern comparators' generator runs B4, the language-model comparators'
-runs B5 and the modern comparators' classifier runs B4, P1's runs, P1's partial-replica runs and
-P2's."""
+runs E24, its core ablations' runs E25, the tree-ensemble comparators' runs B6, the modern
+comparators' generator runs B4, the language-model comparators' runs B5 and the modern comparators'
+classifier runs B4, P1's runs, P1's partial-replica runs and P2's."""

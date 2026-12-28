@@ -22,7 +22,12 @@ from bko.datasets.uci import load_uci
 from bko.evaluate import holdout_candidates
 from bko.evaluate.__main__ import Context, main
 from bko.evaluate.data import digest
-from bko.evaluate.direct_arms import DRAW_ARM
+from bko.evaluate.direct_arms import (
+    DRAW_ARM,
+    DRAW_LOGIC_ARM,
+    DRAW_NOHIER_ARM,
+    DRAW_NOMAP_ARM,
+)
 from bko.evaluate.errors import CandidatesFormatError
 from bko.evaluate.experiment import COHERENT_ARM, DIRECT_2_ARM, DIRECT_ARM, PERTURBED_ARM, PRAM_ARM
 from bko.evaluate.guided import SEQUENTIAL, Knowledge
@@ -421,10 +426,13 @@ def test_a_perturb_on_an_arm_that_perturbs_nothing_is_refused(arm):
 
 
 def test_the_perturbation_arms_are_the_experiments():
-    assert set(PERTURBS) == {PERTURBED_ARM, PRAM_ARM, COHERENT_ARM, DIRECT_2_ARM, DRAW_ARM}
+    coherent = {
+        *(COHERENT_ARM, DIRECT_2_ARM, DRAW_ARM),
+        *(DRAW_NOHIER_ARM, DRAW_NOMAP_ARM, DRAW_LOGIC_ARM),
+    }
+    assert set(PERTURBS) == {PERTURBED_ARM, PRAM_ARM, *coherent}
     assert PERTURBS[PRAM_ARM] == {"changed", "unchanged"}
-    assert PERTURBS[COHERENT_ARM] == PERTURBS[DIRECT_2_ARM] == {"changed", "unchanged"}
-    assert PERTURBS[DRAW_ARM] == {"changed", "unchanged"}
+    assert all(PERTURBS[arm] == {"changed", "unchanged"} for arm in coherent)
 
 
 @pytest.mark.parametrize("outcome", OUTCOMES_MERGED)

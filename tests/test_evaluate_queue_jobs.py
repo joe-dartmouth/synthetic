@@ -258,6 +258,13 @@ def test_registered_families_e13_controls(tmp_path: Path) -> None:
         ("e24-auto-thin", "e24"),
         ("e24-auto-empty", "e24"),
         ("e24-uci", "e24"),
+        ("e25-groups-thin", "e25"),
+        ("e25-groups-empty", "e25"),
+        ("e25-thin", "e25"),
+        ("e25-empty", "e25"),
+        ("e25-synthea", "e25"),
+        ("e25-supported-thin", "e25"),
+        ("e25-supported-empty", "e25"),
     ],
 )
 def test_a_registered_sliced_family(tmp_path: Path, whole: str, entry: str) -> None:
@@ -298,6 +305,33 @@ def test_the_e24_queue_puts_each_merged_folder_after_its_ten_slices(tmp_path: Pa
     assert merged == homes
     for name, _ in requests:
         assert sum(job.family == name for job in jobs) == 36
+
+
+def test_the_e25_queue_puts_each_merged_folder_after_its_ten_slices(tmp_path: Path) -> None:
+    """The seven requests `mac-e25` starts with: 36 jobs each, and every reading."""
+    requests = [
+        ("e25-groups-thin", "e25-1"),
+        ("e25-groups-empty", "e25-12"),
+        ("e25-thin", "e25-23"),
+        ("e25-empty", "e25-34"),
+        ("e25-synthea", "e25-45"),
+        ("e25-supported-thin", "e25-56"),
+        ("e25-supported-empty", "e25-67"),
+    ]
+    jobs = plan(requests, cpus=16, runs_dir=tmp_path, data_dir=None)
+    assert {job.run: job.folder for job in jobs if job.stage == "merge"} == {
+        "e25-groups-thin": "e25-11",
+        "e25-groups-empty": "e25-22",
+        "e25-thin": "e25-33",
+        "e25-empty": "e25-44",
+        "e25-synthea": "e25-55",
+        "e25-supported-thin": "e25-66",
+        "e25-supported-empty": "e25-77",
+    }
+    literal = ("privacy", "truth", "representativeness", "contradictions")
+    for name, _ in requests:
+        assert sum(job.family == name for job in jobs) == 36
+        assert readings(name, RUNS) == literal
 
 
 def test_a_paid_run_is_refused(tmp_path: Path) -> None:

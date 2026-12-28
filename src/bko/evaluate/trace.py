@@ -18,7 +18,7 @@ no API call.
   level. A record the log cannot trace is `untraced`, with the reason, and the `trace partial`
   WARNING counts them.
 - A baseline (`trace_baseline`): one line naming its method and its seed.
-- `bko-direct-pram`, `bko-direct-perturbed`, `bko-coherent`, `bko-direct-2` and `bko-draw`
+- `bko-direct-pram`, `bko-direct-perturbed` and each arm of `COHERENT_ARMS`
   (`trace_perturbation`): the fill's rows are rebuilt from its candidate lines and refused unless
   they hash to the `arm` line's sha256; the draw underneath is re-drawn at the arm's spec
   (`bko.evaluate.trace_direct.redraw_spec`), and each record adds its line's `perturb` result,

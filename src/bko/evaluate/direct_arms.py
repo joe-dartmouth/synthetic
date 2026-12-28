@@ -71,7 +71,38 @@ narrow ones is present, its conditional capped so it keeps its share but in the 
 `research/bkb-direct-generation`'s Decision 13 names, and a frame with no pair drawn as
 `COHERENT_ARM` draws it (`bko.generate.reduced_hierarchy`)."""
 
-COHERENT_ARMS: Final = (COHERENT_ARM, DIRECT_2_ARM, DRAW_ARM)
+DRAW_BASE_ARM: Final = "bko-draw-base"
+"""`DRAW_ARM` without its hierarchy draw and its coherent free fields: `DIRECT_ARM`'s bytes. Each
+`bko-draw-` arm is a core ablation, `DRAW_ARM` with the part its name says off (ADR
+`research/bko-direct-candidate`)."""
+
+DRAW_NOHIER_ARM: Final = "bko-draw-nohier"
+"""`DRAW_ARM` without its hierarchy draw: `COHERENT_ARM`'s bytes."""
+
+DRAW_NOCOHERENT_ARM: Final = "bko-draw-nocoherent"
+"""`DRAW_ARM` without its coherent free fields: `HIER_W_ARM`'s bytes on a fill whose conditional
+`HIER_W_ARM` does not clamp, and a draw where `HIER_W_ARM` refuses several narrow concepts."""
+
+DRAW_NOMAP_ARM: Final = "bko-draw-nomap"
+"""`DRAW_ARM` without the mapping table, so without its hierarchy draw too: `NOMAP_ARM`'s draw with
+the frame's unmapped fields redrawn, the same fields `DRAW_ARM` redraws."""
+
+DRAW_LOGIC_ARM: Final = "bko-draw-logic"
+"""`DRAW_ARM` without the data prior on presence, so without its hierarchy draw too: `LOGIC_ARM`'s
+draw with its free fields redrawn."""
+
+DRAW_KB_ARM: Final = "bko-draw-kb"
+"""`DRAW_ARM` without donor records, so without its hierarchy draw and data prior too: `KB_ARM`'s
+bytes, on a frame with no free field alone."""
+
+COHERENT_ARMS: Final = (
+    COHERENT_ARM,
+    DIRECT_2_ARM,
+    DRAW_ARM,
+    DRAW_NOHIER_ARM,
+    DRAW_NOMAP_ARM,
+    DRAW_LOGIC_ARM,
+)
 """The arms whose draw `bko.evaluate.coherent.CoherentArm` changes, each at its own spec."""
 
 DONOR_ARM: Final = "bko-donor"
@@ -111,6 +142,12 @@ DIRECT_ARMS: Final[Mapping[str, DrawSpec]] = MappingProxyType(
         POOL_RANDOM_ARM: DrawSpec(presence=Presence.POOLED, pool=Pool.RANDOM),
         POOL_ALL_ARM: DrawSpec(presence=Presence.POOLED, pool=Pool.ALL),
         KB_ARM: DrawSpec(presence=Presence.LOGIC, donors=False),
+        DRAW_BASE_ARM: DEFAULT_SPEC,
+        DRAW_NOHIER_ARM: DEFAULT_SPEC,
+        DRAW_NOCOHERENT_ARM: DrawSpec(hierarchy=float(GROUP_WEIGHT), reduced=True),
+        DRAW_NOMAP_ARM: DrawSpec(mapped=False),
+        DRAW_LOGIC_ARM: DrawSpec(presence=Presence.LOGIC),
+        DRAW_KB_ARM: DrawSpec(presence=Presence.LOGIC, donors=False),
     }
 )
 """Every direct arm, with the spec its draw reads (`bko.generate.draw_spec.DrawSpec`)."""

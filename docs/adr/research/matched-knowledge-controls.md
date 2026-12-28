@@ -2,7 +2,7 @@
 status: accepted
 topic: research
 created: 2026-11-26
-updated: 2026-11-26
+updated: 2026-12-28
 ---
 # The matched knowledge controls change one input of bko-direct's draw at a time
 
@@ -59,6 +59,9 @@ every field would differ from `bko-direct` in which fields pool as well as in K.
    | `hb-marginals` | `Method` | each column from a multilevel model | a competitor, not an ablation |
    | `bko-kb` | `DrawSpec(presence=Presence.LOGIC, donors=False)` | codebook values consistent with a drawn pattern; no record | from `bko-logic`: the donors |
 
+   `bko-draw-kb`, a core ablation of `bko-draw`, draws at `bko-kb`'s spec, so Decision 9 fixes its
+   draw and its refusals (ADR [`research/bko-direct-candidate`](bko-direct-candidate.md), Core
+   ablations).
 3. **The pooled rule, direct arms.** A unit's donor is a uniform cell record with probability
    n/(n+`GROUP_WEIGHT`), n the cell's records, else a uniform record of the whole label group.
    `Pool.RANDOM` draws its fields without replacement from the features less `age` and `sex`, by

@@ -17,9 +17,9 @@ unit's `milestone` is `direct-method-research`, the
 2. The confirmatory candidate: `bko-direct-2` refuses every confirmatory frame, so `bko-draw` is
    read for it under the rule of
    [E24](../docs/EVIDENCE.md#e24-reduced-hierarchy-draw-on-the-diabetes-130-and-uci-removals).
-   [`draw-ablations`](draw-ablations.md) is ready and registers its core ablations, and
-   [`draw-results`](draw-results.md) runs E24 and them;
-   `evaluate-confirmatory-registration` waits for them.
+   [`draw-results`](draw-results.md) is ready and runs E24 and the core ablations of
+   [E25](../docs/EVIDENCE.md#e25-core-ablations-of-bko-draw-on-the-diabetes-130-and-synthea-removals);
+   `evaluate-confirmatory-registration` waits for it.
    [`confirmatory-arm-limits`](confirmatory-arm-limits.md) blocks no unit.
 3. The LoRA comparison: [`slm-lora-results`](slm-lora-results.md) is ready, and its run waits on
    the user's decision recorded in ADR
@@ -49,8 +49,7 @@ Landing-order constraints that are not dependencies:
 
 | Unit | Status | Depends on | Milestone |
 |---|---|---|---|
-| [`draw-ablations`](draw-ablations.md) | ready | -- | direct-method-research |
-| [`draw-results`](draw-results.md) | blocked | draw-ablations | direct-method-research |
+| [`draw-results`](draw-results.md) | ready | -- | direct-method-research |
 | [`evaluate-confirmatory-registration`](evaluate-confirmatory-registration.md) | blocked | draw-results | direct-method-research |
 | [`evaluate-confirmatory-results`](evaluate-confirmatory-results.md) | blocked | evaluate-confirmatory-registration | direct-method-research |
 
@@ -103,8 +102,8 @@ comes before the submission. If the manuscript is ready before that unit lands, 
 whether to wait for it. NeurIPS 2027's call is unpublished as read on 2026-12-26, so no date
 is given.
 
-The graph below holds the chain to `paper-manuscript`, from the unit that registers `bko-draw`'s
-ablations and from the comparators' results unit, with the concept removals and the optional
+The graph below holds the chain to `paper-manuscript`, from the unit that runs `bko-draw` and its
+core ablations and from the comparators' results unit, with the concept removals and the optional
 `paper-freeze-rerun` beside it.
 
 | Unit | Status | Depends on | Milestone |
@@ -119,13 +118,12 @@ ablations and from the comparators' results unit, with the concept removals and 
 flowchart LR
     u30[evaluate-confirmatory-registration] --> p4[paper-scarcity]
     u31[evaluate-confirmatory-results] --> p5[paper-scarcity-results]
-    d3b[draw-ablations] --> d3r[draw-results]
     c0[concept-similarity-audit] --> c1[concept-removal-arm]
     c1 --> c2[concept-removal-results]
     c2 --> c3[concept-confirmatory-registration]
     u30 --> c3
     c3 --> c4[concept-confirmatory-results]
-    d3r --> u30
+    d3r[draw-results] --> u30
     p3x[paper-baselines-results] --> p3y[paper-baselines-llm-rest]
     p3x --> p5[paper-scarcity-results]
     p3y --> p5

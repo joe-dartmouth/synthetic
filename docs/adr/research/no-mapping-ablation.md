@@ -2,7 +2,7 @@
 status: accepted
 topic: research
 created: 2026-11-24
-updated: 2026-11-26
+updated: 2026-12-28
 ---
 # The no-mapping ablation draws bko-direct's records with an empty mapping table
 
@@ -34,6 +34,9 @@ the table carries.
    than shares at `mapped=False`, since presence has no meaning without the table. `sample`,
    `DirectArm` and `redraw` take a `spec`. `bko-direct` and `bko-direct-pram` draw at the default
    spec, `bko-logic` at `presence=logic`, and `bko-nomap` at `mapped=False`.
+   `bko-draw-nomap` draws at `mapped=False` too, then redraws the fields `bko-draw` redraws (ADR
+   `research/bko-direct-candidate`, Core ablations). The frame's mapping rows, not the arm's spec,
+   say which fields those are, so a mapped field keeps the value this draw gave it.
 2. **No table.** At `mapped=False` the sampler reads an empty mapping table: no concept, share,
    prior or field group. Every column but `age`, `sex` and the label is a free field, picked
    uniformly from the cell's records, else from the label group's.
@@ -75,7 +78,10 @@ the label group's (`src/bko/gaps/shares.py`, `SharePart.share`); `age` falls bac
 group's records in the cell's age band and every other unit to the whole label group
 (`src/bko/generate/donors.py`, with the pools of `src/bko/generate/direct.py`, `_Sources.banded`
 and `draw`), and both arms run that one code. A
-contrast between the two at full removal so reads no mapping effect. E6's frame is such a frame.
+contrast between the two at full removal so reads no mapping effect. E6's frame is such a frame, and
+so is `diabetes-groups`, whose added rows are single-field groups too. There `bko-draw-nohier` and
+`bko-draw-nomap`, which apply one change to those two draws, also draw one distribution. `bko-draw`
+minus `bko-draw-nomap` at full removal therefore reads the `is_a` draw alone.
 
 ## Ruled Out
 
@@ -95,7 +101,8 @@ contrast between the two at full removal so reads no mapping effect. E6's frame 
 - Pinned by: `tests/test_generate_direct.py` (`DRAW_DIGEST`), `tests/test_evaluate_direct.py`,
   `tests/test_generate_no_mapping.py` (the uniform pick per column, the label-group fallback, the
   empty concepts and the logged spec), `tests/test_evaluate_no_mapping.py` (the arm's params and
-  lines beside `bko-direct`, its trace, and the refusal of an `arm` line without its spec field)
+  lines beside `bko-direct`, its trace, and the refusal of an `arm` line without its spec field),
+  `tests/test_evaluate_draw_ablations.py` (`bko-draw-nomap`'s redrawn fields)
 
 ## Reversal Conditions
 
@@ -107,5 +114,6 @@ contrast between the two at full removal so reads no mapping effect. E6's frame 
 ## Related
 
 - [Direct generation draws each mapped concept at its fused share and reads fields from matching records](bkb-direct-generation.md)
+- [`bko-direct-2` is the candidate of the direct-method study, and E1's candidate stays `bko`](bko-direct-candidate.md)
 - [The logic-only ablation draws each component of mapped concepts uniformly from the assignments the ontology allows](logic-only-ablation.md)
 - [A record's explanation is the stored or re-derivable facts that determine it](record-explainability.md)

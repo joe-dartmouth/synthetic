@@ -53,6 +53,38 @@ the confirmatory candidate, or leaves the choice to the user, is in
 [E24](../../EVIDENCE.md#e24-reduced-hierarchy-draw-on-the-diabetes-130-and-uci-removals)'s
 Configuration. The candidate stays `bko-direct-2` while E24's Result is empty.
 
+### Core ablations
+
+Each part of `bko-draw` gets an arm that draws as `bko-draw` does with that part off, under a name
+that says what is off. [RESEARCH section 11](../../RESEARCH.md#ablations-and-comparators) lists them
+beside the development names. The hierarchy draw and the coherent free fields can each be switched
+off alone, as `bko-draw-nohier` and `bko-draw-nocoherent` do, and `bko-draw-base` switches off both.
+The other parts cannot:
+
+| Arm | Part | Why it does not go alone | What the arm does |
+|---|---|---|---|
+| `bko-draw-nomap` | the mapping table | With no table there is no concept, so no `is_a` pair to draw; `DrawSpec` refuses `hierarchy` without the table | Draws every field but the cell's as a free field, then redraws the fields `bko-draw` redraws, no others |
+| `bko-draw-logic` | the data prior on presence | The conditional of an `is_a` pair is read from the shares; `DrawSpec` refuses `hierarchy` at any presence but shares | Draws presence as `bko-logic` does, closure read into fields, then redraws the free fields |
+| `bko-draw-kb` | the donor records | A draw with no donor needs presence from logic, and the coherent free fields are copied from training records (ADR [`research/free-field-synthesis`](free-field-synthesis.md)) | Draws at `bko-kb`'s spec, which refuses a frame with a free field |
+
+So a contrast of `bko-draw` with one of these three reads the named part and the `is_a` draw
+together, and with `bko-draw-kb` the data prior too.
+
+- `bko-direct-2` gets no core ablation of its own.
+- An arm at a development arm's spec and change draws its bytes, since a fill is seeded by its
+  request's seed and not by its arm's name. A core ablation is scored inside its own run even where
+  a recorded run holds those bytes, so each contrast is read within one run.
+- `bko-draw-kb` runs on `diabetes-supported` alone, the one frame `bko-kb` has a reading on. Synthea
+  has no free field either, so the arm would draw there.
+- `bko-draw-logic` runs on Synthea as on the `diabetes-groups` and `diabetes` frames. A pattern its
+  closure forces and no training record matches widens the group pick (ADR
+  [`research/bkb-direct-generation`](bkb-direct-generation.md), Decision 5), so it does not stop the
+  run.
+- The ablations do not run on `diabetes-codes-auto-local`, whose role is the cap's reading in E24.
+
+[E25](../../EVIDENCE.md#e25-core-ablations-of-bko-draw-on-the-diabetes-130-and-synthea-removals)'s
+Configuration holds the runs and the readings. It does not enter the candidate rule.
+
 ## Rationale
 
 The candidate was chosen after E6's results were read, so E6 cannot test it: section 11 names E6
@@ -102,13 +134,15 @@ the rule was fixed, scores included, is disclosed in [RESEARCH](../../RESEARCH.m
 | Making `bko-direct-2` the study's candidate on the strength of its parts' entries | Each part passed alone; whether they hold together is what E23 reads, so `bko-direct-2` becomes the study's candidate through the variant inclusion rule, which reads E23, and not through its parts | 2026-12-14 |
 | Naming the confirmatory candidate by the variant inclusion rule alone | It names `bko-direct-2`, which refuses every confirmatory frame, and it cannot read `bko-draw`, which adds no target measure; E24's rule reads that arm beside it (Rationale) | 2026-12-28 |
 | E23's reading as `bko-draw`'s | The two arms' fills differ where a complement clamps ([E24](../../EVIDENCE.md#e24-reduced-hierarchy-draw-on-the-diabetes-130-and-uci-removals), Runs) | 2026-12-27 |
+| Renaming the development arms to the core ablations' names | Stored scores and fills carry the arm names under identity checks, and a queue tag, a merge or a reading looks a run in flight up by name | 2026-12-28 |
+| Reading a core ablation from the recorded run that holds its bytes | The contrast would then join two runs, and the reading asks for one | 2026-12-28 |
 | Reading the composite at `expected-size` against E12's recorded `bko-direct` at `fill-to` | The contrast would mix the composition with the quota rule | 2026-12-14 |
 
 ## Enforcement
 
 - Owner: `docs/RESEARCH.md`, with the composite's spec in `src/bko/evaluate/direct_arms.py`, its
   wrapper in `src/bko/evaluate/direct.py` and its runs in `src/bko/evaluate/runs_direct.py`, and
-  E24's runs in `src/bko/evaluate/runs_draw.py`
+  E24's and E25's runs in `src/bko/evaluate/runs_draw.py`
 - Pinned by: `tests/test_evaluate_experiment.py` (E1's and E6's registered `candidate` stays
   `bko`)
 - Also pinned by: `tests/test_evaluate_composite.py` (`bko-direct-2`'s spec is `bko-hier-w`'s, its
@@ -116,6 +150,9 @@ the rule was fixed, scores included, is disclosed in [RESEARCH](../../RESEARCH.m
 - Also pinned by: `tests/test_evaluate_draw_arm.py` (`bko-draw`'s spec and wrapper, its bytes equal
   to `bko-direct-2`'s on an unclamped fill and different on a clamped one) and
   `tests/test_evaluate_draw_runs.py` (E24's runs)
+- Also pinned by: `tests/test_evaluate_draw_ablations.py` (each core ablation's bytes beside its
+  development arm's and `bko-draw`'s, the fields `bko-draw-nomap` redraws, and `bko-draw-kb`'s
+  refusal of a free field) and `tests/test_evaluate_draw_ablation_runs.py` (E25's runs)
 
 ## Reversal Conditions
 

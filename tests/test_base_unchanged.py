@@ -30,11 +30,20 @@ ADDED: Final[tuple[frozenset[str], ...]] = (
         for run in ("groups-thin", "groups-empty", "auto-thin", "auto-empty", "uci")
         for letter in ("", *LETTERS)
     ),
+    frozenset(
+        f"e25-{run}{letter}"
+        for run in (
+            *("groups-thin", "groups-empty", "thin", "empty"),
+            *("synthea", "supported-thin", "supported-empty"),
+        )
+        for letter in ("", *LETTERS)
+    ),
 )
 """The `RUNS` keys each unit after the base commit adds, in landing order."""
 
 ADDED_DIGESTS: Final[tuple[str, ...]] = (
     "53c5afc94db3103c22bf083355a828c50cf4cee812e488d2df422dbc79e5b1e0",
+    "ce318575e734c6872eb3d149ee538a5c020420be4b35d1d47c3d38eba6e9fde5",
 )
 """`_runs_digest` of each `ADDED` layer, taken when its unit lands."""
 

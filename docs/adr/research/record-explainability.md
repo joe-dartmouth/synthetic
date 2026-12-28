@@ -83,6 +83,14 @@ is not. A baseline fits a method at a seed. A run folder keeps the call log, the
        descendant.
 
      The branch a part took is read from these fields, not from the log line.
+   * `bko-draw`'s core ablations (ADR `research/bko-direct-candidate`, Core ablations):
+     - `bko-draw-base` as `bko-direct`, and `bko-draw-kb` as `bko-kb`;
+     - `bko-draw-nocoherent` as `bko-direct`, its broad concepts adding `bko-draw`'s parts;
+     - `bko-draw-nohier` as `bko-coherent`;
+     - `bko-draw-nomap` as `bko-coherent`, over a draw at `bko-nomap`'s spec, so its `concepts` and
+       `closed` are empty;
+     - `bko-draw-logic` as `bko-coherent`, over a draw at `bko-logic`'s spec, so its concepts are
+       the closed draw.
    * `bko-direct-pram` and `bko-direct-perturbed`: the record as its candidate line holds it, the
      facts of the direct draw underneath, and a `perturb` object: the line's `perturb` result
      (decision 6; on a schema-3 line, `perturbed` or `unchanged` by comparison with the draw when
@@ -98,10 +106,12 @@ is not. A baseline fits a method at a seed. A run folder keeps the call log, the
    attempt's seed with that arm's spec and no extra random draw, and rebuilds a perturbation
    arm's fill from its candidate lines over that re-draw, at the arm's own spec for an arm of
    `DIRECT_ARMS` (`bko-hier-w`'s for `bko-direct-2`, its own for `bko-draw`) and at `bko-direct`'s
-   for the rewrite arm. `bko-coherent`, `bko-direct-2` and `bko-draw` then re-run their change at
-   the fill's seed, whose leaf draws read their own stream, and refuse unless the changed rows are
-   the candidate lines' records. A perturbation arm's spec draws at shares, the one presence whose
-   facts its trace reads, and `trace` refuses any other. It refuses (exit 3) a holdout whose
+   for the rewrite arm. Each arm of `COHERENT_ARMS` (`bko.evaluate.direct_arms`) then re-runs its
+   change at the fill's seed, whose leaf draws read their own stream, and is refused unless the
+   changed rows are the candidate lines' records. A perturbation arm's concept facts are its spec's:
+   the shares and pair parts at shares, the closed draw at logic, and none at `mapped=False`.
+   `trace` refuses a perturbation arm whose spec draws a tree or at pooled presence. It refuses
+   (exit 3) a holdout whose
    `split` line the data does not reproduce, a re-drawn fill whose digest is not the sha256 of the
    folder's `arm` line, re-drawn kept records that are not the candidates file's kept lines, a
    direct fill whose `arm` line's params are not a JSON object or whose logged spec fields are
@@ -121,8 +131,8 @@ is not. A baseline fits a method at a seed. A run folder keeps the call log, the
    never in the app's download.
 6. **Perturbation outcomes are stored.** The candidates file (schema 4) carries each perturbation
    row's outcome in its line's `perturb` key: `perturbed`, `unchanged` or `refused_<reason>` for
-   `bko-direct-perturbed`, `changed` or `unchanged` for `bko-direct-pram`, `bko-coherent`,
-   `bko-direct-2` and `bko-draw`.
+   `bko-direct-perturbed`, `changed` or `unchanged` for `bko-direct-pram` and each arm of
+   `COHERENT_ARMS`.
 7. **Attribution.** A reading over `trace.jsonl` files counts, per arm, what each record field
    can be attributed to. An arm's kind is read from one trace line: a line whose `record` is null
    is a baseline's; one holding a `perturb` key is a perturbation arm's; one whose `request` holds
@@ -134,15 +144,16 @@ is not. A baseline fits a method at a seed. A run folder keeps the call log, the
      else a field the line's `averaged` names is a donor mean (`donor-mean`), its value the mean
      of its donors'; else a field with a source id is a donor, a pooled field among them, since
      the mapping chose only which fields pool and the value is a donor's; else (`sex`, the label,
-     and `bko-kb`'s `age`, drawn from its band and range by the seed) it is method and seed. A
-     `bko-kb` mapped field is a knowledge fact, its value drawn from the mapping table and the
-     codebook alone. A direct fill's reading writes one count per class, zeros included, but
-     writes `donor-mean` only for an arm whose `DrawSpec` sets `microaggregate`, so every other
+     and the `age` of `bko-kb` and `bko-draw-kb`, drawn from its band and range by the seed) it is
+     method and seed. A mapped field of those two is a knowledge fact, its value drawn from the
+     mapping table and the codebook alone. A direct fill's reading writes one count per class,
+     zeros included,
+     but writes `donor-mean` only for an arm whose `DrawSpec` sets `microaggregate`, so every other
      fill's counts keep their bytes; a fill that names an averaged field under any other arm is
      refused.
    * Perturbation: a field the line's `perturb` names as changed is prompt section only under the
-     rewrite arm, method and seed only under PRAM, and a training donor id under `bko-coherent`,
-     `bko-direct-2` and `bko-draw`, whose leaf donor it names, a mapped field among them, since its
+     rewrite arm, method and seed only under PRAM, and a training donor id under an arm of
+     `COHERENT_ARMS`, whose leaf donor it names, a mapped field among them, since its
      value is no longer the drawn fact; this class comes before every other. Every other field is
      read as a direct one.
    * Messages: every field is prompt section only; every field of a record whose call the log
@@ -210,7 +221,8 @@ folder.
   `tests/test_app_imports.py`; decision 6 by `tests/test_evaluate_holdout_candidates.py`,
   `tests/test_evaluate_perturb.py` and `tests/test_evaluate_pram.py`; decision 7 by
   `tests/test_evaluate_attribution.py`; `bko-micro`'s `averaged` ids and `donor-mean` by
-  `tests/test_evaluate_micro.py`; `bko-draw`'s parts by `tests/test_evaluate_draw_arm.py`
+  `tests/test_evaluate_micro.py`; `bko-draw`'s parts and the traces of
+  `bko-draw-nomap` and `bko-draw-logic` by `tests/test_evaluate_draw_arm.py`
 
 ## Reversal Conditions
 

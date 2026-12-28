@@ -2,7 +2,7 @@
 status: accepted
 topic: research
 created: 2026-11-05
-updated: 2026-12-18
+updated: 2026-12-28
 ---
 # The logic-only ablation draws each component of mapped concepts uniformly from the assignments the ontology allows
 
@@ -45,7 +45,9 @@ share of a concept with its label group's (ADR `research/frequency-aware-gap-sco
 1. **Presence is a field of the direct sampler's `DrawSpec`** (`Presence` in
    `bko.generate.presence`). At shares it is `bko-direct` (ADR `research/bkb-direct-generation`);
    at logic it is `bko-logic`, below. Field groups, record picks, the other fields and the
-   candidates file are the direct sampler's for both.
+   candidates file are the direct sampler's for both. `bko-draw-logic` draws at logic too, then
+   redraws the free fields as `bko-draw` does (ADR `research/bko-direct-candidate`, Core ablations);
+   Decisions 2 to 5 hold for it as for `bko-logic`.
 2. **Consistent assignments.** Over the mapped concepts other than the label-only ones, an
    assignment of present or absent is consistent when every present concept's mapped `is_a`
    ancestors in its release (`bko.ontology.terms.ancestors`) are present and every present inner
@@ -58,7 +60,7 @@ share of a concept with its label group's (ADR `research/frequency-aware-gap-sco
    three draws each of its four at 1/4. A component above `bko.generate.logic.MAX_COMPONENT`, 12
    concepts, is refused rather than enumerated: `bko.evaluate.direct.run_direct` checks the
    components once the releases load, before any arm fits.
-4. **Closure is read into fields for `bko-logic` only.** The drawn and label-only concepts are
+4. **Closure is read into fields at logic only.** The drawn and label-only concepts are
    closed under every implication, `is_a` upward and nested inner to outer, repeated until nothing
    joins, and every implied concept with a row of its own reads its present side. A label-only
    concept whose ancestor is a nested inner so brings that inner's outer too. `bko-direct` keeps
@@ -154,6 +156,7 @@ that component in the run's `scores.log`.
 
 ## Related
 
+- [`bko-direct-2` is the candidate of the direct-method study, and E1's candidate stays `bko`](bko-direct-candidate.md)
 - [Direct generation draws each mapped concept at its fused share and reads fields from matching records](bkb-direct-generation.md)
 - [A dataset becomes a fragment of one prior per mapped concept its records show](dataset-fragment-encoding.md)
 - [A frequency-aware gap: a concept credibly under four-fifths of its share in the rest of its label group](frequency-aware-gap-score.md)

@@ -766,15 +766,42 @@ builds on). `bko-direct` is an ablation arm beside it. E1's registered `candidat
 
 ### Ablations and comparators
 
-The BKO variants `bko`, `bko-population`, `bko-frequency`, `bko-logic`, `bko-nomap`, `bko-capped`,
-`bko-micro`, `bko-tree`, `bko-hier-0`, `bko-hier-w`, `bko-hier-closed`, `bko-coherent`,
-`bko-skeleton`, `bko-donor`, `bko-pool-random`, `bko-pool-all` and `bko-kb`, and the guidance
-levels, are ablations: each changes one part of how the BKB guides generation. `bko-direct-2`
-composes `bko-hier-w` and `bko-coherent` under the [variant inclusion rule](#variant-inclusion-rule)
-and is read against `bko-direct` (ADR
-[`research/bko-direct-candidate`](adr/research/bko-direct-candidate.md)). `bko-draw` is
-`bko-direct-2` over reduced pairs, read against `bko-direct` and, on `diabetes-groups`,
-`bko-coherent` ([Composite arm](#composite-arm)). The retained-data
+The arms around `bko-draw` ([Composite arm](#composite-arm)) fall in three tiers:
+
+- **Core ablations**: `bko-draw-base`, `bko-draw-nohier`, `bko-draw-nocoherent`, `bko-draw-nomap`,
+  `bko-draw-logic` and `bko-draw-kb`. Each is `bko-draw` with the part its name gives switched off.
+  ADR [`research/bko-direct-candidate`](adr/research/bko-direct-candidate.md) records the parts that
+  cannot be switched off alone, and
+  [E25](EVIDENCE.md#e25-core-ablations-of-bko-draw-on-the-diabetes-130-and-synthea-removals)
+  registers the runs and their readings.
+- **Matched controls**: `bko-pool-random`, the permuted mapping (ADR
+  [`research/automatic-mapping`](adr/research/automatic-mapping.md)), `label-bootstrap`,
+  `prior-shift`, `eb-marginals` and `hb-marginals`. The first two are read on development data; the
+  confirmatory registration holds the other four.
+- **Appendix variants**: `bko-capped`, `bko-micro`, `bko-tree`, `bko-hier-0`, `bko-hier-closed`,
+  `bko-direct-pram`, `bko-donor`, `bko-pool-all`, `bko-logic`, `bko-kb` and `bko-nomap`. Each
+  is a variant of `bko-direct`'s draw, and is descriptive beside the core ablations.
+
+A core ablation has a name of its own even where it draws a development arm's records. The
+development arm keeps its name, its draw and its register entries. This table pairs the names, for a
+reader of an entry that holds the older one:
+
+| Name | Tier | Part switched off | Development name | Their records at one seed |
+|---|---|---|---|---|
+| `bko-draw` | the method | none | `bko-direct-2` | Equal where no complement clamps; `bko-draw` also draws the mappings `bko-direct-2` refuses |
+| `bko-draw-base` | core ablation | the hierarchy draw and the coherent free fields | `bko-direct` | Equal |
+| `bko-draw-nohier` | core ablation | the hierarchy draw | `bko-coherent` | Equal |
+| `bko-draw-nocoherent` | core ablation | the coherent free fields | `bko-hier-w` | Equal where no complement clamps; `bko-draw-nocoherent` also draws the mappings `bko-hier-w` refuses |
+| `bko-draw-nomap` | core ablation | the mapping table, and the hierarchy draw with it | `bko-nomap` | Not equal on a frame with a free field, which `bko-draw-nomap` then redraws |
+| `bko-draw-logic` | core ablation | the data prior on presence, and the hierarchy draw with it | `bko-logic` | Not equal on a frame with a free field, which `bko-draw-logic` then redraws |
+| `bko-draw-kb` | core ablation | the donor records, and the data prior and the hierarchy draw with them | `bko-kb` | Equal |
+| `bko-pool-random` | matched control | not an ablation of `bko-draw` | the same | One arm |
+| `bko-capped`, `bko-micro`, `bko-tree`, `bko-hier-0`, `bko-hier-closed`, `bko-direct-pram`, `bko-donor`, `bko-pool-all`, `bko-logic`, `bko-kb`, `bko-nomap` | appendix variant | not an ablation of `bko-draw` | the same | One arm each |
+
+`bko-direct-2` composes `bko-hier-w` and `bko-coherent` under the
+[variant inclusion rule](#variant-inclusion-rule) and is read against `bko-direct`. The BKO arms
+`bko`, `bko-population`, `bko-frequency` and `bko-skeleton`, and the guidance levels, are ablations
+outside the tiers: each changes one part of how the BKB guides generation. The retained-data
 methods `row-resample`, `marginals` and `eb-marginals` are ablations of the pooling itself, from
 `label-bootstrap` to one weight per cell fitted by empirical Bayes [`efron-1975`][efron-1975]
 (ADR [`research/matched-knowledge-controls`](adr/research/matched-knowledge-controls.md)). The
@@ -869,6 +896,7 @@ what had been read when the arm was designed.
 | [E22](EVIDENCE.md#e22-automatic-mappings-on-the-diabetes-130-removal) | Development result |
 | [E23](EVIDENCE.md#e23-composite-arm-on-the-diabetes-130-and-synthea-removals) | Development result |
 | [E24](EVIDENCE.md#e24-reduced-hierarchy-draw-on-the-diabetes-130-and-uci-removals) | Development result |
+| [E25](EVIDENCE.md#e25-core-ablations-of-bko-draw-on-the-diabetes-130-and-synthea-removals) | Ablation |
 | [B1](EVIDENCE.md#b1-classical-baselines) | Development result |
 | [B2](EVIDENCE.md#b2-bayesian-network-baseline) | Development result |
 | [B3](EVIDENCE.md#b3-cllm-arms) | Development result |

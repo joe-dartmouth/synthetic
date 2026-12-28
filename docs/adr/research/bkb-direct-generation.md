@@ -135,7 +135,12 @@ mapping table (ADR `research/no-mapping-ablation`).
     `presence` pooled, the arms are `bko-donor`
     (`pool` mapped), `bko-pool-random` (`pool` random) and `bko-pool-all` (`pool` all), and at logic
     with `donors=False` the arm is `bko-kb`, which reads no training record: ADR
-    `research/matched-knowledge-controls` fixes all four.
+    `research/matched-knowledge-controls` fixes all four. The core ablations of `bko-draw` add no
+    spec: `bko-draw-base` and `bko-draw-nohier` draw at the default, `bko-draw-nocoherent` at
+    `bko-draw`'s, `bko-draw-nomap` at `bko-nomap`'s, `bko-draw-logic` at `bko-logic`'s and
+    `bko-draw-kb` at `bko-kb`'s. Of these, `bko-draw-nohier`, `bko-draw-nomap` and `bko-draw-logic`
+    then redraw the free fields as `bko-coherent` does (ADR `research/bko-direct-candidate`, Core
+    ablations).
 12. **Conditional `is_a` draws.** Under `hierarchy` or `closed`, each `is_a` pair of drawn
     concepts (`bko.gaps.contradictions.is_a_pairs`), narrow `N` under broad `B`, draws `B` given
     `N`. With `n_c` and `w` as in Decision 1, `p` a source's prior of `N` and `c` its conditional
@@ -158,8 +163,9 @@ mapping table (ADR `research/no-mapping-ablation`).
     `bko-hier-closed`, which forces each pair's closure, is an ablation and registers no value.
     A spec with `tree` beside `hierarchy` or `closed` is refused: a tree field leaves the concept
     draw, so its pairs would have no conditional to read.
-13. **Reduced pairs, `bko-draw`.** At `hierarchy` with `reduced=True` the broad concept `B` is drawn
-    given whether any of its narrow concepts, the set `K`, is present.
+13. **Reduced pairs, `bko-draw` and `bko-draw-nocoherent`.** At `hierarchy` with `reduced=True` the
+    broad concept `B` is drawn given whether any of its narrow concepts, the set `K`, is present.
+    What follows names `bko-draw`; the draw underneath `bko-draw-nocoherent` is the same.
     - *Pairs* (`bko.generate.reduced_hierarchy.selected_pairs`). A pair whose two concepts hold on
       disjoint codes of one field, and on nothing else, is dropped, since no record can show both;
       the mapping rows decide it, not the records. The rest are then reduced to their transitive
@@ -204,7 +210,8 @@ mapping table (ADR `research/no-mapping-ablation`).
       concept's is ignored when its inner one is present. Decision 7 spends none there, so on a
       nested frame `bko-draw` is not seed-paired with `bko-direct`.
     - *No pair.* A mapping left with no kept and no nested pair draws each concept at its share, so
-      `bko-draw`'s fill there is `bko-coherent`'s byte for byte.
+      `bko-draw`'s fill there is `bko-coherent`'s byte for byte, and `bko-draw-nocoherent`'s is
+      `bko-direct`'s.
     - *Refusals.* Chained or multiple nesting, as `bko-direct` (Decision 2); a mapping whose pairs
       hold a cycle, as where an outer concept is its inner one's descendant; and the set count.
 
@@ -332,7 +339,8 @@ its draw over dependent narrow concepts has no run behind it (Decision 13).
   `tests/test_generate_absent_sets.py` (`P` against planted cases and full enumeration, the nested
   draw, the set count), `tests/test_evaluate_draw_arm.py` (the arm, its log line, its bytes beside
   `bko-coherent`'s and `bko-direct-2`'s) and, with `--releases`,
-  `tests/test_generate_draw_pinned.py` (every dataset's plan, Rationale's counts among them)
+  `tests/test_generate_draw_pinned.py` (every dataset's plan, Rationale's counts among them, and
+  which arms of `DIRECT_ARMS` refuse each confirmatory frame, with their messages)
 
 ## Reversal Conditions
 
