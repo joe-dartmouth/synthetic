@@ -10,13 +10,16 @@ updated: 2026-12-27
 
 The candidate arm `bko-draw` ([`tasks/direct-index.md`](../../../tasks/direct-index.md)) draws a
 broad concept given whether any of its narrow concepts is present. Below, `s_B` is the broad
-concept's fused share, `P` the chance that any of its narrow concepts is present, and a broad
-concept's conditional the share of the records showing any of its narrow concepts that show it too.
+concept's fused share, `P` the chance that any of its narrow concepts is present, each drawn
+independently at its own chance (`1 - prod(1 - marginal)`), and a broad concept's conditional the
+share of the records showing any of its narrow concepts that show it too.
 The draw shrinks the conditional's counts, the cell's and its weighted label group's, toward 1 at
 pseudo-count 20. Its complement, the broad concept's chance where no narrow one is present, follows
 from that conditional, `s_B` and `P`. Only where the complement would fall outside 0 to 1 does the
 cap apply: the complement is held at 0 or 1 and the conditional set so that the broad concept keeps
-`s_B`.
+`s_B`. Where `P` is at least the largest float below 1 (`bko.generate.hierarchy.always_present`),
+no record lacks a narrow concept, so the broad concept is drawn at the conditional and has no
+complement.
 
 The other development frames cannot exercise that draw. In UCI Heart Disease's, which holds one
 nested pair, Synthea's and `diabetes`, no broad concept holds several narrow ones. In the

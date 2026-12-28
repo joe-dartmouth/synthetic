@@ -65,7 +65,10 @@ def _runs_digest(keys: Iterable[str]) -> str:
 
 
 def _wrapper(name: str) -> str | None:
-    """The qualified name of what wraps the arm `name`; None for an arm nothing wraps."""
+    """The qualified name of what wraps the arm `name`; None for an arm nothing wraps.
+
+    The name alone: a change inside a wrapper's body is not read here.
+    """
     wrapper = WRAPPERS.get(name)
     if wrapper is None:
         return None

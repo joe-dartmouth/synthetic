@@ -187,8 +187,7 @@ constants in `bko.ontology.mapping`, each row naming its source.**
   the archive's result states of `A1Cresult` and `max_glu_serum`, verbatim, to an HPO phenotype. The
   `ICD9_MAPPINGS` and `LAB_MAPPINGS` rows' concepts join the table's scope. The `diabetes-codes`
   frame's per-code rows are generated from the release's `MONDO:equivalentTo` xrefs and stay outside
-  the scope (ADR
-  [`research/diabetes-diagnosis-codes`](diabetes-diagnosis-codes.md)).
+  the scope (ADR [`research/diabetes-diagnosis-codes`](diabetes-diagnosis-codes.md)).
 - **Coded states**: a frame that holds a measured lab or vital with a cited cutoff keeps it as a
   coded field: `0` = not measured, then one state per band between the cited cutoffs, so a row is
   a `Codes` clause on the abnormal states and a missing value shows no concept. A cutoff read as
@@ -206,8 +205,8 @@ constants in `bko.ontology.mapping`, each row naming its source.**
   builder, its field rows and, when its rows name another ontology, its own release map.
   `bko.evaluate.data` reaches it through its context's `catalog`, and `bko.gaps` lists each entry's
   training split as its own command, so a new entry edits no stage beyond one `Dataset` member and
-  one alternative at each of `bko.evaluate.data`'s four `match` sites. The frames over the Diabetes
-  130 archive have no entry: `bko.evaluate.data` loads `diabetes`, `diabetes-codes` and
+  its place in `bko.evaluate.dataset`'s `CataloguedDataset`. The frames over the Diabetes 130
+  archive have no entry: `bko.evaluate.data` loads `diabetes`, `diabetes-codes` and
   `diabetes-groups` through `bko.datasets.diabetes.load_diabetes`, and the TableShift frame through
   `bko.datasets.tableshift.load_tableshift`.
 - **Range bounds**: published plausibility tables, the OHDSI Data Quality Dashboard v1.4.1 first

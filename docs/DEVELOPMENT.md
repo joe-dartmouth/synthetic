@@ -2061,9 +2061,9 @@ Both arms, and `bko-coherent` and `bko-direct-2`, log to `scores.log` (`bko.eval
   breaking any of the ADR's three Diabetes rules (read on the frames `diabetes` and
   `diabetes-groups`, `none` on any other), `rows_changed` the lines whose `perturb` is `perturbed`
   or `changed`, and `values_changed` the values that differ from the draw. A score SDMetrics cannot
-  read logs `nan`. A fill that drew no row
-  logs `perturb shapes holdout=%d arm=%s empty=true` in its place, and an arm with no field to
-  perturb, on a frame with no free field (`bko.evaluate.perturb.unmapped`), such as Synthea's, logs
+  read logs `nan`. A fill that drew no row logs `perturb shapes holdout=%d arm=%s empty=true` in
+  its place, and an arm with no field to perturb, on a frame with no free field
+  (`bko.evaluate.perturb.unmapped`), such as Synthea's, logs
   `perturb shapes holdout=%d arm=%s fields=0`.
 - `perturb columns holdout=%d arm=%s kind=%s <field>=%.6f ...` twice per holdout, `kind`
   `perturbed` then `unperturbed`: each perturbed field's column shape, in field order. A fill that
