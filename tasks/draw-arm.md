@@ -1,8 +1,8 @@
 ---
 id: draw-arm
 title: Build bko-draw, the composite arm for frames whose is_a pairs bko-direct-2 refuses
-status: blocked
-depends_on: diabetes-groups-frame
+status: ready
+depends_on: --
 blocks: draw-ablations, draw-results, concept-removal-arm
 parallel_safe: true
 milestone: direct-method-research

@@ -68,8 +68,9 @@ class Verdict:
         table: Which kind of row it is.
         subject: The dataset side: `cp in 1|2|3`, `chol >= 240`, `A1Cresult in >7|>8`,
             `SCTID:414545008` (a code row or an excluded code), `ICD9:428` (an ICD-9 row, a
-            generated code row or an excluded category), `ICD10CM:I50.9` (a generated ICD-10-CM
-            row), `OCCP:0010` (an occupation row), `CWE-79` (a CWE row), or empty.
+            generated code row or an excluded category), `ICD9:420-429` (an ICD-9 row over a
+            range), `ICD10CM:I50.9` (a generated ICD-10-CM row), `OCCP:0010` (an occupation row),
+            `CWE-79` (a CWE row), or empty.
         concept: The row's concept; empty for an excluded code or category.
         label: The row's label; for an excluded code or category, its description.
         problem: None when the release agrees; otherwise how it disagrees.

@@ -1,0 +1,114 @@
+"""The `RUNS` entries, arm specs and `diabetes` frame of `origin/main` before the draw units hold.
+
+A recorded run folder is re-read under its `RUNS` entry, its arms' specs and its dataset's frame and
+rows, so a unit that adds runs, arms or a frame may change none of them (`tasks/direct-index.md`,
+What every unit relies on). `ADDED` holds the run keys each later unit adds, in landing order, and
+`ADDED_DIGESTS` one digest per unit; a unit that adds runs appends its keys and their digest, and
+edits no earlier value.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+import hashlib
+from collections.abc import Iterable, Mapping
+from itertools import combinations
+from types import FunctionType
+from typing import Final
+
+from bko.evaluate.direct import WRAPPERS
+from bko.evaluate.direct_arms import COHERENT_ARMS, DIRECT_ARMS
+from bko.evaluate.named_runs import RUNS
+from bko.ontology.frames import DIABETES_FIELD_ROWS, DIABETES_FRAME, DIABETES_INDICATORS
+from bko.ontology.icd9 import LAB_MAPPINGS
+
+
+ADDED: Final[tuple[frozenset[str], ...]] = ()
+"""The `RUNS` keys each unit after the base commit adds, in landing order."""
+
+ADDED_DIGESTS: Final[tuple[str, ...]] = ()
+"""`_runs_digest` of each `ADDED` layer, taken when its unit lands."""
+
+LATER: Final[frozenset[str]] = frozenset[str]().union(*ADDED)
+"""Every key of `RUNS` the base commit lacks."""
+
+BASE_DIGEST: Final = "2983c1f7a40406a28c0a3f29b9c710de20a5ef59cef82759d09aa1cd70d3743f"
+"""`_runs_digest` of every key of `RUNS` at the base commit, `90bb1d599`."""
+
+BASE_ARMS: Final = (
+    *("bko-direct", "bko-logic", "bko-direct-pram", "bko-nomap", "bko-capped", "bko-micro"),
+    *("bko-tree", "bko-hier-0", "bko-hier-w", "bko-hier-closed", "bko-coherent", "bko-direct-2"),
+    *("bko-donor", "bko-pool-random", "bko-pool-all", "bko-kb"),
+)
+"""Every key of `DIRECT_ARMS` at the base commit, in its order."""
+
+BASE_FIELDS: Final = (
+    *("presence", "mapped", "min_donors", "reuse_cap", "tree", "hierarchy", "closed", "pool"),
+    *("donors", "microaggregate"),
+)
+"""Every field of `DrawSpec` at the base commit, in its order."""
+
+ARMS_DIGEST: Final = "4bfab51a2a7efc97d67c7684977e453c32545fd78a0cee20d9ab977c77773e88"
+"""The sha256 of each `BASE_ARMS` arm's name, its spec's value of each of `BASE_FIELDS`, whether it
+is coherent and its wrapper's qualified name, at the base commit. A field a later unit adds is not
+read, and a changed default is."""
+
+DIABETES_DIGEST: Final = "224b48cbddc1e3771ec1d0392515dcc7ac5e75cafed980b5ade05d74db27cf9c"
+"""The sha256 of `_plain` of the `diabetes` frame, its indicators, its field rows and its lab rows
+at the base commit."""
+
+
+def _runs_digest(keys: Iterable[str]) -> str:
+    """The sha256 of `<key>\\t<repr(NamedRun)>\\n` over `keys`, read from `RUNS`."""
+    lines = "".join(f"{key}\t{RUNS[key]!r}\n" for key in keys)
+    return hashlib.sha256(lines.encode()).hexdigest()
+
+
+def _wrapper(name: str) -> str | None:
+    """The qualified name of what wraps the arm `name`; None for an arm nothing wraps.
+
+    The name alone: a change inside a wrapper's body is not read here.
+    """
+    wrapper = WRAPPERS.get(name)
+    if wrapper is None:
+        return None
+    assert isinstance(wrapper, FunctionType)
+    return f"{wrapper.__module__}.{wrapper.__qualname__}"
+
+
+def _plain(value: object) -> object:
+    """`value` with each dataclass and mapping as its items in order and each set sorted."""
+    if dataclasses.is_dataclass(value):
+        names = (field.name for field in dataclasses.fields(value))
+        return tuple((name, _plain(getattr(value, name))) for name in names)
+    if isinstance(value, Mapping):
+        return tuple((key, _plain(held)) for key, held in value.items())
+    if isinstance(value, frozenset):
+        return tuple(sorted(value))
+    if isinstance(value, tuple):
+        return tuple(_plain(held) for held in value)
+    return value
+
+
+def test_base_runs_unchanged() -> None:
+    assert RUNS.keys() >= LATER
+    assert _runs_digest(key for key in RUNS if key not in LATER) == BASE_DIGEST
+
+
+def test_each_layer_of_added_runs_is_unchanged() -> None:
+    assert all(first.isdisjoint(second) for first, second in combinations(ADDED, 2))
+    assert tuple(_runs_digest(k for k in RUNS if k in layer) for layer in ADDED) == ADDED_DIGESTS
+
+
+def test_base_arm_specs_unchanged() -> None:
+    lines = ""
+    for name in BASE_ARMS:
+        values = DIRECT_ARMS[name].values()
+        spec = tuple((field, values[field]) for field in BASE_FIELDS)
+        lines += f"{(name, spec, name in COHERENT_ARMS, _wrapper(name))!r}\n"
+    assert hashlib.sha256(lines.encode()).hexdigest() == ARMS_DIGEST
+
+
+def test_the_diabetes_frame_and_rows_are_unchanged() -> None:
+    held = (DIABETES_FRAME, DIABETES_INDICATORS, DIABETES_FIELD_ROWS, LAB_MAPPINGS)
+    assert hashlib.sha256(repr(_plain(held)).encode()).hexdigest() == DIABETES_DIGEST

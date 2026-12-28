@@ -14,6 +14,7 @@ import pandas as pd
 import pytest
 
 from bko.baselines.request import Stratum
+from bko.datasets.frames import FrameSpec
 from bko.datasets.uci import UCI_FRAME
 from bko.evaluate import perturb
 from bko.evaluate import pram as pram_module
@@ -38,7 +39,13 @@ from bko.evaluate.perturb import (
 from bko.evaluate.pram import PRAM_STREAM, THETA, PramArm, pram
 from bko.evaluate.run_folder import BKO
 from bko.generate.draw_spec import DEFAULT_SPEC
-from bko.ontology.frames import DIABETES_FIELD_ROWS, DIABETES_FRAME
+from bko.ontology.frames import (
+    DIABETES_FIELD_ROWS,
+    DIABETES_FRAME,
+    DIABETES_GROUPS_FIELD_ROWS,
+    DIABETES_GROUPS_FRAME,
+)
+from bko.ontology.schema import FieldMapping
 from tests._gaps_fixtures import ANGINA, STENOSIS
 from tests.test_evaluate_direct import ADDED_DIGEST, SMALL_G2, g2_context, varied_arm
 from tests.test_evaluate_shared import FORMAT
@@ -82,11 +89,18 @@ def pram_arm(theta: float = THETA, *, fields: tuple[str, ...] = FIELDS) -> PramA
     return PramArm(inner, theta, fields=fields)
 
 
-def test_the_diabetes_unmapped_fields_are_the_pinned_19():
-    assert unmapped(DIABETES_FIELD_ROWS, frame=DIABETES_FRAME) == DIABETES_UNMAPPED
+@pytest.mark.parametrize(
+    ("rows", "frame"),
+    [(DIABETES_FIELD_ROWS, DIABETES_FRAME), (DIABETES_GROUPS_FIELD_ROWS, DIABETES_GROUPS_FRAME)],
+    ids=["diabetes", "diabetes-groups"],
+)
+def test_the_diabetes_unmapped_fields_are_the_pinned_19(
+    rows: tuple[FieldMapping, ...], frame: FrameSpec
+):
+    assert unmapped(rows, frame=frame) == DIABETES_UNMAPPED
     assert len(DIABETES_UNMAPPED) == 19
     with pytest.raises(EvaluationError, match="not its pinned"):
-        unmapped(DIABETES_FIELD_ROWS[1:], frame=DIABETES_FRAME)
+        unmapped(rows[1:], frame=frame)
 
 
 @pytest.mark.parametrize("field", ["age", "sex", "target", "cp"])

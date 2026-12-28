@@ -16,10 +16,11 @@ scope; `OUT_OF_SCOPE` records the near misses considered and why each was reject
 `bko.ontology.check` refuses one that is an `is_a` ancestor of a mapped concept. Each dataset's BKO
 holds the part of it the dataset's own rows reach: `FIELD_MAPPINGS` for UCI Heart Disease,
 `CODE_MAPPINGS` for Synthea (`bko.gaps`); the rows of `bko.ontology.icd9` map Diabetes 130's
-diagnosis categories and lab states. `bko.ontology.frames` turns `CODE_MAPPINGS` and those rows
-into the Synthea and Diabetes 130 frames' field rows. A Synthea disorder code maps to the one live
-MONDO concept carrying its `skos:exactMatch`; `UNMAPPED_CODES` records the named conditions'
-disorder codes none carries, and `bko.ontology.check` refuses one that gains a live match.
+diagnosis categories and lab states, its `GROUP_MAPPINGS` for the `diabetes-groups` frame alone.
+`bko.ontology.frames` turns `CODE_MAPPINGS` and those rows into the Synthea, Diabetes 130 and
+`diabetes-groups` frames' field rows. A Synthea disorder code maps to the one live MONDO concept
+carrying its `skos:exactMatch`; `UNMAPPED_CODES` records the named conditions' disorder codes none
+carries, and `bko.ontology.check` refuses one that gains a live match.
 
 **Labels** are the releases' `name:` values, copied verbatim from MONDO (CC BY 4.0) and HPO (its
 attribution is in `bko.datasets.sources.HPO`).
@@ -36,7 +37,7 @@ from bko.datasets.sources import HPO, MONDO, Source
 from bko.datasets.synthea import ISCHEMIC_HEART_DISEASE
 from bko.datasets.uci import RANGES  # ruff: ignore[unused-import]  (re-exported)
 from bko.ontology.acs_rows import DISABILITY_ROWS, OCCUPATION_CODES
-from bko.ontology.icd9 import ICD9_MAPPINGS, LAB_MAPPINGS, UNMAPPED_ICD9
+from bko.ontology.icd9 import GROUP_MAPPINGS, ICD9_MAPPINGS, LAB_MAPPINGS, UNMAPPED_ICD9
 from bko.ontology.icd9_codes import ICD9_CODES
 from bko.ontology.icd10cm_codes import ICD10CM_CODES
 from bko.ontology.nhamcs_rows import FLAG_ROWS as NHAMCS_FLAG_ROWS
@@ -358,6 +359,7 @@ CONCEPT_ROWS: Final[tuple[ConceptRow, ...]] = (
     *CODE_MAPPINGS,
     *OUT_OF_SCOPE,
     *ICD9_MAPPINGS,
+    *GROUP_MAPPINGS,
     *LAB_MAPPINGS,
     *ICD9_CODES,
     *SUPPORT2_FIELD_ROWS,
@@ -371,7 +373,7 @@ CONCEPT_ROWS: Final[tuple[ConceptRow, ...]] = (
     *VCDB_FIELD_ROWS,
 )
 """Every row that names a concept, in table order: the Diabetes 130 rows of `bko.ontology.icd9`,
-the generated code rows of `bko.ontology.icd9_codes`, SUPPORT2's rows
+`GROUP_MAPPINGS` among them, the generated code rows of `bko.ontology.icd9_codes`, SUPPORT2's rows
 (`bko.ontology.support2_rows`), ACS's disability rows and generated occupation rows
 (`bko.ontology.acs_rows`), NHANES's rows (`bko.ontology.nhanes_rows`), then NHAMCS's chronic-flag
 rows (`bko.ontology.nhamcs_rows`) and generated ICD-10-CM rows (`bko.ontology.icd10cm_codes`),
@@ -387,7 +389,8 @@ excluded code and ICD-9 category: what `bko.ontology.check` checks."""
 MAPPED: Final = frozenset(
     row.concept for row in (*FIELD_MAPPINGS, *CODE_MAPPINGS, *ICD9_MAPPINGS, *LAB_MAPPINGS)
 )
-"""The concepts a row maps; with their is_a ancestors, the table's scope.
+"""The concepts a row maps; with their is_a ancestors, the table's scope. `GROUP_MAPPINGS`' and
+every frame's added after Diabetes 130 stay out, so the `elk` comparison's scope does not move.
 
 Each dataset's BKO takes the part its own rows map.
 """

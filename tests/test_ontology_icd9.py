@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import re
 from dataclasses import replace
 from pathlib import Path
@@ -10,6 +11,7 @@ import pytest
 
 from bko.ontology.check import Verdict, check
 from bko.ontology.icd9 import (
+    GROUP_MAPPINGS,
     ICD9_MAPPINGS,
     LAB_MAPPINGS,
     UNMAPPED_ICD9,
@@ -46,6 +48,10 @@ MEASURED = {
     "ICD9:707": ("MONDO:0004605", {"MONDO:0004605"}),
 }
 """Each row's concept and the live holders of its xref in MONDO release 2026-10-06."""
+
+ICD9_DIGEST = "c9642a13558582a0b46fa01603046d13d9df0ddb88e9534213a4bb76892ba7b4"
+"""The sha256 of each `ICD9_MAPPINGS` row's fields, `holders` sorted, before `GROUP_MAPPINGS`: every
+run that reads `DIABETES_FIELD_ROWS` reads these rows."""
 
 LAB_STATES = {
     "A1Cresult": frozenset({"None", "Norm", ">7", ">8"}),
@@ -115,6 +121,50 @@ def test_the_rows_hold_the_measured_concepts_and_holders() -> None:
         assert row.xref in {f"ICD9:{code}" for code in row.codes}, row
         for code in row.codes:
             assert re.fullmatch(r"[0-9]{3}(\.[0-9]{1,2})?", code, re.ASCII), code
+
+
+def test_existing_icd9_mappings_unchanged() -> None:
+    lines = "".join(
+        repr(
+            (
+                row.codes,
+                row.xref,
+                row.concept,
+                row.label,
+                tuple(sorted(row.holders)),
+                row.source,
+                row.limits,
+            )
+        )
+        + "\n"
+        for row in ICD9_MAPPINGS
+    )
+    assert hashlib.sha256(lines.encode()).hexdigest() == ICD9_DIGEST
+
+
+def test_the_group_rows_hold_the_measured_ranges_concepts_and_holders() -> None:
+    assert [(row.codes, row.xref, row.concept, row.label) for row in GROUP_MAPPINGS] == [
+        (
+            ("420", "421", "422", "423", "424", "425", "426", "427", "428", "429"),
+            "ICD9:420-429",
+            "MONDO:0004995",
+            "cardiovascular disorder",
+        ),
+        (
+            ("430", "431", "432", "433", "434", "435", "436", "437", "438"),
+            "ICD9:430-438",
+            "MONDO:0011057",
+            "cerebrovascular disorder",
+        ),
+        (("492",), "ICD9:492", "MONDO:0004849", "pulmonary emphysema"),
+    ]
+    assert all(row.holders == {row.concept} for row in GROUP_MAPPINGS)
+
+
+def test_the_group_rows_are_checked_and_stay_outside_the_curated_rows_and_the_scope() -> None:
+    assert set(GROUP_MAPPINGS) <= set(CHECKED_ROWS)
+    assert set(GROUP_MAPPINGS).isdisjoint(ICD9_MAPPINGS)
+    assert {row.concept for row in GROUP_MAPPINGS}.isdisjoint(MAPPED)
 
 
 def test_excluded_categories_are_disjoint_from_mapped_ones() -> None:
@@ -259,6 +309,60 @@ def test_an_icd9_rows_xref_is_its_first_category() -> None:
         replace(COPD_ROW, codes=("491",))
     with pytest.raises(ValueError, match="no ICD-9 categories"):
         replace(COPD_ROW, codes=())
+
+
+RANGE_ROW = Icd9Mapping(
+    codes=("430", "431", "432", "433", "434", "435", "436", "437", "438"),
+    xref="ICD9:430-438",
+    concept="MONDO:0011057",
+    label="cerebrovascular disorder",
+    holders=frozenset({"MONDO:0011057"}),
+    source="mondo",
+    limits="test",
+)
+
+
+def test_group_mapping_accepts_a_range_xref() -> None:
+    assert RANGE_ROW.xref == "ICD9:430-438"
+    held = _xrefs(_term("MONDO:0011057", "cerebrovascular disorder"), "ICD9:430-438")
+    assert check((RANGE_ROW,), {"MONDO": _mondo(held)}) == (
+        Verdict("icd9", "ICD9:430-438", "MONDO:0011057", "cerebrovascular disorder", None),
+    )
+    first_only = _xrefs(held, "ICD9:430")
+    assert _problem(RANGE_ROW, {"MONDO": _mondo(first_only)}) == (
+        "mondo releases/2026-10-06 has no xref ICD9:430-438 on MONDO:0011057"
+    )
+
+
+@pytest.mark.parametrize(
+    "codes",
+    [
+        RANGE_ROW.codes[:1],
+        RANGE_ROW.codes[:-1],
+        RANGE_ROW.codes[1:],
+        (*RANGE_ROW.codes, "439"),
+        ("429", *RANGE_ROW.codes),
+        (*RANGE_ROW.codes, "438"),
+        RANGE_ROW.codes[::-1],
+        ("430-438",),
+    ],
+    ids=["first", "no-last", "no-first", "above", "below", "repeated", "reversed", "text"],
+)
+def test_group_mapping_refuses_codes_outside_its_range(codes: tuple[str, ...]) -> None:
+    with pytest.raises(ValueError, match="xref ICD9:430-438 is not"):
+        replace(RANGE_ROW, codes=codes)
+
+
+@pytest.mark.parametrize(
+    "xref",
+    [
+        *("ICD9:438-430", "ICD9:430-", "ICD9:430-438.9", "ICD9:430-438 ", "ICD10CM:430-438"),
+        *("ICD9:430-439", "ICD9:431-438", "ICD9:43-438", "430-438"),
+    ],
+)
+def test_any_other_xref_than_its_codes_range_is_refused(xref: str) -> None:
+    with pytest.raises(ValueError, match="is not"):
+        replace(RANGE_ROW, xref=xref)
 
 
 def test_a_side_with_no_holder_is_rendered_none() -> None:

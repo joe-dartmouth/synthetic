@@ -18,7 +18,7 @@ from bko.datasets.physionet2012 import PHYSIONET2012_NAME
 from bko.datasets.support2 import SUPPORT2_NAME
 from bko.datasets.vcdb import VCDB_NAME
 from bko.ontology.code_frames import DIABETES_CODES_NAME
-from bko.ontology.frames import DIABETES_NAME
+from bko.ontology.frames import DIABETES_GROUPS_NAME, DIABETES_NAME
 
 
 class Dataset(StrEnum):
@@ -28,6 +28,7 @@ class Dataset(StrEnum):
     SYNTHEA = "synthea"
     DIABETES = DIABETES_NAME
     DIABETES_CODES = DIABETES_CODES_NAME
+    DIABETES_GROUPS = DIABETES_GROUPS_NAME
     TABLESHIFT_ID = "tableshift-id"
     TABLESHIFT_OOD = "tableshift-ood"
     SUPPORT2 = SUPPORT2_NAME

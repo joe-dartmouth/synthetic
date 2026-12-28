@@ -1,4 +1,4 @@
-"""The Synthea and Diabetes 130 frames, their indicators and their field rows.
+"""The Synthea, Diabetes 130 and Diabetes groups frames, their indicators and field rows.
 
 Every stage may read them: they are built from `bko.ontology.mapping` and `bko.ontology.icd9`
 over `bko.datasets`, and import no later stage, so `bko.gaps` may import them as
@@ -11,11 +11,14 @@ gives them, so a prompt names each state as the archive writes it;
 `bko.datasets.frames.check_records` refuses records whose columns or codes the frame does not
 hold. `IDS_mapping.csv` names admission and discharge ids, none of which the frame keeps, so no
 codebook reads it. Its indicators and field rows come from `bko.ontology.icd9`: one indicator and
-one row per `ICD9_MAPPINGS` row, and one row per `LAB_MAPPINGS` row over its field's codes.
+one row per `ICD9_MAPPINGS` row, and one row per `LAB_MAPPINGS` row over its field's codes. The
+Diabetes groups frame is the Diabetes 130 frame with an indicator and a row per `GROUP_MAPPINGS` row
+more (ADR `research/diabetes-groups-frame`).
 """
 
 from __future__ import annotations
 
+import dataclasses
 import re
 from collections.abc import Mapping, Sequence
 from types import MappingProxyType
@@ -25,7 +28,7 @@ from bko.datasets.cells import LABEL, LABEL_CODES, SEXES
 from bko.datasets.diabetes import ADULTS_FROM, COUNTS, DRUGS, STATE_CODES
 from bko.datasets.frames import FrameSpec, RangeConstraint
 from bko.datasets.synthea import ISCHEMIC_HEART_DISEASE
-from bko.ontology.icd9 import ICD9_MAPPINGS, LAB_MAPPINGS, Icd9Mapping, LabMapping
+from bko.ontology.icd9 import GROUP_MAPPINGS, ICD9_MAPPINGS, LAB_MAPPINGS, Icd9Mapping, LabMapping
 from bko.ontology.mapping import CODE_MAPPINGS
 from bko.ontology.schema import CodeMapping, Codes, FieldMapping
 
@@ -147,6 +150,17 @@ DIABETES_INDICATORS: Final[Mapping[str, tuple[str, ...]]] = indicator_codes(ICD9
 """Each indicator column's ICD-9 categories, in `ICD9_MAPPINGS` order, as `load_diabetes` takes
 them."""
 
+DIABETES_GROUPS_INDICATORS: Final[Mapping[str, tuple[str, ...]]] = indicator_codes(
+    (*ICD9_MAPPINGS, *GROUP_MAPPINGS)
+)
+"""`DIABETES_INDICATORS`, then each `GROUP_MAPPINGS` row's indicator and its categories."""
+
+
+def _indicator_text(row: Icd9Mapping) -> str:
+    """What `row`'s indicator records, a range row's categories as their range."""
+    return f"{row.label} (ICD-9 {row.categories}) among the three diagnoses"
+
+
 _STATES: Final[dict[str, Mapping[int, str]]] = {
     name: {code: state for state, code in codes.items()} for name, codes in STATE_CODES.items()
 }
@@ -173,10 +187,7 @@ _DESCRIPTIONS: Final[dict[str, str]] = {
     **{name: f"{name} during the encounter ({_DOSE})" for name in DRUGS},
     "change": "a diabetes medication's dose changed during the encounter (Ch = changed)",
     "diabetesMed": "any diabetes medication prescribed during the encounter",
-    **{
-        indicator(row): f"{row.label} (ICD-9 {', '.join(row.codes)}) among the three diagnoses"
-        for row in ICD9_MAPPINGS
-    },
+    **{indicator(row): _indicator_text(row) for row in ICD9_MAPPINGS},
     LABEL: "readmitted within 30 days of discharge",
 }
 
@@ -262,6 +273,25 @@ DIABETES_FRAME: Final = FrameSpec(
 )
 """The frame over Diabetes 130's first encounters (`bko.datasets.diabetes.frame_records`)."""
 
+DIABETES_GROUPS_NAME: Final = "diabetes-groups"
+"""The Diabetes groups frame's name and its `Dataset` value."""
+
+_GROUPS: Final = tuple(indicator(row) for row in GROUP_MAPPINGS)
+
+DIABETES_GROUPS_FRAME: Final = dataclasses.replace(
+    DIABETES_FRAME,
+    name=DIABETES_GROUPS_NAME,
+    features=(*DIABETES_FRAME.features, *_GROUPS),
+    categorical=(*DIABETES_FRAME.categorical, *_GROUPS),
+    codebook={**DIABETES_FRAME.codebook, **dict.fromkeys(_GROUPS, _PRESENCE)},
+    descriptions={
+        **DIABETES_FRAME.descriptions,
+        **{indicator(row): _indicator_text(row) for row in GROUP_MAPPINGS},
+    },
+)
+"""`DIABETES_FRAME` with the `GROUP_MAPPINGS` indicators as its last features (ADR
+`research/diabetes-groups-frame`)."""
+
 
 def _icd9_row(row: Icd9Mapping) -> FieldMapping:
     return FieldMapping(
@@ -293,8 +323,8 @@ def _lab_row(row: LabMapping) -> FieldMapping:
 
 
 LAB_FIELD_ROWS: Final[tuple[FieldMapping, ...]] = tuple(_lab_row(row) for row in LAB_MAPPINGS)
-"""Each lab row's `Codes(field, codes of its states)`: the last field rows of both Diabetes 130
-frames."""
+"""Each lab row's `Codes(field, codes of its states)`: the last field rows of every hand-mapped
+Diabetes 130 frame."""
 
 DIABETES_FIELD_ROWS: Final[tuple[FieldMapping, ...]] = (
     *(_icd9_row(row) for row in ICD9_MAPPINGS),
@@ -302,3 +332,10 @@ DIABETES_FIELD_ROWS: Final[tuple[FieldMapping, ...]] = (
 )
 """The Diabetes frame's field rows: each ICD-9 row's `Codes(indicator, {1})`, then
 `LAB_FIELD_ROWS`."""
+
+DIABETES_GROUPS_FIELD_ROWS: Final[tuple[FieldMapping, ...]] = (
+    *(_icd9_row(row) for row in (*ICD9_MAPPINGS, *GROUP_MAPPINGS)),
+    *LAB_FIELD_ROWS,
+)
+"""The Diabetes groups frame's field rows: `DIABETES_FIELD_ROWS` with each `GROUP_MAPPINGS` row's
+`Codes(indicator, {1})` before `LAB_FIELD_ROWS`."""

@@ -18,7 +18,7 @@ from bko.datasets.split import split
 from bko.datasets.uci import UCI_FRAME
 from bko.evaluate.__main__ import main
 from bko.evaluate.context import Context
-from bko.evaluate.contradictions import CENSUS, HEADER, Framed, census, frames
+from bko.evaluate.contradictions import CENSUS, CHOICES, HEADER, Framed, census, frames
 from bko.evaluate.data import Data, Dataset, load
 from bko.evaluate.errors import EvaluationError
 from bko.generate.messages import AnySend
@@ -423,6 +423,8 @@ def test_frames_loads_every_release_once_and_gives_each_frame_its_own(tmp_path, 
 def test_the_census_reads_its_three_frames():
     assert CENSUS == (Dataset.UCI, Dataset.SYNTHEA, Dataset.DIABETES)
     assert Dataset.DIABETES_CODES not in CENSUS
+    assert Dataset.DIABETES_GROUPS not in CENSUS
+    assert Dataset.DIABETES_GROUPS not in CHOICES
 
 
 def _per_dataset(

@@ -87,10 +87,11 @@ root or to see the module's own code, run it directly:
   `record_id` is the record's 1-based position in encounter order. `encounter_id` and
   `patient_nbr` never enter the frame. `bko.ontology.frames` holds its `FrameSpec`: age in
   decades (UCUM `10.a`), band edges 4, 6 and 8, each coded column's meanings the archive's own state
-  strings, and one field row per ICD-9 and lab row of `bko.ontology.icd9`; `score` refuses records
-  whose columns or codes the frame lacks. The loader refuses, as a contract error, a member over
-  its size cap, a value outside the archive's schema (a whole number in other than ASCII digits or
-  past int64 among them), and a cohort with no record or no record readmitted in under 30 days.
+  strings, and one field row per `ICD9_MAPPINGS` and `LAB_MAPPINGS` row of `bko.ontology.icd9`;
+  `score` refuses records whose columns or codes the frame lacks. The loader refuses, as a contract
+  error, a member over its size cap, a value outside the archive's schema (a whole number in other
+  than ASCII digits or past int64 among them), and a cohort with no record or no record readmitted
+  in under 30 days.
   `tests/test_datasets_diabetes_pinned.py` loads the snapshot under the data root and checks the
   cohort's size, its label count, the frame's ranges and the pinned discharges and drugs; the gate
   skips it, and `--releases` runs it, as for [the ontology release tests](#ontologies):
@@ -108,6 +109,19 @@ root or to see the module's own code, run it directly:
   [`research/diabetes-diagnosis-codes`](adr/research/diabetes-diagnosis-codes.md)). The runs
   `e15-thin` and `e15-empty` and their slices read it (`docs/EVIDENCE.md`, E15); the
   `contradictions` census does not.
+- **The Diabetes groups frame**: the dataset `diabetes-groups` holds every column of `diabetes`, its
+  cohort and its label, and three more indicators before the label: `cardiovascular_disorder` (any
+  of the three diagnoses in ICD-9 420 to 429), `cerebrovascular_disorder` (430 to 438) and
+  `pulmonary_emphysema` (492). `bko.ontology.frames.DIABETES_GROUPS_FRAME` is its `FrameSpec`, read
+  with no data loaded; its field rows are `diabetes`' with the three rows of
+  `bko.ontology.icd9.GROUP_MAPPINGS` before the lab rows. It is a development frame, built so that
+  one broad concept holds several narrow ones (ADR
+  [`research/diabetes-groups-frame`](adr/research/diabetes-groups-frame.md)). The
+  `contradictions` census does not read it. `tests/test_ontology_groups_pinned.py` checks its rows
+  and its `is_a` pairs against the pinned release under `--releases`:
+
+      uv run --no-sync pytest tests/test_ontology_groups_pinned.py --releases -q -p no:cacheprovider --no-cov </dev/null
+
 - **The mapping variants**: `diabetes-auto-lexical`, `diabetes-auto-local` and
   `diabetes-permuted` read `diabetes`' records, frame and split under another mapping table, and
   `diabetes-codes-auto-lexical`, `diabetes-codes-auto-local` and `diabetes-codes-permuted` read
@@ -2044,11 +2058,12 @@ Both arms, and `bko-coherent` and `bko-direct-2`, log to `scores.log` (`bko.eval
   rows_changed=%d values_changed=%d` per holdout: SDMetrics' column shapes of the arm's rows and
   of the drawn rows against the holdout's label-1 training rows over the perturbed fields,
   `difference` the first less the second, both column pair trends, the share of each set's rows
-  breaking any of the ADR's three Diabetes rules (`none` off Diabetes), `rows_changed` the lines
-  whose `perturb` is `perturbed` or `changed`, and `values_changed` the values that differ from
-  the draw. A score SDMetrics cannot read logs `nan`. A fill that drew no row
-  logs `perturb shapes holdout=%d arm=%s empty=true` in its place, and an arm with no field to
-  perturb, on a frame with no free field (`bko.evaluate.perturb.unmapped`), such as Synthea's, logs
+  breaking any of the ADR's three Diabetes rules (read on the frames `diabetes` and
+  `diabetes-groups`, `none` on any other), `rows_changed` the lines whose `perturb` is `perturbed`
+  or `changed`, and `values_changed` the values that differ from the draw. A score SDMetrics cannot
+  read logs `nan`. A fill that drew no row logs `perturb shapes holdout=%d arm=%s empty=true` in
+  its place, and an arm with no field to perturb, on a frame with no free field
+  (`bko.evaluate.perturb.unmapped`), such as Synthea's, logs
   `perturb shapes holdout=%d arm=%s fields=0`.
 - `perturb columns holdout=%d arm=%s kind=%s <field>=%.6f ...` twice per holdout, `kind`
   `perturbed` then `unperturbed`: each perturbed field's column shape, in field order. A fill that
@@ -2429,7 +2444,8 @@ inside `.venv`:
   a concept row's concept exists and is not obsolete, its label is the release's name, a Synthea row's SNOMED-CT code is a `skos:exactMatch`
   of its concept and of no other live concept, an excluded Synthea code is a `skos:exactMatch` of no
   live MONDO concept (the check reads MONDO only for it), an ICD-9 row's concept carries its
-  `xref: ICD9:<code>` (any qualifier) and the live concepts carrying that xref are exactly the row's
+  `xref: ICD9:<code>`, or `ICD9:<first>-<last>` for a row over a range of categories (any
+  qualifier), and the live concepts carrying that xref are exactly the row's
   declared holders, a generated code row likewise but counting only xrefs qualified
   `source="MONDO:equivalentTo"` (a row of `bko.ontology.icd9_codes` or
   `bko.ontology.icd10cm_codes`), an excluded ICD-9 category is an xref of no live MONDO concept, an
@@ -2439,7 +2455,8 @@ inside `.venv`:
   (`field`, `code`, `out-of-scope`, `excluded-code`, `icd9`, `icd9-code`, `icd10cm-code`,
   `excluded-icd9`, `occupation-code` or `cwe-code`), `subject` (the dataset side, such as
   `cp in 1|2|3`, `A1Cresult in >7|>8`, `action_hacking_sqli in 1` (a VCDB variety flag),
-  `SCTID:<code>`, `ICD9:<code>`, `ICD10CM:<code>`, `OCCP:<code>` or `CWE-<id>`),
+  `SCTID:<code>`, `ICD9:<code>`, `ICD9:<first>-<last>`, `ICD10CM:<code>`, `OCCP:<code>` or
+  `CWE-<id>`),
   `concept` (empty for an excluded code or category), `label` and `status` (`ok`, or how the
   release disagrees; for an `excluded-code` or `excluded-icd9` row, `ok` means the code still has
   no live holder), one row per checked row, the same bytes on every run over the same releases.
@@ -2466,10 +2483,11 @@ inside `.venv`:
   this command, so run it after editing the table or re-pinning a release.
 - **The release tests**: `tests/test_ontology_pinned_releases.py` loads MONDO, HPO, DO, the
   converted OccO, CWE and the VERIS labels from the data root and asserts that every row agrees and
-  that the [fusion reproduction](#fusion-reproduction) differs nowhere. The gate skips them, and no
-  `-m` expression runs them; `--releases` does:
+  that the [fusion reproduction](#fusion-reproduction) differs nowhere.
+  `tests/test_ontology_groups_pinned.py` asserts the `diabetes-groups` rows and their `is_a` pairs
+  over MONDO. The gate skips them, and no `-m` expression runs them; `--releases` does:
 
-      uv run --no-sync pytest tests/test_ontology_pinned_releases.py --releases -q -p no:cacheprovider --no-cov </dev/null
+      uv run --no-sync pytest tests/test_ontology_pinned_releases.py tests/test_ontology_groups_pinned.py --releases -q -p no:cacheprovider --no-cov </dev/null
 
   They read and never fetch or convert, so run `check` and `reproduce` first: `check` fetches
   MONDO, HPO, OccO, CWE and the VERIS labels and converts OccO, `reproduce` fetches MONDO and DO. An

@@ -31,6 +31,8 @@ from bko.ontology.code_frames import DIABETES_CODES_FIELD_ROWS
 from bko.ontology.frames import (
     DIABETES_FIELD_ROWS,
     DIABETES_FRAME,
+    DIABETES_GROUPS_FIELD_ROWS,
+    DIABETES_GROUPS_FRAME,
     LAB_FIELD_ROWS,
     SYNTHEA_FIELD_ROWS,
     SYNTHEA_FRAME,
@@ -143,6 +145,8 @@ def frame(dataset: Dataset) -> FrameSpec:
             return SYNTHEA_FRAME
         case Dataset.DIABETES:
             return DIABETES_FRAME
+        case Dataset.DIABETES_GROUPS:
+            return DIABETES_GROUPS_FRAME
         case (
             Dataset.DIABETES_SUPPORTED
             | Dataset.DIABETES_AUTO_LEXICAL
@@ -170,9 +174,10 @@ def field_rows(dataset: Dataset, context: Reach) -> tuple[FieldMapping, ...]:
     """The field rows `load` gives `dataset`'s data, read with no data loaded.
 
     UCI's are the context's; Synthea's are `SYNTHEA_FIELD_ROWS`, Diabetes 130's
-    `DIABETES_FIELD_ROWS`, `diabetes-codes`' `DIABETES_CODES_FIELD_ROWS` and the TableShift
-    datasets' `LAB_FIELD_ROWS`, whatever the context's; a catalogued dataset's are its entry's in
-    the context's catalog. A variant's are its own, else its base's.
+    `DIABETES_FIELD_ROWS`, `diabetes-groups`' `DIABETES_GROUPS_FIELD_ROWS`, `diabetes-codes`'
+    `DIABETES_CODES_FIELD_ROWS` and the TableShift datasets' `LAB_FIELD_ROWS`, whatever the
+    context's; a catalogued dataset's are its entry's in the context's catalog. A variant's are
+    its own, else its base's.
     """
     if is_catalogued(dataset):
         return context.catalog[dataset.value].rows
@@ -183,6 +188,8 @@ def field_rows(dataset: Dataset, context: Reach) -> tuple[FieldMapping, ...]:
             return SYNTHEA_FIELD_ROWS
         case Dataset.DIABETES:
             return DIABETES_FIELD_ROWS
+        case Dataset.DIABETES_GROUPS:
+            return DIABETES_GROUPS_FIELD_ROWS
         case Dataset.DIABETES_CODES:
             return DIABETES_CODES_FIELD_ROWS
         case Dataset.TABLESHIFT_ID | Dataset.TABLESHIFT_OOD:
@@ -216,6 +223,7 @@ def dataset_releases(dataset: Dataset, context: Reach) -> Mapping[str, Source]:
             Dataset.UCI
             | Dataset.SYNTHEA
             | Dataset.DIABETES
+            | Dataset.DIABETES_GROUPS
             | Dataset.DIABETES_CODES
             | Dataset.TABLESHIFT_ID
             | Dataset.TABLESHIFT_OOD

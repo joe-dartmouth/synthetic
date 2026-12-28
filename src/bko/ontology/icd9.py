@@ -5,8 +5,10 @@ diagnosis category to a live MONDO concept carrying `xref: ICD9:<code>`, whateve
 qualifier, and declares every live concept that carries it; `bko.ontology.check` refuses a row whose
 concept lacks the xref or whose declared holders differ from the release's. Where a category has two
 holders, the row maps the one its limits argue for (the broader for 428, the narrower for 491), and
-the limits name the other. `Icd9Code` is a generated row of the `diabetes-codes` frame, one exact
-diagnosis code whose xref the concept carries under `EXACT` (`bko.ontology.icd9_codes`, ADR
+the limits name the other. `GROUP_MAPPINGS` holds the rows only the `diabetes-groups` frame reads,
+two of them over a range of categories by the range's own xref (ADR
+`research/diabetes-groups-frame`). `Icd9Code` is a generated row of the `diabetes-codes` frame, one
+exact diagnosis code whose xref the concept carries under `EXACT` (`bko.ontology.icd9_codes`, ADR
 `research/diabetes-diagnosis-codes`). `UNMAPPED_ICD9` records a category the table leaves out
 because no live concept carries its xref, and the check refuses one that gains a holder. A lab row
 maps the archive's result states for a field to an HPO phenotype, with the archive's state strings
@@ -17,6 +19,7 @@ Sources and labels follow `bko.ontology.mapping`'s vocabulary.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from typing import Final
 
@@ -25,15 +28,27 @@ EXACT: Final = "MONDO:equivalentTo"
 """The `source` qualifier of an xref MONDO's curators state as equivalence, the only one an
 `Icd9Code` rests on."""
 
+_RANGE_XREF: Final = re.compile(r"ICD9:([0-9]{3})-([0-9]{3})")
+"""An xref over a range of whole ICD-9 categories, its first and last."""
+
+
+def _spanned(xref: str) -> tuple[str, ...] | None:
+    """Every category of the range `xref` names, in order; None for an xref over no range."""
+    span = _RANGE_XREF.fullmatch(xref)
+    if span is None:
+        return None
+    return tuple(f"{code:03}" for code in range(int(span[1]), int(span[2]) + 1))
+
 
 @dataclass(frozen=True, slots=True)
 class Icd9Mapping:
-    """An ICD-9 diagnosis category and the MONDO concept that carries its xref.
+    """An ICD-9 diagnosis category, or a range of them, and the MONDO concept carrying its xref.
 
     Attributes:
         codes: The ICD-9 categories a diagnosis token falls in for the row to hold, matched by
             category rather than by string prefix.
-        xref: The `ICD9:` xref id the concept carries: `ICD9:` and the first of `codes`.
+        xref: The `ICD9:` xref id the concept carries: `ICD9:` and the first of `codes`, or
+            `ICD9:<first>-<last>` where `codes` is every whole category of that range, in order.
         concept: The MONDO curie.
         label: The concept's name in its pinned release, verbatim.
         holders: Every live concept in the pinned release that carries `xref`, `concept` among
@@ -51,18 +66,34 @@ class Icd9Mapping:
     limits: str
 
     def __post_init__(self) -> None:
-        """Tie the xref to the row's first category.
+        """Tie the xref to the row's categories, the one guard of a range row's `codes`.
+
+        `bko.ontology.check` reads an xref and its holders, never `codes`.
 
         Raises:
-            ValueError: If there is no category or `xref` is not `ICD9:` and the first one.
+            ValueError: If there is no category, a range `xref` is not that of exactly `codes`, or
+                any other `xref` is not `ICD9:` and the first category.
         """
         if not self.codes:
             msg = f"{self.label}: no ICD-9 categories"
             raise ValueError(msg)
+        spanned = _spanned(self.xref)
+        if spanned is not None:
+            if self.codes != spanned:
+                msg = f"{self.label}: xref {self.xref} is not the range of {', '.join(self.codes)}"
+                raise ValueError(msg)
+            return
         expected = f"ICD9:{self.codes[0]}"
         if self.xref != expected:
             msg = f"{self.label}: xref {self.xref} is not {expected}, its first category's"
             raise ValueError(msg)
+
+    @property
+    def categories(self) -> str:
+        """The categories as text: the range its xref names, else each of `codes`."""
+        if _spanned(self.xref) is None:
+            return ", ".join(self.codes)
+        return self.xref.removeprefix("ICD9:")
 
 
 @dataclass(frozen=True, slots=True)
@@ -227,6 +258,49 @@ ICD9_MAPPINGS: Final[tuple[Icd9Mapping, ...]] = (
     ),
 )
 """Diagnosis categories, each with the MONDO concept that carries its xref and every live holder."""
+
+GROUP_MAPPINGS: Final[tuple[Icd9Mapping, ...]] = (
+    Icd9Mapping(
+        codes=("420", "421", "422", "423", "424", "425", "426", "427", "428", "429"),
+        xref="ICD9:420-429",
+        concept="MONDO:0004995",
+        label="cardiovascular disorder",
+        holders=frozenset({"MONDO:0004995"}),
+        source="mondo",
+        limits=(
+            "ICD-9's group of other forms of heart disease, narrower than the concept: "
+            "hypertension (401) and acute infarction (410) lie outside it; the release also puts "
+            "ICD9:390-459, the whole circulatory chapter, on the concept"
+        ),
+    ),
+    Icd9Mapping(
+        codes=("430", "431", "432", "433", "434", "435", "436", "437", "438"),
+        xref="ICD9:430-438",
+        concept="MONDO:0011057",
+        label="cerebrovascular disorder",
+        holders=frozenset({"MONDO:0011057"}),
+        source="mondo",
+        limits=(
+            "the group holds late effects (438) and transient ischemia (435) beside acute "
+            "disease; it contains 434, so a record showing cerebral artery occlusion shows it"
+        ),
+    ),
+    Icd9Mapping(
+        codes=("492",),
+        xref="ICD9:492",
+        concept="MONDO:0004849",
+        label="pulmonary emphysema",
+        holders=frozenset({"MONDO:0004849"}),
+        source="mondo",
+        limits=(
+            "the category leaves out emphysema with chronic bronchitis (491.2), and no record of "
+            "the cohort shows it beside 496, the chronic obstructive pulmonary disease row's"
+        ),
+    ),
+)
+"""The rows the `diabetes-groups` frame adds to `ICD9_MAPPINGS`, which no other frame reads (ADR
+`research/diabetes-groups-frame`); `bko.ontology.check` checks them, and
+`bko.ontology.mapping.MAPPED` leaves them out."""
 
 UNMAPPED_ICD9: Final[tuple[UnmappedIcd9, ...]] = (
     UnmappedIcd9(

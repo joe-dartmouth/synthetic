@@ -123,6 +123,17 @@ property_value: skos:exactMatch SCTID:230690007
 [Term]
 id: MONDO:0011057
 name: cerebrovascular disorder
+xref: ICD9:430-438 {{source="EFO:0003763", source="DOID:6713"}}
+
+[Term]
+id: MONDO:0004995
+name: cardiovascular disorder
+xref: ICD9:420-429 {{source="EFO:0000319"}}
+
+[Term]
+id: MONDO:0004849
+name: pulmonary emphysema
+xref: ICD9:492 {{source="EFO:0000464"}}
 
 [Term]
 id: MONDO:0021661

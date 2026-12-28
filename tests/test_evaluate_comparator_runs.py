@@ -21,6 +21,7 @@ from bko.evaluate.runs_comparators import (
     comparator_runs,
 )
 from bko.gaps.quota import QuotaRule
+from tests.test_base_unchanged import LATER
 
 
 BASES = [("thin", "e23-thin"), ("empty", "e23-empty"), ("synthea", "e23-synthea")]
@@ -53,7 +54,7 @@ DATASETS = {"thin": Dataset.DIABETES, "empty": Dataset.DIABETES, "synthea": Data
 
 MAIN_DIGEST = "8c184ff67c540022c4db022a1f3c864b9c6b62bdf1fb89ecfbf32e937115c369"
 """The sha256 of `<key>\\t<repr(NamedRun)>\\n` over every key of `RUNS` at `origin/main` before
-the comparators' runs, in `RUNS`' order."""
+the comparators' runs, in `RUNS`' order; the runs later units add (`LATER`) are left out."""
 
 
 @pytest.mark.parametrize(("entry", "tool", "holdouts", "letters", "family", "base"), GENERATOR_RUNS)
@@ -161,7 +162,8 @@ def test_run_names_precede_p1_id():
 
 
 def test_no_existing_run_changed():
-    lines = "".join(f"{key}\t{run!r}\n" for key, run in RUNS.items() if key not in COMPARATOR_RUNS)
+    later = COMPARATOR_RUNS.keys() | LATER
+    lines = "".join(f"{key}\t{run!r}\n" for key, run in RUNS.items() if key not in later)
     assert hashlib.sha256(lines.encode()).hexdigest() == MAIN_DIGEST
 
 
