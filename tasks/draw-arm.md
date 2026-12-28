@@ -7,7 +7,7 @@ blocks: draw-ablations, draw-results, concept-removal-arm
 parallel_safe: true
 milestone: direct-method-research
 paid: false
-adrs: research/bkb-direct-generation, research/bko-direct-candidate, research/generalised-cell-axes, research/record-explainability
+adrs: research/bkb-direct-generation, research/bko-direct-candidate, research/generalised-cell-axes, research/record-explainability, research/dataset-fragment-encoding
 ---
 
 # Build bko-draw, the composite arm for frames whose is_a pairs bko-direct-2 refuses
@@ -119,7 +119,7 @@ planning).
   | `both`, `narrow` | the weighted counts |
   | `any_share` | the draw's `P` |
   | `pseudo`, `conditional` | as in a `PairPart` |
-  | `complement` | as in a `PairPart`: None where the union is always present |
+  | `complement` | as in a `PairPart`: None where the union is always present, and where a nested inner concept is |
   | `capped` | whether the cap fired |
   | `inner`, `inner_share` | the nested inner concept and its share |
   | `shared` | whether the narrow concepts are dependent |
@@ -194,7 +194,9 @@ planning).
 - The docs that name what changes: [`docs/DEVELOPMENT.md`](../docs/DEVELOPMENT.md) (the `hier` line
   and its refusals, `trace`'s list of `DIRECT_ARMS` and its perturbation-arm paragraph), ADR
   [`research/record-explainability`](../docs/adr/research/record-explainability.md) (Mechanism) and
-  the `generate` and `evaluate` READMEs.
+  the `generate`, `evaluate` and `gaps` READMEs. ADR
+  [`research/dataset-fragment-encoding`](../docs/adr/research/dataset-fragment-encoding.md) gains
+  the any-narrow counts that `src/bko/gaps/observe.py` holds.
 - RESEARCH section 11's composite arm and Disclosure, for the added draw and the selection
   disclosures, with a register row for E24. Its candidate stays as it is until
   [`draw-results`](draw-results.md).

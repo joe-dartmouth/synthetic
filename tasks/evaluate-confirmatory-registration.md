@@ -147,8 +147,8 @@ readings are fixed before any score exists on the new datasets.
   every unit relies on, ends for the two with this unit's entries.
 - A pause before the merge. The user reads the values, the run list, the families with their sizes,
   the decision table, the predicted half-widths, the not-runnable list, the paid estimates and
-  ceilings, and an estimate of each tool's fit time per dataset, then gives the word to merge and
-  tag.
+  ceilings, an estimate of each tool's fit time per dataset, and each choice made in planning
+  that Findings from planning lists, then gives the word to merge and tag.
 - The tag `registration/confirmatory`, annotated and unsigned, cut on the pull request's squash
   commit and pushed to origin. A comment on the pull request records the tag object's sha, the
   commit and the output of `git ls-remote`.

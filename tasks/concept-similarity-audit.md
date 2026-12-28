@@ -26,8 +26,10 @@ frame, whether the arm is worth building.
 
 **In.**
 
-- The frames: `diabetes-codes` and `diabetes-codes-auto-local`, the two development frames with a
-  diagnosis-code tree.
+- The frames: `diabetes-codes` and `diabetes-codes-auto-local`, the hand-mapped and the
+  model-judged frame with a diagnosis-code tree. `diabetes-codes-permuted` is left out as a
+  control whose mapping is shuffled, and `diabetes-codes-auto-lexical` because
+  [`concept-removal-arm`](concept-removal-arm.md) plans no run on it.
 - The concepts: every mapped diagnosis concept of a frame whose test split holds at least 52 label-1
   records with the concept in `diag_1` on every one of E6's 100 holdouts. That is the population the
   recall of [`concept-removal-arm`](concept-removal-arm.md) reads. Planning computed the floor of 52
@@ -74,7 +76,9 @@ If no frame passes, four units are retired: [`concept-removal-arm`](concept-remo
 [`concept-removal-results`](concept-removal-results.md),
 [`concept-confirmatory-registration`](concept-confirmatory-registration.md) and
 [`concept-confirmatory-results`](concept-confirmatory-results.md). Their files, board rows and
-diagram edges are deleted, and E28 records the decision.
+diagram edges are deleted, and E28 records the decision. The
+[retarget rule](direct-index.md#paper-readiness) then has no concept unit to read, and its link
+to the last of the four is removed with them.
 
 ## Acceptance
 
