@@ -54,10 +54,11 @@ field-to-concept mapping, for its donors and its `is_a` pairs alike. At each sev
 seeded subset of mappings for plausible incorrect assignments and for deletion. Require a fixture
 per arm where the perturbation changes the generated records with the seed fixed. Treat the deletion
 of an `is_a` edge that is not a kept pair of `bko-draw` as a trace control: a dropped or an implied
-edge changes no record. On ACS all 247 pairs are dropped ([`draw-arm`](draw-arm.md)), so every edge
-deletion there is a trace control, and the edge deletions read nothing about knowledge quality on
-ACS. Test probability corruption only on a named variant whose draw consumes that input. Include
-zero external information and measure the amount retained.
+edge changes no record. On ACS all 247 pairs are dropped (ADR
+[`research/bkb-direct-generation`](../docs/adr/research/bkb-direct-generation.md), Rationale), so
+every edge deletion there is a trace control, and the edge deletions read nothing about knowledge
+quality on ACS. Test probability corruption only on a named variant whose draw consumes that input.
+Include zero external information and measure the amount retained.
 
 **Findings from planning.**
 

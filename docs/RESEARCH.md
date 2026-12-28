@@ -772,7 +772,9 @@ The BKO variants `bko`, `bko-population`, `bko-frequency`, `bko-logic`, `bko-nom
 levels, are ablations: each changes one part of how the BKB guides generation. `bko-direct-2`
 composes `bko-hier-w` and `bko-coherent` under the [variant inclusion rule](#variant-inclusion-rule)
 and is read against `bko-direct` (ADR
-[`research/bko-direct-candidate`](adr/research/bko-direct-candidate.md)). The retained-data
+[`research/bko-direct-candidate`](adr/research/bko-direct-candidate.md)). `bko-draw` is
+`bko-direct-2` over reduced pairs, read against `bko-direct` and, on `diabetes-groups`,
+`bko-coherent` ([Composite arm](#composite-arm)). The retained-data
 methods `row-resample`, `marginals` and `eb-marginals` are ablations of the pooling itself, from
 `label-bootstrap` to one weight per cell fitted by empirical Bayes [`efron-1975`][efron-1975]
 (ADR [`research/matched-knowledge-controls`](adr/research/matched-knowledge-controls.md)). The
@@ -821,6 +823,23 @@ for a frame whose record is not a person, and [section 6](#6-datasets) lists the
 The candidate was chosen after E6's results were read, so E6 is development data for this study,
 not a test of it.
 
+The rule that can make `bko-draw` the confirmatory candidate
+([E24](EVIDENCE.md#e24-reduced-hierarchy-draw-on-the-diabetes-130-and-uci-removals),
+Configuration) reads frames that were read before it was fixed:
+
+- How often each complement clamps and each cap binds on `diabetes-groups` was counted on the same
+  100 holdouts the rule scores, from record counts, with no draw and no score.
+- The frame itself was built from record counts. ADR
+  [`research/diabetes-groups-frame`](adr/research/diabetes-groups-frame.md#consequences) discloses
+  how its cardiovascular coding was chosen and holds the counts.
+- [E22](EVIDENCE.md#e22-automatic-mappings-on-the-diabetes-130-removal) scored `bko-direct`, the arm
+  condition 3 reads `bko-draw` against, on `diabetes-codes-auto-local` at the same cell, fractions
+  and holdouts, at the quota rule `fill-to` in place of `expected-size`. Its scores were read before
+  the rule was fixed.
+
+ADR [`research/bko-direct-candidate`](adr/research/bko-direct-candidate.md#consequences) discloses
+what had been read when the arm was designed.
+
 ### What each register entry is to the study
 
 | Entry | Read as |
@@ -849,6 +868,7 @@ not a test of it.
 | [E21](EVIDENCE.md#e21-share-based-quota-sweep-on-the-diabetes-130-removal) | Development result |
 | [E22](EVIDENCE.md#e22-automatic-mappings-on-the-diabetes-130-removal) | Development result |
 | [E23](EVIDENCE.md#e23-composite-arm-on-the-diabetes-130-and-synthea-removals) | Development result |
+| [E24](EVIDENCE.md#e24-reduced-hierarchy-draw-on-the-diabetes-130-and-uci-removals) | Development result |
 | [B1](EVIDENCE.md#b1-classical-baselines) | Development result |
 | [B2](EVIDENCE.md#b2-bayesian-network-baseline) | Development result |
 | [B3](EVIDENCE.md#b3-cllm-arms) | Development result |
@@ -1062,6 +1082,15 @@ target, as the variant inclusion rule reads a target: E16's, the narrow-without-
 [`research/bko-direct-candidate`](adr/research/bko-direct-candidate.md) holds the composition and
 [E23](EVIDENCE.md#e23-composite-arm-on-the-diabetes-130-and-synthea-removals) the runs. It is a
 development reading and registers no confirmatory claim.
+
+`bko-draw` is the composite over the pairs some record can show, reduced, with each broad concept
+drawn given whether any of its narrow ones is present and its conditional capped where its
+complement would clamp (ADR
+[`research/bkb-direct-generation`](adr/research/bkb-direct-generation.md), Decision 13). It draws on
+the confirmatory frames, which `bko-direct-2` refuses. The added draw improves no target measure, so
+the variant inclusion rule does not read it.
+[E24](EVIDENCE.md#e24-reduced-hierarchy-draw-on-the-diabetes-130-and-uci-removals)'s Configuration
+holds the rule that reads it and the runs, and is a development reading too.
 
 [acs-nd]: https://www.census.gov/data/developers/about/terms-of-service.html
 [borisov-2023]: https://arxiv.org/abs/2210.06280

@@ -53,14 +53,29 @@ def pair_weights(
     Raises:
         ValueError: If `group` holds no record, so it has no share to weigh.
     """
-    if group.records == 0:
-        msg = f"label group {group.name} holds no record, so it weighs no {pair} pair"
-        raise ValueError(msg)
     narrow, _ = pair
+    mine, theirs = (
+        (cell.both[pair], cell.holders[narrow]),
+        (group.both[pair], group.holders[narrow]),
+    )
+    return fused_counts(mine, theirs, group, shown=f"{pair} pair")
+
+
+def fused_counts(
+    mine: tuple[int, int], theirs: tuple[int, int], group: Observed, *, shown: str
+) -> tuple[Fraction, Fraction]:
+    """A cell's `(both, held)` counts plus its label group's over its records times `GROUP_WEIGHT`.
+
+    `shown` names what is counted, for the refusal.
+
+    Raises:
+        ValueError: If `group` holds no record, so it has no share to weigh.
+    """
+    if group.records == 0:
+        msg = f"label group {group.name} holds no record, so it weighs no {shown}"
+        raise ValueError(msg)
     scale = Fraction(GROUP_WEIGHT, group.records)
-    both = cell.both[pair] + scale * group.both[pair]
-    held = cell.holders[narrow] + scale * group.holders[narrow]
-    return both, held
+    return mine[0] + scale * theirs[0], mine[1] + scale * theirs[1]
 
 
 def conditional(*, both: Exact, narrow: Exact, pseudo: float | None) -> float:
@@ -162,7 +177,13 @@ class PairPart:
 
 
 class Hierarchy:
-    """The `is_a` pairs of a draw's concepts, the order presence is decided in, and the pseudo."""
+    """The `is_a` pairs of a draw's concepts, the order presence is decided in, and the pseudo.
+
+    Attributes:
+        draws: Whether presence is drawn through it, true of every `Hierarchy`.
+    """
+
+    draws: bool = True
 
     def __init__(
         self,

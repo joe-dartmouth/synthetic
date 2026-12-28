@@ -33,8 +33,9 @@ readings are fixed before any score exists on the new datasets.
     TabPFN; holdouts 0 to 9 for ForestDiffusion, TabSyn, CuTS, GReaT and REaLTabFormer, the tiers
     `src/bko/evaluate/runs_comparators.py` holds;
   - candidate `bko-draw`, once [`draw-results`](draw-results.md)'s candidate rule picks it.
-    `bko-direct-2` refuses every confirmatory frame ([`draw-arm`](draw-arm.md)). ADR
-    [`research/bko-direct-candidate`](../docs/adr/research/bko-direct-candidate.md)'s reversal
+    `bko-direct-2` refuses every confirmatory frame (ADR
+    [`research/bkb-direct-generation`](../docs/adr/research/bkb-direct-generation.md), Rationale).
+    ADR [`research/bko-direct-candidate`](../docs/adr/research/bko-direct-candidate.md)'s reversal
     condition, a named comparator `below` on the confirmatory primary measure, cannot be read
     while E12's endpoint is none;
   - comparators `METHOD_ARMS` (`bko.evaluate.experiment`), `bayes-net`, `tabddpm`,

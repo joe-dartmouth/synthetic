@@ -34,7 +34,7 @@ from bko.generate.errors import SamplingError
 from bko.generate.fields import FieldGroup, field_groups, free_fields
 from bko.generate.logic import components, logic_assignment
 from bko.ontology.schema import AtLeast, FieldMapping
-from bko.ontology.terms import Ontology, ancestors
+from bko.ontology.terms import Ontology, closure
 
 
 logger = logging.getLogger(__name__)
@@ -134,7 +134,7 @@ class _Knowledge:
         self._drawn = frozenset(c for c in self._by_concept if c not in self._label_only)
         implies = [(inner, outer) for outer, inner in self._inner_of.items()]
         implies += [
-            (c, a) for c in sorted(self._drawn) for a in self._closure(frozenset({c})) - {c}
+            (c, a) for c in sorted(self._drawn) for a in closure({c}, self._ontologies) - {c}
         ]
         self._components = components(self._drawn, implies)
         self._first = {group.fields[0]: group for group in field_groups(rows, frame=frame)}
@@ -175,7 +175,7 @@ class _Knowledge:
                 record.update(zip(group.fields, chosen, strict=True))
         ordered = {column: record[column] for column in self._frame.columns}
         concepts = frozenset(present)
-        return Draw(cell, ordered, concepts, self._closure(concepts), frozenset())
+        return Draw(cell, ordered, concepts, closure(concepts, self._ontologies), frozenset())
 
     def _age(self, cell: Cell, age_range: tuple[int, int], rng: np.random.Generator) -> int:
         """A uniform integer of `cell`'s band inside `age_range`.
@@ -218,18 +218,9 @@ class _Knowledge:
         while True:
             grown = (
                 present
-                | (self._closure(frozenset(present)) & self._drawn)
+                | (closure(frozenset(present), self._ontologies) & self._drawn)
                 | {outer for outer, inner in self._inner_of.items() if inner in present}
             )
             if grown == present:
                 return present
             present = grown
-
-    def _closure(self, concepts: frozenset[str]) -> frozenset[str]:
-        closed = set(concepts)
-        for concept in concepts:
-            prefix = concept.partition(":")[0]
-            ontology = self._ontologies.get(prefix)
-            if ontology is not None:
-                closed |= ancestors(ontology, concept, prefix=prefix)
-        return frozenset(closed)

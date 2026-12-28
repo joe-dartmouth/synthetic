@@ -1,8 +1,8 @@
 """A perturbation arm's fill rebuilt from its candidate lines, each record over its direct draw.
 
 `bko-direct-pram`, `bko-direct-perturbed` and `bko-coherent` change the unmapped fields of a
-`bko-direct` draw (`bko.evaluate.perturb.unmapped`), and `bko-direct-2` those of a `bko-hier-w`
-draw, so a re-draw alone gives their unperturbed rows.
+`bko-direct` draw (`bko.evaluate.perturb.unmapped`), `bko-direct-2` those of a `bko-hier-w` draw
+and `bko-draw` those of a draw at its own spec, so a re-draw alone gives their unperturbed rows.
 `trace_perturbation` rebuilds the fill's rows from its lines (`bko.evaluate.shared.rebuilt`) and
 refuses (`IdentityError`, exit 3) unless they hash to the `arm` line's sha256. It refuses
 (`EvaluationError`) an arm whose spec does not draw at shares, since it reads each draw's facts at
@@ -11,7 +11,7 @@ shares. It then re-draws the fill at that line's seed and its arm's spec
 attempt's lines with the draws in generation order, and refuses unless every other column of
 every line is its draw's.
 Each record carries its draw's facts, as `bko.evaluate.trace_direct` writes them for a draw at
-shares, each broad concept's pair parts included for a conditional `is_a` draw, and a `perturb`
+shares, each broad concept's part included for a conditional `is_a` draw, and a `perturb`
 object: the line's result, the fields that differ from the draw and the draw's values for them
 (ADR `research/record-explainability`). A fill of an arm of `COHERENT_ARMS` re-runs its change
 over the re-draw (`bko.evaluate.coherent.coherent_draws`), refuses unless it gives every line's
@@ -103,6 +103,7 @@ def trace_perturbation(
         budget=budget,
         tag=(fill.holdout, fill.kind),
         spec=spec,
+        arm=fill.name,
     )
     free = unmapped(data.field_rows, frame=data.frame)
     paired, differs = line_draws(returned, redrawn.drawn, free)

@@ -77,6 +77,7 @@ from bko.evaluate.runs_direct import (
     E23_SYNTHEA,
     E23_THIN,
 )
+from bko.evaluate.runs_draw import DRAW_RUNS
 from bko.evaluate.runs_published import P1, P1_PARTIAL, P1_SLICES, P2, P3, P4
 from bko.generate.messages import LEVELS, SETTINGS, Level, Settings
 
@@ -353,6 +354,7 @@ RUNS: Final[Mapping[str, NamedRun]] = MappingProxyType(
         **_slices("e23", "empty", E23_EMPTY),
         "e23-synthea": NamedRun(E23_SYNTHEA, SETTINGS, Dataset.SYNTHEA),
         **holdout_slices(E23_SYNTHEA, E6_SLICES, SETTINGS, Dataset.SYNTHEA, "e23-synthea"),
+        **DRAW_RUNS,
         **COMPARATOR_RUNS,
         "p1-id": NamedRun(P1, SETTINGS, Dataset.TABLESHIFT_ID),
         "p1-ood": NamedRun(P1, SETTINGS, Dataset.TABLESHIFT_OOD),
@@ -371,7 +373,8 @@ microaggregation runs `e20-*`, the quota sweep `e21-*`, the automatic-mapping ru
 family on its own mapping's dataset, the two-holdout slices `p1-id-partiala` to `p1-id-partiale` and
 `p1-ood-partiala` to `p1-ood-partiale` of TableShift's partial-replica runs, the CRC ACS runs
 `p4-ma`, `p4-tx` and `p4-national` on their excerpts, the composite arm's runs `e23-thin*`,
-`e23-empty*` and, on Synthea, `e23-synthea*`, the tree-ensemble comparators' runs `b6-arf-*`
+`e23-empty*` and, on Synthea, `e23-synthea*`, the reduced-pairs arm's runs `e24-*`
+(`bko.evaluate.runs_draw`), the tree-ensemble comparators' runs `b6-arf-*`
 and `b6-forest-diffusion-*`, the modern comparators' runs `b4-tabsyn-*`, `b4-cuts-*` and
 `b4-tabpfn-*` and the language-model comparators' runs `b5-great-*` and `b5-realtabformer-*`
 (`bko.evaluate.runs_comparators`), TableShift's `p1-id` and

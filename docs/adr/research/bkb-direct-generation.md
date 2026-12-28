@@ -2,7 +2,7 @@
 status: accepted
 topic: research
 created: 2026-10-27
-updated: 2026-12-14
+updated: 2026-12-28
 ---
 # Direct generation draws each mapped concept at its fused share and reads fields from matching records
 
@@ -107,15 +107,15 @@ mapping table (ADR `research/no-mapping-ablation`).
     `bko.evaluate`'s `trace` re-draws a logged attempt to read it (ADR
     `research/record-explainability`).
 11. **The draw spec.** The sampler takes a `DrawSpec` of `presence`, `mapped`, `min_donors`,
-    `reuse_cap`, `tree`, `hierarchy`, `closed`, `pool`, `donors` and `microaggregate`. At its
-    default, shares and the mapping table, Decisions 1 to 3 apply and the arm is `bko-direct`. At
-    logic, the arm is `bko-logic`: ADR `research/logic-only-ablation` replaces the share and the
-    concept draw of Decisions 1, 2 and 7 with one uniform draw per component of consistent
-    assignments, and the closure is read into fields in place of Decision 3. Decisions 4 to 6, 8 and
-    10 hold for both, so the two arms differ only in presence and closure. At `mapped=False`, the
-    arm is `bko-nomap`: ADR `research/no-mapping-ablation` reads an empty mapping table, so no
-    concept is drawn and every field but `age`, `sex` and the label is a free field of Decision 6.
-    At `min_donors=2` and `reuse_cap=1`, the arm is `bko-capped`: ADR
+    `reuse_cap`, `tree`, `hierarchy`, `closed`, `pool`, `donors`, `microaggregate` and `reduced`.
+    At its default, shares and the mapping table, Decisions 1 to 3 apply and the arm is
+    `bko-direct`. At logic, the arm is `bko-logic`: ADR `research/logic-only-ablation` replaces the
+    share and the concept draw of Decisions 1, 2 and 7 with one uniform draw per component of
+    consistent assignments, and the closure is read into fields in place of Decision 3. Decisions 4
+    to 6, 8 and 10 hold for both, so the two arms differ only in presence and closure. At
+    `mapped=False`, the arm is `bko-nomap`: ADR `research/no-mapping-ablation` reads an empty
+    mapping table, so no concept is drawn and every field but `age`, `sex` and the label is a free
+    field of Decision 6. At `min_donors=2` and `reuse_cap=1`, the arm is `bko-capped`: ADR
     `research/sampler-donor-limits` reads a pattern below the donor floor from outside the cell and
     skips a donor at the reuse cap, so only the pools of Decisions 4 to 6 change. At `bko-capped`'s
     limits with `microaggregate=3`, the arm is `bko-micro`: ADR `research/microaggregated-donors`
@@ -129,7 +129,10 @@ mapping table (ADR `research/no-mapping-ablation`).
     `bko-direct` does, and then redraws Decision 6's free fields by sequential CART outside the
     sampler (ADR `research/free-field-synthesis`). `bko-direct-2` draws at `hierarchy=20.0`, as
     `bko-hier-w` does, and then redraws the free fields as `bko-coherent` does (ADR
-    `research/bko-direct-candidate`). At `presence` pooled, the arms are `bko-donor`
+    `research/bko-direct-candidate`). `bko-draw` draws at `hierarchy=20.0` with `reduced=True`,
+    which needs `hierarchy`: Decision 13 draws each broad concept given whether any of its narrow
+    ones is present, and the free fields are then redrawn as `bko-coherent` redraws them. At
+    `presence` pooled, the arms are `bko-donor`
     (`pool` mapped), `bko-pool-random` (`pool` random) and `bko-pool-all` (`pool` all), and at logic
     with `donors=False` the arm is `bko-kb`, which reads no training record: ADR
     `research/matched-knowledge-controls` fixes all four.
@@ -146,14 +149,69 @@ mapping table (ADR `research/no-mapping-ablation`).
     the pair's joint is the two sources' joints weighted as Decision 1 weighs their priors. Each
     concept still takes one `random()` in Decision 7's order, and presence is then decided narrow
     before broad (`bko.gaps.shares.draw_order`), so a concept outside every pair is present
-    exactly when `bko-direct` draws it present at the same seed. A broad concept with two narrow
-    ones is refused, so each broad concept has one conditional, as is a frame with no pair, which
-    would draw as `bko-direct`, and a frame whose rows hold a nested pair: Decision 7 spends no
-    uniform on an outer concept whose inner one is present, so the two rules cannot share one
-    stream. The registered pseudo-counts are 0 (`bko-hier-0`) and `w` (`bko-hier-w`);
+    exactly when `bko-direct` draws it present at the same seed. The `bko-hier` arms and
+    `bko-direct-2` refuse three shapes, which `bko-draw` draws (Decision 13). A broad concept with
+    two narrow ones is refused, so each broad concept has one conditional, as is a frame with no
+    pair, which would draw as `bko-direct`, and a frame whose rows hold a nested pair: Decision 7
+    spends no uniform on an outer concept whose inner one is present, so the two rules cannot share
+    one stream. The registered pseudo-counts are 0 (`bko-hier-0`) and `w` (`bko-hier-w`);
     `bko-hier-closed`, which forces each pair's closure, is an ablation and registers no value.
     A spec with `tree` beside `hierarchy` or `closed` is refused: a tree field leaves the concept
     draw, so its pairs would have no conditional to read.
+13. **Reduced pairs, `bko-draw`.** At `hierarchy` with `reduced=True` the broad concept `B` is drawn
+    given whether any of its narrow concepts, the set `K`, is present.
+    - *Pairs* (`bko.generate.reduced_hierarchy.selected_pairs`). A pair whose two concepts hold on
+      disjoint codes of one field, and on nothing else, is dropped, since no record can show both;
+      the mapping rows decide it, not the records. The rest are then reduced to their transitive
+      reduction ([`aho-1972`](../../literature.md#ontologies-reasoners-and-knowledge-graphs)), so a
+      pair implied only through a dropped one is kept.
+    - *Part.* `m` and `b` are Decision 12's with the records showing any concept of `K` in place of
+      those showing `N`, each record counted once, and the conditional `c` is `(b + h) / (m + h)`.
+      `P` is the draw's own chance that any concept of `K` is present, and the complement is
+      `(s(B) - P c) / (1 - P)`. With one narrow concept and no clamp the part is Decision 12's.
+    - *Cap.* Only where that complement would clamp, `c` becomes `s(B) / P` with complement 0, or
+      `1 - (1 - s(B)) / P` with complement 1, so `B`'s marginal stays `s(B)`. Where `P` is at least
+      the largest float below 1 (`bko.generate.hierarchy.always_present`), `B` is drawn at `c` with
+      no complement and does not keep `s(B)`. At `P = 0` the complement is `s(B)`.
+    - *`P` is exact*, computed in `Fraction` (`bko.generate.absent_sets`). A concept's marginal is
+      its share, but for one whose own part has no complement: it enters `P` at its drawn marginal,
+      the conditional. A chain of pairs can reach that, and `nhamcs`, a confirmatory frame, holds
+      chains: each of its implied pairs (Rationale) spans one. Concepts whose descendant sets, each
+      holding the concept itself, are disjoint are independent, so there `P` is
+      `1 - prod(1 - marginal)`. Concepts whose descendant sets overlap form a group. `Pabs(S)`, the
+      chance that every concept of `S` is absent, is the product over the groups of `S`, and a
+      group of two or more is opened at `X`, its last concept decided:
+      `Pabs(R + K_X) (1 - q0) + max(0, Pabs(R) - Pabs(R + K_X)) (1 - q1)`, with `+` the set union,
+      `R` the other concepts of the group and `X`'s nested inner one, `K_X` the narrow concepts of
+      `X`, and `q1` and `q0` the stored conditional and complement of `X`, `q0` the conditional too
+      where `X` has no complement.
+    - *The set count.* The plan counts the distinct groups, one-concept groups among them, that
+      opening each broad concept's narrow concepts reaches, alone and with its nested inner one, and
+      refuses a mapping above `2**14`. A cell can also hold the chance of one inner concept alone
+      per nested pair, which the count leaves out. The bound limits the number of sets, not the time
+      to count them. The graph comes only from committed mapping rows and pinned releases.
+    - *Nested pair.* An outer concept `B` is present whenever its inner one `I` is, and `I` leaves
+      `K`. With `a = Pabs({I})`, `k = Pabs(K)` and `ak = Pabs({I} + K)`, the part and its cap are
+      read where `I` is absent: `P = 1 - ak / a`, `r = max(0, 1 - (1 - s(B)) / a)` in place of
+      `s(B)`, and `t = max(0, 1 - (1 - c)(1 - k) / (a - ak))` in place of `c`. `B` keeps `s(B)`
+      where `r > 0`, but for a `P` that is at least the largest float below 1, as under *Cap*; and
+      `I` never appears without `B`. Where `I` is always present `B` is present; where `K` is empty,
+      or `a - ak` is at most `2**-50` (`bko.generate.absent_sets.ROUNDING`), so that a narrow
+      concept present with `I` absent is treated as none, `B` is drawn at `r`. Where `ak` itself is
+      at most `2**-50`, `P` is read as 1, by the same bound. A nested outer concept's marginal, inside another concept's `P`, is `1 - a (1 - r)`, or
+      `1 - a (1 - t)` where its part has no complement.
+    - *Randomness.* Every concept takes one `random()` up front in Decision 2's order, and an outer
+      concept's is ignored when its inner one is present. Decision 7 spends none there, so on a
+      nested frame `bko-draw` is not seed-paired with `bko-direct`.
+    - *No pair.* A mapping left with no kept and no nested pair draws each concept at its share, so
+      `bko-draw`'s fill there is `bko-coherent`'s byte for byte.
+    - *Refusals.* Chained or multiple nesting, as `bko-direct` (Decision 2); a mapping whose pairs
+      hold a cycle, as where an outer concept is its inner one's descendant; and the set count.
+
+    No run exercises the draw over narrow concepts that share a descendant. Only NVD's frame holds
+    that shape, `score` refuses a frame that names its own axes (ADR
+    [`research/generalised-cell-axes`](generalised-cell-axes.md), Decision 9), and no NVD record is
+    drawn. No confirmatory frame holds it.
 
 ## Rationale
 
@@ -173,6 +231,30 @@ concept, and the ontology's weight against it, can be measured beside `bko-direc
 the one exception the table forces: its two `restecg` rows nest, so independent draws would produce
 LVH without an abnormal EKG, a pattern no record shows, and the conditional keeps both shares as
 marginals.
+
+`bko-draw` reads the reduced pairs because Decision 12's rule cannot draw a confirmatory frame.
+Counted by `bko.generate.direct.plan_hierarchy` at each arm's spec, from each frame's mapping rows
+and pinned releases with no draw, fit or score (2026-12-27; Enforcement names the release test):
+
+| Frame | `is_a` pairs | Kept | Broad concepts over several narrow ones | `bko-direct-2` |
+|---|---|---|---|---|
+| `support2` | 2 | 2 | 1, `MONDO:0004992` | refused: several narrow concepts |
+| `nhanes` | 0 | 0 | 0 | refused: no pair |
+| `physionet2012` | 0 | 0 | 0 | refused: no pair |
+| `nhamcs` | 29 | 26 | 5 | refused: several narrow concepts |
+| `acs` | 247 | 0 | 0 | refused: several narrow concepts |
+
+Every `acs` pair is dropped, and `nhamcs`'s other 3 are implied. `uci` holds 1 kept pair and the
+only nested pair of any frame. `nvd` holds 1,100 kept pairs, 1,828 implied ones and 188 broad
+concepts over several narrow ones, 12 of them over narrow concepts that share a descendant, and
+1,038 sets. On no other frame do narrow concepts share a descendant, so there `P` is the product.
+
+One conditional given the union keeps one chance per broad concept, as Decision 12 has. It gives a
+record showing one narrow concept the chance it gives one showing another. The cap is the price of
+the pseudo-count: shrinking toward 1 over-draws a rare broad concept under a common narrow one, and
+there the share, which the data states, is kept over the shrunk conditional, which it does not.
+What the draw misses is the data's any-narrow share: `P` follows from the draw's shares, not from
+the records' joint counts.
 
 Copying a group's fields from one matching record, instead of drawing each value inside its side,
 keeps every value a training value and every within-group combination one a record holds, so a
@@ -202,7 +284,9 @@ it without the mapping table (ADR `research/no-mapping-ablation`).
 so it cannot test the ontology's structure, which `bko-logic` reads instead; within-group values are
 copies of training records, so the arm's privacy and test-copy readings matter; a draw whose
 pattern no cell or label-group record shows copies another label's record or the label group's
-nearest pattern, so its group holds concepts the share did not draw together (Decision 5).
+nearest pattern, so its group holds concepts the share did not draw together (Decision 5);
+`bko-draw`'s capped conditional is not the shrunk one the data and the pseudo-count give, and
+its draw over dependent narrow concepts has no run behind it (Decision 13).
 
 ## Ruled Out
 
@@ -221,19 +305,34 @@ nearest pattern, so its group holds concepts the share did not draw together (De
 | Widening to a coarser `is_a` ancestor of the drawn concepts | A code maps to one concept and the closure is never read into a field (Decision 3), so no record shows an ancestor in place of the drawn concept; the ancestors of a refused pair are not concepts of its group | 2026-12-01 |
 | Dropping the rarest drawn concept until a record matches | Needs an order over concepts the shares do not give, and can drop more than one concept where the nearest pattern differs by one | 2026-12-01 |
 | Reading the closure into `bko-direct` | It would change every recorded run's draw, and the data shows each Diabetes 130 pair's narrow concept without its broad one in most records; the `bko-hier` arms measure the conditional and the forced closure beside it (Decision 12) | 2026-11-25 |
+| Decision 12's refusals in the composite arm: several narrow concepts, no pair, a nested pair | They refuse every confirmatory frame (Rationale), so no confirmatory run could draw the candidate; Decision 13 replaces them for `bko-draw`, and `bko-direct-2` keeps them | 2026-12-28 |
+| The uncapped conditional with a clamped complement in `bko-draw` | Where the complement clamps, the broad concept is not drawn at its fused share: a rare one under a common narrow one is drawn above it; [E24](../../EVIDENCE.md#e24-reduced-hierarchy-draw-on-the-diabetes-130-and-uci-removals) registers the reading of every broad concept's drawn share against its fused share, capped or not (Configuration, Share reading) | 2026-12-26 |
+| The product `1 - prod(1 - share)` on dependent narrow concepts | Two narrow concepts over one descendant are not independent: with the descendant and both at 1/2 and both conditionals at 3/4, `P` is 11/16 and the product gives 3/4 | 2026-12-27 |
+| A bound of 12 concepts on dependent narrow concepts | It would refuse `nvd`, whose sets number 1,038 | 2026-12-27 |
+| The nested inner concept as one more narrow concept | The outer concept would be drawn at a chance below 1 where the inner is present, so the inner would appear without its outer, a pattern no record shows | 2026-12-27 |
+| The `is_a` part joined to the nested inner concept by an OR | The outer concept's marginal is then above its share | 2026-12-27 |
+| Dropping the nested pair | It draws the inner without its outer, as the independent `restecg` concepts do | 2026-12-27 |
+| Testing `ak = a` exactly, after `ak = min(ak, a)` | Stored chances are floats, so two equal chances can differ by rounding in either direction: a residue of about 1e-17 below `a` reads as a narrow concept present without the inner one, and the part is stored capped at an any-narrow chance that is 0 before rounding | 2026-12-28 |
 
 ## Enforcement
 
 - Owner: `src/bko/generate/direct.py`, with the field groups in `src/bko/generate/fields.py`, the
   donor picks in `src/bko/generate/donors.py`, the field-group patterns and their widening in
-  `src/bko/generate/patterns.py`, the shares in `src/bko/gaps/shares.py` and the
-  conditional `is_a` draw in `src/bko/generate/hierarchy.py`
+  `src/bko/generate/patterns.py`, the shares in `src/bko/gaps/shares.py`, the
+  conditional `is_a` draw in `src/bko/generate/hierarchy.py`, and the reduced pairs in
+  `src/bko/generate/reduced_hierarchy.py` with their exact chance in
+  `src/bko/generate/absent_sets.py`
 - Pinned by: `tests/test_generate_direct.py`, `tests/test_generate_candidates.py`,
   `tests/test_generate_cli.py`, `tests/test_fusion_pipeline.py`, `tests/test_evaluate_direct.py`,
   for the presence parameter `tests/test_generate_logic_only.py` and
-  `tests/test_evaluate_logic_only.py`, and for Decision 12 `tests/test_generate_hierarchy.py`,
+  `tests/test_evaluate_logic_only.py`, for Decision 12 `tests/test_generate_hierarchy.py`,
   `tests/test_evaluate_hierarchy.py` and, against the pinned data,
-  `tests/test_generate_hierarchy_pinned.py`
+  `tests/test_generate_hierarchy_pinned.py`, and for Decision 13
+  `tests/test_generate_any_narrow.py` (the pairs, the part, the cap),
+  `tests/test_generate_absent_sets.py` (`P` against planted cases and full enumeration, the nested
+  draw, the set count), `tests/test_evaluate_draw_arm.py` (the arm, its log line, its bytes beside
+  `bko-coherent`'s and `bko-direct-2`'s) and, with `--releases`,
+  `tests/test_generate_draw_pinned.py` (every dataset's plan, Rationale's counts among them)
 
 ## Reversal Conditions
 
@@ -241,11 +340,14 @@ nearest pattern, so its group holds concepts the share did not draw together (De
 `research/dataset-fragment-encoding`, Decision), as the `bko-hier` arms' does: the check is that
 `DEFAULT_SPEC` in `bko.generate.draw_spec` sets `hierarchy` to None and `closed` to false.
 **`bko-direct` reads closure into fields if the ontology fragments gain priors** (ADR
-`research/bko-fragment-encoding`, Decision).
+`research/bko-fragment-encoding`, Decision). **`bko-draw`'s exact chance needs another method if a
+mapped frame's set count passes `2**14`**: planning its draw then raises.
 
 ## Related
 
 - [A dataset becomes a fragment of one prior per mapped concept its records show](dataset-fragment-encoding.md)
+- [`bko-direct-2` is the candidate of the direct-method study, and E1's candidate stays `bko`](bko-direct-candidate.md)
+- [The diabetes-groups frame adds three ICD-9 group indicators to exercise the hierarchy draw](diabetes-groups-frame.md)
 - [The logic-only ablation draws each component of mapped concepts uniformly from the assignments the ontology allows](logic-only-ablation.md)
 - [Ontology classes become single-state BKB components joined by is_a and exactMatch S-nodes](bko-fragment-encoding.md)
 - [Validated records join the training records of their asked cell, and closure is read per gap definition](gap-closure-design.md)

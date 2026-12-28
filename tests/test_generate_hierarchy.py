@@ -337,6 +337,7 @@ def test_the_narrow_concept_draws_at_its_share_and_the_broad_at_its_parts():
     own = cell_records(planted.frame, keys, YW1, UCI_FRAME)
     sources = plan.sources(YW1, cells.each[YW1], groups[1], own, tuple)
     (part,) = sources.pairs.values()
+    assert isinstance(part, PairPart)
     assert (part.given, part.pseudo, part.clamped) == (PLANTED_NARROW, 0.0, False)
     assert math.isclose(part.both, float(Fraction(20, 3)), rel_tol=1e-15)
     assert math.isclose(part.narrow, float(Fraction(58, 3)), rel_tol=1e-15)
@@ -357,6 +358,7 @@ def test_a_cells_drawn_joint_is_the_pair_joint_of_its_part():
     own = cell_records(planted.frame, keys, YM1, UCI_FRAME)
     sources = plan.sources(YM1, cells.each[YM1], groups[1], own, tuple)
     (part,) = sources.pairs.values()
+    assert isinstance(part, PairPart)
     assert not part.clamped
     share_broad, share_narrow = sources.share[PLANTED_BROAD], sources.share[PLANTED_NARROW]
     chance = pair_joint(share_broad=share_broad, share_narrow=share_narrow, given=part.conditional)

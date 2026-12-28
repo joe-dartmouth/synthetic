@@ -29,6 +29,7 @@ from bko.evaluate.named_runs import G2, RUNS, NamedRun
 from bko.evaluate.scores import Source
 from bko.gaps.observe import Cell
 from bko.ontology.mapping import FIELD_MAPPINGS
+from bko.ontology.schema import FieldMapping
 from tests._datasets_fixtures import archive, cleveland_line, pin
 from tests._evaluate_bko_fixtures import NARROW, candidates_for, score_argv, scripted
 from tests._evaluate_fixtures import FAST_ARMS
@@ -399,12 +400,14 @@ def test_a_fixture_frame_with_non_person_axes_fills_a_request():
     assert set(keys.itertuples(index=False, name=None)) == set(request.quota)
 
 
-def _refused_before_any_arm_fits(tmp_path: Path, caplog, arm: str) -> None:
-    """`score g2` with `arm` beside `bko-direct` on one angina row stops before any arm fits."""
+def refused_before_any_arm_fits(
+    tmp_path: Path, caplog, arm: str, rows: tuple[FieldMapping, ...] = (ANGINA,)
+) -> None:
+    """`score g2` with `arm` beside `bko-direct` on `rows` stops before any arm fits."""
     caplog.set_level(logging.INFO)
     ctx, _ = g2_context()
     run = dataclasses.replace(SMALL_G2, arms=("none", DIRECT_ARM, arm), replica_arms=())
-    ctx = dataclasses.replace(ctx, runs={"g2": NamedRun(run)}, field_rows=(ANGINA,))
+    ctx = dataclasses.replace(ctx, runs={"g2": NamedRun(run)}, field_rows=rows)
     candidates = tmp_path / "holdout-candidates.jsonl"
     argv = ["score", "g2", "--candidates", str(candidates), "--data-dir", str(tmp_path / "data")]
     assert main(argv, context=ctx, out=io.StringIO()) == 2
@@ -413,12 +416,12 @@ def _refused_before_any_arm_fits(tmp_path: Path, caplog, arm: str) -> None:
 
 
 def test_a_hierarchy_the_rows_cannot_build_is_refused_before_any_arm_fits(tmp_path, caplog):
-    _refused_before_any_arm_fits(tmp_path, caplog, HIER_W_ARM)
+    refused_before_any_arm_fits(tmp_path, caplog, HIER_W_ARM)
     assert "a conditional draw needs an is_a pair among the drawn concepts" in caplog.text
 
 
 def test_a_tree_the_rows_cannot_build_is_refused_before_any_arm_fits(tmp_path, caplog):
-    _refused_before_any_arm_fits(tmp_path, caplog, TREE_ARM)
+    refused_before_any_arm_fits(tmp_path, caplog, TREE_ARM)
     assert (
         "the field rows of dataset uci-heart-disease hold no tree field of frame uci" in caplog.text
     )

@@ -17,8 +17,7 @@ them, one per name of `DIRECT_ARMS`, each drawing at its own spec. ADR
 `research/bkb-direct-generation` records the sampler, ADR `research/logic-only-ablation` the
 logic-only draw of `bko-logic`, whose components `run_direct` checks before any arm fits, and ADR
 `research/no-mapping-ablation` the draw of `bko-nomap` without the mapping table. `bko-direct-pram`
-and the arms of `COHERENT_ARMS`, `bko-coherent` and `bko-direct-2`, wrap a `DirectArm` and change
-its draw (`WRAPPERS`).
+and the arms of `COHERENT_ARMS` wrap a `DirectArm` and change its draw (`WRAPPERS`).
 """
 
 from __future__ import annotations
@@ -246,6 +245,7 @@ class DirectArm:
                 tag=None if fill is None else (fill.holdout, fill.kind),
                 spec=self._spec,
                 steps=steps,
+                arm=self.name,
             )
         except SamplingError as exc:
             raise BaselineError(str(exc)) from exc

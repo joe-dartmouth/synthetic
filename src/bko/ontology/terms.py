@@ -6,6 +6,7 @@ Every tuple is sorted, so iteration order never depends on the parser's threads.
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
+from collections.abc import Set as AbstractSet
 from dataclasses import dataclass
 from types import MappingProxyType
 from typing import Final
@@ -127,3 +128,19 @@ def ancestors(ontology: Ontology, curie: str, *, prefix: str | None = None) -> f
                 seen.add(parent)
                 pending.append(parent)
     return frozenset(seen)
+
+
+def closure(concepts: AbstractSet[str], ontologies: Mapping[str, Ontology]) -> frozenset[str]:
+    """`concepts` with every class each reaches by `is_a` inside its own prefix.
+
+    Args:
+        concepts: The classes to start from.
+        ontologies: Each loaded release by concept prefix; a concept of no loaded release adds none.
+    """
+    closed = set(concepts)
+    for concept in concepts:
+        prefix = concept.partition(":")[0]
+        ontology = ontologies.get(prefix)
+        if ontology is not None:
+            closed |= ancestors(ontology, concept, prefix=prefix)
+    return frozenset(closed)

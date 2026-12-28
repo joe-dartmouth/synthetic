@@ -18,7 +18,7 @@ import numpy as np
 import pandas as pd
 
 from bko.datasets.frames import FrameSpec
-from bko.gaps.observe import Cell, Observed, cell_key, observe_records
+from bko.gaps.observe import Cell, Observed, Several, cell_key, observe_records
 from bko.gaps.shares import cell_weight
 from bko.generate.errors import SamplingError
 from bko.ontology.schema import FieldMapping
@@ -218,16 +218,23 @@ def label_group(
     name: str,
     frame: FrameSpec,
     pairs: Sequence[tuple[str, str]] = (),
+    several: Sequence[Several] = (),
 ) -> Observed:
     """The training records of `label`, observed as the label group whose prior a share reads.
 
-    `pairs` are counted as `observe_records` counts them.
+    `pairs` and `several` are counted as `observe_records` counts them.
 
     Raises:
         GapError: As `observe_records`.
     """
     return _observe_group(
-        members(train, label, frame), label, rows, name=name, frame=frame, pairs=pairs
+        members(train, label, frame),
+        label,
+        rows,
+        name=name,
+        frame=frame,
+        pairs=pairs,
+        several=several,
     )
 
 
@@ -253,9 +260,12 @@ def _observe_group(
     name: str,
     frame: FrameSpec,
     pairs: Sequence[tuple[str, str]] = (),
+    several: Sequence[Several] = (),
 ) -> Observed:
     """`members`, the training records of `label`, observed under the label group's name."""
-    return observe_records(members, rows, name=f"{name}/{frame.label}={label}", pairs=pairs)
+    return observe_records(
+        members, rows, name=f"{name}/{frame.label}={label}", pairs=pairs, several=several
+    )
 
 
 def _label_groups(
@@ -266,11 +276,14 @@ def _label_groups(
     name: str,
     frame: FrameSpec,
     pairs: Sequence[tuple[str, str]] = (),
+    several: Sequence[Several] = (),
 ) -> dict[int, _Group]:
     groups: dict[int, _Group] = {}
     for label in sorted(labels):
         group = members(train, label, frame)
-        observed = _observe_group(group, label, rows, name=name, frame=frame, pairs=pairs)
+        observed = _observe_group(
+            group, label, rows, name=name, frame=frame, pairs=pairs, several=several
+        )
         bands = [str(band) for band in keys.loc[group.index, keys.columns[0]]]
         groups[label] = _Group(observed, _records(group, frame), bands)
     return groups

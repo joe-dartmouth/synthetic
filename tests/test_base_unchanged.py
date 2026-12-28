@@ -21,12 +21,21 @@ from bko.evaluate.direct_arms import COHERENT_ARMS, DIRECT_ARMS
 from bko.evaluate.named_runs import RUNS
 from bko.ontology.frames import DIABETES_FIELD_ROWS, DIABETES_FRAME, DIABETES_INDICATORS
 from bko.ontology.icd9 import LAB_MAPPINGS
+from tests._named_run_keys import LETTERS
 
 
-ADDED: Final[tuple[frozenset[str], ...]] = ()
+ADDED: Final[tuple[frozenset[str], ...]] = (
+    frozenset(
+        f"e24-{run}{letter}"
+        for run in ("groups-thin", "groups-empty", "auto-thin", "auto-empty", "uci")
+        for letter in ("", *LETTERS)
+    ),
+)
 """The `RUNS` keys each unit after the base commit adds, in landing order."""
 
-ADDED_DIGESTS: Final[tuple[str, ...]] = ()
+ADDED_DIGESTS: Final[tuple[str, ...]] = (
+    "53c5afc94db3103c22bf083355a828c50cf4cee812e488d2df422dbc79e5b1e0",
+)
 """`_runs_digest` of each `ADDED` layer, taken when its unit lands."""
 
 LATER: Final[frozenset[str]] = frozenset[str]().union(*ADDED)
