@@ -2,7 +2,7 @@
 status: accepted
 topic: research
 created: 2026-11-05
-updated: 2026-12-01
+updated: 2026-12-28
 ---
 # Each stage keeps a data contradiction and reports it; only an ablation arm forces the ontology onto the data
 
@@ -92,12 +92,13 @@ or its sample, and the direct sampler draws a child without its parent.
    drawn. A draw no cell record matches falls back to the label group's records, then
    widens to either label's records and then to the label group's nearest pattern (ADR
    `research/bkb-direct-generation`, Decision 5), raising `SamplingError` only when the label
-   group holds no record. A label group with no record raises `GapError`, once. `bko-hier-0` and
-   `bko-hier-w` draw a pair's broad concept given its narrow one at the data's conditional shrunk
-   toward the `is_a` S-node (ADR `research/bkb-direct-generation`, Decision 12), forcing none.
-   `bko-hier-closed` forces each pair's broad concept whenever its narrow one is drawn, and
-   `bko-logic` reads the closure into fields (ADR `research/logic-only-ablation`); both are
-   ablation arms only.
+   group holds no record. A label group with no record raises `GapError`, once. A draw spec that
+   sets `hierarchy` draws a pair's broad concept given its narrow one, or given any of them at
+   `reduced=True`, at the data's conditional shrunk toward the `is_a` S-node (ADR
+   `research/bkb-direct-generation`, Decisions 12 and 13), forcing none. A spec at `closed=True`
+   forces each pair's broad concept whenever its narrow one is drawn, and a spec at
+   `Presence.LOGIC` reads the closure into fields (ADR `research/logic-only-ablation`); only
+   ablation arms draw at either.
 8. **Reported, not corrected.** The `contradictions` command reports every kind; no stage
    rewrites the data, and no draw but an ablation arm's removes one (Decision 7).
 

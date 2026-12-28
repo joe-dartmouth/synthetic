@@ -56,11 +56,19 @@ readings are fixed before any score exists on the new datasets.
     whatever their development runs score. `gaussian-copula` and `cart` are no comparators;
   - the arms recorded not runnable, each with its reason, in one mapping beside the runs,
     `NOT_RUNNABLE`. Until the code holds it, this list is its home:
-    - the direct arms that refuse a frame, as the Findings from planning of
-      [`draw-ablations`](draw-ablations.md) list them per dataset with their reasons;
+    - the direct arms that refuse a frame when `_check_draw` (`src/bko/evaluate/direct.py`) plans
+      them, with no draw. A `--releases` test of `tests/test_generate_draw_pinned.py` holds the pairs
+      and their messages:
+      - `bko-hier-0`, `bko-hier-w`, `bko-hier-closed` and `bko-direct-2` on all four: several narrow
+        concepts on SUPPORT2, NHAMCS and ACS, no pair on PhysioNet 2012;
+      - `bko-kb` and `bko-draw-kb` on all four, for a free field: `num.co` on SUPPORT2, `ICUType` on
+        PhysioNet 2012, `ETOHAB` on NHAMCS and `COW` on ACS;
+      - `bko-tree` on PhysioNet 2012, which has no tree field;
+      - `bko-logic` and `bko-draw-logic` on ACS, for a component of 13 concepts, above 12;
     - `hb-marginals` and `cuts` on ACS and `tabsyn` on NHAMCS, whose limits
       [`confirmatory-arm-limits`](confirmatory-arm-limits.md) holds;
-  - ablations the six core arms of [`draw-ablations`](draw-ablations.md), and the paid `bko` on
+  - ablations the core ablations of
+    [RESEARCH section 11](../docs/RESEARCH.md#ablations-and-comparators), and the paid `bko` on
     SUPPORT2 and PhysioNet 2012 alone, at both fractions, in a run of its own per dataset and
     fraction, since the queue refuses a run with a paid arm. The core arms run in a family of their
     own per dataset, with `none`, `real` and `bko-draw`, so an ablation's refusal cannot stop the
@@ -102,8 +110,8 @@ readings are fixed before any score exists on the new datasets.
   - the comparators outside the lock (ARF, ForestDiffusion, TabSyn, CuTS, GReaT, REaLTabFormer and
     TabPFN) at 1.0 alone. The thin run holds the free BKO arms, the matched controls and the
     baselines in the lock, so each tool still fits once per holdout and dataset;
-  - the appendix variants `draw-ablations` lists, in a run family of their own per dataset, on the
-    same holdouts, outside the Holm family, descriptive, each read against `bko-draw-base`. A
+  - the appendix variants RESEARCH section 11 lists, in a run family of their own per dataset, on
+    the same holdouts, outside the Holm family, descriptive, each read against `bko-draw-base`. A
     refusal then ends that family alone. A variant that cannot draw on a frame is recorded not
     runnable.
 - The removed cells, each the label-1 cell with the most training records among those that pass the

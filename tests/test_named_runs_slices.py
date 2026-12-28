@@ -62,6 +62,9 @@ def test_the_p4_runs_ask_a_replica_at_the_excerpts_row_count(name, dataset, rows
         "e23",
         "e24-groups",
         "e24-auto",
+        "e25",
+        "e25-groups",
+        "e25-supported",
         *(
             f"e21-{rule}"
             for rule in (
@@ -113,7 +116,7 @@ def test_each_e3_slice_maps_to_e3(name):
     assert wholes_of(name) == {"e3"}
 
 
-@pytest.mark.parametrize("whole", ["e23-synthea", "e24-uci"])
+@pytest.mark.parametrize("whole", ["e23-synthea", "e24-uci", "e25-synthea"])
 @pytest.mark.parametrize("letter", list(LETTERS))
 def test_each_slice_of_a_run_with_one_fraction_maps_to_it(whole, letter):
     assert wholes_of(f"{whole}{letter}") == {whole}

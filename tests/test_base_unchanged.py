@@ -4,7 +4,8 @@ A recorded run folder is re-read under its `RUNS` entry, its arms' specs and its
 rows, so a unit that adds runs, arms or a frame may change none of them (`tasks/direct-index.md`,
 What every unit relies on). `ADDED` holds the run keys each later unit adds, in landing order, and
 `ADDED_DIGESTS` one digest per unit; a unit that adds runs appends its keys and their digest, and
-edits no earlier value.
+edits no earlier value. `DRAW_ARMS` and `DRAW_FIELDS` hold the arms and spec fields at the later
+base commit that has `bko-draw`, and `DRAW_ARMS_DIGEST` their digest.
 """
 
 from __future__ import annotations
@@ -30,11 +31,20 @@ ADDED: Final[tuple[frozenset[str], ...]] = (
         for run in ("groups-thin", "groups-empty", "auto-thin", "auto-empty", "uci")
         for letter in ("", *LETTERS)
     ),
+    frozenset(
+        f"e25-{run}{letter}"
+        for run in (
+            *("groups-thin", "groups-empty", "thin", "empty"),
+            *("synthea", "supported-thin", "supported-empty"),
+        )
+        for letter in ("", *LETTERS)
+    ),
 )
 """The `RUNS` keys each unit after the base commit adds, in landing order."""
 
 ADDED_DIGESTS: Final[tuple[str, ...]] = (
     "53c5afc94db3103c22bf083355a828c50cf4cee812e488d2df422dbc79e5b1e0",
+    "ce318575e734c6872eb3d149ee538a5c020420be4b35d1d47c3d38eba6e9fde5",
 )
 """`_runs_digest` of each `ADDED` layer, taken when its unit lands."""
 
@@ -62,6 +72,15 @@ ARMS_DIGEST: Final = "4bfab51a2a7efc97d67c7684977e453c32545fd78a0cee20d9ab977c77
 is coherent and its wrapper's qualified name, at the base commit. A field a later unit adds is not
 read, and a changed default is."""
 
+DRAW_ARMS: Final = (*BASE_ARMS, "bko-draw")
+"""Every key of `DIRECT_ARMS` at `6912d4a00`, the base commit of the core ablations."""
+
+DRAW_FIELDS: Final = (*BASE_FIELDS, "reduced")
+"""Every field of `DrawSpec` at `6912d4a00`, in its order."""
+
+DRAW_ARMS_DIGEST: Final = "3da42717ba6c08f6962eabf4a4280edb7925b2a55982e6ae3d603382acc5676a"
+"""`_arms_digest` of `DRAW_ARMS` over `DRAW_FIELDS`, taken from the code at `6912d4a00`."""
+
 DIABETES_DIGEST: Final = "224b48cbddc1e3771ec1d0392515dcc7ac5e75cafed980b5ade05d74db27cf9c"
 """The sha256 of `_plain` of the `diabetes` frame, its indicators, its field rows and its lab rows
 at the base commit."""
@@ -83,6 +102,17 @@ def _wrapper(name: str) -> str | None:
         return None
     assert isinstance(wrapper, FunctionType)
     return f"{wrapper.__module__}.{wrapper.__qualname__}"
+
+
+def _arms_digest(names: Iterable[str], fields: Iterable[str]) -> str:
+    """The sha256 of each arm's name, spec at `fields`, coherence and wrapper, one line per arm."""
+    read = tuple(fields)
+    lines = ""
+    for name in names:
+        values = DIRECT_ARMS[name].values()
+        spec = tuple((field, values[field]) for field in read)
+        lines += f"{(name, spec, name in COHERENT_ARMS, _wrapper(name))!r}\n"
+    return hashlib.sha256(lines.encode()).hexdigest()
 
 
 def _plain(value: object) -> object:
@@ -110,12 +140,11 @@ def test_each_layer_of_added_runs_is_unchanged() -> None:
 
 
 def test_base_arm_specs_unchanged() -> None:
-    lines = ""
-    for name in BASE_ARMS:
-        values = DIRECT_ARMS[name].values()
-        spec = tuple((field, values[field]) for field in BASE_FIELDS)
-        lines += f"{(name, spec, name in COHERENT_ARMS, _wrapper(name))!r}\n"
-    assert hashlib.sha256(lines.encode()).hexdigest() == ARMS_DIGEST
+    assert _arms_digest(BASE_ARMS, BASE_FIELDS) == ARMS_DIGEST
+
+
+def test_the_draw_arm_and_every_spec_field_beside_it_are_unchanged() -> None:
+    assert _arms_digest(DRAW_ARMS, DRAW_FIELDS) == DRAW_ARMS_DIGEST
 
 
 def test_the_diabetes_frame_and_rows_are_unchanged() -> None:

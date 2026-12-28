@@ -38,11 +38,16 @@ from bko.evaluate.direct_arms import (
     DIRECT_ARM,
     DIRECT_ARMS,
     DRAW_ARM,
+    DRAW_KB_ARM,
+    DRAW_LOGIC_ARM,
+    DRAW_NOCOHERENT_ARM,
+    DRAW_NOMAP_ARM,
     HIER_0_ARM,
     HIER_CLOSED_ARM,
     HIER_W_ARM,
     KB_ARM,
-    TREE_ARM,
+    LOGIC_ARM,
+    NOMAP_ARM,
 )
 from bko.evaluate.donor_attacks import donor_counts, match_groups
 from bko.evaluate.experiment import Experiment, gap_request
@@ -393,14 +398,34 @@ SEVERAL_MONDO: Final = re.sub(
 )
 
 WORLD: Final[Mapping[str, str]] = {
-    **dict.fromkeys(DIRECT_ARMS.keys() - {DRAW_ARM, KB_ARM, TREE_ARM}, "pairs"),
-    DRAW_ARM: "several",
-    TREE_ARM: "codes",
-    KB_ARM: "synthea",
+    "bko-direct": "pairs",
+    "bko-logic": "pairs",
+    "bko-direct-pram": "pairs",
+    "bko-nomap": "pairs",
+    "bko-capped": "pairs",
+    "bko-micro": "pairs",
+    "bko-tree": "codes",
+    "bko-hier-0": "pairs",
+    "bko-hier-w": "pairs",
+    "bko-hier-closed": "pairs",
+    "bko-coherent": "pairs",
+    "bko-direct-2": "pairs",
+    "bko-draw": "several",
+    "bko-donor": "pairs",
+    "bko-pool-random": "pairs",
+    "bko-pool-all": "pairs",
+    "bko-kb": "synthea",
+    "bko-draw-base": "pairs",
+    "bko-draw-nohier": "pairs",
+    "bko-draw-nocoherent": "several",
+    "bko-draw-nomap": "pairs",
+    "bko-draw-logic": "pairs",
+    "bko-draw-kb": "synthea",
 }
-"""The toy world each direct arm is read back in: `bko-draw`'s holds a broad concept over two narrow
-ones, which `bko-direct-2` refuses; `bko-tree` needs a tree field and `bko-kb` a frame with no free
-field. A new arm goes in one by hand, for the test below holds the keys to `DIRECT_ARMS`'."""
+"""The toy world each direct arm is read back in: the `reduced` arms' holds a broad concept over two
+narrow ones, which `bko-direct-2` refuses; `bko-tree` needs a tree field and the arms with no donors
+a frame with no free field. A new arm goes in one by hand, for the test below holds the keys to
+`DIRECT_ARMS`'."""
 
 
 def _several_context(experiment: Experiment) -> Context:
@@ -480,6 +505,10 @@ def _traced(name: str, folder: Path) -> str:
 
 def test_every_direct_arm_has_a_world():
     assert set(WORLD) == set(DIRECT_ARMS)
+    for name, spec in DIRECT_ARMS.items():
+        assert (WORLD[name] == "several") == spec.reduced, name
+        assert (WORLD[name] == "synthea") == (not spec.donors), name
+        assert (WORLD[name] == "codes") == spec.tree, name
     assert SEVERAL_MONDO != MONDO
 
 
@@ -493,7 +522,35 @@ def test_every_direct_arm_traces(name, folder_of, caplog):
     assert line.endswith(" matches=true")
     pairs = _lines(caplog, "pairs")
     assert all(f"pairs arm={name} holdout=0 fill=gap " in one for one in pairs)
-    assert bool(pairs) == (name == DRAW_ARM)
+    assert bool(pairs) == (name in {DRAW_ARM, DRAW_NOCOHERENT_ARM})
+
+
+def test_trace_of_nomap_and_logic(folder_of, caplog):
+    """Each record's facts are those of the arm that draws at its spec with no change.
+
+    One holdout's fills share a seed, so `bko-draw-logic`'s draws are `bko-logic`'s, whose facts
+    are its closed draw's, and `bko-draw-nomap`'s are `bko-nomap`'s, which name no concept.
+    """
+    folder = folder_of("pairs")
+    caplog.set_level(logging.INFO)
+    found = {}
+    for name, unchanged in ((DRAW_NOMAP_ARM, NOMAP_ARM), (DRAW_LOGIC_ARM, LOGIC_ARM)):
+        caplog.clear()
+        ours, theirs = (
+            [json.loads(line) for line in _traced(arm, folder).splitlines()]
+            for arm in (name, unchanged)
+        )
+        (line,) = [m for m in caplog.messages if m.startswith(f"trace arm holdout=0 arm={name} ")]
+        assert line.endswith(" coherent=true matches=true")
+        assert ours
+        assert [one["concepts"] for one in ours] == [one["concepts"] for one in theirs]
+        assert any(one["perturb"]["result"] == "changed" for one in ours)
+        found[name] = [fact for one in ours for fact in one["concepts"]]
+    assert found[DRAW_NOMAP_ARM] == []
+    assert {frozenset(fact) for fact in found[DRAW_LOGIC_ARM]} == {
+        frozenset({"concept", "label", "drawn"})
+    }
+    assert {fact["drawn"] for fact in found[DRAW_LOGIC_ARM]} == {True, False}
 
 
 @pytest.mark.parametrize("name", sorted(DIRECT_ARMS))
@@ -526,7 +583,7 @@ def test_every_direct_arms_store_counts_contradictions(name, folder_of):
 
 @pytest.mark.parametrize("name", sorted(DIRECT_ARMS))
 def test_every_direct_arms_donors_are_counted(name, folder_of):
-    """`bko-kb` copies no training value, so it alone names no donor."""
+    """An arm with no donors copies no training value, so it alone names none."""
     folder = folder_of(WORLD[name])
     named = named_run("toy", _world_context(WORLD[name]))
     root = folder.parent / "data"
@@ -553,7 +610,7 @@ def test_every_direct_arms_donors_are_counted(name, folder_of):
         budget=experiment.budget,
         groups=match_groups(data.field_rows, frame=frame),
     )
-    assert bool(found) == (name != KB_ARM)
+    assert bool(found) == (name not in {KB_ARM, DRAW_KB_ARM})
 
 
 def test_the_draw_arms_trace_records_each_part(folder_of):

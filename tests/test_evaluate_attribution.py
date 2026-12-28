@@ -28,6 +28,7 @@ from bko.evaluate.attribution import (
     run_attribution,
 )
 from bko.evaluate.data import Data, Dataset
+from bko.evaluate.direct_arms import DRAW_LOGIC_ARM, DRAW_NOMAP_ARM
 from bko.evaluate.errors import EvaluationError
 from bko.evaluate.experiment import DIRECT_ARM, LOGIC_ARM, NOMAP_ARM, PERTURBED_ARM, PRAM_ARM
 from tests.test_evaluate_trace import _scored
@@ -135,6 +136,18 @@ def test_a_nomap_record_is_donor_and_never_knowledge():
     assert found["cp"] is found["thal"] is found["chol"] is Attribution.DONOR
     assert Attribution.KNOWLEDGE not in found.values()
     assert classify(_direct(LOGIC_ARM), mapped=MAPPED)["cp"] is Attribution.KNOWLEDGE
+
+
+def test_a_perturbation_arms_unchanged_fields_read_its_own_spec():
+    """`bko-draw-nomap` reads no mapping table, so no field of its record is knowledge."""
+    perturb = {"result": "changed", "fields": ["trestbps"], "drawn": {"trestbps": 120}}
+    line = _direct(DRAW_NOMAP_ARM, perturb=perturb)
+    assert arm_kind(line) is ArmKind.PERTURBATION
+    found = classify(line, mapped=MAPPED)
+    assert {found[name] for name in ("cp", "thal", "chol", "trestbps")} == {Attribution.DONOR}
+    assert Attribution.KNOWLEDGE not in found.values()
+    logic = classify(_direct(DRAW_LOGIC_ARM, perturb=perturb), mapped=MAPPED)
+    assert logic["cp"] is Attribution.KNOWLEDGE
 
 
 def test_a_messages_record_is_prompt_on_every_field():

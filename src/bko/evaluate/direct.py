@@ -15,9 +15,10 @@ null call, to the run's candidates file when the harness drains it
 (`bko.evaluate.holdout_candidates`). `run_direct` runs a run's arms with its direct arms among
 them, one per name of `DIRECT_ARMS`, each drawing at its own spec. ADR
 `research/bkb-direct-generation` records the sampler, ADR `research/logic-only-ablation` the
-logic-only draw of `bko-logic`, whose components `run_direct` checks before any arm fits, and ADR
-`research/no-mapping-ablation` the draw of `bko-nomap` without the mapping table. `bko-direct-pram`
-and the arms of `COHERENT_ARMS` wrap a `DirectArm` and change its draw (`WRAPPERS`).
+draw at `Presence.LOGIC`, whose components `run_direct` checks before any arm fits, and ADR
+`research/no-mapping-ablation` the draw at `mapped=False`, without the mapping table.
+`bko-direct-pram` and the arms of `COHERENT_ARMS` wrap a `DirectArm` and change its draw
+(`WRAPPERS`).
 """
 
 from __future__ import annotations

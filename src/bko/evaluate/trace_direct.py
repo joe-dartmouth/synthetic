@@ -11,14 +11,15 @@ field's leaf with its parts at every level (`bko.evaluate.redraw.TreeShares`), f
 `is_a` draw each broad concept's pair parts beside its share, and for a draw without the mapping
 table none; labels come from the pinned releases (ADR
 `research/record-explainability`). `redrawn_fill`, `require_matches` and `kept_order` are the
-re-draw and its identity check that `trace`, donor reuse and `widening` share.
+re-draw and its identity check that `trace`, donor reuse and `widening` share, and `spec_facts`
+the choice of facts that `trace_direct` and `bko.evaluate.trace_perturb` share.
 """
 
 from __future__ import annotations
 
 import dataclasses
 import json
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 from functools import partial
 
@@ -33,6 +34,7 @@ from bko.evaluate.holdout_candidates import Candidate
 from bko.evaluate.redraw import Redrawn, Shares, TreeShares, redraw
 from bko.evaluate.run_folder import fields
 from bko.evaluate.trace_lines import Fill, Trace, drawn_trace, kept_lines, log_arm, ordered
+from bko.gaps.observe import Cell
 from bko.generate.direct import Draw, logic_components, plan_hierarchy
 from bko.generate.draw_spec import DEFAULT_SPEC, DrawSpec
 from bko.generate.knowledge_draw import kb_check
@@ -79,18 +81,7 @@ def trace_direct(
     if not same:
         msg = f"holdout {fill.holdout}'s {fill.arm} re-drawn records are not its kept lines"
         raise IdentityError(msg)
-    concepts: Callable[[Draw], tuple[Json, ...]]
-    if not spec.reads_concepts:
-        concepts = _no_concepts
-    elif spec.tree:
-        concepts = TreeShares(train, seeded.quota, data=data, ontologies=ontologies).concepts
-    elif spec.presence is Presence.SHARES:
-        hierarchy = plan_hierarchy(data.field_rows, ontologies, data.frame, spec)
-        concepts = Shares(
-            train, seeded.quota, data=data, ontologies=ontologies, hierarchy=hierarchy
-        ).concepts
-    else:
-        concepts = partial(closed_facts, ontologies=ontologies)
+    concepts = spec_facts(spec, train, seeded.quota, data=data, ontologies=ontologies)
     order = kept_order(checked, where=where)
     return [
         drawn_trace(
@@ -231,6 +222,28 @@ def redraw_spec(fill: Fill, data: Data, ontologies: Mapping[str, Ontology]) -> D
     if fill.name in DIRECT_ARMS:
         return arm_spec(fill, data, ontologies)
     return DEFAULT_SPEC
+
+
+def spec_facts(
+    spec: DrawSpec,
+    train: pd.DataFrame,
+    cells: Collection[Cell],
+    *,
+    data: Data,
+    ontologies: Mapping[str, Ontology],
+) -> Callable[[Draw], tuple[Json, ...]]:
+    """What gives each draw at `spec` its concepts' facts, as `trace_direct` says per spec.
+
+    `train` and `cells` are the fill's training split and its request's cells.
+    """
+    if not spec.reads_concepts:
+        return _no_concepts
+    if spec.tree:
+        return TreeShares(train, cells, data=data, ontologies=ontologies).concepts
+    if spec.presence is Presence.SHARES:
+        hierarchy = plan_hierarchy(data.field_rows, ontologies, data.frame, spec)
+        return Shares(train, cells, data=data, ontologies=ontologies, hierarchy=hierarchy).concepts
+    return partial(closed_facts, ontologies=ontologies)
 
 
 def _no_concepts(draw: Draw) -> tuple[Json, ...]:

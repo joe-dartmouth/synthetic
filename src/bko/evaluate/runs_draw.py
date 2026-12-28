@@ -1,9 +1,11 @@
-"""E24's runs: `bko-draw`, the reduced-pairs arm, on three development frames.
+"""E24's and E25's runs: `bko-draw`, the reduced-pairs arm, and its core ablations.
 
-`E24` holds each run's experiment, settings and dataset, and `DRAW_RUNS` the named runs with their
-ten holdout slices. Each is E23's run with `bko-draw` the candidate in `bko-direct-2`'s place: two
-on `diabetes-groups` and two on `diabetes-codes-auto-local` at E6's removals, and one on UCI Heart
-Disease at its own. `bko.evaluate.named_runs.RUNS` names them (`docs/EVIDENCE.md`, E24).
+`E24` and `E25` hold each run's experiment, settings and dataset, and `DRAW_RUNS` the named runs
+with their ten holdout slices. Each is E23's run with `bko-draw` the candidate in `bko-direct-2`'s
+place. E24 holds two runs on `diabetes-groups` and two on `diabetes-codes-auto-local` at E6's
+removals, and one on UCI Heart Disease at its own. E25 adds the core ablations to `bko-draw` on
+`diabetes-groups`, on E23's three runs and on `diabetes-supported`.
+`bko.evaluate.named_runs.RUNS` names them (`docs/EVIDENCE.md`, E24 and E25).
 """
 
 from __future__ import annotations
@@ -14,11 +16,21 @@ from types import MappingProxyType
 from typing import Final
 
 from bko.evaluate.data import Dataset
-from bko.evaluate.direct_arms import COHERENT_ARM, DIRECT_ARM, DRAW_ARM
+from bko.evaluate.direct_arms import (
+    COHERENT_ARM,
+    DIRECT_ARM,
+    DRAW_ARM,
+    DRAW_BASE_ARM,
+    DRAW_KB_ARM,
+    DRAW_LOGIC_ARM,
+    DRAW_NOCOHERENT_ARM,
+    DRAW_NOHIER_ARM,
+    DRAW_NOMAP_ARM,
+)
 from bko.evaluate.experiment import REAL_ARM, Experiment, Removal
 from bko.evaluate.named_run import NamedRun, holdout_slices
 from bko.evaluate.runs_diabetes import E6_SETTINGS, E6_SLICES
-from bko.evaluate.runs_direct import E23_EMPTY, E23_THIN
+from bko.evaluate.runs_direct import E23_EMPTY, E23_SYNTHEA, E23_THIN
 from bko.generate.messages import SETTINGS, Settings
 
 
@@ -28,6 +40,24 @@ E24_ARMS: Final[tuple[str, ...]] = ("none", REAL_ARM, DIRECT_ARM, DRAW_ARM)
 E24_GROUPS_ARMS: Final[tuple[str, ...]] = ("none", REAL_ARM, DIRECT_ARM, COHERENT_ARM, DRAW_ARM)
 """The arms of E24's `diabetes-groups` runs: `bko-coherent` too, which is `bko-draw` without its
 hierarchy draw, for the candidate rule's second condition (`docs/EVIDENCE.md`, E24)."""
+
+E25_ARMS: Final[tuple[str, ...]] = (
+    "none",
+    REAL_ARM,
+    DIRECT_ARM,
+    DRAW_ARM,
+    DRAW_BASE_ARM,
+    DRAW_NOHIER_ARM,
+    DRAW_NOCOHERENT_ARM,
+    DRAW_NOMAP_ARM,
+    DRAW_LOGIC_ARM,
+)
+"""The arms of E25's `diabetes-groups`, Diabetes and Synthea runs: every core ablation but
+`bko-draw-kb`, which runs on `diabetes-supported` alone."""
+
+E25_SUPPORTED_ARMS: Final[tuple[str, ...]] = ("none", REAL_ARM, DIRECT_ARM, DRAW_ARM, DRAW_KB_ARM)
+"""The arms of E25's `diabetes-supported` runs: a frame with no free field, which `bko-draw-kb`
+needs, and the one `bko-kb` has a reading on (ADR `research/bko-direct-candidate`)."""
 
 UCI_CELL: Final = ("<55", "male", 1)
 """`e24-uci`'s removed cell: men under 55 with heart disease."""
@@ -72,14 +102,38 @@ is inert: under `E23_EMPTY`'s `expected-size` rule each flagged cell is asked th
 API, so the ceiling is inert."""
 
 
+E25: Final[Mapping[str, tuple[Experiment, Settings, Dataset]]] = MappingProxyType(
+    {
+        "groups-thin": (_drawn(E23_THIN, E25_ARMS), E6_SETTINGS, Dataset.DIABETES_GROUPS),
+        "groups-empty": (_drawn(E23_EMPTY, E25_ARMS), E6_SETTINGS, Dataset.DIABETES_GROUPS),
+        "thin": (_drawn(E23_THIN, E25_ARMS), E6_SETTINGS, Dataset.DIABETES),
+        "empty": (_drawn(E23_EMPTY, E25_ARMS), E6_SETTINGS, Dataset.DIABETES),
+        "synthea": (_drawn(E23_SYNTHEA, E25_ARMS), SETTINGS, Dataset.SYNTHEA),
+        "supported-thin": (
+            _drawn(E23_THIN, E25_SUPPORTED_ARMS),
+            E6_SETTINGS,
+            Dataset.DIABETES_SUPPORTED,
+        ),
+        "supported-empty": (
+            _drawn(E23_EMPTY, E25_SUPPORTED_ARMS),
+            E6_SETTINGS,
+            Dataset.DIABETES_SUPPORTED,
+        ),
+    }
+)
+"""E25's runs, by the word each is named with: E23's three experiments with `bko-draw` the
+candidate and its core ablations beside it. No arm calls the API, so the ceiling is inert."""
+
+
 DRAW_RUNS: Final[Mapping[str, NamedRun]] = MappingProxyType(
     {
         key: run
-        for name, (experiment, settings, dataset) in E24.items()
+        for entry, runs in (("e24", E24), ("e25", E25))
+        for name, (experiment, settings, dataset) in runs.items()
         for key, run in {
-            f"e24-{name}": NamedRun(experiment, settings, dataset),
-            **holdout_slices(experiment, E6_SLICES, settings, dataset, f"e24-{name}"),
+            f"{entry}-{name}": NamedRun(experiment, settings, dataset),
+            **holdout_slices(experiment, E6_SLICES, settings, dataset, f"{entry}-{name}"),
         }.items()
     }
 )
-"""E24's named runs: each `e24-<name>` of `E24`, then its `E6_SLICES` holdout slices."""
+"""E24's named runs, then E25's: each `<entry>-<name>`, then its `E6_SLICES` holdout slices."""

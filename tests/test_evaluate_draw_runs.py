@@ -70,7 +70,8 @@ def test_each_e24_run_keeps_e23s_other_settings(name):
 
 def test_the_e24_names_are_the_wholes_and_their_slices():
     names = [f"e24-{name}{letter}" for name in NAMES for letter in ("", *LETTERS)]
-    assert list(DRAW_RUNS) == names == [name for name in RUNS if name.startswith("e24-")]
+    for runs in (DRAW_RUNS, RUNS):
+        assert [name for name in runs if name.startswith("e24-")] == names
     assert list(E24) == NAMES
 
 

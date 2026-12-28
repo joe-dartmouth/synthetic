@@ -727,6 +727,13 @@ def test_each_run_family_reads_against_its_reference_arm():
         "e24-auto-thin": DIRECT_ARM,
         "e24-auto-empty": DIRECT_ARM,
         "e24-uci": DIRECT_ARM,
+        "e25-groups-thin": DIRECT_ARM,
+        "e25-groups-empty": DIRECT_ARM,
+        "e25-thin": DIRECT_ARM,
+        "e25-empty": DIRECT_ARM,
+        "e25-synthea": DIRECT_ARM,
+        "e25-supported-thin": DIRECT_ARM,
+        "e25-supported-empty": DIRECT_ARM,
         **{
             f"b6-{tool}-{frame}": DIRECT_ARM
             for tool in ("arf", "forest-diffusion")

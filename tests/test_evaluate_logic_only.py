@@ -17,6 +17,12 @@ from bko.evaluate.direct_arms import (
     DIRECT_2_ARM,
     DONOR_ARM,
     DRAW_ARM,
+    DRAW_BASE_ARM,
+    DRAW_KB_ARM,
+    DRAW_LOGIC_ARM,
+    DRAW_NOCOHERENT_ARM,
+    DRAW_NOHIER_ARM,
+    DRAW_NOMAP_ARM,
     HIER_0_ARM,
     HIER_CLOSED_ARM,
     HIER_W_ARM,
@@ -76,6 +82,12 @@ def test_the_direct_arms_draw_at_their_specs():
         POOL_RANDOM_ARM: DrawSpec(presence=Presence.POOLED, pool=Pool.RANDOM),
         POOL_ALL_ARM: DrawSpec(presence=Presence.POOLED, pool=Pool.ALL),
         KB_ARM: DrawSpec(presence=Presence.LOGIC, donors=False),
+        DRAW_BASE_ARM: DEFAULT_SPEC,
+        DRAW_NOHIER_ARM: DEFAULT_SPEC,
+        DRAW_NOCOHERENT_ARM: DrawSpec(hierarchy=20.0, reduced=True),
+        DRAW_NOMAP_ARM: DrawSpec(mapped=False),
+        DRAW_LOGIC_ARM: DrawSpec(presence=Presence.LOGIC),
+        DRAW_KB_ARM: DrawSpec(presence=Presence.LOGIC, donors=False),
     }
 
 

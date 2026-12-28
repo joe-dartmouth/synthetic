@@ -1,17 +1,20 @@
 """A perturbation arm's fill rebuilt from its candidate lines, each record over its direct draw.
 
-`bko-direct-pram`, `bko-direct-perturbed` and `bko-coherent` change the unmapped fields of a
-`bko-direct` draw (`bko.evaluate.perturb.unmapped`), `bko-direct-2` those of a `bko-hier-w` draw
-and `bko-draw` those of a draw at its own spec, so a re-draw alone gives their unperturbed rows.
+`bko-direct-pram`, `bko-direct-perturbed`, `bko-coherent` and `bko-draw-nohier` change the
+unmapped fields of a `bko-direct` draw (`bko.evaluate.perturb.unmapped`), `bko-direct-2` those of a
+`bko-hier-w` draw, `bko-draw-nomap` those of a `bko-nomap` draw, `bko-draw-logic` those of a
+`bko-logic` draw and `bko-draw` those of a draw at its own spec, so a re-draw alone gives their
+unperturbed rows.
 `trace_perturbation` rebuilds the fill's rows from its lines (`bko.evaluate.shared.rebuilt`) and
 refuses (`IdentityError`, exit 3) unless they hash to the `arm` line's sha256. It refuses
-(`EvaluationError`) an arm whose spec does not draw at shares, since it reads each draw's facts at
-shares. It then re-draws the fill at that line's seed and its arm's spec
-(`bko.evaluate.redraw.redraw`, `bko.evaluate.trace_direct.redraw_spec`), aligns the returned
-attempt's lines with the draws in generation order, and refuses unless every other column of
-every line is its draw's.
-Each record carries its draw's facts, as `bko.evaluate.trace_direct` writes them for a draw at
-shares, each broad concept's part included for a conditional `is_a` draw, and a `perturb`
+(`EvaluationError`) an arm whose spec draws a tree or at `Presence.POOLED`: no perturbation arm
+draws at one, so no scored fill exists to check such a trace against. It then re-draws the fill at
+that line's seed and its arm's spec (`bko.evaluate.redraw.redraw`,
+`bko.evaluate.trace_direct.redraw_spec`), aligns the returned attempt's lines with the draws in
+generation order, and refuses unless every other column of every line is its draw's.
+Each record carries its draw's facts, as `bko.evaluate.trace_direct` writes them for a draw at that
+spec (`spec_facts`): its shares, with each broad concept's part for a conditional `is_a` draw,
+its closed draw for a logic-only one, or none without the mapping table; and a `perturb`
 object: the line's result, the fields that differ from the draw and the draw's values for them
 (ADR `research/record-explainability`). A fill of an arm of `COHERENT_ARMS` re-runs its change
 over the re-draw (`bko.evaluate.coherent.coherent_draws`), refuses unless it gives every line's
@@ -31,21 +34,22 @@ from __future__ import annotations
 
 import dataclasses
 import logging
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 
 import pandas as pd
 
 from bko.baselines.request import Request
+from bko.evaluate.call_prompts import Json
 from bko.evaluate.coherent import coherent_draws
 from bko.evaluate.data import Data, digest
 from bko.evaluate.errors import EvaluationError, IdentityError
 from bko.evaluate.experiment import COHERENT_ARMS, PRAM_ARM
 from bko.evaluate.holdout_candidates import CHANGED, KEPT, PERTURBED, UNCHANGED, Candidate
 from bko.evaluate.perturb import unmapped
-from bko.evaluate.redraw import Shares, redraw
+from bko.evaluate.redraw import redraw
 from bko.evaluate.run_folder import fields
 from bko.evaluate.shared import rebuilt
-from bko.evaluate.trace_direct import redraw_spec
+from bko.evaluate.trace_direct import redraw_spec, spec_facts
 from bko.evaluate.trace_lines import (
     Fill,
     Trace,
@@ -55,7 +59,7 @@ from bko.evaluate.trace_lines import (
     ordered,
     returned_lines,
 )
-from bko.generate.direct import Draw, plan_hierarchy
+from bko.generate.direct import Draw
 from bko.generate.presence import Presence
 from bko.ontology.terms import Ontology
 
@@ -81,19 +85,19 @@ def trace_perturbation(
             perturbation changes differs from its draw's, or a `COHERENT_ARMS` line's record is
             not its change re-run's; or as `bko.evaluate.shared.rebuilt` and
             `bko.evaluate.trace_direct.redraw_spec`.
-        EvaluationError: If the arm's spec does not draw at shares, the only spec whose facts
-            it reads (`bko.evaluate.redraw.Shares`); or as `bko.evaluate.perturb.unmapped` and
-            `bko.evaluate.trace_direct.redraw_spec`.
+        EvaluationError: If the arm's spec draws a tree or at `Presence.POOLED`; or as
+            `bko.evaluate.perturb.unmapped` and `bko.evaluate.trace_direct.redraw_spec`.
     """
     where = f"holdout {fill.holdout}'s {fill.arm} fill"
     seeded = dataclasses.replace(request, seed=fill.seed)
     logged, found = fields(fill.line)["sha256"], digest(rebuilt(lines, seeded, where=where))
     attempt, returned = returned_lines(lines)
     # The re-draw comes before the sha256 refusal, so the `trace arm` line names both checks; a
-    # spec `redraw_spec` refuses, or one not at shares, stops the trace before that line.
+    # spec `redraw_spec` refuses, or a tree or pooled one, stops the trace before that line.
     spec = redraw_spec(fill, data, ontologies)
-    if not spec.reads_concepts or spec.tree or spec.presence is not Presence.SHARES:
-        msg = f"{where} draws at {spec.params()}; a perturbation arm's facts are read at shares"
+    if spec.tree or spec.presence is Presence.POOLED:
+        msg = f"{where} draws at {spec.params()}; a perturbation arm's trace"
+        msg += " reads no tree or pooled draw"
         raise EvaluationError(msg)
     redrawn = redraw(
         train,
@@ -117,9 +121,8 @@ def trace_perturbation(
     if differs:
         msg = f"{where}: {differs}"
         raise IdentityError(msg)
-    hierarchy = plan_hierarchy(data.field_rows, ontologies, data.frame, spec)
-    facts = Shares(train, seeded.quota, data=data, ontologies=ontologies, hierarchy=hierarchy)
-    return _explained(fill, seeded, attempt, kept_draws(paired, seeded, where=where), facts)
+    concepts = spec_facts(spec, train, seeded.quota, data=data, ontologies=ontologies)
+    return _explained(fill, seeded, attempt, kept_draws(paired, seeded, where=where), concepts)
 
 
 Paired = tuple[Candidate, Mapping[str, object], Draw]
@@ -215,7 +218,11 @@ def kept_draws(paired: Sequence[Paired], request: Request, *, where: str) -> lis
 
 
 def _explained(
-    fill: Fill, request: Request, attempt: int, kept: Sequence[Paired], facts: Shares
+    fill: Fill,
+    request: Request,
+    attempt: int,
+    kept: Sequence[Paired],
+    concepts: Callable[[Draw], tuple[Json, ...]],
 ) -> list[Trace]:
     """Each kept line's `Trace`, its record over its draw's facts with its `perturb`, in order."""
     traces = []
@@ -229,7 +236,7 @@ def _explained(
                 line=line,
                 record=record,
                 draw=draw,
-                concepts=facts.concepts(draw),
+                concepts=concepts(draw),
                 perturb=_perturb(fill.name, line, record, draw),
             )
         )

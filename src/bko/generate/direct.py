@@ -174,8 +174,8 @@ def sample(  # ruff: ignore[too-many-arguments]  (a draw's inputs beside its log
     mappings = tuple(rows) if spec.reads_concepts else ()
     holdout, fill = (-1, "none") if tag is None else tag
     try:
-        if not spec.donors:  # bko-kb reads no training record beyond the age range's two ends.
-            require_person(frame, "bko-kb")
+        if not spec.donors:  # It reads no training record beyond the age range's two ends.
+            require_person(frame, "a draw with no donors")
             return kb_sample(
                 quota,
                 rows=rows,

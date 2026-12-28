@@ -1,14 +1,17 @@
 """`bko-draw`'s plan of every dataset, read from its mapping rows and the pinned releases.
 
-Each test builds a frame and calls `plan_hierarchy`; none draws, fits or scores. Two more read what
-E24's runs need before they start: that each of their direct arms can draw its frame, and that
-`e24-uci`'s registered values are the split's. The file is skipped unless `--releases` is passed,
-since the gate reads no `data/`; an absent snapshot or release fails it rather than skipping it.
+The plan tests build a frame and call `plan_hierarchy`; no test fits or scores, and one draws.
+Others read which arms `_check_draw` refuses on SUPPORT2, PhysioNet 2012, NHAMCS and ACS, and what
+E24's and E25's runs need before they start: that each of their direct arms plans on its frame, that
+`bko-draw-logic` draws the Synthea holdout E13 stopped on, and that `e24-uci`'s registered values
+are the split's. The file is skipped unless `--releases` is passed, since the gate reads no `data/`;
+an absent snapshot or release fails it rather than skipping it.
 """
 
 from __future__ import annotations
 
 import functools
+import logging
 from collections.abc import Iterable, Mapping
 from fractions import Fraction
 from math import prod
@@ -22,14 +25,16 @@ from bko.datasets.frames import FrameSpec
 from bko.datasets.sources import UCI_HEART_DISEASE
 from bko.datasets.split import uci_split
 from bko.evaluate.context import Context
-from bko.evaluate.data import Dataset, field_rows, load
+from bko.evaluate.data import Dataset, field_rows, held_split, load
 from bko.evaluate.data_reach import RecordBuiltFrameError, dataset_releases, frame
-from bko.evaluate.direct import WRAPPERS, _check_draw
-from bko.evaluate.direct_arms import DIRECT_ARMS, DRAW_ARM
+from bko.evaluate.direct import WRAPPERS, _check_draw, direct_arm
+from bko.evaluate.direct_arms import DIRECT_ARMS, DRAW_ARM, DRAW_LOGIC_ARM
+from bko.evaluate.experiment import gap_request
 from bko.evaluate.guided import Knowledge
 from bko.evaluate.named_runs import RUNS
 from bko.evaluate.perturb import unmapped
-from bko.evaluate.runs_draw import E24
+from bko.evaluate.prepare import prepared
+from bko.evaluate.runs_draw import E24, E25
 from bko.gaps.observe import AnyNarrow, Observed
 from bko.gaps.scope import load_scope
 from bko.generate.absent_sets import absent, count_sets
@@ -217,18 +222,126 @@ def test_p_is_the_product_on_support2_and_nhamcs(dataset: Dataset):
         assert Fraction(part.any_share) == Fraction(float(expected))
 
 
-@pytest.mark.parametrize("name", list(E24))
-def test_every_direct_arm_of_every_e24_run_can_draw(name: str):
-    """`run_direct`'s refusals, read before a queue starts."""
-    run = RUNS[f"e24-{name}"]
-    rows, spec = field_rows(run.dataset, CONTEXT), _frame(run.dataset)
-    knowledge = Knowledge(run.dataset, _ontologies(run.dataset), (), rows)
+def _knowledge(dataset: Dataset) -> Knowledge:
+    return Knowledge(dataset, _ontologies(dataset), (), field_rows(dataset, CONTEXT))
+
+
+@pytest.mark.parametrize(
+    "name", [*(f"e24-{name}" for name in E24), *(f"e25-{name}" for name in E25)]
+)
+def test_every_direct_arm_of_every_draw_run_plans(name: str):
+    """`run_direct`'s refusals, read before a queue starts. A plan draws no record."""
+    run = RUNS[name]
+    knowledge, spec = _knowledge(run.dataset), _frame(run.dataset)
     direct = [arm for arm in run.experiment.arms if arm in DIRECT_ARMS]
     assert DRAW_ARM in direct
     for arm in direct:
         _check_draw(DIRECT_ARMS[arm], knowledge, spec)
-        if arm in WRAPPERS:
-            assert unmapped(rows, frame=spec)
+    free = unmapped(knowledge.field_rows, frame=spec)
+    assert bool(free) == (run.dataset not in NO_FREE_FIELD)
+
+
+def test_draw_logic_draws_the_synthea_holdout_e13_stopped_on(caplog: pytest.LogCaptureFixture):
+    """`e25-synthea`'s gap fill at holdout 8, whose closure forces a pattern no donor shows.
+
+    E13's `bko-logic` stopped there. The fill widens to records of either label, with no fit and no
+    score.
+    """
+    caplog.set_level(logging.INFO, logger="bko.generate")
+    experiment, holdout = RUNS["e25-synthea"].experiment, 8
+    data = load(Dataset.SYNTHEA, default_data_dir(), CONTEXT)
+    train = prepared(held_split(data, holdout), experiment, axes=data.frame.cell_axes).ablated.train
+    request = gap_request(
+        train,
+        experiment,
+        seed=holdout,
+        frame=data.frame,
+        rows=data.field_rows,
+        source_name=data.name,
+    )
+    inner = direct_arm(DRAW_LOGIC_ARM, _knowledge(Dataset.SYNTHEA), experiment, None)
+    arm = WRAPPERS[DRAW_LOGIC_ARM](inner, unmapped(data.field_rows, frame=data.frame))
+    added = arm(train, request).added
+    assert len(added) == sum(request.quota.values()) > 0
+    assert any(m.startswith("widen ") and " step=either " in m for m in caplog.messages)
+
+
+NO_FREE_FIELD: Final = (Dataset.SYNTHEA, Dataset.DIABETES_SUPPORTED)
+"""The runs' frames on which an arm of `COHERENT_ARMS` has no field to redraw."""
+
+HIER_ARMS: Final = ("bko-hier-0", "bko-hier-w", "bko-hier-closed", "bko-direct-2")
+KB_ARMS: Final = ("bko-kb", "bko-draw-kb")
+LOGIC_ARMS: Final = ("bko-logic", "bko-draw-logic")
+
+NO_PAIR_SAYS: Final = (
+    "a conditional draw needs an is_a pair among the drawn concepts, and none joins"
+)
+
+ACS_SEVERAL: Final = (
+    *(11900000, 13200000, 15124000, 15200000, 17200000, 19100000, 19300000, 19303000),
+    *(19400000, 21109000, 27102000, 27400000, 29100000, 29112000, 29203000, 29205000),
+    *(31909000, 33300000, 33909000, 37301000, 39300000, 39509000, 43300000, 43400000),
+    *(43900000, 47200000, 47400000, 47500000, 49209000, 49900000, 49904000, 51200000),
+    *(51400000, 51403000, 51700000, 51900000, 53400000, 53600000, 53700000),
+)
+"""The OccO numbers of ACS's broad concepts over several narrow ones, before any reduction."""
+
+
+def _several_says(*concepts: str) -> str:
+    return f"{', '.join(concepts)} each hold more than one narrow concept; one is drawn given"
+
+
+def _free_says(frame_name: str, field: str) -> str:
+    return f"frame {frame_name}: {field} is a free field, which K gives no value"
+
+
+REFUSED: Final[Mapping[Dataset, Mapping[str, str]]] = {
+    Dataset.SUPPORT2: {
+        **dict.fromkeys(HIER_ARMS, _several_says("MONDO:0004992")),
+        **dict.fromkeys(KB_ARMS, _free_says("support2", "num.co")),
+    },
+    Dataset.PHYSIONET2012: {
+        **dict.fromkeys(HIER_ARMS, NO_PAIR_SAYS),
+        **dict.fromkeys(KB_ARMS, _free_says("physionet2012", "ICUType")),
+        "bko-tree": (
+            "the field rows of dataset physionet2012 hold no tree field of frame physionet2012"
+        ),
+    },
+    Dataset.NHAMCS: {
+        **dict.fromkeys(
+            HIER_ARMS,
+            _several_says(
+                *("MONDO:0002356", "MONDO:0004777", "MONDO:0004785"),
+                *("MONDO:0004992", "MONDO:0005015", "MONDO:0011057"),
+            ),
+        ),
+        **dict.fromkeys(KB_ARMS, _free_says("nhamcs", "ETOHAB")),
+    },
+    Dataset.ACS: {
+        **dict.fromkeys(HIER_ARMS, _several_says(*(f"OCCO:{n}" for n in ACS_SEVERAL))),
+        **dict.fromkeys(KB_ARMS, _free_says("acs", "COW")),
+        **dict.fromkeys(
+            LOGIC_ARMS,
+            "a component of 13 concepts, OCCO:11900000 first, is above 12; "
+            "its assignments are not enumerated",
+        ),
+    },
+}
+"""Each of the four frames' direct arms that `_check_draw` refuses, with its message; every other
+arm of `DIRECT_ARMS` plans there."""
+
+
+@pytest.mark.parametrize("dataset", list(REFUSED))
+def test_the_arms_each_frame_refuses(dataset: Dataset):
+    """Plans only: no draw, fit or score on any of the four frames."""
+    knowledge, spec = _knowledge(dataset), _frame(dataset)
+    found = {}
+    for arm, draw in DIRECT_ARMS.items():
+        try:
+            _check_draw(draw, knowledge, spec)
+        except ValueError as exc:
+            found[arm] = str(exc)
+    assert found == REFUSED[dataset]
 
 
 def test_e24_uci_literals():

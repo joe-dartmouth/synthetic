@@ -766,21 +766,51 @@ builds on). `bko-direct` is an ablation arm beside it. E1's registered `candidat
 
 ### Ablations and comparators
 
-The BKO variants `bko`, `bko-population`, `bko-frequency`, `bko-logic`, `bko-nomap`, `bko-capped`,
-`bko-micro`, `bko-tree`, `bko-hier-0`, `bko-hier-w`, `bko-hier-closed`, `bko-coherent`,
-`bko-skeleton`, `bko-donor`, `bko-pool-random`, `bko-pool-all` and `bko-kb`, and the guidance
-levels, are ablations: each changes one part of how the BKB guides generation. `bko-direct-2`
-composes `bko-hier-w` and `bko-coherent` under the [variant inclusion rule](#variant-inclusion-rule)
-and is read against `bko-direct` (ADR
-[`research/bko-direct-candidate`](adr/research/bko-direct-candidate.md)). `bko-draw` is
-`bko-direct-2` over reduced pairs, read against `bko-direct` and, on `diabetes-groups`,
-`bko-coherent` ([Composite arm](#composite-arm)). The retained-data
-methods `row-resample`, `marginals` and `eb-marginals` are ablations of the pooling itself, from
-`label-bootstrap` to one weight per cell fitted by empirical Bayes [`efron-1975`][efron-1975]
-(ADR [`research/matched-knowledge-controls`](adr/research/matched-knowledge-controls.md)). The
-row-adding methods (the comparison set, the classical synthesizers, TabDDPM, the Bayesian network,
-the label bootstrap and `hb-marginals`, a multilevel model of each column
-[`gelman-2006`][gelman-2006]) are comparators, and so are the tree-ensemble generators ARF
+The arms around `bko-draw` ([Composite arm](#composite-arm)) fall in three tiers:
+
+- **Core ablations**: `bko-draw-base`, `bko-draw-nohier`, `bko-draw-nocoherent`, `bko-draw-nomap`,
+  `bko-draw-logic` and `bko-draw-kb`. Each is `bko-draw` with what the table below names
+  switched off. ADR [`research/bko-direct-candidate`](adr/research/bko-direct-candidate.md), Core
+  ablations, says which parts cannot be switched off alone and what else goes with each, and
+  [E25](EVIDENCE.md#e25-core-ablations-of-bko-draw-on-the-diabetes-130-and-synthea-removals)
+  registers the runs and their readings.
+- **Matched controls**: `bko-pool-random`, the permuted mapping (ADR
+  [`research/automatic-mapping`](adr/research/automatic-mapping.md)), `label-bootstrap`,
+  `prior-shift`, `eb-marginals`, which pools at one weight per cell fitted by empirical Bayes
+  [`efron-1975`][efron-1975], and `hb-marginals`, a multilevel model of each column
+  [`gelman-2006`][gelman-2006]. The first two are read on development data; the confirmatory
+  registration holds the other four.
+- **Appendix variants**: `bko-capped`, `bko-micro`, `bko-tree`, `bko-hier-0`, `bko-hier-closed`,
+  `bko-direct-pram`, `bko-donor`, `bko-pool-all`, `bko-logic`, `bko-kb` and `bko-nomap`. Each
+  is a variant of `bko-direct`'s draw, and is descriptive beside the core ablations.
+
+A core ablation has a name of its own even where it draws a development arm's records. The
+development arm keeps its name, its draw and its register entries. This table pairs `bko-draw` and
+its core ablations with those names, for a reader of an entry that holds the older one:
+
+| Name | Part switched off | Development name | Their records at one seed |
+|---|---|---|---|
+| `bko-draw` | none | `bko-direct-2` | Equal where no complement clamps and `bko-draw` drops no pair; `bko-draw` also draws the mappings `bko-direct-2` refuses |
+| `bko-draw-base` | the hierarchy draw and the coherent free fields | `bko-direct` | Equal |
+| `bko-draw-nohier` | the hierarchy draw | `bko-coherent` | Equal |
+| `bko-draw-nocoherent` | the coherent free fields | `bko-hier-w` | Equal where no complement clamps and `bko-draw-nocoherent` drops no pair; `bko-draw-nocoherent` also draws the mappings `bko-hier-w` refuses |
+| `bko-draw-nomap` | the mapping table | `bko-nomap` | Not equal on a frame with a free field, which `bko-draw-nomap` then redraws |
+| `bko-draw-logic` | the data prior on presence | `bko-logic` | Not equal on a frame with a free field, which `bko-draw-logic` then redraws |
+| `bko-draw-kb` | the donor records | `bko-kb` | Equal |
+
+Of the development arms, `bko-nomap`, `bko-logic` and `bko-kb` are appendix variants. The other four
+are in no tier: `bko-direct-2` is the study's candidate, `bko-direct` is the ablation arm beside it,
+and `bko-hier-w` and `bko-coherent` are the candidate's two parts, each run alone.
+
+`bko-direct-2` composes `bko-hier-w` and `bko-coherent` under the
+[variant inclusion rule](#variant-inclusion-rule) and is read against `bko-direct`. The BKO arms
+`bko`, `bko-population`, `bko-frequency` and `bko-skeleton`, and the guidance levels, are ablations
+outside the tiers: each changes one part of how the BKB guides generation. The retained-data
+methods `row-resample` and `marginals` are ablations of the pooling itself, the two steps between
+the matched controls `label-bootstrap` and `eb-marginals` (ADR
+[`research/matched-knowledge-controls`](adr/research/matched-knowledge-controls.md)). The other
+row-adding methods (the comparison set, the classical synthesizers, TabDDPM and the Bayesian
+network) are comparators, and so are the tree-ensemble generators ARF
 [`watson-2023`][watson-2023] and ForestDiffusion
 [`jolicoeur-martineau-2023`][jolicoeur-martineau-2023], which run outside the lock at their
 authors' defaults and are read on removed-cell recall and, separately, on the fidelity of their
@@ -869,6 +899,7 @@ what had been read when the arm was designed.
 | [E22](EVIDENCE.md#e22-automatic-mappings-on-the-diabetes-130-removal) | Development result |
 | [E23](EVIDENCE.md#e23-composite-arm-on-the-diabetes-130-and-synthea-removals) | Development result |
 | [E24](EVIDENCE.md#e24-reduced-hierarchy-draw-on-the-diabetes-130-and-uci-removals) | Development result |
+| [E25](EVIDENCE.md#e25-core-ablations-of-bko-draw-on-the-diabetes-130-and-synthea-removals) | Ablation |
 | [B1](EVIDENCE.md#b1-classical-baselines) | Development result |
 | [B2](EVIDENCE.md#b2-bayesian-network-baseline) | Development result |
 | [B3](EVIDENCE.md#b3-cllm-arms) | Development result |

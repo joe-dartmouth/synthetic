@@ -251,6 +251,7 @@ def test_every_codebook_tuple_showing_a_pattern_is_drawn():
 
 def test_a_frame_with_its_own_axes_is_refused_by_name():
     with pytest.raises(
-        ContractError, match=r"bko-kb reads person cells only, .* route by complexity"
+        ContractError,
+        match=r"^a draw with no donors reads person cells only, .* route by complexity$",
     ):
         _kb(frame=NONPERSON)

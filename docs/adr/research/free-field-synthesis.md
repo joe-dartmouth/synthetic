@@ -2,7 +2,7 @@
 status: accepted
 topic: research
 created: 2026-11-25
-updated: 2026-12-18
+updated: 2026-12-28
 ---
 # The `bko-coherent` arm redraws `bko-direct`'s free fields by sequential CART conditioned on the cell, the label and the mapped fields
 
@@ -33,9 +33,14 @@ structure without a joint copy.
 
 ## Decision
 
-1. **Arm.** `bko-coherent` draws exactly as `bko-direct` does, at the default draw spec. Its
-   free fields are then redrawn by sequential CART, a `Change` passed through
-   `DirectArm.fill(change=...)` (`bko.evaluate.direct`), as `bko-direct-pram`'s PRAM is.
+1. **Arm.** `bko-coherent` draws exactly as `bko-direct` does, at the default draw spec. Its free
+   fields are then redrawn by sequential CART, a `Change` passed through
+   `DirectArm.fill(change=...)` (`bko.evaluate.direct`), as `bko-direct-pram`'s PRAM is. The same
+   change follows the draw of every arm of `COHERENT_ARMS` (`bko.evaluate.direct_arms`), each at its
+   own spec: `bko-direct-2`, `bko-draw`, `bko-draw-nohier`, `bko-draw-nomap` and `bko-draw-logic`
+   beside `bko-coherent`. Decisions 2 to 6 hold for each. The fields it redraws are those no mapping
+   row of the frame reads, whatever the arm's spec, so `bko-draw-nomap`, whose draw reads no
+   mapping, redraws the fields `bko-draw` does.
 2. **Trees.** The trees are fit once per fill on the holdout's whole training split, with
    `bko.baselines.classical.cart`'s settings and predictors. The fixed predictors are `age`,
    `sex`, the label and the mapped fields, in frame order. The free fields are visited in frame
@@ -96,7 +101,7 @@ so its rows sit nearer training records.
   `src/bko/baselines/classical.py`, `src/bko/evaluate/direct.py`,
   `src/bko/evaluate/direct_arms.py`, `src/bko/evaluate/trace_perturb.py`,
   `src/bko/evaluate/donor_attacks.py`, `src/bko/evaluate/attribution.py`,
-  `src/bko/evaluate/runs_direct.py`
+  `src/bko/evaluate/runs_direct.py`, `src/bko/evaluate/runs_draw.py`
 - Pinned by: `tests/test_generate_direct.py` (`DRAW_DIGEST`, `bko-direct`'s draw unchanged),
   `tests/test_generate_imports.py` (`bko.generate` imports no `bko.baselines`),
   `tests/test_baselines_cart_digest.py` (`cart`'s fills unchanged by the shared leaf draw),
@@ -106,7 +111,8 @@ so its rows sit nearer training records.
   its refusal, the attribution class, donor reuse and E17's runs),
   `tests/test_evaluate_coherent_pinned.py` (a fill of E6's cell completes at both fractions on
   the pinned data, each coherence rule breaking in at most as many rows as under `bko-direct` at
-  the same seed, run with `--releases`)
+  the same seed, run with `--releases`), `tests/test_evaluate_draw_ablations.py` (the change over
+  each core ablation's draw)
 
 ## Reversal Conditions
 
@@ -117,6 +123,7 @@ is E17's Result in `docs/EVIDENCE.md`. **A fill of E6's cell cannot complete**; 
 ## Related
 
 - [Direct generation draws each mapped concept at its fused share and reads fields from matching records](bkb-direct-generation.md)
+- [`bko-direct-2` is the candidate of the direct-method study, and E1's candidate stays `bko`](bko-direct-candidate.md)
 - [A perturbation arm rewrites the 19 unmapped Diabetes fields through the Messages API, beside a free PRAM arm, with per-call value quotas and a per-holdout reading of how far each moves the label-1 shapes](identifier-perturbation.md)
 - [Each stage keeps a data contradiction and reports it; only an ablation arm forces the ontology onto the data](data-contradiction-handling.md)
 - [A record's explanation is the stored or re-derivable facts that determine it](record-explainability.md)

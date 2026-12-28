@@ -34,6 +34,9 @@ from bko.evaluate.direct_arms import (
     COHERENT_ARM,
     DIRECT_2_ARM,
     DRAW_ARM,
+    DRAW_LOGIC_ARM,
+    DRAW_NOHIER_ARM,
+    DRAW_NOMAP_ARM,
     HIER_0_ARM,
     HIER_CLOSED_ARM,
     HIER_W_ARM,
@@ -133,7 +136,14 @@ def test_the_composite_spec_is_hier_w_at_20_with_the_coherent_change():
     assert DIRECT_ARMS[DIRECT_2_ARM] == DrawSpec(hierarchy=20.0)
     assert DIRECT_ARMS[HIER_W_ARM] == DrawSpec(hierarchy=20.0)
     assert DIRECT_ARMS[DIRECT_2_ARM].params() == {"hierarchy": 20.0}
-    assert COHERENT_ARMS == (COHERENT_ARM, DIRECT_2_ARM, DRAW_ARM)
+    assert COHERENT_ARMS == (
+        COHERENT_ARM,
+        DIRECT_2_ARM,
+        DRAW_ARM,
+        DRAW_NOHIER_ARM,
+        DRAW_NOMAP_ARM,
+        DRAW_LOGIC_ARM,
+    )
     assert isinstance(_composite(), CoherentArm)
     assert _composite().inner.name == DIRECT_2_ARM
 
@@ -340,17 +350,14 @@ def test_the_composite_is_a_perturbation_arm_and_traces(scored, caplog, monkeypa
         assert ours["concepts"] == theirs["concepts"]
 
 
-@pytest.mark.parametrize(
-    "spec",
-    [DrawSpec(presence=Presence.POOLED), DrawSpec(tree=True), DrawSpec(presence=Presence.LOGIC)],
-)
-def test_a_perturbation_trace_refuses_a_spec_not_at_shares(scored, monkeypatch, spec):
-    """Its facts are read at shares, so a spec drawn otherwise is refused before any re-draw."""
+@pytest.mark.parametrize("spec", [DrawSpec(presence=Presence.POOLED), DrawSpec(tree=True)])
+def test_a_perturbation_trace_refuses_a_tree_or_pooled_spec(scored, monkeypatch, spec):
+    """No perturbation arm draws at one, so it is refused before any re-draw."""
     fill, data, ontologies, train, request = _fill(scored, DIRECT_2_ARM)
     lines = list(read_folder(scored).lines[0, DIRECT_2_ARM, "gap"])
     monkeypatch.setattr(trace_perturb, "redraw_spec", lambda *_: spec)
     specs = _spied(trace_perturb, monkeypatch)
-    with pytest.raises(EvaluationError, match="at shares"):
+    with pytest.raises(EvaluationError, match="reads no tree or pooled draw"):
         trace_perturb.trace_perturbation(
             fill,
             lines,

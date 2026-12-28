@@ -30,9 +30,10 @@ fixed, and train every method only on retained rows.
 - Every level: `bko-draw`, the matched controls (the four the confirmatory registration holds, with
   `bko-pool-random` and the permuted mapping on development frames alone), oversampling, no
   augmentation, the full-data reference, `arf` and the classifier `tabpfn`.
-- Every level, in runs of their own beside `none`, `real` and `bko-draw`: the six core ablations of
-  [`draw-ablations`](draw-ablations.md), so an ablation's refusal cannot stop `bko-draw`.
-- Every level, in further runs, descriptive: the appendix variants `draw-ablations` lists. A refusal
+- Every level, in runs of their own beside `none`, `real` and `bko-draw`: the core ablations of
+  [RESEARCH section 11](../docs/RESEARCH.md#ablations-and-comparators), so an ablation's refusal
+  cannot stop `bko-draw`.
+- Every level, in further runs, descriptive: the appendix variants the same section lists. A refusal
   ends that run alone.
 - Two levels alone, zero support and one scarce level, on one cell per dataset: the slow generators
   `forest-diffusion`, `tabsyn`, `cuts`, `great` and `realtabformer`. The cell and the scarce level
@@ -71,8 +72,10 @@ Include zero external information and measure the amount retained.
   [E20](../docs/EVIDENCE.md#e20-microaggregated-count-fields-on-the-diabetes-130-removal), which is
   why the ablations run apart.
 - `bko-draw-nohier` and `bko-draw-nocoherent` each read one part of the method at each level of
-  support. `bko-draw-nomap`, `bko-draw-logic` and `bko-draw-kb` lose the `is_a` draw with their own
-  part (`draw-ablations`, Findings from planning), so their contrasts mix the two.
+  support. `bko-draw-nomap`, `bko-draw-logic` and `bko-draw-kb` each lose more than the part they
+  name, so the contrast of each reads together all the parts that ADR
+  [`research/bko-direct-candidate`](../docs/adr/research/bko-direct-candidate.md), Core ablations,
+  gives it.
 - The mapping perturbation reuses the hand rows' permutation
   `bko.ontology.automatic.permuted` (ADR `research/automatic-mapping`, Decision 8).
 - "P3 masks" means P3's registered removals (`bko.evaluate.runs_published.P3`), not its results.
