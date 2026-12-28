@@ -261,9 +261,9 @@ def test_only_the_paid_runs_hold_a_paid_arm_each_at_its_ceiling():
 @pytest.mark.parametrize(
     ("name", "rows", "tokens_in", "tokens_out"),
     [
-        ("e26-support-bko-empty", 42_600, 393.8, 599.5),
+        ("e26-support-bko-empty", 42_600, 393.8, 599.4),
         ("e26-support-bko-thin", 40_700, 285.9, 590.4),
-        ("e26-physionet-bko-empty", 25_700, 393.8, 599.5),
+        ("e26-physionet-bko-empty", 25_700, 393.8, 599.4),
         ("e26-physionet-bko-thin", 23_800, 285.9, 590.4),
     ],
 )

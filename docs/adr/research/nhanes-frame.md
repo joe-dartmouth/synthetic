@@ -2,20 +2,22 @@
 status: accepted
 topic: research
 created: 2026-11-25
-updated: 2026-12-05
+updated: 2026-12-28
 ---
 # NHANES's frame: adults 20 and over, a cardiovascular composite label, labs coded at cited cutoffs
 
 ## Context
 
 ADR [`research/confirmatory-dataset-selection`](confirmatory-dataset-selection.md) chose NHANES
-August 2021 to August 2023 as the general-population health dataset, and bounded the composite
-outcome's size from the Medical Conditions codebook (MCQ_L,
-[`nhanes-2024`](../../literature.md#datasets)): among adults 20 and over, congestive heart failure
-(`MCQ160b`) 343 yes answers, coronary heart disease (`MCQ160c`) 402, heart attack (`MCQ160e`) 332
-and stroke (`MCQ160f`) 367, each of roughly 7,800 answers. The adults with any of the four number at
-least the largest count, 402, and at most the sum of the four, 1,444. That ADR also records the NCHS
-terms the files fall under ([`nchs-nd`](../../literature.md#datasets)) and its reading of them.
+August 2021 to August 2023 as the general-population health dataset by its six conditions, then
+excluded it from the confirmatory set by the removed-cell count filter of its Decision 2, so no
+named run reads this frame. That ADR also bounded the composite outcome's size from the Medical
+Conditions codebook (MCQ_L, [`nhanes-2024`](../../literature.md#datasets)): among adults 20 and
+over, congestive heart failure (`MCQ160b`) 343 yes answers, coronary heart disease (`MCQ160c`) 402,
+heart attack (`MCQ160e`) 332 and stroke (`MCQ160f`) 367, each of roughly 7,800 answers. The adults
+with any of the four number at least the largest count, 402, and at most the sum of the four, 1,444.
+That ADR also records the NCHS terms the files fall under
+([`nchs-nd`](../../literature.md#datasets)) and its reading of them.
 
 The survey publishes one SAS XPORT file per component, each row one respondent, joined on `SEQN`,
 the respondent sequence number. Each file is served from
@@ -164,7 +166,7 @@ the frame until that ADR is revised.
 
 **9. Every reading.** The NCHS reading of ADR `research/confirmatory-dataset-selection` (points 4
 and 5) lets every reading run on this frame, the `bko` arm and the privacy readings included.
-This frame fits and scores nothing; a later unit runs them.
+This frame fits and scores nothing, and no run is registered on it (Context).
 
 ## Rationale
 

@@ -855,12 +855,13 @@ admit. Its scores CSV holds the folder's rows plus each panel model's, suffixed 
 `brier` and `calibration-in-the-large` for every model and scope, suffixed the same way
 (`brier-hgb`), with `auc-roc` for every model where the run's `Experiment.flagged_cell` is set.
 Its `experiment` line logs `models=lr,hgb,rf,et,mlp,nb`. For a run whose whole name
-`bko.evaluate.panel.EXTRA` lists, the `b4-tabpfn-*` runs, `panel` also scores `tabpfn`, its
-measures suffixed `-tabpfn`, in a child process on CUDA, so the run's `panel` runs on the third
-machine; it then needs `--fits runs/<run-id>-panel/fits.jsonl`, a new file, refuses battery power
-and holds the machine awake as `score --fits` does, and writes one fits line per `tabpfn` fit
-(ADR [`research/modern-comparators`](adr/research/modern-comparators.md)). `--fits` is refused,
-exit 2, for a run without such a model, and its absence for one with it:
+`bko.evaluate.panel.EXTRA` lists, the `b4-tabpfn-*`, `e26-*-tabpfn` and `e27-acs-tabpfn` runs,
+`panel` also scores `tabpfn`, its measures suffixed `-tabpfn`, in a child process on CUDA, so the
+run's `panel` runs on the third machine; it then needs `--fits runs/<run-id>-panel/fits.jsonl`, a
+new file, refuses battery power and holds the machine awake as `score --fits` does, and writes one
+fits line per `tabpfn` fit (ADR
+[`research/modern-comparators`](adr/research/modern-comparators.md)). `--fits` is refused, exit 2,
+for a run without such a model, and its absence for one with it:
 
     mkdir runs/<run-id>-panel && test ! -e runs/<run-id>-panel/scores.csv && env VECLIB_MAXIMUM_THREADS=1 OMP_NUM_THREADS=1 uv run --no-sync python -m bko.evaluate panel <run> --folder runs/<run-id> --rows runs/<run-id>-rows/rows.jsonl --fits runs/<run-id>-panel/fits.jsonl [--distance-threads N] [--forest-threads N] > runs/<run-id>-panel/scores.csv 2> runs/<run-id>-panel/scores.log </dev/null
 
@@ -1778,7 +1779,20 @@ killed before its `queue done` line still leaves one:
   `diabetes-supported` (`bko.evaluate.runs_draw`: the core ablations of `bko-draw` beside `none`,
   `real`, `bko-direct` and the candidate `bko-draw`, comparators `bko-direct` and `none`, no
   replica, `quota_rule` `expected-size`, `REFERENCE` `bko-direct`) and their slices `<run>a` to
-  `<run>j`; `docs/EVIDENCE.md`, E25, holds each run's arms.
+  `<run>j`; `docs/EVIDENCE.md`, E25, holds each run's arms. `RUNS` holds the confirmatory runs
+  (`bko.evaluate.runs_confirmatory.CONFIRMATORY_RUNS`: E23's thin and empty runs with each dataset's
+  own cell, fraction and cutoff, `quota_rule` `expected-size`, no replica), `e26-support-*`,
+  `e26-physionet-*` and `e26-nhamcs-*` on `support2`, `physionet2012` and `nhamcs`, and `e27-acs-*`
+  on `acs`. Per dataset, `<fraction>` `empty` or `thin`: `<prefix>-<fraction>`, `bko-draw` beside
+  the comparators in the lock and the matched controls; `<prefix>-<tool>`, one per generator outside
+  the lock, at `attempts` 1 and the cell removed whole; `<prefix>-tabpfn`, which `panel.EXTRA`
+  names; `<prefix>-core-<fraction>`, the core ablations; and `<prefix>-appendix-<fraction>`, the
+  appendix variants beside `bko-draw-base`. Their slices are `<run>a` onward, by each tool's tier.
+  `e26-support-bko-<fraction>` and `e26-physionet-bko-<fraction>` hold the paid `bko`, unsliced, so
+  `launch` starts them and `queue` refuses them. `REFERENCE` is each run's candidate, `bko-draw` or,
+  for the appendix runs, `bko-draw-base`. The same module holds `NOT_RUNNABLE`, the arms a dataset
+  cannot run, and `HOLM`, the contrasts of each Holm family, whose length is the size
+  `paired --holm-size` takes; `docs/EVIDENCE.md`, E26 and E27, describes the runs.
   `RUNS` holds B6's runs, `b6-<tool>-thin` and
   `b6-<tool>-empty` on E6's frame and `b6-<tool>-synthea` on E3's for each tool `arf` and
   `forest-diffusion` (`bko.evaluate.runs_comparators.COMPARATOR_RUNS`: E23's thin, empty and

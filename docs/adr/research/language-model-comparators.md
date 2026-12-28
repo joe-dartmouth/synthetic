@@ -2,7 +2,7 @@
 status: accepted
 topic: research
 created: 2026-12-14
-updated: 2026-12-21
+updated: 2026-12-28
 ---
 # GReaT and REaLTabFormer are comparator arms outside the lock, each asked for a stratum through its own conditioning
 
@@ -222,7 +222,10 @@ the retained rows of its cell removal alone:
    and `<run>b`, holdouts 5 to 9. Slice `a` of `empty` and `synthea` is read first, as an
    interim reading with no verdict, and `thin` and every slice `b` follow; `merge` joins a run's
    two slices into its whole run, whose readings replace the interim ones. Both slices of a run
-   run on one machine, since `merge` refuses slices whose `versions` lines differ.
+   run on one machine, since `merge` refuses slices whose `versions` lines differ. The confirmatory
+   runs take both tools at the same tier and slices, at full removal alone
+   ([`docs/RESEARCH.md`](../../RESEARCH.md#confirmatory-registration)), and their registration waits
+   for no B5 reading.
 7. **Environments, device and precision.** Each is uv's managed Python 3.12 from a hashed
    `requirements.txt` pinning `torch==2.14.1`. Each fit seeds torch, NumPy and `random`, turns
    deterministic algorithms on and cuDNN's benchmark off, turns TF32 on for matrix products and
@@ -331,8 +334,8 @@ frame's column names: its pin and `widened` go. Or a run's own `fits.jsonl` line
 fall short on most strata at the generation length chosen here: the length is revisited with the
 pilot's dropped counts. Or two fits of one seed under `torch.compile` give different bytes on
 one device: GReaT drops compilation and keeps bf16 and TF32. Or slice `a`'s fits show both
-tools' remaining fits finishing before the confirmatory registration: B5 is read whole, and its
-slice-`a` readings are not recorded on their own.
+tools' remaining fits finishing before B4 and B6 are read: B5 is read whole, and its slice-`a`
+readings are not recorded on their own.
 
 ## Related
 
