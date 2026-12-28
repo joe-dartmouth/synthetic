@@ -175,24 +175,31 @@ mapping table (ADR `research/no-mapping-ablation`).
       no complement and does not keep `s(B)`. At `P = 0` the complement is `s(B)`.
     - *`P` is exact*, computed in `Fraction` (`bko.generate.absent_sets`). A concept's marginal is
       its share, but for one whose own part has no complement: it enters `P` at its drawn marginal,
-      the conditional, which a chain of pairs can reach. Concepts whose descendant sets, each
+      the conditional. A chain of pairs can reach that, and `nhamcs`, a confirmatory frame, holds
+      chains: each of its implied pairs (Rationale) spans one. Concepts whose descendant sets, each
       holding the concept itself, are disjoint are independent, so there `P` is
       `1 - prod(1 - marginal)`. Concepts whose descendant sets overlap form a group. `Pabs(S)`, the
       chance that every concept of `S` is absent, is the product over the groups of `S`, and a
       group of two or more is opened at `X`, its last concept decided:
       `Pabs(R + K_X) (1 - q0) + max(0, Pabs(R) - Pabs(R + K_X)) (1 - q1)`, with `+` the set union,
       `R` the other concepts of the group and `X`'s nested inner one, `K_X` the narrow concepts of
-      `X`, and `q1` and `q0` the stored conditional and complement of `X`. The plan counts the
-      distinct groups this reads, one-concept groups among them, and refuses a mapping above
-      `2**14`.
+      `X`, and `q1` and `q0` the stored conditional and complement of `X`, `q0` the conditional too
+      where `X` has no complement.
+    - *The set count.* The plan counts the distinct groups, one-concept groups among them, that
+      opening each broad concept's narrow concepts reaches, alone and with its nested inner one, and
+      refuses a mapping above `2**14`. A cell can also hold the chance of one inner concept alone
+      per nested pair, which the count leaves out. The bound limits the number of sets, not the time
+      to count them. The graph comes only from committed mapping rows and pinned releases.
     - *Nested pair.* An outer concept `B` is present whenever its inner one `I` is, and `I` leaves
-      `K`. With `a = Pabs({I})`, `k = Pabs(K)` and `ak = min(Pabs({I} + K), a)`, the part and its
-      cap are read where `I` is absent: `P = 1 - ak / a`, `r = max(0, 1 - (1 - s(B)) / a)` in place
-      of `s(B)`, and `t = max(0, 1 - (1 - c)(1 - k) / (a - ak))` in place of `c`. `B` keeps `s(B)`
-      where `r > 0`, and `I` never appears without `B`. Where `I` is always present `B` is present;
-      where `K` is empty or `ak = a`, `B` is drawn at `r`. A nested outer concept's marginal, inside
-      another concept's `P`, is `1 - a (1 - r)`, or `1 - a (1 - t)` where its part has no
-      complement.
+      `K`. With `a = Pabs({I})`, `k = Pabs(K)` and `ak = Pabs({I} + K)`, the part and its cap are
+      read where `I` is absent: `P = 1 - ak / a`, `r = max(0, 1 - (1 - s(B)) / a)` in place of
+      `s(B)`, and `t = max(0, 1 - (1 - c)(1 - k) / (a - ak))` in place of `c`. `B` keeps `s(B)`
+      where `r > 0`, but for a `P` that is at least the largest float below 1, as under *Cap*; and
+      `I` never appears without `B`. Where `I` is always present `B` is present; where `K` is empty,
+      or `a - ak` is at most `2**-50` (`bko.generate.absent_sets.ROUNDING`), so that no narrow
+      concept can be present with `I` absent but for the rounding of stored chances, `B` is drawn at
+      `r`. A nested outer concept's marginal, inside another concept's `P`, is `1 - a (1 - r)`, or
+      `1 - a (1 - t)` where its part has no complement.
     - *Randomness.* Every concept takes one `random()` up front in Decision 2's order, and an outer
       concept's is ignored when its inner one is present. Decision 7 spends none there, so on a
       nested frame `bko-draw` is not seed-paired with `bko-direct`.
@@ -232,6 +239,7 @@ and pinned releases with no draw, fit or score (2026-12-27; Enforcement names th
 | Frame | `is_a` pairs | Kept | Broad concepts over several narrow ones | `bko-direct-2` |
 |---|---|---|---|---|
 | `support2` | 2 | 2 | 1, `MONDO:0004992` | refused: several narrow concepts |
+| `nhanes` | 0 | 0 | 0 | refused: no pair |
 | `physionet2012` | 0 | 0 | 0 | refused: no pair |
 | `nhamcs` | 29 | 26 | 5 | refused: several narrow concepts |
 | `acs` | 247 | 0 | 0 | refused: several narrow concepts |
@@ -298,12 +306,13 @@ its draw over dependent narrow concepts has no run behind it (Decision 13).
 | Dropping the rarest drawn concept until a record matches | Needs an order over concepts the shares do not give, and can drop more than one concept where the nearest pattern differs by one | 2026-12-01 |
 | Reading the closure into `bko-direct` | It would change every recorded run's draw, and the data shows each Diabetes 130 pair's narrow concept without its broad one in most records; the `bko-hier` arms measure the conditional and the forced closure beside it (Decision 12) | 2026-11-25 |
 | Decision 12's refusals in the composite arm: several narrow concepts, no pair, a nested pair | They refuse every confirmatory frame (Rationale), so no confirmatory run could draw the candidate; Decision 13 replaces them for `bko-draw`, and `bko-direct-2` keeps them | 2026-12-28 |
-| The uncapped conditional with a clamped complement in `bko-draw` | Where the complement clamps, the broad concept is not drawn at its fused share: a rare one under a common narrow one is drawn above it; [E24](../../EVIDENCE.md#e24-reduced-hierarchy-draw-on-the-diabetes-130-and-uci-removals) registers the reading of each capped concept's target against its drawn share | 2026-12-26 |
+| The uncapped conditional with a clamped complement in `bko-draw` | Where the complement clamps, the broad concept is not drawn at its fused share: a rare one under a common narrow one is drawn above it; [E24](../../EVIDENCE.md#e24-reduced-hierarchy-draw-on-the-diabetes-130-and-uci-removals) registers the reading of every broad concept's drawn share against its fused share, capped or not (Configuration, Share reading) | 2026-12-26 |
 | The product `1 - prod(1 - share)` on dependent narrow concepts | Two narrow concepts over one descendant are not independent: with the descendant and both at 1/2 and both conditionals at 3/4, `P` is 11/16 and the product gives 3/4 | 2026-12-27 |
 | A bound of 12 concepts on dependent narrow concepts | It would refuse `nvd`, whose sets number 1,038 | 2026-12-27 |
 | The nested inner concept as one more narrow concept | The outer concept would be drawn at a chance below 1 where the inner is present, so the inner would appear without its outer, a pattern no record shows | 2026-12-27 |
 | The `is_a` part joined to the nested inner concept by an OR | The outer concept's marginal is then above its share | 2026-12-27 |
 | Dropping the nested pair | It draws the inner without its outer, as the independent `restecg` concepts do | 2026-12-27 |
+| Testing `ak = a` exactly, after `ak = min(ak, a)` | Stored chances are floats, so two equal chances can differ by rounding in either direction: a residue of about 1e-17 below `a` reads as a narrow concept present without the inner one, and the part is stored capped at an any-narrow chance that is 0 before rounding | 2026-12-28 |
 
 ## Enforcement
 

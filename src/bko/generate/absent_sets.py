@@ -18,13 +18,20 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from fractions import Fraction
-from itertools import chain
 from math import prod
+from types import MappingProxyType
 from typing import Final, NamedTuple, Protocol
 
 
 MAX_SETS: Final = 2**14
 """The most sets a graph's chances may be read over (`count_sets`)."""
+
+ROUNDING: Final = Fraction(1, 2**50)
+"""The most two chances that are equal but for rounding differ by: 16 roundings of a stored chance.
+
+A stored chance is a float in [0, 1], so it lies within `2**-54` of the value it rounds. The bound
+is on the difference itself, not relative to either chance, for the error does not shrink with them.
+"""
 
 
 class Chances(Protocol):
@@ -57,7 +64,7 @@ class Opened(NamedTuple):
 
 @dataclass(frozen=True, slots=True, eq=False)
 class Graph:
-    """What a draw decides presence through.
+    """What a draw decides presence through; each mapping is a read-only copy of the one given.
 
     Attributes:
         narrow: Each broad concept's narrow ones, sorted, its nested inner one left out.
@@ -70,6 +77,10 @@ class Graph:
     inner: Mapping[str, str]
     place: Mapping[str, int]
     reach: Mapping[str, frozenset[str]]
+
+    def __post_init__(self) -> None:
+        for name in ("narrow", "inner", "place", "reach"):
+            object.__setattr__(self, name, MappingProxyType(dict(getattr(self, name))))
 
     def groups(self, concepts: Iterable[str]) -> tuple[frozenset[str], ...]:
         """`concepts` split into groups no two of which share a descendant."""
@@ -113,37 +124,44 @@ def graph_of(
         reach[concept] = frozenset({concept}).union(*(reach[one] for one in under))
     return Graph(
         narrow={concept: tuple(below[concept]) for concept in decided if concept in below},
-        inner=dict(inner_of),
+        inner=inner_of,
         place={concept: position for position, concept in enumerate(decided)},
         reach=reach,
     )
 
 
 def count_sets(graph: Graph) -> int:
-    """How many distinct sets `absent` holds a chance for, over every broad concept's draw.
+    """How many distinct sets opening the graph's narrow concepts reaches.
 
-    Each group, of one concept or more, that opening each broad concept's narrow ones, alone and
-    with its inner one, reaches. It reads no share, so a draw is refused before any record is read.
+    Each group, of one concept or more, reached from each broad concept's narrow ones and from each
+    outer concept's with its inner one. A cell's memo can also hold an inner concept alone, at most
+    one set per nested pair, which is not counted. It reads no share, so a draw is refused before
+    any record is read.
 
     Raises:
-        ValueError: If the count is above `MAX_SETS`.
+        ValueError: If the count is above `MAX_SETS`, naming the broad or outer concept it passes
+            the bound under.
     """
-    asked = [frozenset(narrow) for narrow in graph.narrow.values()]
-    asked += [frozenset({i, *graph.narrow.get(outer, ())}) for outer, i in graph.inner.items()]
-    waiting = list(chain.from_iterable(map(graph.groups, asked)))
+    asked = [(broad, frozenset(narrow)) for broad, narrow in graph.narrow.items()]
+    asked += [
+        (outer, frozenset({i, *graph.narrow.get(outer, ())})) for outer, i in graph.inner.items()
+    ]
     seen: set[frozenset[str]] = set()
-    while waiting:
-        group = waiting.pop()
-        if group in seen:
-            continue
-        seen.add(group)
-        if len(seen) > MAX_SETS:
-            msg = f"the chance that any narrow concept is present reads more than {MAX_SETS} sets"
-            msg += " of concepts, for too many narrow concepts share descendants"
-            raise ValueError(msg)
-        if len(group) > 1:
-            _, rest, below = graph.opened(group)
-            waiting += (*graph.groups(rest), *graph.groups(below))
+    for above, concepts in asked:
+        waiting = list(graph.groups(concepts))
+        while waiting:
+            group = waiting.pop()
+            if group in seen:
+                continue
+            seen.add(group)
+            if len(seen) > MAX_SETS:
+                msg = f"the chance that any concept under {above} is present reads more than"
+                msg += f" {MAX_SETS} sets of concepts, for too many narrow concepts share"
+                msg += " descendants"
+                raise ValueError(msg)
+            if len(group) > 1:
+                _, rest, below = graph.opened(group)
+                waiting += (*graph.groups(rest), *graph.groups(below))
     return len(seen)
 
 

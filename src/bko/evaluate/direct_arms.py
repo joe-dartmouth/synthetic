@@ -67,9 +67,9 @@ DIRECT_2_ARM: Final = "bko-direct-2"
 
 DRAW_ARM: Final = "bko-draw"
 """As `DIRECT_2_ARM` over the reduced pairs: each broad concept drawn given whether any of its
-narrow ones is present, its conditional capped so it keeps its share, and a frame with no pair
-drawn as `COHERENT_ARM` draws it (`bko.generate.reduced_hierarchy`; ADR
-`research/bkb-direct-generation`)."""
+narrow ones is present, its conditional capped so it keeps its share but in the cases ADR
+`research/bkb-direct-generation`'s Decision 13 names, and a frame with no pair drawn as
+`COHERENT_ARM` draws it (`bko.generate.reduced_hierarchy`)."""
 
 COHERENT_ARMS: Final = (COHERENT_ARM, DIRECT_2_ARM, DRAW_ARM)
 """The arms whose draw `bko.evaluate.coherent.CoherentArm` changes, each at its own spec."""

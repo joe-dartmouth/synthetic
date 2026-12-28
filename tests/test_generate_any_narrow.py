@@ -60,6 +60,7 @@ def test_one_field_disjoint_pair_is_dropped():
     assert one_field_disjoint(A, B, rows)
     assert one_field_disjoint(A, B, (*rows, row(B, "cp", 4), row(C, "cp", 1)))
     assert selected_pairs([(A, B)], rows) == Selection(kept=(), dropped=((A, B),), implied=())
+    assert not one_field_disjoint(A, B, (row(A, "cp", 1), row(B, "cp", 2), row(B, "cp", 1)))
 
 
 def test_kept_pair_two_fields():
@@ -188,7 +189,10 @@ def test_existing_observed_both_unchanged():
     ("counts", "says"),
     [
         ({((N1, "x"), BROAD): AnyNarrow(0, 1)}, "name concepts it holds no count for: x"),
-        ({UNION: AnyNarrow(both=3, held=2)}, f"counts 3 records showing both any of {N1}, {N2}"),
+        (
+            {UNION: AnyNarrow(both=3, held=2)},
+            f"counts 3 records showing both {BROAD} and any of {N1}, {N2}, more than the 2 showing",
+        ),
         ({UNION: AnyNarrow(both=5, held=5)}, "more than the 4 showing one of them"),
     ],
     ids=["unmapped", "above-held", "above-broad"],

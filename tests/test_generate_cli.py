@@ -24,6 +24,8 @@ from bko.gaps.definitions import Definition
 from bko.gaps.observe import Cell, cell_key
 from bko.generate.__main__ import QUIET_LOGGERS, Context, configure_logging, main
 from bko.generate.calls import chunks
+from bko.generate.direct import sample
+from bko.generate.draw_spec import DEFAULT_SPEC, DrawSpec
 from bko.generate.errors import GenerationError
 from bko.generate.guidance import Basis
 from bko.generate.messages import SETTINGS, Call, Level, Reply, Send
@@ -478,6 +480,19 @@ def test_direct_writes_a_schema_2_file_naming_the_sampler_and_its_seed(tmp_path,
     assert len(draws) == 40
     digest = hashlib.sha256(out.encode()).hexdigest()
     assert caplog.messages[-1] == f"candidates rows=40 sha256={digest}"
+
+
+def test_direct_draws_at_a_spec_that_logs_no_arm(tmp_path, monkeypatch):
+    """The command names no arm to `sample`, whose `pairs` line, at a `reduced` spec, names one."""
+    specs: list[DrawSpec] = []
+
+    def kept(*args, **kwargs):
+        specs.append(kwargs.get("spec", DEFAULT_SPEC))
+        return sample(*args, **kwargs)
+
+    monkeypatch.setattr(generate_main, "sample", kept)
+    assert direct(tmp_path)[0] == 0
+    assert [spec.reduced for spec in specs] == [False]
 
 
 def test_direct_writes_the_same_bytes_on_a_second_run_with_the_same_seed(tmp_path):

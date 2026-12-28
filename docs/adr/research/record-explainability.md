@@ -76,6 +76,9 @@ is not. A baseline fits a method at a seed. A run folder keeps the call log, the
      - the weighted counts of records showing any of them, with the broad one and in all;
      - the draw's chance that any of them is present, and the pseudo-count;
      - the conditional after the cap, the complement and whether the cap fired;
+     - for a nested outer concept, that chance, the conditional and the complement as they are where
+       the inner one is absent, the chance 0 where no narrow concept can then be present or the
+       inner one is always present;
      - the nested inner concept with its share, and whether two narrow concepts share a
        descendant.
 

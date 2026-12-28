@@ -91,17 +91,17 @@ class Observed:
             msg = f"{self.name}'s pairs name concepts it holds no count for: {', '.join(absent)}"
             raise GapError(msg)
         counts = [
-            (narrow, broad, count, min(self.holders[narrow], self.holders[broad]))
+            (f"{narrow} and {broad}", count, min(self.holders[narrow], self.holders[broad]))
             for (narrow, broad), count in self.both.items()
         ]
         counts += [
-            (f"any of {', '.join(given)}", broad, both, min(held, self.holders[broad]))
+            (f"{broad} and any of {', '.join(given)}", both, min(held, self.holders[broad]))
             for (given, broad), (both, held) in self.several.items()
         ]
-        for narrow, broad, count, most in counts:
+        for concepts, count, most in counts:
             if count > most:
                 msg = (
-                    f"{self.name} counts {count} records showing both {narrow} and {broad}, "
+                    f"{self.name} counts {count} records showing both {concepts}, "
                     f"more than the {most} showing one of them"
                 )
                 raise GapError(msg)

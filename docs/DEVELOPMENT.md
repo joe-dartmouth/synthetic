@@ -602,7 +602,8 @@ narrow concepts need more than `bko.generate.absent_sets.MAX_SETS` sets. Its `di
 lines read ` hierarchy=20.0 reduced=true presence=shares`, its `arm` line's params add
 `"hierarchy": 20.0`, `"reduced": true` and `"perturb": "coherent"`, its `direct arm=` line ends in
 `fallback_draws=%d`, and it logs `bko-coherent`'s `perturb` lines under its own name. In place of
-the `hier` line the sampler writes one line per cell:
+the `hier` line the sampler writes one line per asked cell per draw attempt, as that line is
+written, so a retried attempt writes its lines again:
 
 ```
 pairs arm=%s holdout=%d fill=%s key=%s kept=%d dropped=%d implied=%d several=%d nested=%d shared=%d no_pair=%s capped=%d
@@ -613,9 +614,13 @@ pairs arm=%s holdout=%d fill=%s key=%s kept=%d dropped=%d implied=%d several=%d 
   nested counts in both `kept` and `nested`.
 - `several` counts the broad concepts over several narrow ones, `nested` the nested pairs, and
   `shared` the broad concepts two of whose narrow ones share a descendant.
-- `no_pair` is `True` where no pair is kept and none nested, so the cell draws each concept at its
-  share.
-- `capped` counts the parts whose conditional was capped at the cell.
+- `no_pair` is `true` where no pair is kept and none nested, so the cell draws each concept at its
+  share, else `false`.
+- `capped` counts the parts whose complement would have clamped, so their conditional was capped.
+  `capped=0` does not say that every broad concept kept its fused share: ADR
+  [`research/bkb-direct-generation`](adr/research/bkb-direct-generation.md), Decision 13, holds the
+  cases where one does not. Whether one kept it is read from the drawn rows, by the share reading of
+  [E24](EVIDENCE.md#e24-reduced-hierarchy-draw-on-the-diabetes-130-and-uci-removals).
 - The line ends in ` several_concepts=%s` where `several` is above 0, then ` capped_concepts=%s`
   where `capped` is, each the broad concepts sorted and comma-separated.
 
@@ -1861,10 +1866,9 @@ direct or perturbation arm it loads the pinned releases of the dataset's mapped 
 does, fetching an absent one into the data root, and re-draws each such arm's gap fill at its `arm`
 line's seed to read each row's donors; a perturbation fill's candidate lines are paired with their
 draws as `trace` pairs them, and a `bko-coherent`, `bko-direct-2` or `bko-draw` fill's change is
-re-run so each
-free field donates from its leaf donor. Its `privacy.log` opens with the `versions commit=` line,
-then the `runtime` line, then the data's fetch, cohort and `data` lines, for a run with a direct or
-perturbation arm the releases' fetch lines, then
+re-run so each free field donates from its leaf donor. Its `privacy.log` opens with the
+`versions commit=` line, then the `runtime` line, then the data's fetch, cohort and `data` lines,
+for a run with a direct or perturbation arm the releases' fetch lines, then
 `privacy run=%s stores=%d holdouts=%d reference=%s cell=%s root=%s`, `root` the runs root read, one
 `privacy store=%s run=%s folder=%s log_sha256=%s holdouts=%s sha256=%s` line per store, the sha256
 of the bytes read, and `privacy read stores=%d holdouts=%d`. Per holdout it logs, for an arm with
@@ -2150,7 +2154,9 @@ whose `given` is the list of narrow concepts, with `both` and `narrow` counted o
 any of them, `any_share` the draw's chance that any is present, `pseudo`, `conditional`,
 `complement` (null when the union, or the nested inner concept, is always present), `capped`,
 `inner` and `inner_share` (null where none is nested) and `shared`, whether two of `given` share a
-descendant. A perturbation arm whose spec does not draw at shares is refused. Each of their records
+descendant. With an `inner`, `any_share`, `conditional` and `complement` are the values where it is
+absent, and `any_share` is 0 where no narrow concept can then be present or `inner` is always
+present. A perturbation arm whose spec does not draw at shares is refused. Each of their records
 gets a `perturb` object: `result`, the line's schema-4 `perturb` value (on a schema-3 line,
 `perturbed` or `unchanged` by comparison with the draw when the line names a call, `kept` when it
 names none, and PRAM's `changed` or `unchanged`); `fields`, the fields that differ from the draw;
@@ -2186,25 +2192,24 @@ the named run, `<h>` the holdout and `<arm>` the arm:
   `arm` line's sha256, or whose kept records are not the candidates file's kept lines, a direct
   fill whose `arm` line's params are not a JSON object or whose logged spec fields (`presence`,
   `mapped`, `min_donors`, `reuse_cap`, `tree`, `hierarchy`, `closed`, `pool`, `donors`,
-  `microaggregate`, `reduced`) differ from its arm's, and
-  a perturbation fill whose rebuilt rows miss its `arm` sha256, whose returned attempt is not one
-  line per draw, or whose unperturbed columns differ from the re-draw, or a `bko-coherent`,
-  `bko-direct-2` or `bko-draw` fill whose change re-run does not give its lines' records. A
-  `bko-logic` trace over an ontology whose logic components cannot be enumerated, a `bko-kb` trace
-  over a frame `bko-kb` refuses, a perturbation trace over a frame whose unmapped fields are not its
-  pinned ones, and a perturbation trace whose arm's spec does not draw at shares, exit 2.
+  `microaggregate`, `reduced`) differ from its arm's, and a perturbation fill whose rebuilt rows
+  miss its `arm` sha256, whose returned attempt is not one line per draw, or whose unperturbed
+  columns differ from the re-draw, or a `bko-coherent`, `bko-direct-2` or `bko-draw` fill whose
+  change re-run does not give its lines' records. A `bko-logic` trace over an ontology whose logic
+  components cannot be enumerated, a `bko-kb` trace over a frame `bko-kb` refuses, a perturbation
+  trace over a frame whose unmapped fields are not its pinned ones, and a perturbation trace whose
+  arm's spec does not draw at shares, exit 2.
 
 **`attribution`** reads `trace.jsonl` files and counts, per fill, what each record field can be
 attributed to (ADR [`research/record-explainability`](adr/research/record-explainability.md),
 decision 7): `knowledge`, a field a mapping row of `<run>`'s dataset reads under an arm whose draw
 reads the mapping table; `donor`, a field with a source training record id, a field
 `bko-coherent`, `bko-direct-2` or `bko-draw` changed among them; `donor-mean`, a field a `bko-micro`
-record's `averaged`
-names, ranked after `knowledge` and before `donor`; `prompt`, a Messages record's field or a
-rewritten one; `method-seed`, any other, a PRAM-changed field and every field of an `untraced`
-record among them. A pooled field of `bko-donor`, `bko-pool-random` or
-`bko-pool-all` is `donor`, and a `bko-kb` record's mapped fields are `knowledge` and its `age`
-`method-seed`. It reads an arm's kind from each line and makes no API call. It reads no data,
+record's `averaged` names, ranked after `knowledge` and before `donor`; `prompt`, a Messages
+record's field or a rewritten one; `method-seed`, any other, a PRAM-changed field and every field of
+an `untraced` record among them. A pooled field of `bko-donor`, `bko-pool-random` or `bko-pool-all`
+is `donor`, and a `bko-kb` record's mapped fields are `knowledge` and its `age` `method-seed`. It
+reads an arm's kind from each line and makes no API call. It reads no data,
 except for a frame built from its records, which it loads from `--data-dir` to build the frame,
 fetching the pinned archive into the data root if absent: `diabetes-codes` and its row-swap
 variants, `tableshift-id`, `tableshift-ood` and the catalogued datasets (SUPPORT2, ACS, NHANES,
@@ -2538,10 +2543,22 @@ inside `.venv`:
 
       uv run --no-sync pytest tests/test_ontology_pinned_releases.py tests/test_ontology_groups_pinned.py tests/test_generate_draw_pinned.py --releases -q -p no:cacheprovider --no-cov </dev/null
 
-  They read and never fetch or convert, so run `check` and `reproduce` first: `check` fetches
-  MONDO, HPO, OccO, CWE and the VERIS labels and converts OccO, `reproduce` fetches MONDO and DO. An
-  absent release fails them. Run them after a re-pin, a change to `bko.ontology.obo`, or a change to
-  pronto or fastobo in `uv.lock`, from the checkout whose `data/` holds the releases.
+  They read and never fetch or convert, and an absent release or archive fails them, so run the
+  commands that fetch first. `check` fetches MONDO, HPO, OccO, CWE and the VERIS labels and converts
+  OccO; `reproduce` fetches MONDO and DO. `tests/test_generate_draw_pinned.py` also needs these
+  archives, each fetched by a command of [Data](#data), [Gap detection](#gap-detection) or this
+  section:
+
+  - UCI Heart Disease: `make cells`.
+  - Diabetes 130, for `diabetes-codes`, its row-swap variants and the TableShift frames:
+    `python -m bko.ontology codes`.
+  - Every catalogued dataset: `python -m bko.gaps <name>` for `support2`, `acs`, `nhanes`, `nhamcs`,
+    `physionet2012`, `nvd` and `vcdb`, and for `crc-ma`, whose bundle holds all three CRC excerpts.
+
+  Run them after a re-pin, a change to `bko.ontology.obo`, a change to pronto or fastobo in
+  `uv.lock`, a change to a mapping row, or a change to how `bko-draw` plans its pairs
+  (`bko.generate.reduced_hierarchy`, `bko.generate.absent_sets`), from the checkout whose `data/`
+  holds the releases and the archives.
 - **OWL-only releases**: a release pinned as OWL, a `Source` whose `filename` ends `.owl`, is
   converted to OBO when a command first loads it: the pinned ROBOT jar's `convert`, run with no
   reasoning, writes a hidden partial file beside the OWL in its snapshot directory, renamed to

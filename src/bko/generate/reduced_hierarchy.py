@@ -31,7 +31,7 @@ from typing import NamedTuple, cast
 from bko.gaps.contradictions import is_a_pairs
 from bko.gaps.observe import Cell, Observed, Several, by_concept, cell_key
 from bko.gaps.shares import draw_order
-from bko.generate.absent_sets import Graph, absent, count_sets, graph_of, residual
+from bko.generate.absent_sets import ROUNDING, Graph, absent, count_sets, graph_of, residual
 from bko.generate.draw_spec import DrawSpec
 from bko.generate.hierarchy import (
     Hierarchy,
@@ -46,6 +46,7 @@ from bko.ontology.schema import Codes, FieldMapping
 from bko.ontology.terms import Ontology
 
 
+# `bko.generate.hierarchy`'s logger, so a run log keeps the `pairs` and `hier` lines under one name.
 logger = logging.getLogger("bko.generate.hierarchy")
 
 
@@ -257,7 +258,8 @@ class ReducedHierarchy:
         """`broad`'s part: `Hierarchy.at`'s arithmetic on the union, capped where it would clamp.
 
         `lacking` is the chance that every concept it is given is absent. For an outer concept the
-        arithmetic is read where its inner one is absent.
+        arithmetic is read where its inner one is absent; a chance within `ROUNDING` of 0 that a
+        narrow one is present there is 0.
         """
         given, inner = self.graph.narrow.get(broad, ()), self.graph.inner.get(broad)
         both, held = weights
@@ -265,33 +267,33 @@ class ReducedHierarchy:
         kept, any_share = Fraction(share[broad]), 1 - lacking(given)
 
         def stored(
-            any_share: Fraction, chance: float, complement: float | None, *, capped: bool = False
+            union: Fraction, shown: float, lacked: float | None, *, capped: bool = False
         ) -> SeveralPart:
             return SeveralPart(
-                given,
-                float(both),
-                float(held),
-                float(any_share),
-                self.pseudo,
-                chance,
-                complement,
-                capped,
-                inner,
-                None if inner is None else float(share[inner]),
-                broad in self.shared,
+                given=given,
+                both=float(both),
+                narrow=float(held),
+                any_share=float(union),
+                pseudo=self.pseudo,
+                conditional=shown,
+                complement=lacked,
+                capped=capped,
+                inner=inner,
+                inner_share=None if inner is None else float(share[inner]),
+                shared=broad in self.shared,
             )
 
         if inner is not None:
             without = lacking((inner,))
             if always_present(1 - without):
                 return stored(Fraction(0), 1.0, None)
-            neither = min(lacking((inner, *given)), without)
+            alone = without - lacking((inner, *given))
             kept = residual(share[broad], without)
-            if neither == without:
+            if alone <= ROUNDING:
                 return stored(Fraction(0), float(kept), float(kept))
-            missed = (1 - Fraction(chance)) * any_share / (without - neither)
+            missed = (1 - Fraction(chance)) * any_share / alone
             chance = float(max(Fraction(0), 1 - missed))
-            any_share = 1 - neither / without
+            any_share = alone / without
         if always_present(any_share):
             complement, capped = None, False
         else:
@@ -352,7 +354,7 @@ class ReducedHierarchy:
             len(several),
             len(self.graph.inner),
             len(self.shared),
-            not self.draws,
+            str(not self.draws).lower(),
             len(capped),
             f" several_concepts={','.join(several)}" if several else "",
             f" capped_concepts={','.join(capped)}" if capped else "",
@@ -400,4 +402,5 @@ def draw_present(
     """`hierarchy.present` over `parts`, its own `at`'s."""
     if isinstance(hierarchy, ReducedHierarchy):
         return hierarchy.present(present, uniforms, share, parts)
+    # A plain `Hierarchy`'s `at` yields `PairPart`s alone.
     return hierarchy.present(present, uniforms, share, cast("Mapping[str, PairPart]", parts))

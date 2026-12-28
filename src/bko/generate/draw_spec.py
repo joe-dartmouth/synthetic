@@ -176,7 +176,13 @@ class DrawSpec:
 
 
 _VARIANTS: Final = (
-    *("min_donors", "reuse_cap", "tree", "hierarchy", "closed", "microaggregate", "reduced"),
+    "min_donors",
+    "reuse_cap",
+    "tree",
+    "hierarchy",
+    "closed",
+    "microaggregate",
+    "reduced",
 )
 """The fields that need `mapped=True` and `Presence.SHARES` off their defaults."""
 

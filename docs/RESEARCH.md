@@ -772,7 +772,9 @@ The BKO variants `bko`, `bko-population`, `bko-frequency`, `bko-logic`, `bko-nom
 levels, are ablations: each changes one part of how the BKB guides generation. `bko-direct-2`
 composes `bko-hier-w` and `bko-coherent` under the [variant inclusion rule](#variant-inclusion-rule)
 and is read against `bko-direct` (ADR
-[`research/bko-direct-candidate`](adr/research/bko-direct-candidate.md)). The retained-data
+[`research/bko-direct-candidate`](adr/research/bko-direct-candidate.md)). `bko-draw` is
+`bko-direct-2` over reduced pairs, read against `bko-direct` and, on `diabetes-groups`,
+`bko-coherent` ([Composite arm](#composite-arm)). The retained-data
 methods `row-resample`, `marginals` and `eb-marginals` are ablations of the pooling itself, from
 `label-bootstrap` to one weight per cell fitted by empirical Bayes [`efron-1975`][efron-1975]
 (ADR [`research/matched-knowledge-controls`](adr/research/matched-knowledge-controls.md)). The
@@ -830,6 +832,10 @@ Configuration) reads frames that were read before it was fixed:
 - The frame itself was built from record counts. ADR
   [`research/diabetes-groups-frame`](adr/research/diabetes-groups-frame.md#consequences) discloses
   how its cardiovascular coding was chosen and holds the counts.
+- [E22](EVIDENCE.md#e22-automatic-mappings-on-the-diabetes-130-removal) scored `bko-direct`, the arm
+  condition 3 reads `bko-draw` against, on `diabetes-codes-auto-local` at the same cell, fractions
+  and holdouts, at the quota rule `fill-to` in place of `expected-size`. Its scores were read before
+  the rule was fixed.
 
 ADR [`research/bko-direct-candidate`](adr/research/bko-direct-candidate.md#consequences) discloses
 what had been read when the arm was designed.
@@ -1078,13 +1084,13 @@ target, as the variant inclusion rule reads a target: E16's, the narrow-without-
 development reading and registers no confirmatory claim.
 
 `bko-draw` is the composite over the pairs some record can show, reduced, with each broad concept
-drawn given whether any of its narrow ones is present and its conditional capped where it would not
-keep its fused share (ADR
+drawn given whether any of its narrow ones is present and its conditional capped where its
+complement would clamp (ADR
 [`research/bkb-direct-generation`](adr/research/bkb-direct-generation.md), Decision 13). It draws on
 the confirmatory frames, which `bko-direct-2` refuses. The added draw improves no target measure, so
 the variant inclusion rule does not read it.
-[E24](EVIDENCE.md#e24-reduced-hierarchy-draw-on-the-diabetes-130-and-uci-removals)'s
-Configuration holds the rule that reads it and the runs, and is a development reading too.
+[E24](EVIDENCE.md#e24-reduced-hierarchy-draw-on-the-diabetes-130-and-uci-removals)'s Configuration
+holds the rule that reads it and the runs, and is a development reading too.
 
 [acs-nd]: https://www.census.gov/data/developers/about/terms-of-service.html
 [borisov-2023]: https://arxiv.org/abs/2210.06280

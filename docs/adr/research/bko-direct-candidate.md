@@ -70,10 +70,11 @@ composite becomes the candidate, because that rule cannot read `bko-draw`:
 
 - It asks a variant to improve a target measure. What `bko-draw` adds to `bko-direct-2` is a draw on
   mappings that arm refuses. It has no target to improve, only recall to keep.
-- E23's reading is not `bko-draw`'s. The two arms draw equal bytes on unclamped fills alone, and 274
-  of E23's 300 `bko-direct-2` fills are unclamped
-  (`cat runs/e23-{{1..10},{12..21},{23..32}}/scores.log | rg -c 'clamped=0'`, one `hier` line per
-  fill). So the rule reads E24's own runs, on frames that hold the added draw.
+- E23's reading is not `bko-draw`'s. The two arms draw equal bytes on unclamped fills alone, and
+  some of E23's fills clamp
+  ([E24](../../EVIDENCE.md#e24-reduced-hierarchy-draw-on-the-diabetes-130-and-uci-removals), Check
+  against E23, holds the counts and the comparison). So the rule reads E24's own runs, on frames
+  that hold the added draw.
 - A contrast with `bko-direct` alone could pass on the coherent free fields' gain, which
   [E17](../../EVIDENCE.md#e17-coherent-free-fields-on-the-diabetes-130-removal) already reads. So
   E24's rule also reads `bko-draw` against `bko-coherent`, the same arm without the hierarchy draw.
@@ -86,8 +87,8 @@ run; E1's and E6's records untouched.
 the study's claims rest on runs not yet made.
 **To be disclosed**: `bko-draw` was designed after the confirmatory frames' mappings and training
 counts were read, and before any score on them; its cap was added after
-`diabetes-codes-auto-local`'s counts were read. What E24's runs were chosen from is disclosed in
-[RESEARCH](../../RESEARCH.md#disclosure).
+`diabetes-codes-auto-local`'s counts were read. What had been read of the E24 rule's frames before
+the rule was fixed, scores included, is disclosed in [RESEARCH](../../RESEARCH.md#disclosure).
 
 ## Ruled Out
 
@@ -98,9 +99,9 @@ counts were read, and before any score on them; its cap was added after
 | Keeping `bko` as the study's candidate | The study asks about the direct method; `bko` is one of its ablations | 2026-11-22 |
 | A companion page for the task set under `docs/` | A set has no companion page; the plan holds the study and the board holds its units | 2026-11-22 |
 | `bko-direct` as the study's candidate | E23 read the composite non-inferior to it on removed-cell recall under the regression on all three development runs, so the variant inclusion rule names the composite | 2026-12-21 |
-| Making `bko-direct-2` the study's candidate on the strength of its parts' entries | Each part passed alone; whether they hold together is what E23 reads, and a composite becomes the study's candidate only through the variant inclusion rule | 2026-12-14 |
+| Making `bko-direct-2` the study's candidate on the strength of its parts' entries | Each part passed alone; whether they hold together is what E23 reads, so `bko-direct-2` becomes the study's candidate through the variant inclusion rule, which reads E23, and not through its parts | 2026-12-14 |
 | Naming the confirmatory candidate by the variant inclusion rule alone | It names `bko-direct-2`, which refuses every confirmatory frame, and it cannot read `bko-draw`, which adds no target measure; E24's rule reads that arm beside it (Rationale) | 2026-12-28 |
-| E23's reading as `bko-draw`'s | The arms can draw different bytes on the fills that clamp, 26 of 300 (Rationale) | 2026-12-27 |
+| E23's reading as `bko-draw`'s | The two arms' fills differ where a complement clamps ([E24](../../EVIDENCE.md#e24-reduced-hierarchy-draw-on-the-diabetes-130-and-uci-removals), Runs) | 2026-12-27 |
 | Reading the composite at `expected-size` against E12's recorded `bko-direct` at `fill-to` | The contrast would mix the composition with the quota rule | 2026-12-14 |
 
 ## Enforcement

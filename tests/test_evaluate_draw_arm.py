@@ -8,6 +8,7 @@ arm of `DIRECT_ARMS` back from it, with no API call and no read of `data/`.
 from __future__ import annotations
 
 import dataclasses
+import inspect
 import io
 import json
 import logging
@@ -48,14 +49,17 @@ from bko.evaluate.experiment import Experiment, gap_request
 from bko.evaluate.named_runs import NamedRun
 from bko.evaluate.perturb import unmapped
 from bko.evaluate.prepare import prepared
+from bko.evaluate.redraw import redraw
 from bko.evaluate.run_context import named as named_run
 from bko.evaluate.run_folder import read_folder
 from bko.evaluate.shared import rebuilt
 from bko.evaluate.trace_lines import select
 from bko.gaps.observe import Cell
 from bko.gaps.scope import load_scope
+from bko.generate import absent_sets
 from bko.generate.direct import plan_hierarchy, sample
 from bko.generate.draw_spec import DEFAULT_SPEC, DrawSpec
+from bko.generate.draws import Draw
 from bko.generate.messages import SETTINGS
 from bko.generate.presence import Presence
 from bko.ontology.schema import AtLeast, FieldMapping
@@ -81,7 +85,7 @@ from tests._gaps_fixtures import ANGINA, STENOSIS
 from tests._ontology_fixtures import RoutingOpener
 from tests._synthea_frame_fixtures import write_population
 from tests.test_evaluate_composite import ROWS
-from tests.test_evaluate_direct import SMALL_G2, g2_context
+from tests.test_evaluate_direct import SMALL_G2, g2_context, refused_before_any_arm_fits
 from tests.test_evaluate_hierarchy import HIER_RUN, MONDO, PAIRS, _context
 from tests.test_evaluate_trace import _scored
 from tests.test_generate_any_narrow import BROAD as HAND_BROAD
@@ -169,7 +173,7 @@ def test_no_pair_draw_is_bko_coherents_bytes(rows, dropped, caplog):
     assert len(lines) == len(QUOTA)
     assert all(
         line.endswith(
-            f" kept=0 dropped={dropped} implied=0 several=0 nested=0 shared=0 no_pair=True capped=0"
+            f" kept=0 dropped={dropped} implied=0 several=0 nested=0 shared=0 no_pair=true capped=0"
         )
         for line in lines
     )
@@ -194,7 +198,7 @@ def test_nested_frame_draws_and_logs_nested(rows, kept, caplog):
     found = _added(DRAW_ARM, rows)
     lines = _lines(caplog, "pairs")
     assert len(lines) == len(QUOTA)
-    counts = f" kept={kept} dropped=0 implied=0 several=0 nested=1 shared=0 no_pair=False capped="
+    counts = f" kept={kept} dropped=0 implied=0 several=0 nested=1 shared=0 no_pair=false capped="
     assert all(counts in line for line in lines)
     assert len(found) == sum(QUOTA.values())
     assert digest(found) != digest(_added(COHERENT_ARM, rows))
@@ -218,15 +222,60 @@ def test_shared_frame_draws_and_logs_shared(caplog):
     )
     assert len(drawn[YW1]) == 50
     (line,) = _lines(caplog, "pairs")
-    assert " kept=4 dropped=0 implied=1 several=1 nested=0 shared=1 no_pair=False " in line
+    assert " kept=4 dropped=0 implied=1 several=1 nested=0 shared=1 no_pair=false " in line
 
 
-def test_a_chain_of_nesting_is_refused():
+@pytest.mark.parametrize(
+    ("codes", "says"),
+    [
+        (((1,), (1, 2), (1, 2, 3)), "HP:9300001 lies inside 2 concepts"),
+        (((1,), (2,), (1, 2)), "HP:9300003 holds 2 concepts"),
+    ],
+    ids=["chain", "two-inner"],
+)
+def test_deeper_or_wider_nesting_is_refused(codes, says):
     """As `bko-direct` refuses it, before any hierarchy is built."""
-    rows = [row(f"HP:930000{n}", "cp", *range(1, n + 1)) for n in (1, 2, 3)]
+    rows = [row(f"HP:930000{n}", "cp", *held) for n, held in enumerate(codes, start=1)]
     for name in (DIRECT_ARM, DRAW_ARM):
-        with pytest.raises(ValueError, match="only one level of nesting is drawn"):
+        with pytest.raises(ValueError, match=f"{says}; only one level of nesting is drawn"):
             plan_hierarchy(rows, SEVERAL, UCI_FRAME, DIRECT_ARMS[name])
+
+
+def _hand_draws(
+    rows: Sequence[FieldMapping], releases: Mapping[str, Ontology], count: int
+) -> tuple[Draw, ...]:
+    """`bko-draw`'s draws at the hand cell."""
+    return sample(
+        HAND,
+        {YW1: count},
+        rows=rows,
+        ontologies=releases,
+        name=NAME,
+        seed=0,
+        frame=UCI_FRAME,
+        spec=DIRECT_ARMS[DRAW_ARM],
+        arm=DRAW_ARM,
+    )[YW1]
+
+
+def test_a_broad_concept_over_several_is_drawn_through_its_union(caplog):
+    """The part is capped at complement 0, so no record shows the broad concept alone."""
+    caplog.set_level(logging.INFO)
+    drawn = _hand_draws(HAND_ROWS, SEVERAL, 400)
+    (line,) = _lines(caplog, "pairs")
+    assert line.endswith(f" capped_concepts={HAND_BROAD}")
+    broad = [draw.concepts for draw in drawn if HAND_BROAD in draw.concepts]
+    assert broad
+    assert not [concepts for concepts in broad if concepts.isdisjoint({N1, N2})]
+
+
+def test_a_label_only_concept_stays_present_through_the_union_draw():
+    follows = "HP:9300001"
+    terms = {**SEVERAL["HP"].terms, follows: Term(follows, follows, (), (), (), False, ())}
+    releases = {"HP": Ontology("hpo", "test", terms)}
+    drawn = _hand_draws((*HAND_ROWS, row(follows, "target", 1)), releases, 50)
+    assert len(drawn) == 50
+    assert all(follows in draw.concepts for draw in drawn)
 
 
 NARROW_ALONE: Final = train_of(
@@ -258,6 +307,24 @@ def test_direct_2_still_refuses_several_narrow():
         _arm(DIRECT_2_ARM, HAND_ROWS, SEVERAL)(HAND, request)
 
 
+def test_a_draw_naming_no_arm_logs_a_dash(caplog):
+    """`none` is an arm of its own."""
+    caplog.set_level(logging.INFO)
+    sample(
+        HAND,
+        {YW1: 1},
+        rows=HAND_ROWS,
+        ontologies=SEVERAL,
+        name=NAME,
+        seed=0,
+        frame=UCI_FRAME,
+        spec=DIRECT_ARMS[DRAW_ARM],
+    )
+    (line,) = _lines(caplog, "pairs")
+    assert line.startswith("pairs arm=- holdout=-1 fill=none ")
+    assert inspect.signature(redraw).parameters["arm"].default == "-"
+
+
 def test_draw_log_line(caplog):
     caplog.set_level(logging.INFO)
     sample(
@@ -282,7 +349,7 @@ def test_draw_log_line(caplog):
             "INFO",
             (
                 "pairs arm=bko-draw holdout=3 fill=gap key=<55/female/1 kept=2 dropped=0 implied=0"
-                " several=1 nested=0 shared=0 no_pair=False capped=1"
+                " several=1 nested=0 shared=0 no_pair=false capped=1"
                 " several_concepts=HP:9200009 capped_concepts=HP:9200009"
             ),
         )
@@ -490,12 +557,20 @@ def test_every_direct_arms_donors_are_counted(name, folder_of):
 
 
 def test_the_draw_arms_trace_records_each_part(folder_of):
-    """The cell keeps 4 records, none showing any of the five concepts. Its label group holds 158:
-    39 show a narrow concept of `MONDO:0005300`, 39 the first and 10 the second, 12 the broad one
-    and none both; 0 weigh both and `39 * 20 / 158` any."""
+    """The cell keeps 4 records and its label group 158, which weigh 20.
+
+    No cell record shows `MONDO:0005300` or either of its narrow concepts. In the group 39 show a
+    narrow one, 39 the first and 10 the second, 12 the broad one and none both, so 0 weigh both
+    and `39 * 20 / 158` any. One cell record shows `MONDO:0005607` and one `MONDO:0005002`, none
+    both; in the group 10 and 71 show them and none both, so `1 + 10 * 20 / 158` weigh the narrow
+    one, the conditional is 20 over that plus 20, and the complement keeps the broad share.
+    """
     records = [json.loads(line) for line in _traced(DRAW_ARM, folder_of("several")).splitlines()]
     first, second, share = (Fraction(20 * held, 158 * 24) for held in (39, 10, 12))
     any_share = 1 - (1 - first) * (1 - second)
+    held = 1 + Fraction(20 * 10, 158)
+    narrow, broad, given = held / 24, (1 + Fraction(20 * 71, 158)) / 24, 20 / (held + 20)
+    complement = (broad - narrow * given) / (1 - narrow)
     assert records
     for record in records:
         parts = {f["concept"]: f["hierarchy"] for f in record["concepts"] if "hierarchy" in f}
@@ -518,7 +593,13 @@ def test_the_draw_arms_trace_records_each_part(folder_of):
             "inner_share": None,
             "shared": False,
         }
-        assert parts["MONDO:0005002"] == {
+        pair = parts["MONDO:0005002"]
+        assert (pair["narrow"], pair["conditional"], pair["complement"]) == (
+            pytest.approx(float(held), rel=1e-12),
+            pytest.approx(float(given), rel=1e-12),
+            pytest.approx(float(complement), rel=1e-12),
+        )
+        assert pair == {
             "given": "MONDO:0005607",
             "both": 0.0,
             "narrow": 2.2658227848101267,
@@ -540,6 +621,12 @@ NESTED_UCI_ROWS: Final = (
     FieldMapping((AtLeast("chol", 230.0),), ISCHEMIA, "myocardial ischemia", "test", "test"),
 )
 """`HEART` on `cp` 1 or 2 holds `ANGINA`'s `cp` 1, and its release puts `ISCHEMIA` under it."""
+
+
+def test_a_plan_the_draw_refuses_stops_the_run_before_any_arm_fits(tmp_path, monkeypatch, caplog):
+    monkeypatch.setattr(absent_sets, "MAX_SETS", 0)
+    refused_before_any_arm_fits(tmp_path, caplog, DRAW_ARM, NESTED_UCI_ROWS)
+    assert f"any concept under {HEART} is present reads more than 0 sets" in caplog.text
 
 
 def test_a_nested_part_traces(tmp_path, caplog):

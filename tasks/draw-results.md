@@ -46,23 +46,13 @@ frame before this run.
   code. A resume deletes the job's stage (`src/bko/evaluate/queue_runner.py:170-181`), so before any
   resume the queue runner's log is kept and the failed job's stage logs are copied out. The entry
   lists each stop, its cause and each resume, and cites the runner log by sha256.
-- The share reading, for every broad concept of every E24 and E25 run, from the slices' `rows`
-  stores:
-  - its drawn share against its fused share, and the share of rows with any of its narrow concepts
-    present against the draw's `P`, with the count of those rows. The COPD and the cardiovascular
-    concepts are reported apart. The script checks the `P` and the target it recomputes against the
-    `any_share`, `conditional` and `complement` of a `trace` of `bko-draw` at holdout 0 of each E24
-    run;
-  - the target against the drawn share of each capped concept on `diabetes-groups` and on
-    `diabetes-codes-auto-local`, the cap's development reading;
-  - from the `pairs` lines of `arm=bko-draw`, `capped=` per run, and the count of lines with
-    `several` above 0 at the removed cell.
-
-  Its script is untracked, and E24 cites it and its output by sha256.
+- The share reading, which
+  [E24](../docs/EVIDENCE.md#e24-reduced-hierarchy-draw-on-the-diabetes-130-and-uci-removals)'s
+  Configuration registers, for every broad concept of every E24 and E25 run, from the slices' `rows`
+  stores. Its script is untracked, and E24 cites it and its output by sha256.
 - `e24-uci`'s readings, which decide nothing: `bko-draw` minus `bko-direct` over its three flagged
-  cells, a pooled-scope reading reported apart from the six deciding intervals; the count of `pairs`
-  lines with `arm=bko-draw` and `nested=1`; the drawn share of `HP:0003115` against its fused share;
-  and the count of added rows that show `HP:0001712` without `HP:0003115`, which must be 0.
+  cells, a pooled-scope reading reported apart from the six deciding intervals, and the share
+  reading's own items for that run.
 - An integrity check before any E25 reading. On `diabetes-groups` at both fractions, each fill's
   sha256 for `none`, `real`, `bko-direct` and `bko-draw` is equal between the `e24-groups-*` and
   `e25-groups-*` runs, `bko-coherent`'s equals `bko-draw-nohier`'s, and those arms' scores are

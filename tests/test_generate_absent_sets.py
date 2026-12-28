@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import dataclasses
 import json
+import logging
 import math
 import random
 from collections import Counter
@@ -61,12 +62,19 @@ def _hierarchy(
 
 
 def _parts(
-    hierarchy: ReducedHierarchy, share: Mapping[str, float], eighths: Mapping[str, int]
+    hierarchy: ReducedHierarchy,
+    share: Mapping[str, float],
+    eighths: Mapping[str, int],
+    apart: Mapping[tuple[str, str], int] | None = None,
 ) -> dict[str, Part]:
-    """The parts where `eighths` of 8 records showing a broad concept's narrow ones show it too."""
+    """The parts where `eighths` of 8 records showing a broad concept's narrow ones show it too.
+
+    `apart` holds the pairs that count another number.
+    """
     holders = dict.fromkeys(hierarchy.order, 8)
     none = dict.fromkeys(hierarchy.order, 0)
     both = {(narrow, broad): eighths.get(broad, 0) for narrow, broad in hierarchy.pairs}
+    both |= apart or {}
     several = {key: AnyNarrow(eighths[key[1]], 8) for key in hierarchy.several}
     cell = Observed("cell", 8, holders, both, several)
     empty = dict.fromkeys(several, AnyNarrow(0, 0))
@@ -272,6 +280,14 @@ def test_inner_never_without_outer(outer_share):
         assert counts[concept] / 2000 == pytest.approx(float(_chance(joint, concept)), abs=0.04)
 
 
+def test_the_weights_read_the_narrow_pair_and_not_the_inner_ones():
+    """The inner concept is `is_a` the outer one too, and its pair is the first of the outer's."""
+    hierarchy = _hierarchy((B, INNER, N), [(INNER, B), (N, B)], {B: INNER})
+    assert hierarchy.pairs == ((INNER, B), (N, B))
+    part = _parts(hierarchy, NESTED_SHARE, {}, {(INNER, B): 8, (N, B): 5})[B]
+    assert (part.given, part.both) == ((N,), 5.0)
+
+
 # Narrow concepts that share a descendant.
 
 DIAMOND: Final = _hierarchy((B, D, N1, N2), [(D, N1), (D, N2), (N1, B), (N2, B)])
@@ -336,6 +352,104 @@ def test_inner_and_narrow_share_a_descendant():
         shared=False,
     )
     assert _chance(_joint(SHARING, share, parts), B) == _near(F(3, 4))
+
+
+FORCING: Final = _hierarchy((B, INNER, N), [(N, INNER), (N, B)], {B: INNER})
+"""`N` is narrow under the outer concept `B` and under its inner one `I`."""
+
+
+def test_no_narrow_without_the_inner_reads_none_where_rounding_leaves_a_residue():
+    """At `I`'s conditional 1, `N` without `I` is impossible, though the float chances leave 1e-17.
+
+    `B` is then drawn at its residual, `1 - (1 - 3/4) / (1 - 3/4)`, which is 0.
+    """
+    share = {N: 0.2, INNER: 0.75, B: 0.75}
+    parts = _parts(FORCING, share, {INNER: 8, B: 8})
+    assert (parts[INNER].conditional,) == (1.0,)
+    lacking = [_absent(FORCING, parts, share, *some) for some in ((INNER,), (INNER, N))]
+    assert 0 < lacking[0] - lacking[1] < 1e-16
+    assert parts[B] == SeveralPart(
+        given=(N,),
+        both=8.0,
+        narrow=8.0,
+        any_share=0.0,
+        pseudo=0.0,
+        conditional=0.0,
+        complement=0.0,
+        capped=False,
+        inner=INNER,
+        inner_share=0.75,
+        shared=False,
+    )
+
+
+@pytest.mark.parametrize("least", [0.0, 0.99999], ids=["any-inner-share", "inner-nearly-always"])
+def test_no_narrow_without_the_inner_reads_none_at_any_share(least):
+    """Where the inner concept is nearly always present the residue is large beside its absence."""
+    rng = random.Random(20261228)  # ruff: ignore[suspicious-non-cryptographic-random-usage]
+    residues: Counter[str] = Counter()
+    for _ in range(2000):
+        inner = rng.uniform(least, 1.0)
+        share = {N: rng.uniform(0.0, inner), INNER: inner, B: rng.random()}
+        parts = _parts(FORCING, share, {INNER: 8, B: rng.randint(0, 8)})
+        part = parts[B]
+        assert isinstance(part, SeveralPart)
+        without = _absent(FORCING, parts, share, INNER)
+        neither = _absent(FORCING, parts, share, INNER, N)
+        residues["above"] += neither > without
+        residues["below"] += neither < without
+        residues["many-ulps"] += without - neither > 64 * F(math.ulp(float(without)))
+        residual = float(absent_sets.residual(share[B], without))
+        assert (part.any_share, part.capped) == (0.0, False)
+        assert (part.conditional, part.complement) == (residual, residual)
+    assert min(residues["above"], residues["below"]) > 200
+    assert (residues["many-ulps"] > 200) == (least > 0)
+
+
+def test_shared_reads_each_broad_concepts_own_narrow_ones():
+    """`B`'s `N1` and `N2` are apart, though its inner `I` is over `D` too; `X`'s share it."""
+    hierarchy = _hierarchy(
+        (B, D, INNER, N1, N2, N3, X),
+        [(D, INNER), (D, N1), (D, N3), (N1, B), (N2, B), (N1, X), (N3, X)],
+        {B: INNER},
+    )
+    assert hierarchy.several == (((N1, N2), B), ((N1, N3), X))
+    assert hierarchy.shared == (X,)
+    share = dict.fromkeys(hierarchy.order, 0.5)
+    parts = _parts(hierarchy, share, dict.fromkeys(share, 6))
+    shared = {broad: p.shared for broad, p in parts.items() if isinstance(p, SeveralPart)}
+    assert (shared[B], shared[X]) == (False, True)
+
+
+def test_the_pairs_line_lists_each_concept_sorted(caplog):
+    """`Z` is narrow under `A`, so it is decided first and named second."""
+    first, last = "HP:A", "HP:Z"
+    hierarchy = _hierarchy(
+        (first, last, D, N1, N2, N3),
+        [(D, N1), (D, N2), (D, N3), (N1, last), (N2, last), (N3, first), (last, first)],
+    )
+    assert hierarchy.decided.index(last) < hierarchy.decided.index(first)
+    share = dict.fromkeys(hierarchy.order, 0.5) | {first: 0.25, last: 0.25}
+    parts = _parts(hierarchy, share, {N1: 6, N2: 6, N3: 6, first: 8, last: 8})
+    caplog.set_level(logging.INFO)
+    hierarchy.log("bko-draw", 0, "gap", YW1, parts)
+    assert caplog.messages == [
+        (
+            "pairs arm=bko-draw holdout=0 fill=gap key=<55/female/1 kept=7 dropped=0 implied=4"
+            " several=2 nested=0 shared=2 no_pair=false capped=2"
+            " several_concepts=HP:A,HP:Z capped_concepts=HP:A,HP:Z"
+        )
+    ]
+
+
+def test_a_graph_holds_read_only_copies():
+    narrow = {B: (N,)}
+    graph = absent_sets.Graph(narrow, {}, {N: 0, B: 1}, {N: frozenset({N}), B: frozenset({N, B})})
+    narrow.clear()
+    assert graph.narrow == {B: (N,)}
+    for held in (graph.narrow, graph.inner, graph.place, graph.reach):
+        with pytest.raises(TypeError):
+            held["x"] = held  # ty: ignore[invalid-assignment]
 
 
 def test_difference_of_absent_chances_is_never_negative():
@@ -536,8 +650,23 @@ def _dense(wide: int) -> tuple[list[str], list[tuple[str, str]]]:
 def test_set_count_refuses_above_its_bound():
     """8,203 sets are held at 13 narrow concepts; the 16,398 of 14 are above the 16,384 allowed."""
     assert count_sets(_hierarchy(*_dense(13)).graph) == 2**13 + 11 == 8203
-    with pytest.raises(ValueError, match="reads more than 16384 sets of concepts"):
+    with pytest.raises(ValueError, match="sets of concepts") as refused:
         _hierarchy(*_dense(14))
+    assert str(refused.value) == (
+        "the chance that any concept under HP:B is present reads more than 16384 sets of"
+        " concepts, for too many narrow concepts share descendants"
+    )
+
+
+def test_the_set_count_refusal_names_the_concept_it_stops_at(monkeypatch):
+    """`B` reads `{N}`, then `X`, a nested outer concept, `{I}`, the one past a bound of 1."""
+    hierarchy = _hierarchy((B, D, INNER, N, X), [(N, B)], {X: INNER})
+    assert count_sets(hierarchy.graph) == 2
+    monkeypatch.setattr(absent_sets, "MAX_SETS", 1)
+    with pytest.raises(
+        ValueError, match=f"any concept under {X} is present reads more than 1 sets"
+    ):
+        count_sets(hierarchy.graph)
 
 
 def test_a_deep_group_is_read_without_recursing():

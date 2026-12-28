@@ -65,9 +65,11 @@ E24: Final[Mapping[str, tuple[Experiment, Settings, Dataset]]] = MappingProxyTyp
     }
 )
 """E24's runs, by the word each is named with: `E23_THIN` and `E23_EMPTY` with `bko-draw` the
-candidate against `bko-direct` and `none`. `uci` removes all of `UCI_CELL`, fills it back to its 32
-training rows and calls a record positive at the training prevalence, 110 of 238, both read from
-the seed-0 split. No arm calls the API, so the ceiling is inert."""
+candidate against `bko-direct` and `none`. `uci` removes all of `UCI_CELL` and calls a record
+positive at the training prevalence, 110 of 238. Its `fill_to` is the cell's 32 training rows, and
+is inert: under `E23_EMPTY`'s `expected-size` rule each flagged cell is asked the rule's count
+(`bko.evaluate.requests.gap_request`). Both figures are read from the seed-0 split. No arm calls the
+API, so the ceiling is inert."""
 
 
 DRAW_RUNS: Final[Mapping[str, NamedRun]] = MappingProxyType(

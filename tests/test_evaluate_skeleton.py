@@ -37,6 +37,7 @@ from bko.gaps.shares import label_only
 from bko.generate.calls import Batch
 from bko.generate.decode import Reason, Undecoded
 from bko.generate.direct import sample
+from bko.generate.draw_spec import DEFAULT_SPEC
 from bko.generate.flight import Flight, Limits, Planned
 from bko.generate.guidance import Guidance, intervals
 from bko.generate.log import CallLog
@@ -224,6 +225,8 @@ def test_lines_are_drawn_once_per_request_and_equal_bko_directs_draw(tmp_path, m
     drawn: list[int] = []
 
     def counted(*args, **kwargs):
+        # The call names no arm, so its spec logs no `pairs` line to name one in.
+        assert not kwargs.get("spec", DEFAULT_SPEC).reduced
         drawn.append(kwargs["seed"])
         return sample(*args, **kwargs)
 

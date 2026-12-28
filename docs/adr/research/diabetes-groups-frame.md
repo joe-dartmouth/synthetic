@@ -2,17 +2,17 @@
 status: accepted
 topic: research
 created: 2026-12-27
-updated: 2026-12-27
+updated: 2026-12-28
 ---
 # The diabetes-groups frame adds three ICD-9 group indicators to exercise the hierarchy draw
 
 ## Context
 
-The candidate arm `bko-draw` ([`tasks/direct-index.md`](../../../tasks/direct-index.md)) draws a
-broad concept given whether any of its narrow concepts is present. Below, `s_B` is the broad
-concept's fused share, `P` the chance that any of its narrow concepts is present, each drawn
-independently at its own chance (`1 - prod(1 - marginal)`), and a broad concept's conditional the
-share of the records showing any of its narrow concepts that show it too.
+The arm `bko-draw`, which ADR [`research/bkb-direct-generation`](bkb-direct-generation.md) Decision
+13 fixes, draws a broad concept given whether any of its narrow concepts is present. Below, `s_B` is
+the broad concept's fused share, `P` the chance that any of its narrow concepts is present, each
+drawn independently at its own chance (`1 - prod(1 - marginal)`), and a broad concept's conditional
+the share of the records showing any of its narrow concepts that show it too.
 The draw shrinks the conditional's counts, the cell's and its weighted label group's, toward 1 at
 pseudo-count 20. Its complement, the broad concept's chance where no narrow one is present, follows
 from that conditional, `s_B` and `P`. Only where the complement would fall outside 0 to 1 does the

@@ -64,7 +64,7 @@ def redraw(
     budget: int,
     tag: tuple[int, str],
     spec: DrawSpec = DEFAULT_SPEC,
-    arm: str = "none",
+    arm: str = "-",
 ) -> Redrawn:
     """Draw `request` at its seed as the direct arm does, with no other random draw.
 

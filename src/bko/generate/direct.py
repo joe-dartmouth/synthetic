@@ -92,7 +92,7 @@ def sample(  # ruff: ignore[too-many-arguments]  (a draw's inputs beside its log
     tag: tuple[int, str] | None = None,
     spec: DrawSpec = DEFAULT_SPEC,
     steps: Counter[str] | None = None,
-    arm: str = "none",
+    arm: str = "-",
 ) -> dict[Cell, tuple[Draw, ...]]:
     """Draw `quota` records per cell from the fused BKB's concept shares.
 
@@ -149,7 +149,7 @@ def sample(  # ruff: ignore[too-many-arguments]  (a draw's inputs beside its log
             line per cell and averaged field follows the `limits` line.
         steps: When given, counts per widening step the draws reading a pool of that step, each
             as it is taken, so a call that raises keeps its counts so far.
-        arm: The arm the draw serves, which its `pairs` lines name.
+        arm: The arm the draw serves, which its `pairs` lines name; `-` where none is given.
 
     Returns:
         Each cell's draws, in quota order.
@@ -224,6 +224,7 @@ def sample(  # ruff: ignore[too-many-arguments]  (a draw's inputs beside its log
         if isinstance(plan.hierarchy, ReducedHierarchy):
             plan.hierarchy.log(arm, holdout, fill, cell, sources.pairs)
         elif plan.hierarchy is not None:
+            # A plain `Hierarchy`'s `at` yields `PairPart`s alone.
             log_pairs(holdout, fill, cell, cast("Mapping[str, PairPart]", sources.pairs))
         try:
             draws = tuple(plan.draw(sources, rng) for _ in range(count))
