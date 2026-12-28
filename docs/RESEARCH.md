@@ -803,7 +803,10 @@ reason).
 
 ### Data
 
-UCI Heart Disease, the Synthea population and Diabetes 130 are development data. SUPPORT2, NHANES,
+UCI Heart Disease, the Synthea population and Diabetes 130 are development data. So is
+`diabetes-groups`, Diabetes 130's cohort under three more mapped diagnosis groups, built to exercise
+the hierarchy draw (ADR
+[`research/diabetes-groups-frame`](adr/research/diabetes-groups-frame.md)). SUPPORT2, NHANES,
 the PhysioNet/CinC Challenge 2012 set and NHAMCS 2022 ED are confirmatory data. ACS PUMS runs
 beside them as a separate non-health family, read as exploratory and outside the health datasets'
 multiplicity family. NVD CVE records with the KEV label and the VERIS Community Database are two

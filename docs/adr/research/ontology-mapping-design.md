@@ -2,7 +2,7 @@
 status: accepted
 topic: research
 created: 2026-10-16
-updated: 2026-12-17
+updated: 2026-12-27
 ---
 # The ontology mapping: pinned OBO releases read by pronto, and a typed table of sourced rows
 
@@ -176,9 +176,16 @@ constants in `bko.ontology.mapping`, each row naming its source.**
   declares every live concept carrying that xref; where two do, the row maps the one that spans
   the category's subcodes, and its limits name the other. A category left out because no live
   concept carries its xref is an `UnmappedIcd9` row in `UNMAPPED_ICD9`, and the check refuses one
-  that gains a holder. A lab row (`LAB_MAPPINGS`) maps the archive's result states of
-  `A1Cresult` and `max_glu_serum`, verbatim, to an HPO phenotype. The rows' concepts join the
-  table's scope. The `diabetes-codes` frame's per-code rows are generated from the release's
+  that gains a holder. A group row (`GROUP_MAPPINGS`) is an ICD-9 row of the `diabetes-groups`
+  frame alone. It may map a range of categories by the range's own xref,
+  `ICD9:<first>-<last>`: its `codes` hold every whole category of the range, its `xref` alone names
+  the range, and `Icd9Mapping` refuses a row whose codes are not exactly the range's, since the
+  check reads the xref and its holders and never the codes. The check covers the group rows; they
+  stay outside `ICD9_MAPPINGS`, so no other frame's rows change, and outside `MAPPED`, so the ELK
+  comparison's scope does not (ADR
+  [`research/diabetes-groups-frame`](diabetes-groups-frame.md)). A lab row (`LAB_MAPPINGS`) maps the archive's result states of
+  `A1Cresult` and `max_glu_serum`, verbatim, to an HPO phenotype. The `ICD9_MAPPINGS` and
+  `LAB_MAPPINGS` rows' concepts join the table's scope. The `diabetes-codes` frame's per-code rows are generated from the release's
   `MONDO:equivalentTo` xrefs and stay outside the scope (ADR
   [`research/diabetes-diagnosis-codes`](diabetes-diagnosis-codes.md)).
 - **Coded states**: a frame that holds a measured lab or vital with a cited cutoff keeps it as a
@@ -207,8 +214,8 @@ constants in `bko.ontology.mapping`, each row naming its source.**
 - **SNOMED-CT evidence**: MONDO's `skos:exactMatch SCTID:<code>` annotation, which the check
   requires on the mapped concept and on no other live concept, and on no live concept for an
   excluded code.
-- **ICD-9 evidence**: MONDO's `xref: ICD9:<code>` with that exact id and any qualifier, which the
-  check requires on the mapped concept; the release's live holders of the xref must equal the
+- **ICD-9 evidence**: MONDO's `xref: ICD9:<code>`, or a group row's `xref: ICD9:<first>-<last>`,
+  with that exact id and any qualifier, which the check requires on the mapped concept; the release's live holders of the xref must equal the
   row's declared holders, and an excluded category must have none.
 - **ELK comparison**: `bko.ontology.elk` runs the pinned ROBOT jar with ELK on the pinned OWL
   files of the same MONDO and HPO releases, as a Java subprocess outside the gate, and compares its
@@ -402,3 +409,4 @@ is a comparison of that configuration with `bko.datasets.sources`.
 - [The UCI evaluation frame: Cleveland records, a binary label and a cell-stratified split](uci-evaluation-frame.md)
 - [A dataset gap is an ungrounded BKO statement](bko-formal-gap-definition.md)
 - [The diabetes-codes dataset keeps each ICD-9 diagnosis code and maps it through MONDO's equivalentTo xrefs](diabetes-diagnosis-codes.md)
+- [The diabetes-groups frame adds three ICD-9 group indicators to exercise the hierarchy draw](diabetes-groups-frame.md)

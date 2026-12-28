@@ -4,8 +4,8 @@ The real data here is `REAL_HEADER`, the archive's header line, `REAL_LAYOUT`, o
 of `diabetic_data.csv` (its fourth), kept so the parser is proven against the real formatting, and
 `IDS_EXCERPT`, rows of the real `IDS_mapping.csv`. Every other row is built from `REAL_LAYOUT` with
 invented values, `toy_archive`'s cohort among them. `diabetes_releases` names each concept the
-Diabetes field rows map under an invented root; its labels are the rows' labels, and no stanza
-copies release content.
+Diabetes and Diabetes groups field rows map under an invented root; its labels are the rows'
+labels, and no stanza copies release content.
 """
 
 from __future__ import annotations
@@ -16,7 +16,7 @@ from typing import Final
 
 from bko.datasets.diabetes import DRUGS, IDS_MEMBER, MEMBER
 from bko.datasets.sources import Source
-from bko.ontology.icd9 import ICD9_MAPPINGS, LAB_MAPPINGS
+from bko.ontology.icd9 import GROUP_MAPPINGS, ICD9_MAPPINGS, LAB_MAPPINGS
 from tests._datasets_fixtures import pin
 
 
@@ -196,7 +196,9 @@ _MONDO: Final = "\n".join(
         "id: MONDO:9000001",
         "name: disease",
         "",
-        *_stanzas({row.concept: row.label for row in ICD9_MAPPINGS}, "MONDO:9000001"),
+        *_stanzas(
+            {row.concept: row.label for row in (*ICD9_MAPPINGS, *GROUP_MAPPINGS)}, "MONDO:9000001"
+        ),
     ]
 )
 
@@ -218,7 +220,7 @@ _HPO: Final = "\n".join(
 def diabetes_releases() -> tuple[dict[str, Source], dict[str, bytes]]:
     """The MONDO- and HPO-shaped releases' pins by prefix, and their bodies by URL.
 
-    Each names the concepts its Diabetes field rows map, under an invented root.
+    Each names the concepts its Diabetes and Diabetes groups field rows map, under an invented root.
     """
     bodies = {"HP": _HPO.encode(), "MONDO": _MONDO.encode()}
     pins = {"HP": pin(bodies["HP"], name="hpo"), "MONDO": pin(bodies["MONDO"], name="mondo")}

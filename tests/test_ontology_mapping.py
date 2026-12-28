@@ -13,7 +13,7 @@ from bko.datasets.sources import Source
 from bko.datasets.synthea import ISCHEMIC_HEART_DISEASE
 from bko.datasets.uci import CATEGORICAL, CODEBOOK, NUMERIC, RANGES
 from bko.ontology.catalog import CATALOG
-from bko.ontology.icd9 import ICD9_MAPPINGS, LAB_MAPPINGS, UNMAPPED_ICD9
+from bko.ontology.icd9 import GROUP_MAPPINGS, ICD9_MAPPINGS, LAB_MAPPINGS, UNMAPPED_ICD9
 from bko.ontology.mapping import (
     CODE_MAPPINGS,
     CONCEPT_ROWS,
@@ -185,6 +185,7 @@ _TABLES = (
     OUT_OF_SCOPE,
     UNMAPPED_CODES,
     ICD9_MAPPINGS,
+    GROUP_MAPPINGS,
     UNMAPPED_ICD9,
     LAB_MAPPINGS,
     SUPPORT2_FIELD_ROWS,
@@ -220,7 +221,7 @@ def test_every_row_explains_itself() -> None:
     for row in UNMAPPED_CODES:
         assert row.label.strip(), row
         assert row.reason.strip(), row
-    for row in (*ICD9_MAPPINGS, *LAB_MAPPINGS):
+    for row in (*ICD9_MAPPINGS, *GROUP_MAPPINGS, *LAB_MAPPINGS):
         assert row.label.strip(), row
         assert row.limits.strip(), row
     for row in UNMAPPED_ICD9:

@@ -14,10 +14,12 @@ unit's `milestone` is `direct-method-research`, the
    `synthea` alone.
    [`paper-baselines-llm-rest`](paper-baselines-llm-rest.md) runs the rest of B5 after it,
    and `paper-scarcity-results` reuses its fits.
-2. The confirmatory candidate: [`diabetes-groups-frame`](diabetes-groups-frame.md) adds the
-   development dataset that exercises its draw, [`draw-arm`](draw-arm.md) builds `bko-draw`, since
-   `bko-direct-2` refuses every confirmatory frame, [`draw-ablations`](draw-ablations.md) registers
-   its core ablations, and [`draw-results`](draw-results.md) runs both;
+2. The confirmatory candidate: [`draw-arm`](draw-arm.md) builds `bko-draw`, since `bko-direct-2`
+   refuses every confirmatory frame, and registers its runs, two of them on
+   `diabetes-groups` (ADR
+   [`research/diabetes-groups-frame`](../docs/adr/research/diabetes-groups-frame.md)),
+   [`draw-ablations`](draw-ablations.md) registers its core ablations, and
+   [`draw-results`](draw-results.md) runs both;
    `evaluate-confirmatory-registration` waits for them.
    [`confirmatory-arm-limits`](confirmatory-arm-limits.md) blocks no unit.
 3. The LoRA comparison: [`slm-lora-results`](slm-lora-results.md) is ready, and its run waits on
@@ -48,8 +50,7 @@ Landing-order constraints that are not dependencies:
 
 | Unit | Status | Depends on | Milestone |
 |---|---|---|---|
-| [`diabetes-groups-frame`](diabetes-groups-frame.md) | ready | -- | direct-method-research |
-| [`draw-arm`](draw-arm.md) | blocked | diabetes-groups-frame | direct-method-research |
+| [`draw-arm`](draw-arm.md) | ready | -- | direct-method-research |
 | [`draw-ablations`](draw-ablations.md) | blocked | draw-arm | direct-method-research |
 | [`draw-results`](draw-results.md) | blocked | draw-arm, draw-ablations | direct-method-research |
 | [`evaluate-confirmatory-registration`](evaluate-confirmatory-registration.md) | blocked | draw-results | direct-method-research |
@@ -104,9 +105,9 @@ comes before the submission. If the manuscript is ready before that unit lands, 
 whether to wait for it. NeurIPS 2027's call is unpublished as read on 2026-12-26, so no date
 is given.
 
-The graph below holds the chain to `paper-manuscript`, from the unit that adds the candidate's
-development dataset and from the comparators' results unit, with the concept removals and the
-optional `paper-freeze-rerun` beside it.
+The graph below holds the chain to `paper-manuscript`, from the unit that builds the candidate and
+from the comparators' results unit, with the concept removals and the optional
+`paper-freeze-rerun` beside it.
 
 | Unit | Status | Depends on | Milestone |
 |---|---|---|---|
@@ -120,8 +121,7 @@ optional `paper-freeze-rerun` beside it.
 flowchart LR
     u30[evaluate-confirmatory-registration] --> p4[paper-scarcity]
     u31[evaluate-confirmatory-results] --> p5[paper-scarcity-results]
-    d0[diabetes-groups-frame] --> d3a[draw-arm]
-    d3a --> d3b[draw-ablations]
+    d3a[draw-arm] --> d3b[draw-ablations]
     d3a --> d3r[draw-results]
     d3b --> d3r
     d3a --> c1[concept-removal-arm]

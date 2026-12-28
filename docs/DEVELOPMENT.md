@@ -108,6 +108,19 @@ root or to see the module's own code, run it directly:
   [`research/diabetes-diagnosis-codes`](adr/research/diabetes-diagnosis-codes.md)). The runs
   `e15-thin` and `e15-empty` and their slices read it (`docs/EVIDENCE.md`, E15); the
   `contradictions` census does not.
+- **The Diabetes groups frame**: the dataset `diabetes-groups` holds every column of `diabetes`, its
+  cohort and its label, and three more indicators before the label: `cardiovascular_disorder` (any
+  of the three diagnoses in ICD-9 420 to 429), `cerebrovascular_disorder` (430 to 438) and
+  `pulmonary_emphysema` (492). `bko.ontology.frames.DIABETES_GROUPS_FRAME` is its `FrameSpec`, read
+  with no data loaded; its field rows are `diabetes`' with the three rows of
+  `bko.ontology.icd9.GROUP_MAPPINGS` before the lab rows. It is a development frame, built so that
+  one broad concept holds several narrow ones (ADR
+  [`research/diabetes-groups-frame`](adr/research/diabetes-groups-frame.md)). The
+  `contradictions` census does not read it. `tests/test_ontology_groups_pinned.py` checks its rows
+  and its `is_a` pairs against the pinned release under `--releases`:
+
+      uv run --no-sync pytest tests/test_ontology_groups_pinned.py --releases -q -p no:cacheprovider --no-cov </dev/null
+
 - **The mapping variants**: `diabetes-auto-lexical`, `diabetes-auto-local` and
   `diabetes-permuted` read `diabetes`' records, frame and split under another mapping table, and
   `diabetes-codes-auto-lexical`, `diabetes-codes-auto-local` and `diabetes-codes-permuted` read
@@ -2429,7 +2442,8 @@ inside `.venv`:
   a concept row's concept exists and is not obsolete, its label is the release's name, a Synthea row's SNOMED-CT code is a `skos:exactMatch`
   of its concept and of no other live concept, an excluded Synthea code is a `skos:exactMatch` of no
   live MONDO concept (the check reads MONDO only for it), an ICD-9 row's concept carries its
-  `xref: ICD9:<code>` (any qualifier) and the live concepts carrying that xref are exactly the row's
+  `xref: ICD9:<code>`, or `ICD9:<first>-<last>` for a row over a range of categories (any
+  qualifier), and the live concepts carrying that xref are exactly the row's
   declared holders, a generated code row likewise but counting only xrefs qualified
   `source="MONDO:equivalentTo"` (a row of `bko.ontology.icd9_codes` or
   `bko.ontology.icd10cm_codes`), an excluded ICD-9 category is an xref of no live MONDO concept, an

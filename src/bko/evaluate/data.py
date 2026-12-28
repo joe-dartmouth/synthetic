@@ -3,12 +3,12 @@
 `score` loads it once (`load`) and hands it to the harness, the BKO arms, the rehearsal and the
 candidates file, so each reads the same records, frame, field mappings and digest, and the run's
 logs name the frame. ADR `research/uci-evaluation-frame` records why the run, not a flag, chooses
-it. The Synthea and Diabetes 130 frames, their indicators and their field rows are in
-`bko.ontology.frames`, and the `diabetes-codes` frame and its rows in `bko.ontology.code_frames`.
-The two TableShift datasets hold a published partition's test records out at every holdout seed
-(`Data.held`, `held_split`; ADR `research/tableshift-comparison`). A variant (`VARIANTS`) is a base
-dataset's records under other field rows or projected onto `supported_frame`, under its own name
-(ADR `research/dataset-variants`).
+it. The Synthea, Diabetes 130 and `diabetes-groups` frames, their indicators and their field rows
+are in `bko.ontology.frames`, and the `diabetes-codes` frame and its rows in
+`bko.ontology.code_frames`. The two TableShift datasets hold a published partition's test records
+out at every holdout seed (`Data.held`, `held_split`; ADR `research/tableshift-comparison`). A
+variant (`VARIANTS`) is a base dataset's records under other field rows or projected onto
+`supported_frame`, under its own name (ADR `research/dataset-variants`).
 """
 
 from __future__ import annotations
@@ -45,6 +45,7 @@ from bko.ontology.code_frames import (
     diabetes_codes_frame,
 )
 from bko.ontology.frames import (
+    DIABETES_GROUPS_INDICATORS,
     DIABETES_INDICATORS,
     SYNTHEA_ADULTS_FROM,
     SYNTHEA_INDICATORS,
@@ -129,15 +130,17 @@ def load(dataset: Dataset, data_dir: Path, context: Reach) -> Data:
     against its `run.json` with no Java and never generated (`make synthea` generates it), kept
     from `SYNTHEA_ADULTS_FROM`. Diabetes 130's are `bko.datasets.diabetes.load_diabetes`'s over
     `DIABETES_INDICATORS`, checked against `DIABETES_FRAME`
-    (`bko.datasets.frames.check_records`). `diabetes-codes`' are the same cohort with the
-    diagnosis codes in place of the indicators, checked against `diabetes_codes_frame` of
-    themselves. The TableShift datasets' are `bko.datasets.tableshift.load_tableshift`'s training
-    split and in-domain or out-of-domain test split, the test split held, checked against the
-    `tableshift` frame of every kept row. A catalogued dataset's are its context catalog entry's
-    (`bko.ontology.catalog.Catalogued.read`): each source ensured, the records loaded, their frame
-    built from them and checked. A variant's are its base's, its rows swapped or its records
-    projected onto its frame, under its base's source name. Each takes
-    `field_rows(dataset, context)`, and a fetched source's data carries the source's agreement.
+    (`bko.datasets.frames.check_records`); `diabetes-groups`' are the same over
+    `DIABETES_GROUPS_INDICATORS` and `DIABETES_GROUPS_FRAME`. `diabetes-codes`' are the same
+    cohort with the diagnosis codes in place of the indicators, checked against
+    `diabetes_codes_frame` of themselves. The TableShift datasets' are
+    `bko.datasets.tableshift.load_tableshift`'s training split and in-domain or out-of-domain test
+    split, the test split held, checked against the `tableshift` frame of every kept row. A
+    catalogued dataset's are its context catalog entry's (`bko.ontology.catalog.Catalogued.read`):
+    each source ensured, the records loaded, their frame built from them and checked. A
+    variant's are its base's, its rows swapped or its records projected onto its frame, under its
+    base's source name. Each takes `field_rows(dataset, context)`, and a fetched source's data
+    carries the source's agreement.
     Logs one `data` line naming the dataset, its frame, its record count, its digest (the
     records' sha256, with the held ids when there are some: `Data.digest`) and its agreement:
     `none` for open data, else the agreement's name quoted; a variant logs its own line alone,
@@ -201,10 +204,13 @@ def _read(dataset: Dataset, data_dir: Path, context: Reach) -> Data:
                 adults_from=SYNTHEA_ADULTS_FROM,
             )
             data = Data(records, frame(dataset), rows, SYNTHEA_NAME, None)
-        case Dataset.DIABETES:
+        case Dataset.DIABETES | Dataset.DIABETES_GROUPS:
             source = context.diabetes
             ensure(source, data_dir, open_url=context.open_url)
-            records = load_diabetes(data_dir, indicators=DIABETES_INDICATORS, source=source)
+            indicators = (
+                DIABETES_INDICATORS if dataset is Dataset.DIABETES else DIABETES_GROUPS_INDICATORS
+            )
+            records = load_diabetes(data_dir, indicators=indicators, source=source)
             check_records(records, frame(dataset))
             data = Data(records, frame(dataset), rows, source.name, source.agreement)
         case Dataset.DIABETES_CODES:
