@@ -1,8 +1,8 @@
 """The evaluation's command line: `python -m bko.evaluate` and its subcommands.
 
 The subcommands are `score`, `compare`, `merge`, `shared`, `rows`, `panel`, `privacy`, `truth`,
-`representativeness`, `likelihood`, `contradictions`, `trace`, `attribution`, `syntheval`,
-`sdnist`, `accuracy`, `paired`, `means`, `widening`, `launch`, `supervise` and `queue`.
+`representativeness`, `likelihood`, `contradictions`, `cell`, `trace`, `attribution`,
+`syntheval`, `sdnist`, `accuracy`, `paired`, `means`, `widening`, `launch`, `supervise` and `queue`.
 
 `score` loads the named run's dataset (`bko.evaluate.data`; for UCI it fetches UCI Heart Disease
 into the data root if it is absent), runs every arm of E1 on each of its holdouts and writes the
@@ -45,6 +45,9 @@ RUN's, whose columns differ, whose holdouts hold different scores' keys, or whos
 at holdout seed 0, to stdout as CSV, with no API call (`bko.evaluate.contradictions`);
 `contradictions RUN --rows PATH...` counts them, and the Diabetes coherence rules' breaks, in each
 fill of RUN's stores instead (`bko.evaluate.added_contradictions`).
+`cell DATASET [--data-dir DIR]` prints the label-1 cell with the most training records among those
+the count filter passes, at holdout seed 0, with its count, thin fraction, cutoff and the training
+split's sha256, to stdout as CSV, with no fit, draw or score (`bko.evaluate.cell`).
 `trace RUN --folder FOLDER --holdout H --arm ARM [--record N]` writes one JSON line per record of
 ARM's fill of holdout H in FOLDER with the facts that determine it, to stdout, with no API call
 (`bko.evaluate.trace`).
@@ -58,12 +61,12 @@ to stdout as CSV (`bko.evaluate.syntheval_reading`).
 model from the scores of a run on a fixed test split, with the label mean over its held records
 as the prevalence, to stdout as CSV, with no API call (`bko.evaluate.accuracy`).
 `paired [RUN] SCORES --pair ARM:AGAINST... --measure M... --scope S [--source SOURCE]
-[--confidence LEVEL] [--holm-with PAIRED_CSV]...` reads each pair's contrast in each measure with
-`compare`'s corrected interval, a two-sided p and Holm's adjusted p over the invocation and its
-`--holm-with` files, to stdout as CSV, with no API call (`bko.evaluate.paired`); `paired [RUN]
-COUNTS --pair ARM:AGAINST... --kind K... [--total] --ratio-from SCORES [--confidence LEVEL]
-[--holm-with PAIRED_CSV]...` reads a `contradictions --rows` CSV's kinds the same way, at the
-held-out ratio of the run's scores file.
+[--confidence LEVEL] [--holm-with PAIRED_CSV]... [--holm-size N]` reads each pair's contrast in each
+measure with `compare`'s corrected interval, a two-sided p and Holm's adjusted p over the invocation
+and its `--holm-with` files, in a family of N when given, to stdout as CSV, with no API call
+(`bko.evaluate.paired`); `paired [RUN] COUNTS --pair ARM:AGAINST... --kind K... [--total]
+--ratio-from SCORES [--confidence LEVEL] [--holm-with PAIRED_CSV]... [--holm-size N]` reads a
+`contradictions --rows` CSV's kinds the same way, at the held-out ratio of the run's scores file.
 `means RUN SCORES --measure M... --scope S... [--source SOURCE]...` writes each arm's mean and
 sample standard deviation of each source, measure and scope over its defined holdouts, counting
 the blank ones, to stdout as CSV, with no verdict and no API call (`bko.evaluate.means`).
@@ -127,11 +130,12 @@ measure with no scope or with `--ratio-from` or `--total`, a kind with a scope o
 a series a pair reads, or a `--holm-with` file with no sibling log (its name with `.log`), whose
 sibling log holds other than exactly one `paired run=` line or one closing `paired rows=` line, is
 not UTF-8, closes on a sha256 other than its file's, or repeating a contrast of its run, a
-`widening` run without `bko-direct`, two `widening` runs that differ outside their arms, ceiling and
-criteria, whose models or frames differ or of which only one holds `bko-tree`, a `widening` run
-that sets `decontaminate`, a `widening` folder given twice, or a holdout whose `against` fill
-widens more records than its `run` fill or whose unwidened records are fewer than a count to
-drop, and scores whose validity cannot be read;
+`--holm-size` below the family's defined p values, a `cell` dataset no label-1 cell of which
+passes the count filter, a `widening` run without `bko-direct`, two `widening` runs that differ
+outside their arms, ceiling and criteria, whose models or frames differ or of which only one holds
+`bko-tree`, a `widening` run that sets `decontaminate`, a `widening` folder given twice, or a
+holdout whose `against` fill widens more records than its `run` fill or whose unwidened records
+are fewer than a count to drop, and scores whose validity cannot be read;
 3 the data, a method's output, a scores file, a replay or a stopped log that cannot be resumed
 contradicts its contract, or a `shared`, `rows`, `panel`, `privacy`, `truth`,
 `representativeness`, `syntheval`, `sdnist`, `trace` or `widening` run folder or store fails an
@@ -163,6 +167,7 @@ from bko.evaluate import workers
 from bko.evaluate.accuracy import run_accuracy
 from bko.evaluate.arguments import parser
 from bko.evaluate.attribution import run_attribution
+from bko.evaluate.cell import run_cell
 from bko.evaluate.compare import compare
 from bko.evaluate.context import Context
 from bko.evaluate.data import load
@@ -274,6 +279,7 @@ _WHOLE: Final[Mapping[str, Callable[[argparse.Namespace, Context], str]]] = Mapp
         "truth": _truth,
         "representativeness": _representativeness,
         "contradictions": _contradictions,
+        "cell": run_cell,
         "widening": _widening,
         "paired": run_paired,
     }

@@ -131,15 +131,16 @@ import it (ADR `tooling/agent-config-single-home`).
   frame built from its records, such as `diabetes-codes`', TableShift's or a catalogued
   dataset's, it loads them, fetching the pinned archive into `data/` if absent. It makes no API
   call ([`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md#evaluation) holds the paragraph).
-- `mkdir -p runs/<run-id> && test ! -e runs/<run-id>/paired.csv && test ! -e runs/<run-id>/paired.log && uv run --no-sync python -m bko.evaluate paired <run> runs/<scores-id>/scores.csv --pair <arm>:<against> --measure <measure> --scope <scope> [--against-run <run2> --against-scores runs/<scores-id>/scores.csv] [--source <source>] [--confidence <level>] [--holm-with runs/<paired-id>/paired.csv]... > runs/<run-id>/paired.csv 2> runs/<run-id>/paired.log </dev/null`:
+- `mkdir -p runs/<run-id> && test ! -e runs/<run-id>/paired.csv && test ! -e runs/<run-id>/paired.log && uv run --no-sync python -m bko.evaluate paired <run> runs/<scores-id>/scores.csv --pair <arm>:<against> --measure <measure> --scope <scope> [--against-run <run2> --against-scores runs/<scores-id>/scores.csv] [--source <source>] [--confidence <level>] [--holm-with runs/<paired-id>/paired.csv]... [--holm-size N] > runs/<run-id>/paired.csv 2> runs/<run-id>/paired.log </dev/null`:
   read each pair's contrast in any measure, scope and source of a run's scores, or of two runs'
   scores across their paired holdouts with `--against-run`, or, with
   `--kind <kind>... [--total] --ratio-from runs/<scores-id>/scores.csv` in place of `--measure`
   and `--scope`, in the kinds of a `contradictions --rows` CSV, or, with
   `--fidelity <measure>... --ratio-from runs/<scores-id>/scores.csv`, in the column shapes or
   column pair trends of a `truth` CSV, with `compare`'s corrected interval, a two-sided p and
-  Holm's adjusted p over the invocation and its `--holm-with` files, and no verdict. It makes no
-  API call ([`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md#evaluation) holds the paragraph).
+  Holm's adjusted p over the invocation and its `--holm-with` files, or over a family of
+  `--holm-size` whose absent contrasts count at p = 1, and no verdict. It makes no API call
+  ([`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md#evaluation) holds the paragraph).
 - `mkdir -p runs/<run-id> && test ! -e runs/<run-id>/accuracy.csv && test ! -e runs/<run-id>/accuracy.log && uv run --no-sync python -m bko.evaluate accuracy <run> runs/<scores-id>/scores.csv [--data-dir DIR] > runs/<run-id>/accuracy.csv 2> runs/<run-id>/accuracy.log </dev/null`:
   derive each holdout's accuracy at the 0.5 cutoff per arm, source and model from a
   fixed-partition run's recall, precision and held test prevalence, refusing a run with no fixed
@@ -248,6 +249,11 @@ import it (ADR `tooling/agent-config-single-home`).
   count those kinds and the three Diabetes coherence rules' breaks in each fill's added rows of a
   run's `rows` stores, `--rows` once per slice's store. It makes no API call
   ([`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md#gap-detection)).
+- `uv run --no-sync python -m bko.evaluate cell <dataset> [--data-dir DIR]`: print a dataset's
+  removed cell, the label-1 cell with the most training records among those the count filter
+  passes, with its training count, thin fraction, cutoff and the training split's sha256, or
+  exit 2 for a dataset the filter excludes. It writes no file, fits, draws and scores nothing, and
+  makes no API call ([`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md#evaluation) holds the paragraph).
 - `uv run --no-sync python -m bko.generate per-subgroup --guidance summary --log runs/<run-id>/calls.jsonl`:
   generate candidate records for E1's count-based gap request through the Anthropic Messages API,
   or for the completeness request with `--request completeness`. It spends money and needs an
