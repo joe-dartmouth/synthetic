@@ -227,10 +227,11 @@ as a classifier** for the run families `bko.evaluate.panel.EXTRA` names, and **n
    coded features' positions, from the frame's codebook, as `categorical_features_indices`, in
    place of the package's own type inference. It is the `Model` `tabpfn` behind
    `bko.evaluate.bench_classifier.BenchClassifier`, never in the default `PANEL` and never in the
-   app: `panel` adds it for the runs `panel.EXTRA` names, `b4-tabpfn-thin`, `b4-tabpfn-empty`
-   and `b4-tabpfn-synthea` (`runs_comparators.CLASSIFIER_FAMILIES`), with arms `none`, `real`,
-   `bko-direct` and `bko-direct-2`, and their slices; each run, whole or a slice, runs `score`,
-   `rows` and `panel --fits` on the third machine.
+   app: `panel` adds it for the runs `panel.EXTRA` names and their slices. Those are B4's
+   (`runs_comparators.CLASSIFIER_FAMILIES`), with arms `none`, `real`, `bko-direct` and
+   `bko-direct-2`, and the confirmatory ones (`runs_confirmatory.CONFIRMATORY_CLASSIFIERS`), with
+   arms `none`, `real` and `bko-draw`. Each run, whole or a slice, runs `score`, `rows` and
+   `panel --fits` on the third machine.
 6. **ReTabSyn does not run.** Its repository grants no licence, and its pre-training script imports
    a module the repository lacks; a reimplementation would be this project's reading of the
    method.
@@ -326,7 +327,8 @@ The ReTabSyn row of the comparator set is a record, not a result.
   `src/bko/baselines/bench_weights.py`, `src/bko/evaluate/bench_classifier.py`,
   `src/bko/evaluate/panel.py` (`EXTRA`), `bench/tabsyn/fit.py`, `bench/tabsyn/upstream.lock`,
   `bench/cuts/fit.py`, `bench/cuts/upstream.lock`, `bench/tabpfn/predict.py`,
-  `src/bko/evaluate/runs_comparators.py` (`COMPARATOR_RUNS`)
+  `src/bko/evaluate/runs_comparators.py` (`COMPARATOR_RUNS`),
+  `src/bko/evaluate/runs_confirmatory.py` (`CONFIRMATORY_CLASSIFIERS`)
 - Pinned by: `tests/test_baselines_methods.py` (each tool's spec, and CuTS's spec carrying K's
   constraints on the Diabetes frame), `tests/test_baselines_cuts_constraints.py` (the constraints
   name only mapped fields and the pinned pairs, read no record, and match the releases under
@@ -337,8 +339,9 @@ The ReTabSyn row of the comparator set is a record, not a result.
   weights, the child's environment, the fits line and its 3600 s fit ceiling), `tests/test_evaluate_panel.py` (a family's
   slice scored under `tabpfn`, `--fits` required), `tests/test_repo_gate_bench.py` (each tool's
   files, Make pair and `ruff.toml` entry), `tests/test_evaluate_comparator_runs.py` (each run's
-  arms, attempts, holdouts, slices and reference arm, and `panel.EXTRA`'s keys the `tabpfn`
-  runs); outside the gate, `bench/tabsyn/tests/test_fit.py`,
+  arms, attempts, holdouts, slices and reference arm, and `panel.EXTRA`'s keys B4's `tabpfn` runs
+  and the confirmatory ones), `tests/test_evaluate_confirmatory_runs.py` (the confirmatory `tabpfn`
+  runs' arms and holdouts); outside the gate, `bench/tabsyn/tests/test_fit.py`,
   `bench/cuts/tests/test_fit.py` and `bench/tabpfn/tests/test_predict.py` under
   `make tabsyn-test`, `make cuts-test` and `make tabpfn-test` on a CUDA host
 

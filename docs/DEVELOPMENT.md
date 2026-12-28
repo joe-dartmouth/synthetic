@@ -1238,7 +1238,11 @@ pid `alive` or `gone`. A resume is the same `queue run` command: a stage with no
 is repeated and one with a marker finishes its moves, a target holding other bytes marks the job
 `refused` and keeps its stage, so the next resume tries the moves again, and `failed`, `skipped`
 and other `refused` jobs are requeued. The runner logs each requeued job with its prior state,
-exit, signal and reason, and each stage it discards.
+exit, signal and reason, and each stage it discards. That line does not say why a command failed: a
+refusal, a tool's error and an I/O error each exit 2, and the message is in the stage's log, which
+the resume deletes. So copy out the failed jobs' stage logs before a resume. For a confirmatory
+run, [`RESEARCH.md` section 11](RESEARCH.md#confirmatory-registration), Runs that stop, says how
+each stop is classified and which ending is the run's record.
 
 A job is the documented command as an argument list, run in a stage directory under
 `runs/queue/<tag>/stage/` and moved into `runs/` when it ends. Its share of the cores arrives as
@@ -2338,9 +2342,12 @@ Holm's family runs one way: a file's
 family, so an earlier file is read again, into a new folder, with `--holm-with` naming the later
 ones. `--holm-size N` sets the family's size, counting the contrasts absent from it at p = 1, so a
 registered contrast whose run stopped or was refused does not shrink the family; without it the
-size is the count of defined `p` values. A holdout where either score is absent or
-blank is left out and counted; a contrast with fewer than 2 defined holdouts is written with
-empty cells and stays out of the Holm family. It writes no verdict and makes no API call:
+size is the count of defined `p` values. The size is the caller's: the command refuses one below
+that count and accepts any other, and its log line names no family, so a registered family's size
+is checked by hand against its length in `HOLM` (`bko.evaluate.runs_confirmatory`). A holdout where
+either score is absent or blank is left out and counted; a contrast with fewer than 2 defined
+holdouts is written with empty cells and has no `p`, so it stays out of the Holm family, or counts
+in it at p = 1 under `--holm-size`. It writes no verdict and makes no API call:
 
     mkdir -p runs/<run-id> && test ! -e runs/<run-id>/paired.csv && test ! -e runs/<run-id>/paired.log && uv run --no-sync python -m bko.evaluate paired <run> runs/<scores-id>/scores.csv --pair <arm>:<against> --measure <measure> --scope <scope> [--source <source>] [--confidence <level>] [--holm-with runs/<paired-id>/paired.csv]... [--holm-size N] > runs/<run-id>/paired.csv 2> runs/<run-id>/paired.log </dev/null
 
@@ -2395,9 +2402,10 @@ than 2 rows, is left out and counted as a blank score is:
   `paired skip arm=%s against=%s source=%s measure=%s scope=%s reason=undefined defined=%d total=%d`,
   `total` the run's holdouts, or across two files the paired ones;
   and last `paired rows=%d sha256=%s family=%d undefined=%d`, the CSV's rows, its sha256, the
-  Holm family's size (`--holm-size` when given) and the contrasts with no interval, ending ` against=%s`, the second file's
-  run, across two files; `--holm-with` reads a file's run from its log's `paired run=` line and
-  its second file's run from that closing line, which holds the file's sha256.
+  Holm family's size (`--holm-size` when given) and the contrasts with no interval, ending
+  ` against=%s`, the second file's run, across two files; `--holm-with` reads a file's run from its
+  log's `paired run=` line and its second file's run from that closing line, which holds the file's
+  sha256.
 - **Exit codes**: 0 the CSV is written; 1 an unexpected error, with its traceback; 2 a usage
   error (no `--pair`, other than one of `--measure`, `--kind` and `--fidelity`, a measure,
   scope or source the scores do not name, a kind `contradictions --rows` does not write, a
@@ -2542,7 +2550,8 @@ applies the count filter of ADR
 Decision 2: a cell passes when some fraction of at least 0.900, in thousandths, leaves 5 to 19 of
 its training records, and every other cell holds at least 20. Of the label-1 cells that pass it
 prints the one with the most training records, ties in grid order (`bko.datasets.cells`). It
-writes no file, fits, draws and scores nothing, and makes no API call:
+fetches the dataset's pinned archive into `data/` if absent and writes no output file. It fits,
+draws and scores nothing, and makes no API call:
 
     uv run --no-sync python -m bko.evaluate cell <dataset> [--data-dir DIR] </dev/null
 
@@ -2560,7 +2569,8 @@ writes no file, fits, draws and scores nothing, and makes no API call:
   training cell below 20 records; the dataset loader's errors exit as they do for `score`.
 
 The confirmatory datasets' rows are held by a release test, which reads the pinned archives in
-`data/`:
+`data/`. It also derives the rows each paid run requests from the training counts, and holds
+TabSyn's selection check to refusing every NHAMCS training split and no other dataset's:
 
     uv run --no-sync pytest tests/test_evaluate_confirmatory_cells_pinned.py --releases -q -p no:cacheprovider --no-cov </dev/null
 
@@ -3193,6 +3203,15 @@ with `make setup`'s `llm` extra and an Anthropic credential the SDK can resolve:
     row's value), and each row's values of those 19 fields with its `row` index; no mapped field,
     `age`, `sex` or label. Each row is one of the holdout's `bko-direct` rows, a mosaic of
     de-identified encounters' values.
+  - SUPPORT2 and PhysioNet 2012 (every named run with a paid arm whose dataset is either): through
+    `bko`, their one paid arm, the same kinds of quantity as UCI's, over each frame's fields
+    ([Data](#data)), and no whole record. Each numeric field's training-split minimum and maximum
+    are single patients' values; the quartiles, the record count and the concept shares describe
+    the reference group. In a thin run the gap findings are read from the removed cell's 19 kept
+    records, so they say which mapped concepts that group of patients shows or lacks; in an empty
+    run the cell holds no record. Both datasets are open data under no agreement (ADR
+    [`research/confirmatory-dataset-selection`](adr/research/confirmatory-dataset-selection.md),
+    Decision 4).
 
   A run whose settings name a model in `bko.generate.weights.LOCAL_MODELS` sends each call to the
   llama.cpp server on `127.0.0.1` instead (Local models below), so nothing leaves the machine.

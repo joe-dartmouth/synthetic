@@ -213,7 +213,8 @@ legal advice.
 
 **6. Families.** SUPPORT2, the PhysioNet/CinC Challenge 2012 set and NHAMCS 2022 ED form the health
 multiplicity family. ACS PUMS is its own exploratory family, outside it.
-[RESEARCH section 11](../../RESEARCH.md#confirmatory-registration) holds each family's contrasts.
+[RESEARCH section 11](../../RESEARCH.md#confirmatory-registration) describes each family, and `HOLM`
+in `bko.evaluate.runs_confirmatory` is authoritative for its contrasts.
 
 ## Rationale
 
@@ -228,6 +229,12 @@ The ranking puts the two intensive-care sets first because their outcome is defi
 their physiology maps through cited cutoffs. NHAMCS adds coded diagnoses on a public-use file.
 NHANES is the one candidate whose laboratory values map through cited cutoffs in a general
 population, which is why BRFSS, a telephone survey with no laboratory measures, ranks below it.
+
+No runner-up takes the place NHANES leaves. Of this record's candidates, only the five the six
+conditions choose have a frame and a pinned source; neither runner-up has either. NHANES left on its
+training counts, so naming a replacement after those were read would add a second choice made after
+the data, which the first decision driver exists to prevent.
+
 The 2019 challenge set fails condition 2: its `SepsisLabel` is set per hour, to 1 from six hours
 before a sepsis patient's onset. A per-stay outcome would be a reduction the challenge does not
 define; the 2012 set's outcome is per stay.
@@ -256,12 +263,12 @@ death rate, the NHANES composite's size (bounded above), and one ACS state-year'
 frame unit records its figure from the training split before reading any gap. An ACS state-year or
 an NHANES adult frame below 5,000 records is excluded by condition 5, and a dataset on which no
 label-1 cell passes the removed-cell filter is excluded by point 2, as NHANES is. The health family
-so has no general-population dataset. The removed cell gives up E6's score-based choice: the largest
-label-1 cell may resolve its contrasts less well than the cell E6's rule would pick. ICPSR's terms
-for SUPPORT2 stay unread. The NCHS readings rest on the team's reading of the NCHS terms, not on a
-written permission from NCHS. **To be disclosed**: the choice among passing cells was changed after
-the datasets' training counts were read, from the first in grid order over both labels to the
-largest label-1 cell. No score, fit or draw on any of them existed then.
+therefore holds no general-population dataset. The removed cell gives up E6's score-based choice:
+the largest label-1 cell may resolve its contrasts less well than the cell E6's rule would pick.
+ICPSR's terms for SUPPORT2 stay unread. The NCHS readings rest on the team's reading of the NCHS
+terms, not on a written permission from NCHS. **To be disclosed**: the choice among passing cells
+was changed after the datasets' training counts were read, from the first in grid order over both
+labels to the largest label-1 cell. No score, fit or draw on any of them existed then.
 
 ## Ruled Out
 
@@ -271,7 +278,9 @@ largest label-1 cell. No score, fit or draw on any of them existed then.
 | The first passing cell in grid order, over both labels | It is a label-0 cell on every dataset, whose removal removed-cell recall does not measure (Rationale) | 2026-12-24 |
 | E6's full rule, G1 to G5 and its cell choice | G1 and G3 to G5 read fitted scores; see Rationale | 2026-11-24 |
 | PhysioNet/CinC Challenge 2019 | Fails condition 2: hourly label shifted six hours before onset; no per-stay outcome is defined | 2026-11-24 |
-| BRFSS | Meets the rule; a telephone survey with no laboratory measures, so NHANES holds the general-population slot | 2026-11-24 |
+| BRFSS | Meets the rule; a telephone survey with no laboratory measures, so it ranks below NHANES for the general-population slot | 2026-11-24 |
+| NHANES in the confirmatory set | Fails the count filter of point 2: two label-1 cells hold fewer than 20 training records, so whichever cell is removed, another is too small | 2026-12-24 |
+| Promoting BRFSS to the slot NHANES leaves | It has no frame or pinned source, and the choice would follow a reading of the training counts (Rationale) | 2026-12-28 |
 | UCI Census-Income KDD | Meets the rule; ranked below ACS PUMS for the one non-health family; re-ranked by ADR `research/non-health-dataset-selection` | 2026-11-24 |
 | MEPS | Fails condition 1: use needs a signed agreement the team does not hold, limited to the purpose the data were supplied for | 2026-11-24 |
 | HMDA | Fails condition 3: a loan record, not a person record; re-ranked by ADR `research/non-health-dataset-selection` | 2026-11-24 |
@@ -289,7 +298,8 @@ largest label-1 cell. No score, fit or draw on any of them existed then.
 - Pinned by: `tests/test_evaluate_cell.py` (the removed-cell rule on planted counts),
   `tests/test_evaluate_confirmatory_runs.py` (each run's cell, fraction and cutoff) and, with
   `--releases`, `tests/test_evaluate_confirmatory_cells_pinned.py` (the four cells with their split
-  sha256s, and NHANES's exclusion). The rule of point 1 is held by nothing but convention
+  sha256s, NHANES's exclusion, the rows each paid run requests and TabSyn's selection check on
+  each dataset). The rule of point 1 is held by nothing but convention
 
 ## Reversal Conditions
 

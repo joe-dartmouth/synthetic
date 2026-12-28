@@ -241,7 +241,7 @@ non-health datasets, which come from the pages the non-health ADR cites.
 | UCI Heart Disease (Cleveland) | Open | Classic 303-record binary/multiclass detection task; naturally small, which suits a low-data story; the evaluation frame is ADR [`research/uci-evaluation-frame`](adr/research/uci-evaluation-frame.md) | Evaluation setting ([section 2](#2-intended-users-and-evaluation-setting)) |
 | Pima Indians Diabetes | Open | Classic small imbalanced binary task | No |
 | UCI Diabetes 130-US Hospitals | Open, CC BY 4.0 [`clore-2014`][clore-2014]; de-identified under HIPAA [`strack-2014`][strack-2014] | Larger; used in recent synthetic-data audit benchmarks | Subgroup removal on real encounters, E6 ([EVIDENCE.md](EVIDENCE.md#e6-diabetes-130-subgroup-removal)) (below); pinned as `uci-diabetes-130` in `bko.datasets.sources`, its frame in [`DEVELOPMENT.md`](DEVELOPMENT.md#data); the `diabetes-codes` frame keeps each diagnosis code (ADR [`research/diabetes-diagnosis-codes`](adr/research/diabetes-diagnosis-codes.md)); the `diabetes-groups` frame adds three diagnosis groups (ADR [`research/diabetes-groups-frame`](adr/research/diabetes-groups-frame.md)) |
-| NHANES August 2021 to August 2023 | Public-use, NCHS terms [`nchs-nd`][nchs-nd]; documentation [`nhanes-2024`][nhanes-2024] | Openly available national survey data | No run: excluded from the confirmatory set by the count filter of ADR [`research/confirmatory-dataset-selection`](adr/research/confirmatory-dataset-selection.md), Decision 2. Cardiovascular composite label over adults 20 and over, the target of its medical-conditions items; the frame is ADR [`research/nhanes-frame`](adr/research/nhanes-frame.md) |
+| NHANES August 2021 to August 2023 | Public-use, NCHS terms [`nchs-nd`][nchs-nd]; documentation [`nhanes-2024`][nhanes-2024] | Openly available national survey data | No named run: excluded from the confirmatory set by the count filter of ADR [`research/confirmatory-dataset-selection`](adr/research/confirmatory-dataset-selection.md), Decision 2. Cardiovascular composite label over adults 20 and over, the target of its medical-conditions items; the frame is ADR [`research/nhanes-frame`](adr/research/nhanes-frame.md) |
 | SUPPORT2 | Open, Vanderbilt permission line [`vanderbilt-2026`][vanderbilt-2026] | 9,105 seriously ill hospitalized adults with physiology and diagnosis groups | Confirmatory, in-hospital death label ([section 11](#11-direct-method-study)); the frame is ADR [`research/support2-frame`](adr/research/support2-frame.md) |
 | PhysioNet/CinC Challenge 2012 | Open, ODC Attribution [`silva-2012a`][silva-2012a] | 12,000 adult ICU stays, first 48 hours [`silva-2012b`][silva-2012b] | Confirmatory, in-hospital death label ([section 11](#11-direct-method-study)); the frame is ADR [`research/physionet2012-frame`](adr/research/physionet2012-frame.md) |
 | NHAMCS 2022 ED | Public-use, NCHS terms [`nhamcs-nd`][nhamcs-nd] | 16,025 sampled emergency-department visits with coded diagnoses | Confirmatory, hospital admission label ([section 11](#11-direct-method-study)); the frame is ADR [`research/nhamcs-frame`](adr/research/nhamcs-frame.md) |
@@ -299,9 +299,8 @@ records no `sending` permission; check the DUA's current terms before recording 
 frame sends the same kinds of quantity, but its rows are generated, so none describes a
 person ([`DEVELOPMENT.md`](DEVELOPMENT.md#generation), What leaves the machine).
 [E26](EVIDENCE.md#e26-confirmatory-removals-on-support2-physionet-2012-and-nhamcs)'s paid `bko` runs
-send them for SUPPORT2 and PhysioNet 2012, open data under no agreement. At the thin fraction their
-guidance also reads the removed cell's kept records, so it says which mapped concepts a group of 19
-patients shows or lacks.
+send them for SUPPORT2 and PhysioNet 2012, open data under no agreement; the same list has their
+entry.
 
 ### Limits of UCI Heart Disease as the evaluation frame
 
@@ -855,9 +854,10 @@ the hierarchy draw (ADR [`research/diabetes-groups-frame`](adr/research/diabetes
 SUPPORT2, the PhysioNet/CinC Challenge 2012 set and NHAMCS 2022 ED are confirmatory data. ACS PUMS
 runs beside them as a separate non-health family, read as exploratory and outside the health
 datasets' multiplicity family. NHANES is neither: the removed-cell count filter excludes it, and no
-run reads it. [Confirmatory registration](#confirmatory-registration) holds the runs' contrasts and
-readings. NVD CVE records with the KEV label and the VERIS Community Database are two more
-exploratory non-health families, each outside the health family and apart from ACS PUMS. ADR
+named run reads it. [Confirmatory registration](#confirmatory-registration) describes the runs'
+contrasts and holds their readings. NVD CVE records with the KEV label and the VERIS Community
+Database are two more exploratory non-health families, each outside the health family and apart from
+ACS PUMS. ADR
 [`research/confirmatory-dataset-selection`](adr/research/confirmatory-dataset-selection.md) records
 the selection rule, the removed-cell rule and the re-read of each choice from its primary page, ADR
 [`research/non-health-dataset-selection`](adr/research/non-health-dataset-selection.md) the rule for
@@ -1241,13 +1241,18 @@ deviation, 10 holdouts give an interval 1.32 times as wide as 100.
 **Margin.** 0.0480 on recall, the [control reading rule](#control-reading-rule)'s, taken from E6 and
 not widened for the smaller health cells.
 
-#### Families
+**Families.** Every contrast in this table but TabPFN's is on recall under the regression, source
+`augmented`, scope `flagged-subgroups`, at 0.95, over the run's registered holdouts. `HOLM`
+(`bko.evaluate.runs_confirmatory`) is authoritative for each family's contrasts, each with the run
+it is read in; the table describes them.
 
-Every contrast in this table but TabPFN's is on recall under the regression, source `augmented`,
-scope `flagged-subgroups`, at 0.95, over the run's registered holdouts. The count filter leaves the
-removed cell the only one a run flags. Each run's `scores.log` is checked for that first: a run that
-flags another cell is reported with its scope named and makes no `above` reading. `HOLM`
-(`bko.evaluate.runs_confirmatory`) holds each family's contrasts, each with the run it is read in.
+Two checks come before a family is read:
+
+- Every `versions` line of its runs' logs, resumed folders included, reads `dirty=false` and
+  `commit=` the commit that `git rev-parse 'registration/confirmatory^{commit}'` prints. No command
+  compares them, so the reader does.
+- Each run's `scores.log` flags the removed cell alone, as the count filter leaves it. A run that
+  flags another cell is reported with its scope named and makes no `above` reading.
 
 | Family | Contrasts | Size | Correction |
 |---|---|---|---|
@@ -1276,10 +1281,13 @@ A family's `p_holm` ([`holm-1979`][holm-1979]) is read in two passes of `paired`
 Only the second pass's `p_holm` is cited. Every second-pass log of a family shows the same `defined`
 on its `paired holm-size` line.
 
-#### Decision table
+The file each pass reads depends on the measure. `recall`, `recall-hgb`, `auc-pr` and `auc-pr-hgb`
+come from the `scores.csv` that `score` writes, merged over a sliced run's slices. `recall-tabpfn`,
+`brier` and `brier-hgb` come from the `scores.csv` that `panel` writes, merged the same way.
 
-Each model's interval takes a branch of the [control reading rule](#control-reading-rule), and the
-two combine as that rule combines a contrast within one run:
+**Decision table.** The regression's interval and the boosting model's each take a branch of the
+[control reading rule](#control-reading-rule), and the two combine as that rule combines a contrast
+within one run:
 
 | Regression \ boosting | above | equivalent | inconclusive | below |
 |---|---|---|---|---|
@@ -1293,7 +1301,15 @@ contrast's `p_holm` is below 0.05, and is otherwise written
 `inconclusive (above before correction)`. `below` and `equivalent` stand unadjusted, with `p_holm`
 printed beside them, so no correction hides a reading against the candidate. With no primary
 endpoint, an `above` is a secondary reading for its dataset, fraction and comparator, never the
-paper's claim. A `below` names the comparator as better on that dataset and fraction.
+paper's claim. A `below` names the comparator as better on that dataset and fraction. It would be
+the reversal reading of ADR
+[`research/bko-direct-candidate`](adr/research/bko-direct-candidate.md) only on a registered primary
+measure, and none is registered.
+
+A contrast of the TabPFN family combines with no other model. It is branched on its own 0.95
+interval alone, by the control reading rule's `above`, `below`, `equivalent` and `inconclusive`. Its
+`above` stands only when its own `p_holm` in that family is below 0.05, and is otherwise written
+`inconclusive (above before correction)`. Its `below` and `equivalent` stand unadjusted.
 
 These are read beside the families and carry no claim:
 
@@ -1307,53 +1323,62 @@ These are read beside the families and carry no claim:
 The Configurations of E26 and E27 list the readings by name. A reading they do not list is
 exploratory when reported.
 
-#### Runs that stop
+**Runs that stop.**
 
+- Before any resume, the queue runner's log is kept and every failed job's stage logs are copied
+  out, since a resume deletes the stages. Each stop is classified from those copies as outside the
+  code or as a refusal or fit failure the code raised. The entry lists each stop, its cause and each
+  resume, and cites the runner's log by sha256.
 - A free run stopped by a cause outside the code (power, a reboot, a killed process, the semaphore
-  limit) is resumed with the identical command until it completes or the code refuses. A resume
-  deletes the job's stage, so the queue runner's log is kept and the failed job's stage logs are
-  copied out first. The entry lists each stop, its cause and each resume, and cites the runner's log
-  by sha256.
+  limit) is resumed with the identical command until it completes or the code refuses.
 - A refusal or a fit failure the code raises is final. The run is recorded as it ended, and nothing
-  registered changes.
+  registered changes. The queue's own `refused` state, which marks a job the queue would not start
+  or commit, is a cause outside the run's code and no such refusal. A resume requeues every job of its tag that is not complete, so it can rerun
+  such a job. The rerun is not read, nor is any merge or reading made from it: the first ending is
+  the run's record.
 - A run that does not finish its holdouts gives no contrast. Its contrasts count in their family at
   p = 1, which is what `--holm-size` computes, so a stopped run cannot shrink its family (ADR
   [`research/paired-contrast-reading`](adr/research/paired-contrast-reading.md), Decision 4).
 - A paid run launches only on the user's word. One its ceiling stops resumes at a higher ceiling
   only on the user's word, given before anyone opens its scores.
 
-#### Expected precision
-
-Many contrasts are expected to read `inconclusive`. These are the half-widths of the 0.95 intervals
-on removed-cell recall under the regression in the development runs, each over 100 holdouts. The
-Diabetes 130 cell holds 317 test label-1 records per holdout and the Synthea cell 13.
+**Expected precision.** Many contrasts are expected to read `inconclusive`. These are the
+half-widths of the 0.95 intervals on removed-cell recall under the regression in the development
+runs, each over 100 holdouts. Of E21's quota rules the rows hold `expected-size`'s contrast with
+CTGAN alone, the rule the confirmatory runs draw under, and they leave out E22's other mappings.
+The contrasts with CTGAN, SMOTE and E13's comparators are read from `compare`'s `criteria.log`, the
+others from `paired`. The Diabetes 130 cell holds 317 test label-1 records per holdout and the
+Synthea cell 13.
 
 | Development contrast | Half-width | Read from |
 |---|---|---|
 | A variant of `bko-direct` minus `bko-direct`, Diabetes 130 | 0.0054 (`bko-hier-0` at 1.0) to 0.0410 (`bko-coherent` at 0.985) | `runs/e16-32/paired.csv`, `runs/e17-30/paired.csv` |
 | `bko-direct` minus `none`, Diabetes 130 | 0.0257 at 1.0, 0.0392 at 0.985 | `runs/e19-54/paired.csv`, `runs/e19-50/paired.csv` |
 | `bko-direct` minus CTGAN, Diabetes 130 | 0.0480 at 1.0, the margin's own source, and 0.0506 at 0.985 | `runs/e12-33/criteria.log`, `runs/e12-27/criteria.log` |
+| `bko-direct` minus CTGAN at the `expected-size` quota, Diabetes 130 | 0.0443 at 1.0, 0.0501 at 0.985 | `runs/e21-156/criteria.log`, `runs/e21-155/criteria.log` |
 | `bko-direct` minus SMOTE, Diabetes 130 | 0.0257 at 1.0, where SMOTE scores as `none`, and 0.0494 at 0.985 | `runs/e12-33/criteria.log`, `runs/e12-27/criteria.log` |
-| `bko-direct` minus a matched control, Diabetes 130 | 0.0185 (`prior-shift` at 1.0) to 0.0390 (`label-bootstrap` at 0.985) | `runs/e12-35/paired.csv`, `runs/e12-29/paired.csv` |
-| Synthea at 0.9 | 0.0390 (`bko-direct-2` minus `bko-direct`) to 0.0981 (`bko-direct` minus `prior-shift`) | `runs/e23-45/paired.csv`, `runs/e13-6/paired.csv` |
+| `bko-direct` minus a registered matched control, Diabetes 130 | 0.0185 (`prior-shift` at 1.0) to 0.0390 (`label-bootstrap` at 0.985) | `runs/e12-35/paired.csv`, `runs/e12-29/paired.csv` |
+| `bko-direct-2` minus `bko-direct`, Synthea at 0.9 | 0.0390 | `runs/e23-45/paired.csv` |
+| `bko-direct` minus a registered comparator of E13, Synthea at 0.9 | 0.0528 (`adasyn`) to 0.1338 (`class-weight`) | `runs/e13-5/criteria.log` |
 | `diabetes-supported` | 0.0248 (`bko-direct` minus `label-bootstrap` at 1.0) to 0.1138 (`bko-direct` minus `hb-marginals` at 0.985) | `runs/e19-55/paired.csv`, `runs/e19-51/paired.csv` |
 
 The confirmatory health cells hold 64 to 105 test label-1 records per holdout, fewer than Diabetes
 130's and more than Synthea's, so their intervals may be wider than the margin. No point prediction
 is registered, because the test count alone does not give one. By the square root of the count, a
 Synthea half-width would be 4.9 times the Diabetes 130 one. It is 2.4 and 3.7 times for the contrast
-with `none` (`runs/e13-5/criteria.log` against the two rows above), and between 1.0 and 5.3 times
+with `none` (`runs/e13-5/criteria.log` against the `none` row above), and between 1.0 and 5.3 times
 for the contrasts between two arms.
 
 What is expected, stated before any run:
 
-- CTGAN's contrast at 1.0 has a half-width at or above the margin, so it is unlikely to read
-  `equivalent`;
+- CTGAN's contrast at 1.0 has a half-width near the margin or above it, so it is unlikely to read
+  `equivalent`: on Diabetes 130 it is 0.0480 in E12 and 0.0443 at `expected-size` in E21, with 317
+  test label-1 records against the confirmatory cells' 64 to 105;
 - most intervals at the thin fraction straddle the margin;
-- the boosting model reads wider on most contrasts. On E6's frame its half-widths run from 0.0145
-  (`bko-hier-0` minus `bko-direct`, `runs/e16-29/paired.csv`) to 0.1162 (`bko-direct` minus
-  `prior-shift`, `runs/e12-29/paired.csv`). `equivalent` needs both models, so this makes it rarer
-  still;
+- the boosting model reads wider on most contrasts. In E12, E16, E17, E19 and E23 on E6's frame its
+  half-widths run from 0.0145 (`bko-hier-0` minus `bko-direct`, `runs/e16-29/paired.csv`) to 0.1162
+  (`bko-direct` minus `prior-shift`, `runs/e12-29/paired.csv`). `equivalent` needs both models, so
+  this makes it rarer still;
 - `above` and `below` stay readable where a difference is large beside its half-width, as
   `bko-direct` minus `none` is in both Diabetes 130 runs.
 

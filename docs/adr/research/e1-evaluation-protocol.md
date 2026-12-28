@@ -283,8 +283,8 @@ whole-split AUC-PR sat near 0.91, which leaves a 10% gain no room.
   [E27](../../EVIDENCE.md#e27-confirmatory-removal-on-acs-pums)) keep this protocol's holdouts,
   intervals, two classifiers and copied-record rule for a removal, and judge no criterion.
   [RESEARCH section 11](../../RESEARCH.md#confirmatory-registration) is the home of their
-  comparators, margin, holdout tiers, families, decision table and rules for a run that stops. What
-  this record fixes:
+  comparators, margin, holdout tiers, family sizes, decision table and rules for a run that stops.
+  What this record fixes:
   - No primary endpoint is registered, so no contrast is a superiority claim.
   - The registration is fixed before any score, fit or draw on a confirmatory dataset, by one
     commit: its pull request's squash commit. The annotated, unsigned tag
@@ -294,12 +294,7 @@ whole-split AUC-PR sat near 0.91, which leaves a 10% gain no room.
   - Nothing registered changes after the tag. A changed arm, run or value is a new named run.
   - `NOT_RUNNABLE` (`src/bko/evaluate/runs_confirmatory.py`) is the one home of the arms that cannot
     run on a confirmatory dataset, each with its reason. No confirmatory run holds one there.
-  - A free run stopped from outside the code is resumed with the identical command. A refusal or a
-    fit failure the code raises is final. A run that does not finish its holdouts gives no contrast,
-    and its contrasts count in their Holm family at p = 1 (ADR
-    [`research/paired-contrast-reading`](paired-contrast-reading.md), Decision 4).
-  - A paid confirmatory run's ceiling is 1.25 times its estimate. A run its ceiling stops resumes
-    only on the user's word, given before anyone opens its scores.
+  - A paid confirmatory run's ceiling is 1.25 times its estimate.
 
 ## Rationale
 

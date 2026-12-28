@@ -252,8 +252,9 @@ import it (ADR `tooling/agent-config-single-home`).
 - `uv run --no-sync python -m bko.evaluate cell <dataset> [--data-dir DIR]`: print a dataset's
   removed cell, the label-1 cell with the most training records among those the count filter
   passes, with its training count, thin fraction, cutoff and the training split's sha256, or
-  exit 2 for a dataset the filter excludes. It writes no file, fits, draws and scores nothing, and
-  makes no API call ([`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md#evaluation) holds the paragraph).
+  exit 2 for a dataset the filter excludes. It fetches the dataset's pinned archive into `data/` if
+  absent and writes no output file. It fits, draws and scores nothing, and makes no API call
+  ([`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md#evaluation) holds the paragraph).
 - `uv run --no-sync python -m bko.generate per-subgroup --guidance summary --log runs/<run-id>/calls.jsonl`:
   generate candidate records for E1's count-based gap request through the Anthropic Messages API,
   or for the completeness request with `--request completeness`. It spends money and needs an

@@ -18,11 +18,13 @@ import pytest
 
 import bko.evaluate.cell as cell_module
 from bko.datasets.cells import LABEL, counts_by_cell
+from bko.datasets.fetch import default_data_dir
 from bko.datasets.frames import digest
 from bko.datasets.split import SPLIT_SEED, held_out_count, split
 from bko.evaluate.__main__ import main
 from bko.evaluate.cell import removed_cell, thin_fraction
-from bko.evaluate.data import Data
+from bko.evaluate.context import Context
+from bko.evaluate.data import Data, Dataset
 from tests._frame_fixtures import TOY
 
 
@@ -76,6 +78,42 @@ def _row(text: str) -> dict[str, str]:
     return row
 
 
+@pytest.mark.parametrize("given", [True, False])
+def test_the_command_loads_its_dataset_from_its_data_root_through_its_context(
+    monkeypatch, tmp_path, given
+):
+    """`--data-dir` is resolved against the working directory; without it, the repository's."""
+    calls: list[tuple[Dataset, Path, Context]] = []
+    data = Data(_records(PLANTED), TOY, (), "toy", None)
+
+    def recorded(dataset: Dataset, data_dir: Path, context: Context) -> Data:
+        calls.append((dataset, data_dir, context))
+        return data
+
+    monkeypatch.setattr(cell_module, "load", recorded)
+    monkeypatch.chdir(tmp_path)
+    context = Context(catalog={})
+    argv = ["cell", "nhamcs", *(["--data-dir", "root"] if given else [])]
+    out = io.StringIO()
+    assert main(argv, context=context, out=out) == 0
+    assert _row(out.getvalue())["dataset"] == "nhamcs"
+    [(dataset, root, passed)] = calls
+    assert dataset is Dataset.NHAMCS
+    assert root == ((tmp_path / "root").resolve() if given else default_data_dir())
+    assert passed is context
+
+
+def test_the_command_logs_its_versions_and_its_split(monkeypatch, tmp_path, caplog):
+    caplog.set_level(logging.INFO)
+    _, _, records = _run(monkeypatch, tmp_path, PLANTED)
+    parts = split(records, seed=SPLIT_SEED, axes=TOY.cell_axes)
+    assert [m.partition(" ")[0] for m in caplog.messages] == ["versions", "split"]
+    assert caplog.messages[1] == (
+        f"split seed=0 train={len(parts.train)} test={len(parts.test)} "
+        f"fingerprint={parts.fingerprint}"
+    )
+
+
 def test_the_command_prints_the_largest_label_1_cell(monkeypatch, tmp_path):
     code, text, records = _run(monkeypatch, tmp_path, PLANTED)
     assert code == 0
@@ -120,16 +158,25 @@ def test_every_other_cell_needs_20(monkeypatch, tmp_path, caplog, short):
     ]
 
 
-def test_an_excluded_dataset_with_no_short_cell_says_none(monkeypatch, tmp_path, caplog):
+def test_an_excluded_dataset_with_no_short_cell_names_the_thinning(monkeypatch, tmp_path, caplog):
     """No label-1 cell of 49 or fewer keeps 5 records at a fraction of 0.900 or more."""
     counts = {key: 49 if key[2] else 101 for key in GRID}
     assert _run(monkeypatch, tmp_path, counts)[:2] == (2, "")
-    assert "training cells below 20 records: none" in caplog.text
+    errors = [r.getMessage() for r in caplog.records if r.levelno >= logging.ERROR]
+    assert errors == [
+        (
+            "dataset uci is excluded: no label-1 cell passes the count filter; "
+            "none can be thinned to 5 to 19 records"
+        )
+    ]
 
 
 @pytest.mark.parametrize(
     ("count", "fraction", "kept"),
-    [(420, 0.953, 19), (50, 0.9, 5), (190, 0.9, 19), (200, 0.901, 19), (3674, 0.995, 18)],
+    [
+        *((420, 0.953, 19), (50, 0.9, 5), (190, 0.9, 19), (200, 0.901, 19), (3674, 0.995, 18)),
+        (19_000, 0.999, 19),
+    ],
 )
 def test_the_thin_fraction_is_the_smallest_leaving_at_most_19(count, fraction, kept):
     assert thin_fraction(count) == (fraction, kept)
