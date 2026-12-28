@@ -5,12 +5,17 @@ is dropped (`one_field_disjoint`), then the rest are reduced to their transitive
 `ReducedHierarchy` holds them with `bko.generate.hierarchy.Hierarchy`'s surface. Its `at` reads
 each broad concept `B`'s part at a cell: `pair_weights`' two counts with "any narrow concept
 present" in place of the narrow one, their shrunk ratio as the conditional `c`, and the complement
-that follows from `c`, `B`'s share `s_B` and `P`, the chance that any narrow concept is present,
-each drawn at its share, computed exactly. Where that complement would clamp, `c` is capped in its
-place, so `B` keeps `s_B`: `s_B / P` with complement 0, or `1 - (1 - s_B) / P` with complement 1.
-Where the union is `always_present`, `B` is drawn at `c` alone and does not keep `s_B`. `P` is the
-product rule's, so a nested pair and two narrow concepts sharing a descendant are refused. A frame
-left with no pair draws each concept at its share (ADR `research/bkb-direct-generation`).
+that follows from `c`, `B`'s share `s_B` and `P`, the draw's own chance that any narrow concept is
+present, computed exactly (`bko.generate.absent_sets`), whether or not two of them share a
+descendant. Where that complement would clamp, `c` is capped in its place, so `B` keeps `s_B`:
+`s_B / P` with complement 0, or `1 - (1 - s_B) / P` with complement 1. Where the union is
+`always_present`, `B` is drawn at `c` alone and does not keep `s_B`.
+
+A nested pair's outer concept is present wherever its inner one is, and the inner one is not among
+its narrow ones. Where the inner one is absent, the outer one's part is read the same way, with `P`
+given that absence, the `residual` chance that keeps `s_B` in place of `s_B`, and in place of `c`
+the chance that makes `c` hold over every record showing a narrow concept. A frame left with no
+pair and no nested pair draws each concept at its share (ADR `research/bkb-direct-generation`).
 
 `hierarchy_for` builds what a `DrawSpec` reads and `draw_present` decides presence through it.
 """
@@ -18,16 +23,15 @@ left with no pair draws each concept at its share (ADR `research/bkb-direct-gene
 from __future__ import annotations
 
 import logging
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from fractions import Fraction
-from itertools import combinations
-from math import prod
 from typing import NamedTuple, cast
 
 from bko.gaps.contradictions import is_a_pairs
 from bko.gaps.observe import Cell, Observed, Several, by_concept, cell_key
 from bko.gaps.shares import draw_order
+from bko.generate.absent_sets import Graph, absent, count_sets, graph_of, residual
 from bko.generate.draw_spec import DrawSpec
 from bko.generate.hierarchy import (
     Hierarchy,
@@ -124,17 +128,26 @@ def selected_pairs(pairs: Iterable[tuple[str, str]], rows: Sequence[FieldMapping
 
 @dataclass(frozen=True, slots=True)
 class SeveralPart:
-    """What a broad concept's draw reads over several narrow concepts, or where it is capped.
+    """What a broad concept's draw reads over several narrow concepts, capped, or nested.
+
+    With an `inner`, it is present wherever that is, and the chances are those where that is
+    absent: `any_share` is 0 where no narrow concept can then be present, and both chances are the
+    `residual`; it is 0 too, with a conditional of 1 and no complement, where `inner` is
+    `always_present`.
 
     Attributes:
-        given: The narrow concepts, sorted; it is drawn given whether any of them is present.
+        given: The narrow concepts, sorted, but `inner`; it is drawn given whether any of them is
+            present. Empty only for an outer concept with no other narrow one.
         both: The weighted records showing any narrow concept and the broad one.
         narrow: The weighted records showing any narrow concept.
         any_share: `P`, the draw's chance that any narrow concept is present.
         pseudo: The pseudo-count.
         conditional: Its chance when any narrow concept is present, after the cap.
-        complement: Its chance when none is; None where the union is `always_present`.
+        complement: Its chance when none is; None where the union or `inner` is `always_present`.
         capped: Whether the conditional was capped, at complement 0 or 1.
+        inner: The nested inner concept of an outer one.
+        inner_share: `inner`'s share.
+        shared: Whether two of `given` share a descendant, so `P` is not the product rule's.
     """
 
     given: tuple[str, ...]
@@ -145,24 +158,30 @@ class SeveralPart:
     conditional: float
     complement: float | None
     capped: bool
+    inner: str | None = None
+    inner_share: float | None = None
+    shared: bool = False
 
 
 type Part = PairPart | SeveralPart
-"""What a broad concept's draw reads at a cell. One unclamped narrow concept's is a `PairPart`."""
+"""What a broad concept's draw reads at a cell. One unclamped narrow concept's is a `PairPart`,
+unless the broad one is a nested outer concept."""
 
 
 class ReducedHierarchy:
-    """The pairs `selected_pairs` keeps, and the order presence is decided in.
+    """The pairs `selected_pairs` keeps, the nested ones, and the order presence is decided in.
 
     Attributes:
         selection: Every `is_a` pair of the drawn concepts, kept, dropped or implied.
         pairs: The kept pairs.
+        graph: What presence is decided through: `pairs` and the nested pairs of drawn concepts.
         several: Each broad concept over several narrow ones, after their sorted tuple, by broad
             concept: what `bko.gaps.observe.Observed.several` counts for `at`.
         order: The concepts drawn, in the order their uniforms are drawn.
-        decided: `order` with each narrow concept before its broad one.
+        decided: `order` with each narrow or inner concept before its broad or outer one.
+        shared: The broad concepts two of whose narrow ones share a descendant, sorted.
         pseudo: The pseudo-count.
-        draws: Whether any pair is kept; without one each concept is drawn at its share alone.
+        draws: Whether any pair is kept or nested; else each concept is drawn at its share alone.
     """
 
     def __init__(
@@ -177,77 +196,114 @@ class ReducedHierarchy:
         """`order` and `inner_of` are `Hierarchy`'s; `rows` are the mapping rows of the concepts.
 
         Raises:
-            ValueError: If `inner_of` names a nested pair, if two narrow concepts of one broad
-                concept share a descendant among the kept pairs, or if the pairs form a cycle.
+            ValueError: If the kept and nested pairs form a cycle, as where an outer concept is
+                its inner one's descendant, or as `bko.generate.absent_sets.count_sets`.
         """
-        if inner_of:
-            nested = ", ".join(f"{inner} in {outer}" for outer, inner in sorted(inner_of.items()))
-            msg = f"a reduced conditional draw cannot read the nested pairs {nested}"
-            raise ValueError(msg)
         self.selection = selected_pairs(is_a_pairs(order, ontologies), rows)
         self.pairs = self.selection.kept
         self.order = tuple(order)
-        self.decided = draw_order(order, self.pairs)
-        self._given: dict[str, tuple[str, ...]] = {
-            broad: tuple(narrow for narrow, above in self.pairs if above == broad)
-            for broad in self.decided
-            if any(above == broad for _, above in self.pairs)
-        }
-        if shared := _sharing(self._given):
-            msg = f"the narrow concepts of {', '.join(shared)} share a descendant, so the chance"
-            msg += " that any is present is not the product of their shares"
-            raise ValueError(msg)
+        drawn = frozenset(order)
+        inner = {outer: one for outer, one in inner_of.items() if {outer, one} <= drawn}
+        edges = {*self.pairs, *((one, outer) for outer, one in inner.items())}
+        self.decided = draw_order(order, edges)
+        self.graph: Graph = graph_of(self.decided, self.pairs, inner)
+        count_sets(self.graph)
+        given = self.graph.narrow
         self.several: tuple[Several, ...] = tuple(
-            (given, broad) for broad, given in sorted(self._given.items()) if len(given) > 1
+            (given[broad], broad) for broad in sorted(given) if len(given[broad]) > 1
+        )
+        self.shared: tuple[str, ...] = tuple(
+            broad for narrow, broad in self.several if len(self.graph.groups(narrow)) < len(narrow)
         )
         self.pseudo = pseudo
-        self.draws = bool(self.pairs)
+        self.draws = bool(edges)
 
     def at(self, cell: Observed, group: Observed, share: Mapping[str, float]) -> dict[str, Part]:
-        """Each broad concept's part at a cell, in `decided` order; empty where no pair is kept.
+        """Each broad or outer concept's part at a cell, in `decided` order; empty where none is.
 
         `cell` and `group` must count `pairs` and `several`; `share` is each concept's.
         """
-        return {
-            broad: self._part(broad, given, cell, group, share)
-            for broad, given in self._given.items()
-        }
+        parts: dict[str, Part] = {}
+        memo: dict[frozenset[str], Fraction] = {}
+
+        def lacking(concepts: Iterable[str]) -> Fraction:
+            return absent(frozenset(concepts), self.graph, parts, share, memo)
+
+        for broad in self.decided:
+            if broad in self.graph.narrow or broad in self.graph.inner:
+                weights = self._weights(broad, cell, group)
+                parts[broad] = self._part(broad, weights, share, lacking)
+        return parts
+
+    def _weights(self, broad: str, cell: Observed, group: Observed) -> tuple[Fraction, Fraction]:
+        """The weighted records showing any of `broad`'s narrow concepts, with it and in all."""
+        given = self.graph.narrow.get(broad, ())
+        if not given:
+            return Fraction(0), Fraction(0)
+        if len(given) == 1:
+            return pair_weights(cell, group, (given[0], broad))
+        key = (given, broad)
+        return fused_counts(
+            cell.several[key], group.several[key], group, shown=f"union under {broad}"
+        )
 
     def _part(
         self,
         broad: str,
-        given: tuple[str, ...],
-        cell: Observed,
-        group: Observed,
+        weights: tuple[Fraction, Fraction],
         share: Mapping[str, float],
+        lacking: Callable[[Iterable[str]], Fraction],
     ) -> Part:
-        """`broad`'s part: `Hierarchy.at`'s arithmetic on the union, capped where it would clamp."""
-        if len(given) == 1:
-            both, held = pair_weights(cell, group, (given[0], broad))
-        else:
-            key = (given, broad)
-            both, held = fused_counts(
-                cell.several[key], group.several[key], group, shown=f"union under {broad}"
-            )
+        """`broad`'s part: `Hierarchy.at`'s arithmetic on the union, capped where it would clamp.
+
+        `lacking` is the chance that every concept it is given is absent. For an outer concept the
+        arithmetic is read where its inner one is absent.
+        """
+        given, inner = self.graph.narrow.get(broad, ()), self.graph.inner.get(broad)
+        both, held = weights
         chance = conditional(both=both, narrow=held, pseudo=self.pseudo)
-        any_share = 1 - prod((1 - Fraction(share[narrow]) for narrow in given), start=Fraction(1))
-        complement, capped = None, False
-        if not always_present(any_share):
-            complement, capped = broad_chance(
-                share_broad=share[broad],
-                share_narrow=any_share,
-                given=chance,
-                narrow_present=False,
+        kept, any_share = Fraction(share[broad]), 1 - lacking(given)
+
+        def stored(
+            any_share: Fraction, chance: float, complement: float | None, *, capped: bool = False
+        ) -> SeveralPart:
+            return SeveralPart(
+                given,
+                float(both),
+                float(held),
+                float(any_share),
+                self.pseudo,
+                chance,
+                complement,
+                capped,
+                inner,
+                None if inner is None else float(share[inner]),
+                broad in self.shared,
             )
-        weights = float(both), float(held)
-        if len(given) == 1 and not capped:
-            return PairPart(given[0], *weights, self.pseudo, chance, complement, clamped=False)
+
+        if inner is not None:
+            without = lacking((inner,))
+            if always_present(1 - without):
+                return stored(Fraction(0), 1.0, None)
+            neither = min(lacking((inner, *given)), without)
+            kept = residual(share[broad], without)
+            if neither == without:
+                return stored(Fraction(0), float(kept), float(kept))
+            missed = (1 - Fraction(chance)) * any_share / (without - neither)
+            chance = float(max(Fraction(0), 1 - missed))
+            any_share = 1 - neither / without
+        if always_present(any_share):
+            complement, capped = None, False
+        else:
+            complement, capped = broad_chance(
+                share_broad=kept, share_narrow=any_share, given=chance, narrow_present=False
+            )
         if capped:
-            kept = Fraction(share[broad])
             chance = float(kept / any_share if complement == 0 else 1 - (1 - kept) / any_share)
-        return SeveralPart(
-            given, *weights, float(any_share), self.pseudo, chance, complement, capped
-        )
+        elif inner is None and len(given) == 1:
+            weighed = float(both), float(held)
+            return PairPart(given[0], *weighed, self.pseudo, chance, complement, clamped=False)
+        return stored(any_share, chance, complement, capped=capped)
 
     def present(
         self,
@@ -256,9 +312,15 @@ class ReducedHierarchy:
         share: Mapping[str, float],
         parts: Mapping[str, Part],
     ) -> set[str]:
-        """`Hierarchy.present`, a `SeveralPart` read by whether any of its `given` is present."""
+        """`Hierarchy.present`, a `SeveralPart` read by whether any of its `given` is present.
+
+        An outer concept is present wherever its `inner` is, whatever its own uniform.
+        """
         drawn = dict(zip(self.order, uniforms, strict=True))
         for concept in self.decided:
+            if self.graph.inner.get(concept) in present:
+                present.add(concept)
+                continue
             part = parts.get(concept)
             if part is None:
                 chance = share[concept]
@@ -274,20 +336,22 @@ class ReducedHierarchy:
         """Log the pairs `arm` draws `cell` through and how many of their parts were capped.
 
         The line ends in the broad concepts over several narrow ones, then in the capped ones,
-        each list sorted and written only when it holds one. `nested` and `shared` read 0, since
-        `__init__` refuses both shapes.
+        each list sorted and written only when it holds one. `nested` counts the nested pairs and
+        `shared` the broad concepts two of whose narrow ones share a descendant.
         """
         several = [broad for _, broad in self.several]
         capped = sorted(b for b, p in parts.items() if isinstance(p, SeveralPart) and p.capped)
         logger.info(
             "pairs arm=%s holdout=%d fill=%s key=%s kept=%d dropped=%d implied=%d several=%d"
-            " nested=0 shared=0 no_pair=%s capped=%d%s%s",
+            " nested=%d shared=%d no_pair=%s capped=%d%s%s",
             arm,
             holdout,
             fill,
             cell_key(cell),
             *map(len, self.selection),
             len(several),
+            len(self.graph.inner),
+            len(self.shared),
             not self.draws,
             len(capped),
             f" several_concepts={','.join(several)}" if several else "",
@@ -299,26 +363,6 @@ def _any_given(part: Part, present: set[str]) -> bool:
     """Whether a narrow concept `part` is drawn given is among `present`."""
     given = (part.given,) if isinstance(part, PairPart) else part.given
     return any(narrow in present for narrow in given)
-
-
-def _sharing(given: Mapping[str, tuple[str, ...]]) -> tuple[str, ...]:
-    """The broad concepts two of whose narrow ones share a descendant, each its own, sorted.
-
-    `given` holds each broad concept's narrow ones, a concept's own entry after its narrow ones'.
-    """
-    below: dict[str, frozenset[str]] = {}
-    for broad, narrows in given.items():
-        below[broad] = frozenset({broad}).union(*(below.get(n, {n}) for n in narrows))
-    return tuple(
-        sorted(
-            broad
-            for broad, narrows in given.items()
-            if any(
-                not below.get(first, frozenset({first})).isdisjoint(below.get(second, {second}))
-                for first, second in combinations(narrows, 2)
-            )
-        )
-    )
 
 
 def hierarchy_for(

@@ -2,7 +2,7 @@
 status: accepted
 topic: research
 created: 2026-10-17
-updated: 2026-11-24
+updated: 2026-12-28
 ---
 # A dataset becomes a fragment of one prior per mapped concept its records show
 
@@ -47,6 +47,12 @@ probabilities.
   no record shows: it states that every record showing the narrow concept lacks the broad one,
   which is data. Since instantiation ignores probabilities, its S-node would ground the broad
   concept, so `conditional_fragment` never feeds grounding or gap detection.
+- **Any-narrow counts, on request.** For a broad concept and the sorted tuple of its narrow ones,
+  `Observed.several` holds an `AnyNarrow`: the records showing any of the narrow concepts, each
+  counted once, and those of them that also show the broad one. `observe_records` and
+  `record_cells` count them, whole and per cell, when given `several`. They are counts beside the
+  fragment, not S-nodes: no fragment, gap definition, guidance or share reads one. The reduced
+  hierarchy draw does (ADR `research/bkb-direct-generation`, Decision 13).
 - **Fusion at weight 1 per fragment** under `fuse`'s default normalization, the dataset fragment
   last.
 - **Grounding is instantiation from the held concepts** over the fused BKB; a concept the caller
@@ -89,6 +95,7 @@ weighs a cell's prior by its record count against its label group's (ADR
 | One fragment per record | Needs a second individual, which ADR `research/bko-fragment-encoding` defers, and grounds the same statements | 2026-10-17 |
 | Conditional S-nodes between concepts with no `is_a` relation | Rows record presence only (ADR `research/ontology-mapping-design`), and every head already has a prior, so no grounding changes | 2026-10-17 |
 | Conditional S-nodes in `dataset_fragment` by default | Moves the priors the shares read and the digests that pin `bko-direct`'s draw, counts as a statement to ground, and changes every prompt | 2026-11-24 |
+| Summing the per-pair counts for a broad concept over several narrow ones | A record showing two narrow concepts would count twice | 2026-12-28 |
 | A conditional where no record shows the narrow concept | Its share is 0/0, which defines no probability | 2026-11-24 |
 | Changing `nested` in place to a topological order | It would change the chain refusal that `bko.gaps.contradictions`, `bko.gaps.likelihood`, `bko.evaluate.scoring` and `bko.generate.direct` rely on; `draw_order` gives the order beside it | 2026-11-24 |
 | A prior of 0 for a concept no record shows | Instantiation ignores probabilities, so it would ground the concept | 2026-10-17 |
@@ -99,7 +106,8 @@ weighs a cell's prior by its record count against its label group's (ADR
 
 - Owner: `src/bko/gaps/observe.py`
 - Pinned by: `tests/test_gaps_observe.py`, `tests/test_gaps_detect.py`,
-  `tests/test_gaps_definitions.py`, `tests/test_gaps_conditionals.py`
+  `tests/test_gaps_definitions.py`, `tests/test_gaps_conditionals.py`, and the any-narrow counts by
+  `tests/test_generate_any_narrow.py`
 
 ## Reversal Conditions
 

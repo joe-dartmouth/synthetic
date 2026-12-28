@@ -2,7 +2,7 @@
 id: concept-removal-arm
 title: Remove a concept from training and build the arm that fills it from the ontology
 status: blocked
-depends_on: draw-arm, concept-similarity-audit
+depends_on: concept-similarity-audit
 blocks: concept-removal-results
 parallel_safe: true
 milestone: direct-method-research

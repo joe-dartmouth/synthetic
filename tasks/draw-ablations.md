@@ -1,8 +1,8 @@
 ---
 id: draw-ablations
 title: Register bko-draw's core ablations and restate the arms in three tiers
-status: blocked
-depends_on: draw-arm
+status: ready
+depends_on: --
 blocks: draw-results
 parallel_safe: true
 milestone: direct-method-research
@@ -40,7 +40,9 @@ a name that says what is off.
   `bko-draw`. `bko-draw-kb` runs on `diabetes-supported` alone.
 
   `bko-direct-2` gets no successor, and it is not `bko-draw`'s twin: the two draw the same bytes on
-  unclamped fills alone, which [`draw-arm`](draw-arm.md)'s recorded comparison counts. ADR
+  unclamped fills alone, which the check against E23 of
+  [E24](../docs/EVIDENCE.md#e24-reduced-hierarchy-draw-on-the-diabetes-130-and-uci-removals)
+  counts. ADR
   [`research/bko-direct-candidate`](../docs/adr/research/bko-direct-candidate.md) records each part
   that cannot be switched off alone, why, and what the arm does instead.
 - `trace` of the closed coherent arms: `bko-draw-nomap` takes the facts of a spec that reads no
@@ -63,7 +65,7 @@ a name that says what is off.
     keep their code, names and development entries;
   - the section's other arms (`bko`, `bko-population`, `bko-frequency`, `bko-skeleton`,
     `row-resample`, `marginals`), the guidance levels and the comparators stay as it has them.
-- The runs, as new `RUNS` entries at `draw-arm`'s settings: seeds 0 to 99, ten slices, quota rule
+- The runs, as new `RUNS` entries at E24's settings: seeds 0 to 99, ten slices, quota rule
   `expected-size`, candidate `bko-draw`, comparators `bko-direct` and `none`, no replica,
   `REFERENCE` `bko-direct`:
 

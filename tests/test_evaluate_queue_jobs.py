@@ -249,28 +249,55 @@ def test_registered_families_e13_controls(tmp_path: Path) -> None:
     }
 
 
-def test_registered_families_e23_synthea(tmp_path: Path) -> None:
-    jobs = plan([("e23-synthea", "e23-1")], cpus=4, runs_dir=tmp_path, data_dir=None)
+@pytest.mark.parametrize(
+    ("whole", "entry"),
+    [
+        ("e23-synthea", "e23"),
+        ("e24-groups-thin", "e24"),
+        ("e24-groups-empty", "e24"),
+        ("e24-auto-thin", "e24"),
+        ("e24-auto-empty", "e24"),
+        ("e24-uci", "e24"),
+    ],
+)
+def test_a_registered_sliced_family(tmp_path: Path, whole: str, entry: str) -> None:
+    jobs = plan([(whole, f"{entry}-1")], cpus=4, runs_dir=tmp_path, data_dir=None)
     slices = [job.run for job in jobs if job.stage == "score"]
     assert slices == sorted(slices, key=lambda name: RUNS[name].experiment.holdout_seeds[0])
-    assert set(slices) == {name for name in RUNS if "e23-synthea" in wholes_of(name, RUNS)}
+    assert set(slices) == {name for name in RUNS if whole in wholes_of(name, RUNS)}
     count = len(slices)
     stages = ["score", "rows", "panel"] * count + ["merge", "panel-merge", *READINGS]
     assert [job.stage for job in jobs] == stages
     assert [job.folder for job in jobs if job.stage == "score"] == [
-        f"e23-{n}" for n in range(1, count + 1)
+        f"{entry}-{n}" for n in range(1, count + 1)
     ]
-    home = f"e23-{count + 1}"
+    home = f"{entry}-{count + 1}"
     assert [job.folder for job in jobs[3 * count :]] == [home, f"{home}-panel"] + [home] * 4
-    w = "e23-synthea"
     assert _edges(jobs) == {
         *((f"{s}/score", f"{s}/rows") for s in slices),
         *((f"{s}/rows", f"{s}/panel") for s in slices),
-        *((f"{s}/score", f"{w}/merge") for s in slices),
-        *((f"{s}/panel", f"{w}/panel-merge") for s in slices),
-        *((f"{s}/rows", f"{w}/{reading}") for s in slices for reading in READINGS),
-        *((f"{w}/merge", f"{w}/{reading}") for reading in READINGS),
+        *((f"{s}/score", f"{whole}/merge") for s in slices),
+        *((f"{s}/panel", f"{whole}/panel-merge") for s in slices),
+        *((f"{s}/rows", f"{whole}/{reading}") for s in slices for reading in READINGS),
+        *((f"{whole}/merge", f"{whole}/{reading}") for reading in READINGS),
     }
+
+
+def test_the_e24_families_take_every_reading() -> None:
+    literal = ("privacy", "truth", "representativeness", "contradictions")
+    names = ("groups-thin", "groups-empty", "auto-thin", "auto-empty", "uci")
+    assert {readings(f"e24-{name}", RUNS) for name in names} == {literal}
+
+
+def test_the_e24_queue_puts_each_merged_folder_after_its_ten_slices(tmp_path: Path) -> None:
+    """The three requests `mac-e24` starts with, whose merged scores land in their homes."""
+    requests = [("e24-groups-thin", "e24-1"), ("e24-groups-empty", "e24-12"), ("e24-uci", "e24-23")]
+    jobs = plan(requests, cpus=16, runs_dir=tmp_path, data_dir=None)
+    merged = {job.run: job.folder for job in jobs if job.stage == "merge"}
+    homes = {"e24-groups-thin": "e24-11", "e24-groups-empty": "e24-22", "e24-uci": "e24-33"}
+    assert merged == homes
+    for name, _ in requests:
+        assert sum(job.family == name for job in jobs) == 36
 
 
 def test_a_paid_run_is_refused(tmp_path: Path) -> None:

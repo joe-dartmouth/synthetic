@@ -439,9 +439,24 @@ def test_hierarchy_for_builds_what_the_spec_reads():
         assert plain.pseudo == spec.hierarchy
 
 
-def test_hierarchy_for_refuses_a_nested_pair():
-    with pytest.raises(ValueError, match=f"nested pairs {N1} in {BROAD}"):
-        hierarchy_for((N1, N2, BROAD), {BROAD: N1}, SEVERAL, rows=HAND_ROWS, spec=REDUCED)
+def test_hierarchy_for_reads_a_nested_pair_of_drawn_concepts():
+    """The inner concept is `is_a` the outer one too, so it leaves its narrow ones."""
+    found = hierarchy_for((N1, N2, BROAD), {BROAD: N1}, SEVERAL, rows=HAND_ROWS, spec=REDUCED)
+    assert isinstance(found, ReducedHierarchy)
+    assert (found.pairs, found.several) == (((N1, BROAD), (N2, BROAD)), ())
+    assert (found.graph.narrow, found.graph.inner) == ({BROAD: (N2,)}, {BROAD: N1})
+    alone = hierarchy_for((N1, BROAD), {BROAD: N1}, release(), rows=PAIR_ROWS, spec=REDUCED)
+    assert isinstance(alone, ReducedHierarchy)
+    assert (alone.pairs, alone.draws, alone.decided) == ((), True, (N1, BROAD))
+    undrawn = hierarchy_for((N2,), {BROAD: N1}, release(), rows=HAND_ROWS, spec=REDUCED)
+    assert isinstance(undrawn, ReducedHierarchy)
+    assert not undrawn.draws
+
+
+def test_hierarchy_for_refuses_an_outer_below_its_inner():
+    """`N1` is `is_a` `BROAD`, so an `N1` holding `BROAD` would be decided both before and after."""
+    with pytest.raises(ValueError, match="hold a cycle"):
+        hierarchy_for((N1, BROAD), {N1: BROAD}, ONE, rows=PAIR_ROWS, spec=REDUCED)
 
 
 DIAMOND_ROWS: Final = tuple(
@@ -449,10 +464,11 @@ DIAMOND_ROWS: Final = tuple(
 )
 
 
-def test_hierarchy_for_refuses_a_shared_descendant():
+def test_hierarchy_for_reads_a_shared_descendant():
     releases = release(A=(B, C), B=(D,), C=(D,))
-    with pytest.raises(ValueError, match=f"narrow concepts of {D} share a descendant"):
-        hierarchy_for((A, B, C, D), {}, releases, rows=DIAMOND_ROWS, spec=REDUCED)
+    found = hierarchy_for((A, B, C, D), {}, releases, rows=DIAMOND_ROWS, spec=REDUCED)
+    assert isinstance(found, ReducedHierarchy)
+    assert (found.several, found.shared) == ((((B, C), D),), (D,))
 
 
 def test_two_broad_concepts_over_one_narrow_one_share_nothing_below():
@@ -467,5 +483,5 @@ def test_independent_narrow_concepts_with_narrow_ones_of_their_own_are_drawn():
         (A, B, C, D), {}, release(A=(B,), B=(D,), C=(D,)), rows=DIAMOND_ROWS, spec=REDUCED
     )
     assert isinstance(found, ReducedHierarchy)
-    assert found.several == (((B, C), D),)
+    assert (found.several, found.shared) == ((((B, C), D),), ())
     assert found.decided == (A, C, B, D)

@@ -2,7 +2,7 @@
 id: draw-results
 title: Run bko-draw and its core ablations and name the confirmatory candidate
 status: blocked
-depends_on: draw-arm, draw-ablations
+depends_on: draw-ablations
 blocks: evaluate-confirmatory-registration
 parallel_safe: true
 milestone: direct-method-research
@@ -23,10 +23,11 @@ frame before this run.
 
 **In.**
 
-- The runs [`draw-arm`](draw-arm.md) registers (E24) and [`draw-ablations`](draw-ablations.md)
-  registers (E25), with the `rows`, `panel`, `truth`, `privacy`, `representativeness` and
-  `contradictions --rows` the queue plans for them. The queues and the two steps of the candidate
-  rule run in this order:
+- The runs of
+  [E24](../docs/EVIDENCE.md#e24-reduced-hierarchy-draw-on-the-diabetes-130-and-uci-removals)
+  and the ones [`draw-ablations`](draw-ablations.md) registers (E25), with the `rows`, `panel`,
+  `truth`, `privacy`, `representativeness` and `contradictions --rows` the queue plans for them. The
+  queues and the two steps of the candidate rule run in this order:
   1. `mac-e24`: `e24-groups-thin`, `e24-groups-empty` and `e24-uci`;
   2. step 1: the rule's conditions 1 and 2, the four `diabetes-groups` intervals. One that is not
      wholly above -0.0480 stops the unit;

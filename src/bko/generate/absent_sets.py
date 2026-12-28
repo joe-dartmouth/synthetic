@@ -1,0 +1,218 @@
+"""The exact chance that every concept of a set is absent, under `bko-draw`'s own draw.
+
+A `Graph` holds what presence is decided through: each broad concept's narrow ones, each nested
+outer concept's inner one, and the order they are decided in. Two concepts whose descendant sets,
+each holding the concept itself, are disjoint read disjoint uniforms, so they are independent;
+`Graph.groups` splits a set where that holds. `absent` multiplies the groups' chances. A
+one-concept group's is 1 less the concept's `marginal`. A larger group is opened at `X`, its last
+concept decided: with `R` the rest and `X`'s inner concept, `X` is absent at 1 less its complement
+where its narrow concepts are absent with `R`, and at 1 less its conditional where `R` is absent
+and one of them is not.
+
+The stored chances are floats, read exactly, so a chance can round a few ulps past the one it is
+subtracted from; each difference is held at 0 (ADR `research/bkb-direct-generation`).
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass
+from fractions import Fraction
+from itertools import chain
+from math import prod
+from typing import Final, NamedTuple, Protocol
+
+
+MAX_SETS: Final = 2**14
+"""The most sets a graph's chances may be read over (`count_sets`)."""
+
+
+class Chances(Protocol):
+    """A broad concept's two chances at a cell, as its draw stores them."""
+
+    @property
+    def conditional(self) -> float:
+        """Its chance when any narrow concept is present."""
+        ...
+
+    @property
+    def complement(self) -> float | None:
+        """Its chance when none is; None where it is drawn at `conditional` either way."""
+        ...
+
+
+class Opened(NamedTuple):
+    """A group split at its last concept decided.
+
+    Attributes:
+        concept: That concept.
+        rest: The others, with its inner concept: all absent wherever the group is.
+        below: `rest` with its narrow concepts.
+    """
+
+    concept: str
+    rest: frozenset[str]
+    below: frozenset[str]
+
+
+@dataclass(frozen=True, slots=True, eq=False)
+class Graph:
+    """What a draw decides presence through.
+
+    Attributes:
+        narrow: Each broad concept's narrow ones, sorted, its nested inner one left out.
+        inner: Each nested outer concept's inner one.
+        place: Each concept's position in the order decided, after every one it is drawn given.
+        reach: Each concept's descendants through `narrow` and `inner`, itself among them.
+    """
+
+    narrow: Mapping[str, tuple[str, ...]]
+    inner: Mapping[str, str]
+    place: Mapping[str, int]
+    reach: Mapping[str, frozenset[str]]
+
+    def groups(self, concepts: Iterable[str]) -> tuple[frozenset[str], ...]:
+        """`concepts` split into groups no two of which share a descendant."""
+        found: list[tuple[frozenset[str], frozenset[str]]] = []
+        for concept in concepts:
+            group, reach = frozenset({concept}), self.reach[concept]
+            apart = []
+            for other, held in found:
+                if held.isdisjoint(self.reach[concept]):
+                    apart.append((other, held))
+                else:
+                    group, reach = group | other, reach | held
+            found = [*apart, (group, reach)]
+        return tuple(group for group, _ in found)
+
+    def opened(self, group: frozenset[str]) -> Opened:
+        """`group`, of two or more concepts, split at its last one decided."""
+        last = max(group, key=self.place.__getitem__)
+        inner = self.inner.get(last)
+        rest = (group - {last}) | (frozenset() if inner is None else {inner})
+        return Opened(last, rest, rest | frozenset(self.narrow.get(last, ())))
+
+
+def graph_of(
+    decided: Sequence[str], pairs: Iterable[tuple[str, str]], inner_of: Mapping[str, str]
+) -> Graph:
+    """The graph over `decided` of the `(narrow, broad)` `pairs` and the nested `inner_of`.
+
+    `inner_of` maps each outer concept to its inner one, and `decided` holds each concept after
+    every one a pair or `inner_of` puts below it.
+    """
+    below: dict[str, list[str]] = {}
+    for narrow, broad in sorted(pairs):
+        if inner_of.get(broad) != narrow:
+            below.setdefault(broad, []).append(narrow)
+    reach: dict[str, frozenset[str]] = {}
+    for concept in decided:
+        under = [*below.get(concept, ())]
+        if concept in inner_of:
+            under.append(inner_of[concept])
+        reach[concept] = frozenset({concept}).union(*(reach[one] for one in under))
+    return Graph(
+        narrow={concept: tuple(below[concept]) for concept in decided if concept in below},
+        inner=dict(inner_of),
+        place={concept: position for position, concept in enumerate(decided)},
+        reach=reach,
+    )
+
+
+def count_sets(graph: Graph) -> int:
+    """How many distinct sets `absent` holds a chance for, over every broad concept's draw.
+
+    Each group, of one concept or more, that opening each broad concept's narrow ones, alone and
+    with its inner one, reaches. It reads no share, so a draw is refused before any record is read.
+
+    Raises:
+        ValueError: If the count is above `MAX_SETS`.
+    """
+    asked = [frozenset(narrow) for narrow in graph.narrow.values()]
+    asked += [frozenset({i, *graph.narrow.get(outer, ())}) for outer, i in graph.inner.items()]
+    waiting = list(chain.from_iterable(map(graph.groups, asked)))
+    seen: set[frozenset[str]] = set()
+    while waiting:
+        group = waiting.pop()
+        if group in seen:
+            continue
+        seen.add(group)
+        if len(seen) > MAX_SETS:
+            msg = f"the chance that any narrow concept is present reads more than {MAX_SETS} sets"
+            msg += " of concepts, for too many narrow concepts share descendants"
+            raise ValueError(msg)
+        if len(group) > 1:
+            _, rest, below = graph.opened(group)
+            waiting += (*graph.groups(rest), *graph.groups(below))
+    return len(seen)
+
+
+def absent(
+    concepts: frozenset[str],
+    graph: Graph,
+    parts: Mapping[str, Chances],
+    share: Mapping[str, float],
+    memo: dict[frozenset[str], Fraction],
+) -> Fraction:
+    """The chance that every one of `concepts` is absent; 1 for none.
+
+    `parts` holds the chances of each broad or outer concept among `concepts` and their
+    descendants, `share` every concept's, and `memo`, one per cell, each group's chance once read.
+    """
+    asked = graph.groups(concepts)
+    # A stack and not recursion: a group opens once per concept it can reach, past Python's limit.
+    waiting = list(asked)
+    while waiting:
+        group = waiting[-1]
+        if group in memo:
+            waiting.pop()
+            continue
+        if len(group) == 1:
+            (concept,) = group
+            memo[group] = 1 - marginal(concept, graph, parts, share, memo)
+            continue
+        concept, rest, below = graph.opened(group)
+        apart, under = graph.groups(rest), graph.groups(below)
+        if needed := [one for one in (*apart, *under) if one not in memo]:
+            waiting += needed
+            continue
+        given, other = parts[concept].conditional, parts[concept].complement
+        neither = prod((memo[one] for one in under), start=Fraction(1))
+        some = max(Fraction(0), prod((memo[one] for one in apart), start=Fraction(1)) - neither)
+        lone = Fraction(given if other is None else other)
+        memo[group] = neither * (1 - lone) + some * (1 - Fraction(given))
+    return prod((memo[group] for group in asked), start=Fraction(1))
+
+
+def marginal(
+    concept: str,
+    graph: Graph,
+    parts: Mapping[str, Chances],
+    share: Mapping[str, float],
+    memo: dict[frozenset[str], Fraction],
+) -> Fraction:
+    """The chance `concept` is drawn present, its arguments as `absent`'s.
+
+    Its share where its part keeps it, or where it has none; its conditional where its part has no
+    complement. A nested outer concept is present wherever its inner one is, and elsewhere at its
+    `residual`, or at its conditional where its part has no complement.
+    """
+    part = parts.get(concept)
+    if part is None:
+        return Fraction(share[concept])
+    held = None if part.complement is not None else Fraction(part.conditional)
+    inner = graph.inner.get(concept)
+    if inner is None:
+        return Fraction(share[concept]) if held is None else held
+    lacking = absent(frozenset({inner}), graph, parts, share, memo)
+    alone = residual(share[concept], lacking) if held is None else held
+    return 1 - lacking * (1 - alone)
+
+
+def residual(share: float, lacking: Fraction) -> Fraction:
+    """An outer concept's chance where its inner one is absent, which `lacking` is the chance of.
+
+    It keeps the outer concept at `share`, unless the inner one is present more often than that:
+    then it is 0.
+    """
+    return max(Fraction(0), 1 - (1 - Fraction(share)) / lacking)

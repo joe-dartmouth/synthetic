@@ -34,6 +34,7 @@ from bko.evaluate.direct_arms import (
     COHERENT_ARM,
     COHERENT_ARMS,
     DIRECT_2_ARM,
+    DIRECT_ARM,
     DIRECT_ARMS,
     DRAW_ARM,
     HIER_0_ARM,
@@ -53,15 +54,16 @@ from bko.evaluate.shared import rebuilt
 from bko.evaluate.trace_lines import select
 from bko.gaps.observe import Cell
 from bko.gaps.scope import load_scope
-from bko.generate.direct import sample
+from bko.generate.direct import plan_hierarchy, sample
 from bko.generate.draw_spec import DEFAULT_SPEC, DrawSpec
 from bko.generate.messages import SETTINGS
 from bko.generate.presence import Presence
-from bko.ontology.schema import FieldMapping
-from bko.ontology.terms import Ontology
+from bko.ontology.schema import AtLeast, FieldMapping
+from bko.ontology.terms import Ontology, Term
 from tests import test_evaluate_synthea as synthea
 from tests import test_evaluate_tree as tree
 from tests._contradiction_fixtures import (
+    BASE_ROWS,
     BROAD,
     NAME,
     NARROW,
@@ -75,15 +77,19 @@ from tests._contradiction_fixtures import (
     row,
 )
 from tests._diabetes_fixtures import pin
+from tests._gaps_fixtures import ANGINA, STENOSIS
 from tests._ontology_fixtures import RoutingOpener
 from tests._synthea_frame_fixtures import write_population
 from tests.test_evaluate_composite import ROWS
+from tests.test_evaluate_direct import SMALL_G2, g2_context
 from tests.test_evaluate_hierarchy import HIER_RUN, MONDO, PAIRS, _context
 from tests.test_evaluate_trace import _scored
 from tests.test_generate_any_narrow import BROAD as HAND_BROAD
 from tests.test_generate_any_narrow import (
     HAND,
     HAND_ROWS,
+    N1,
+    N2,
     SEVERAL,
     train_of,
 )
@@ -92,6 +98,8 @@ from tests.test_generate_any_narrow import (
 pytestmark = pytest.mark.filterwarnings("error::FutureWarning")
 
 PLANTED: Final = plant("narrow-without-broad").frame
+
+FOURTH: Final = "HP:9200003"
 
 QUOTA: Final[dict[Cell, int]] = {YW1: 300, YM1: 300, OM1: 300, YW0: 300}
 
@@ -175,6 +183,50 @@ def test_unclamped_draw_is_bko_direct_2s_bytes(caplog):
     assert [line.rpartition(" ")[2] for line in _lines(caplog, "hier")] == ["clamped=0"] * 3
     assert digest(_added(DRAW_ARM, ROWS, quota=quota)) == digest(theirs)
     assert [line.rpartition(" ")[2] for line in _lines(caplog, "pairs")] == ["capped=0"] * 3
+
+
+@pytest.mark.parametrize(
+    ("rows", "kept"), [(BASE_ROWS, 1), (BASE_ROWS[:2], 0)], ids=["beside-a-pair", "alone"]
+)
+def test_nested_frame_draws_and_logs_nested(rows, kept, caplog):
+    """The outer concept is drawn through the part, and no plain loop reads a nested frame."""
+    caplog.set_level(logging.INFO)
+    found = _added(DRAW_ARM, rows)
+    lines = _lines(caplog, "pairs")
+    assert len(lines) == len(QUOTA)
+    counts = f" kept={kept} dropped=0 implied=0 several=0 nested=1 shared=0 no_pair=False capped="
+    assert all(counts in line for line in lines)
+    assert len(found) == sum(QUOTA.values())
+    assert digest(found) != digest(_added(COHERENT_ARM, rows))
+
+
+def test_shared_frame_draws_and_logs_shared(caplog):
+    """`FOURTH` in `HAND_ROWS`' two narrow concepts, so the broad one's are dependent."""
+    caplog.set_level(logging.INFO)
+    parents = {FOURTH: (N1, N2), N1: (HAND_BROAD,), N2: (HAND_BROAD,), HAND_BROAD: ()}
+    terms = {one: Term(one, one, up, (), (), False, ()) for one, up in parents.items()}
+    drawn = sample(
+        HAND,
+        {YW1: 50},
+        rows=(*HAND_ROWS, row(FOURTH, "fbs", 1)),
+        ontologies={"HP": Ontology("hpo", "test", terms)},
+        name=NAME,
+        seed=0,
+        frame=UCI_FRAME,
+        spec=DIRECT_ARMS[DRAW_ARM],
+        arm=DRAW_ARM,
+    )
+    assert len(drawn[YW1]) == 50
+    (line,) = _lines(caplog, "pairs")
+    assert " kept=4 dropped=0 implied=1 several=1 nested=0 shared=1 no_pair=False " in line
+
+
+def test_a_chain_of_nesting_is_refused():
+    """As `bko-direct` refuses it, before any hierarchy is built."""
+    rows = [row(f"HP:930000{n}", "cp", *range(1, n + 1)) for n in (1, 2, 3)]
+    for name in (DIRECT_ARM, DRAW_ARM):
+        with pytest.raises(ValueError, match="only one level of nesting is drawn"):
+            plan_hierarchy(rows, SEVERAL, UCI_FRAME, DIRECT_ARMS[name])
 
 
 NARROW_ALONE: Final = train_of(
@@ -462,6 +514,9 @@ def test_the_draw_arms_trace_records_each_part(folder_of):
             "conditional": 0.25562896049615746,
             "complement": 0.0,
             "capped": True,
+            "inner": None,
+            "inner_share": None,
+            "shared": False,
         }
         assert parts["MONDO:0005002"] == {
             "given": "MONDO:0005607",
@@ -472,3 +527,60 @@ def test_the_draw_arms_trace_records_each_part(folder_of):
             "complement": 0.3658797107346758,
             "clamped": False,
         }
+
+
+HEART: Final = "MONDO:9000002"
+ISCHEMIA: Final = "MONDO:9000003"
+NESTED_IN: Final = ANGINA.concept
+
+NESTED_UCI_ROWS: Final = (
+    ANGINA,
+    STENOSIS,
+    row(HEART, "cp", 1, 2),
+    FieldMapping((AtLeast("chol", 230.0),), ISCHEMIA, "myocardial ischemia", "test", "test"),
+)
+"""`HEART` on `cp` 1 or 2 holds `ANGINA`'s `cp` 1, and its release puts `ISCHEMIA` under it."""
+
+
+def test_a_nested_part_traces(tmp_path, caplog):
+    """The cell keeps 4 records and its label group 64: 15 show `NESTED_IN`, 47 `ISCHEMIA` and 21
+    of those `HEART`. The inner concept's absence scales `HEART`'s share, and the cap binds.
+    """
+    experiment = dataclasses.replace(
+        SMALL_G2, arms=("none", DRAW_ARM), candidate=DRAW_ARM, replica_arms=()
+    )
+    ctx = dataclasses.replace(
+        g2_context()[0], runs={"toy": NamedRun(experiment)}, field_rows=NESTED_UCI_ROWS
+    )
+    folder, data = tmp_path / "run", ["--data-dir", str(tmp_path / "data")]
+    argv = ["score", "toy", "--candidates", str(folder / "holdout-candidates.jsonl"), *data]
+    _scored(folder, ctx, argv)
+    caplog.set_level(logging.INFO)
+    out = io.StringIO()
+    argv = ["trace", "toy", "--folder", str(folder), "--holdout", "0", "--arm", DRAW_ARM, *data]
+    assert main(argv, context=ctx, out=out) == 0
+    (line,) = _lines(caplog, "trace arm")
+    assert line.endswith(" matches=true")
+    records = [json.loads(line) for line in out.getvalue().splitlines()]
+    facts = {
+        fact["concept"]: fact
+        for record in records
+        if record["cell"] == "<55/female/1"
+        for fact in record["concepts"]
+    }
+    inner, narrow, broad = (Fraction(facts[one]["share"]) for one in (NESTED_IN, ISCHEMIA, HEART))
+    chance = (1 - (1 - broad) / (1 - inner)) / narrow
+    assert (inner, float(chance)) == (Fraction(25, 128), pytest.approx(0.37017145217930186))
+    assert facts[HEART]["hierarchy"] == {
+        "given": [ISCHEMIA],
+        "both": 6.5625,
+        "narrow": 14.6875,
+        "any_share": 0.6119791666666666,
+        "pseudo": 20.0,
+        "conditional": 0.37017145217930186,
+        "complement": 0.0,
+        "capped": True,
+        "inner": NESTED_IN,
+        "inner_share": 0.1953125,
+        "shared": False,
+    }
