@@ -17,10 +17,10 @@ The set's graph is [`direct-index.md`](direct-index.md).
 ## Why this unit exists
 
 Four arms each stop at a limit on one confirmatory frame that a code change could lift.
-[`evaluate-confirmatory-registration`](evaluate-confirmatory-registration.md) holds the list of arms
-recorded not runnable. That list is longer, because it also holds the arms that refuse a frame by
-design. The registration waits for none of these changes. Each reason below was found by reading the
-code and counting training rows, with no fit.
+`NOT_RUNNABLE` (`src/bko/evaluate/runs_confirmatory.py`) holds the full list of arms recorded not
+runnable, each with its reason: these four, the arms that share a limit with them, and the arms that
+refuse a frame by design. The registration waits for none of these changes. Each reason below was
+found by reading the code and counting training rows, with no fit.
 
 ## Scope
 

@@ -114,6 +114,11 @@ differs where a free field is redrawn.
 
 [E25](../../EVIDENCE.md#e25-core-ablations-of-bko-draw-on-the-diabetes-130-and-synthea-removals)'s
 Configuration holds the runs and the readings. It does not enter the candidate rule.
+On the confirmatory datasets the core ablations run in families of their own
+([E26](../../EVIDENCE.md#e26-confirmatory-removals-on-support2-physionet-2012-and-nhamcs) and
+[E27](../../EVIDENCE.md#e27-confirmatory-removal-on-acs-pums)). `NOT_RUNNABLE`
+(`src/bko/evaluate/runs_confirmatory.py`) names those left out there: `bko-draw-kb` on all four, and
+`bko-draw-logic` on ACS PUMS.
 
 ## Rationale
 

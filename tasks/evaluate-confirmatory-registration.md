@@ -97,7 +97,7 @@ readings are fixed before any score exists on the new datasets.
     | E6's run | Folders | Input tokens per row | Output tokens per row |
     |---|---|---|---|
     | thin | `runs/e6-25` to `runs/e6-34` | 285.9 | 590.4 |
-    | 1.0 | `runs/e6-35` to `runs/e6-44` | 393.8 | 599.5 |
+    | 1.0 | `runs/e6-35` to `runs/e6-44` | 393.8 | 599.4 |
 
     They were derived on 2026-12-27: sum `usage` over the `reply` lines of each `calls.jsonl` whose
     `call` lies in the `calls` range of an `arm=bko` `arm` line of the same folder's `scores.log`,
