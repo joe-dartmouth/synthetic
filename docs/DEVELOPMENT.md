@@ -2289,11 +2289,13 @@ the same pair read in one file and across files, or across files against two run
 Holm's family runs one way: a file's
 `p_holm` is family-wide only when its invocation's `--holm-with` named every other file of the
 family, so an earlier file is read again, into a new folder, with `--holm-with` naming the later
-ones. A holdout where either score is absent or
+ones. `--holm-size N` sets the family's size, counting the contrasts absent from it at p = 1, so a
+registered contrast whose run stopped or was refused does not shrink the family; without it the
+size is the count of defined `p` values. A holdout where either score is absent or
 blank is left out and counted; a contrast with fewer than 2 defined holdouts is written with
 empty cells and stays out of the Holm family. It writes no verdict and makes no API call:
 
-    mkdir -p runs/<run-id> && test ! -e runs/<run-id>/paired.csv && test ! -e runs/<run-id>/paired.log && uv run --no-sync python -m bko.evaluate paired <run> runs/<scores-id>/scores.csv --pair <arm>:<against> --measure <measure> --scope <scope> [--source <source>] [--confidence <level>] [--holm-with runs/<paired-id>/paired.csv]... > runs/<run-id>/paired.csv 2> runs/<run-id>/paired.log </dev/null
+    mkdir -p runs/<run-id> && test ! -e runs/<run-id>/paired.csv && test ! -e runs/<run-id>/paired.log && uv run --no-sync python -m bko.evaluate paired <run> runs/<scores-id>/scores.csv --pair <arm>:<against> --measure <measure> --scope <scope> [--source <source>] [--confidence <level>] [--holm-with runs/<paired-id>/paired.csv]... [--holm-size N] > runs/<run-id>/paired.csv 2> runs/<run-id>/paired.log </dev/null
 
 Across two scores files, `--against-run` names a second run and `--against-scores` its scores
 file: each pair reads `ARM` from the first file and `AGAINST` from the second, so one arm name
@@ -2303,7 +2305,7 @@ cutoff, quota rule and `decontaminate`. A holdout is read when both files hold i
 run keeps them; the held-out ratio is the first file's, and the interval, p and Holm are the
 in-file reading's. Read across itself, a file gives the in-file reading's bytes:
 
-    mkdir -p runs/<run-id> && test ! -e runs/<run-id>/paired.csv && test ! -e runs/<run-id>/paired.log && uv run --no-sync python -m bko.evaluate paired <run> runs/<scores-id>/scores.csv --pair <arm>:<against> --measure <measure> --scope <scope> --against-run <run2> --against-scores runs/<scores-id-2>/scores.csv [--source <source>] [--confidence <level>] [--holm-with runs/<paired-id>/paired.csv]... > runs/<run-id>/paired.csv 2> runs/<run-id>/paired.log </dev/null
+    mkdir -p runs/<run-id> && test ! -e runs/<run-id>/paired.csv && test ! -e runs/<run-id>/paired.log && uv run --no-sync python -m bko.evaluate paired <run> runs/<scores-id>/scores.csv --pair <arm>:<against> --measure <measure> --scope <scope> --against-run <run2> --against-scores runs/<scores-id-2>/scores.csv [--source <source>] [--confidence <level>] [--holm-with runs/<paired-id>/paired.csv]... [--holm-size N] > runs/<run-id>/paired.csv 2> runs/<run-id>/paired.log </dev/null
 
 Over a `contradictions --rows` CSV, `--kind` names a kind of its `kind` column, repeatable, and
 `--ratio-from` the run's scores file, which gives the held-out ratio; `--total` reads the
@@ -2311,7 +2313,7 @@ per-holdout sum of two or more kinds as one series, its measure the kinds joined
 counts row has source `added` and scope `all`, and a blank count, which `contradictions --rows`
 writes for a fill it cannot count, is left out and counted as a blank score is:
 
-    mkdir -p runs/<run-id> && test ! -e runs/<run-id>/paired.csv && test ! -e runs/<run-id>/paired.log && uv run --no-sync python -m bko.evaluate paired <run> runs/<counts-id>/contradictions.csv --pair <arm>:<against> --kind <kind> [--kind <kind>]... [--total] --ratio-from runs/<scores-id>/scores.csv [--confidence <level>] [--holm-with runs/<paired-id>/paired.csv]... > runs/<run-id>/paired.csv 2> runs/<run-id>/paired.log </dev/null
+    mkdir -p runs/<run-id> && test ! -e runs/<run-id>/paired.csv && test ! -e runs/<run-id>/paired.log && uv run --no-sync python -m bko.evaluate paired <run> runs/<counts-id>/contradictions.csv --pair <arm>:<against> --kind <kind> [--kind <kind>]... [--total] --ratio-from runs/<scores-id>/scores.csv [--confidence <level>] [--holm-with runs/<paired-id>/paired.csv]... [--holm-size N] > runs/<run-id>/paired.csv 2> runs/<run-id>/paired.log </dev/null
 
 Over a `truth` CSV, `--fidelity` names `column-shapes` or `column-pair-trends`, repeatable, the
 measures whose rows have an empty `column`, and `--ratio-from` the run's scores file, as for
@@ -2319,7 +2321,7 @@ counts. A fidelity row has source `added` and scope `removed-cell`; a per-column
 `column-shape` row is not read, and a blank value, which `truth` writes for a side of fewer
 than 2 rows, is left out and counted as a blank score is:
 
-    mkdir -p runs/<run-id> && test ! -e runs/<run-id>/paired.csv && test ! -e runs/<run-id>/paired.log && uv run --no-sync python -m bko.evaluate paired <run> runs/<truth-id>/truth.csv --pair <arm>:<against> --fidelity <measure> [--fidelity <measure>]... --ratio-from runs/<scores-id>/scores.csv [--confidence <level>] [--holm-with runs/<paired-id>/paired.csv]... > runs/<run-id>/paired.csv 2> runs/<run-id>/paired.log </dev/null
+    mkdir -p runs/<run-id> && test ! -e runs/<run-id>/paired.csv && test ! -e runs/<run-id>/paired.log && uv run --no-sync python -m bko.evaluate paired <run> runs/<truth-id>/truth.csv --pair <arm>:<against> --fidelity <measure> [--fidelity <measure>]... --ratio-from runs/<scores-id>/scores.csv [--confidence <level>] [--holm-with runs/<paired-id>/paired.csv]... [--holm-size N] > runs/<run-id>/paired.csv 2> runs/<run-id>/paired.log </dev/null
 
 - **What it writes**: the columns
   `arm,against,source,measure,scope,confidence,mean,low,high,holdouts,differing,undefined,p,p_holm`,
@@ -2338,19 +2340,23 @@ than 2 rows, is left out and counted as a blank score is:
   line, `beside`'s counts, and, when a shared holdout does not pair, a warning
   `paired across excluded=%d shared=%d paired=%d: a shared holdout that does not pair is left out of every contrast`;
   one `paired holm-with path=%s sha256=%s run=%s defined=%d` line per `--holm-with` file, ending
-  ` against=%s` for a file read across two files; one
+  ` against=%s` for a file read across two files; with `--holm-size`,
+  `paired holm-size size=%d defined=%d`, the size and the defined `p` values, the `--holm-with`
+  files' included; one
   `paired arm=%s against=%s source=%s measure=%s scope=%s mean=%.6f low=%.6f high=%.6f holdouts=%d differing=%d undefined=%d p=%.6g p_holm=%.6g family=%d`
   line per defined contrast, or
   `paired skip arm=%s against=%s source=%s measure=%s scope=%s reason=undefined defined=%d total=%d`,
   `total` the run's holdouts, or across two files the paired ones;
   and last `paired rows=%d sha256=%s family=%d undefined=%d`, the CSV's rows, its sha256, the
-  Holm family's size and the contrasts with no interval, ending ` against=%s`, the second file's
+  Holm family's size (`--holm-size` when given) and the contrasts with no interval, ending ` against=%s`, the second file's
   run, across two files; `--holm-with` reads a file's run from its log's `paired run=` line and
   its second file's run from that closing line, which holds the file's sha256.
 - **Exit codes**: 0 the CSV is written; 1 an unexpected error, with its traceback; 2 a usage
   error (no `--pair`, other than one of `--measure`, `--kind` and `--fidelity`, a measure,
   scope or source the scores do not name, a kind `contradictions --rows` does not write, a
-  fidelity measure other than the two above, or a confidence outside (0, 1)), a pair naming one
+  fidelity measure other than the two above, a confidence outside (0, 1), or a `--holm-size`
+  that is not a whole number of at least 1), a `--holm-size` below the count of defined `p`
+  values, a pair naming one
   arm twice in one file, a repeated pair, measure, kind or fidelity measure, `--measure`
   without `--scope` or with `--ratio-from` or `--total`, `--kind` with `--scope` or `--source`,
   without `--ratio-from` or with `--total` and one kind, `--fidelity` with `--scope`,
@@ -2481,6 +2487,35 @@ not queued, and makes no API call:
   a `scores.csv` whose sha256 is not its `scores` line's, a fill whose rebuilt or re-drawn rows
   do not hash to its `arm` line's sha256, or a `full` form whose scores differ from the
   folder's.
+
+**`cell`** reads a dataset's removed cell from its training counts alone, before any classifier is
+fit. It loads the dataset, splits it at holdout seed 0 (`bko.datasets.split.SPLIT_SEED`) and
+applies the count filter of ADR
+[`research/confirmatory-dataset-selection`](adr/research/confirmatory-dataset-selection.md),
+Decision 2: a cell passes when some fraction of at least 0.900, in thousandths, leaves 5 to 19 of
+its training records, and every other cell holds at least 20. Of the label-1 cells that pass it
+prints the one with the most training records, ties in grid order (`bko.datasets.cells`). It
+writes no file, fits, draws and scores nothing, and makes no API call:
+
+    uv run --no-sync python -m bko.evaluate cell <dataset> [--data-dir DIR] </dev/null
+
+- **What it prints**: one CSV row under `dataset`, the frame's two cell axes, `target`, `count`,
+  `thin_fraction`, `cutoff` and `train_sha256`: for a person frame,
+  `dataset,age_band,sex,target,count,thin_fraction,cutoff,train_sha256`. `count` is the cell's
+  training count, `thin_fraction` the smallest fraction that passes, `cutoff` the training
+  split's prevalence to 4 decimals, and `train_sha256` the training split's digest
+  (`bko.datasets.frames.digest`), the one the `contradictions` census logs.
+- **Log lines**: `versions commit=` first, the dataset loader's lines, then
+  `split seed=%d train=%d test=%d fingerprint=%s`, whose fingerprint is the test ids' sha256.
+- **Exit codes**: 0 the row is printed; 1 an unexpected error, with its traceback; 2 a dataset
+  that `bko.evaluate.dataset.Dataset` does not name, which argparse refuses, or a dataset no
+  label-1 cell of which passes the filter, with nothing on stdout and a message naming each
+  training cell below 20 records; the dataset loader's errors exit as they do for `score`.
+
+The confirmatory datasets' rows are held by a release test, which reads the pinned archives in
+`data/`:
+
+    uv run --no-sync pytest tests/test_evaluate_confirmatory_cells_pinned.py --releases -q -p no:cacheprovider --no-cov </dev/null
 
 ## BKB fixtures
 

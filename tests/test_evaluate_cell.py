@@ -1,0 +1,152 @@
+"""`python -m bko.evaluate cell`: the removed cell read from a training split's counts alone.
+
+The records are planted: every cell of the toy frame's grid is given the training count a test
+names, and no test reads `data/`. `tests/test_evaluate_confirmatory_cells_pinned.py` holds the
+command's output on the pinned datasets.
+"""
+
+from __future__ import annotations
+
+import csv
+import io
+import logging
+from collections.abc import Mapping
+from pathlib import Path
+
+import pandas as pd
+import pytest
+
+import bko.evaluate.cell as cell_module
+from bko.datasets.cells import LABEL, counts_by_cell
+from bko.datasets.frames import digest
+from bko.datasets.split import SPLIT_SEED, held_out_count, split
+from bko.evaluate.__main__ import main
+from bko.evaluate.cell import removed_cell, thin_fraction
+from bko.evaluate.data import Data
+from tests._frame_fixtures import TOY
+
+
+GRID = TOY.cell_axes.grid(TOY.label_codes)
+AGES = {"<45": 35, "45-69": 50, ">=70": 75}
+LARGEST = ("45-69", "male", 1)
+
+PLANTED = {
+    **{key: 63 if key[2] else 101 for key in GRID},
+    (">=70", "male", 0): 500,
+    LARGEST: 420,
+}
+"""Each cell's training count: `LARGEST` leads the label-1 cells, a label-0 cell leads them all, and
+every cell passes the count filter."""
+
+
+def _total(train: int) -> int:
+    """The least cell size whose split leaves `train` training records."""
+    return next(n for n in range(2 * train + 2) if n - held_out_count(n) == train)
+
+
+def _records(counts: Mapping[tuple[str, str, int], int]) -> pd.DataFrame:
+    """Records whose training split at any seed holds `counts` in each cell."""
+    rows = [
+        {"age": AGES[band], "sex": int(sex == "male"), "level": 1.5, LABEL: label}
+        for (band, sex, label), train in counts.items()
+        for _ in range(_total(train))
+    ]
+    frame = pd.DataFrame(rows).astype(dict(TOY.dtypes))
+    frame.index = pd.RangeIndex(1, len(frame) + 1, name="record_id")
+    return frame
+
+
+def _run(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    counts: Mapping[tuple[str, str, int], int],
+) -> tuple[int, str, pd.DataFrame]:
+    """The command's exit code and output over `counts`, with the records it read."""
+    records = _records(counts)
+    data = Data(records, TOY, (), "toy", None)
+    monkeypatch.setattr(cell_module, "load", lambda *_: data)
+    out = io.StringIO()
+    code = main(["cell", "uci", "--data-dir", str(tmp_path)], out=out)
+    assert list(tmp_path.iterdir()) == []
+    return code, out.getvalue(), records
+
+
+def _row(text: str) -> dict[str, str]:
+    [row] = csv.DictReader(io.StringIO(text))
+    return row
+
+
+def test_the_command_prints_the_largest_label_1_cell(monkeypatch, tmp_path):
+    code, text, records = _run(monkeypatch, tmp_path, PLANTED)
+    assert code == 0
+    train = split(records, seed=SPLIT_SEED, axes=TOY.cell_axes).train
+    assert counts_by_cell(train, axes=TOY.cell_axes) == PLANTED
+    positives, negatives = 5 * 63 + 420, 5 * 101 + 500
+    assert text == (
+        "dataset,age_band,sex,target,count,thin_fraction,cutoff,train_sha256\n"
+        f"uci,45-69,male,1,420,0.953,{positives / (positives + negatives):.4f},{digest(train)}\n"
+    )
+
+
+def test_the_cutoff_is_the_training_splits_prevalence(monkeypatch, tmp_path):
+    """The per-cell rounding makes the prevalence over all records another 4-decimal figure."""
+    counts = {key: 22 if key[2] else 21 for key in GRID}
+    counts[LARGEST] = 60
+    _, text, records = _run(monkeypatch, tmp_path, counts)
+    train = split(records, seed=SPLIT_SEED, axes=TOY.cell_axes).train
+    assert f"{records[LABEL].mean():.4f}" != f"{train[LABEL].mean():.4f}"
+    assert _row(text)["cutoff"] == f"{(5 * 22 + 60) / (5 * 22 + 60 + 6 * 21):.4f}"
+
+
+def test_a_tie_goes_to_the_first_cell_in_grid_order(monkeypatch, tmp_path):
+    tied = {**PLANTED, ("<45", "male", 1): 420, (">=70", "female", 1): 420}
+    _, text, _ = _run(monkeypatch, tmp_path, tied)
+    row = _row(text)
+    assert (row["age_band"], row["sex"], row["target"]) == ("<45", "male", "1")
+
+
+@pytest.mark.parametrize("short", [("<45", "female", 0), (">=70", "male", 1)])
+def test_every_other_cell_needs_20(monkeypatch, tmp_path, caplog, short):
+    code, text, _ = _run(monkeypatch, tmp_path, {**PLANTED, short: 20})
+    assert (code, _row(text)["count"]) == (0, "420")
+    caplog.clear()
+    assert _run(monkeypatch, tmp_path, {**PLANTED, short: 19})[:2] == (2, "")
+    errors = [r.getMessage() for r in caplog.records if r.levelno >= logging.ERROR]
+    assert errors == [
+        (
+            "dataset uci is excluded: no label-1 cell passes the count filter; training cells "
+            f"below 20 records: {'/'.join(map(str, short))} count=19"
+        )
+    ]
+
+
+def test_an_excluded_dataset_with_no_short_cell_says_none(monkeypatch, tmp_path, caplog):
+    """No label-1 cell of 49 or fewer keeps 5 records at a fraction of 0.900 or more."""
+    counts = {key: 49 if key[2] else 101 for key in GRID}
+    assert _run(monkeypatch, tmp_path, counts)[:2] == (2, "")
+    assert "training cells below 20 records: none" in caplog.text
+
+
+@pytest.mark.parametrize(
+    ("count", "fraction", "kept"),
+    [(420, 0.953, 19), (50, 0.9, 5), (190, 0.9, 19), (200, 0.901, 19), (3674, 0.995, 18)],
+)
+def test_the_thin_fraction_is_the_smallest_leaving_at_most_19(count, fraction, kept):
+    assert thin_fraction(count) == (fraction, kept)
+
+
+@pytest.mark.parametrize("count", [0, 19, 49, 100_000])
+def test_a_count_no_fraction_brings_to_5_to_19_has_none(count):
+    assert thin_fraction(count) is None
+
+
+def test_a_larger_cell_that_fails_the_filter_is_passed_over():
+    chosen = removed_cell({**PLANTED, ("<45", "female", 1): 100_000})
+    assert chosen is not None
+    assert (chosen.cell, chosen.count, chosen.fraction) == (LARGEST, 420, 0.953)
+
+
+def test_an_unknown_dataset_is_a_usage_error():
+    with pytest.raises(SystemExit) as stopped:
+        main(["cell", "nowhere"])
+    assert stopped.value.code == 2
