@@ -23,26 +23,78 @@ frame before this run.
 
 **In.**
 
-- The runs [`draw-arm`](draw-arm.md) and [`draw-ablations`](draw-ablations.md) register, with
-  `rows`, `panel`, `privacy` and `contradictions --rows`.
-- For each broad concept with several narrow ones, its share in the drawn rows against its fused
-  share, which reads how far the independence product moves the marginal.
-- `paired --against-run` of the new arms with each comparator run recorded by then, on the machine
-  that ran it, since holdouts pair only where both runs score `none` alike. First the sha256 of
-  each `bko-draw` fill is checked against that run's own `bko-direct-2` `arm` line. `paired` drops a
-  holdout that does not match with a warning alone, so a reading whose `excluded` is not 0 is
-  recorded as failed. A run recorded later is paired by the unit that cites it.
-- Each unit's `docs/EVIDENCE.md` entry: its Runs, Result and Read against, with the candidate rule
-  of `draw-arm`'s Configuration applied. The candidate ADR and RESEARCH section 11 name the arm the
-  rule picks.
+- The runs [`draw-arm`](draw-arm.md) registers (E24) and [`draw-ablations`](draw-ablations.md)
+  registers (E25), with the `rows`, `panel`, `truth`, `privacy`, `representativeness` and
+  `contradictions --rows` the queue plans for them. The queues and the two steps of the candidate
+  rule run in this order:
+  1. `mac-e24`: `e24-groups-thin`, `e24-groups-empty` and `e24-uci`;
+  2. step 1: the rule's conditions 1 and 2, the four `diabetes-groups` intervals. One that is not
+     wholly above -0.0480 stops the unit;
+  3. `mac-e25`: the seven E25 runs, started only with step 1 met;
+  4. `mac-e24-auto`: `e24-auto-thin` and `e24-auto-empty`;
+  5. step 2: condition 3, the two `diabetes-codes-auto-local` intervals.
+
+  Both steps met names `bko-draw` the confirmatory candidate. At anything else the intervals read so
+  far are recorded, no ADR and no RESEARCH text changes, and the user decides the candidate. Before
+  a step is read, each run's `scores.log` is checked to flag the removed cell alone. Another flagged
+  cell on a deciding run is "anything else" too. A failed job is resumed with the identical command
+  only for a cause outside the code.
+- The share reading, for every broad concept of every E24 and E25 run, from the slices' `rows`
+  stores:
+  - its drawn share against its fused share, and the share of rows with any of its narrow concepts
+    present against the draw's `P`, with the count of those rows. The COPD and the cardiovascular
+    concepts are reported apart;
+  - the target against the drawn share of each capped concept on `diabetes-groups` and on
+    `diabetes-codes-auto-local`, the cap's development reading;
+  - from the logs, `capped=` per run, and the count of `pairs` lines with `several` above 0 at the
+    removed cell.
+
+  Its script is untracked, and E24 cites it and its output by sha256.
+- `e24-uci`'s readings, which decide nothing: `bko-draw` minus `bko-direct` over its three flagged
+  cells, a pooled-scope reading reported apart from the six deciding intervals; the count of `pairs`
+  lines with `nested=1`; the drawn share of `HP:0003115` against its fused share; and the count of
+  added rows that show `HP:0001712` without `HP:0003115`, which must be 0.
+- An integrity check before any E25 reading. On `diabetes-groups` at both fractions, each fill's
+  sha256 for `none`, `real`, `bko-direct` and `bko-draw` is equal between the `e24-groups-*` and
+  `e25-groups-*` runs, `bko-coherent`'s equals `bko-draw-nohier`'s, and those arms' scores are
+  equal. A difference is recorded in E25 and stops the readings of that run.
+- The readings of E25's Configuration, with `truth`, `panel`, `privacy` and `contradictions --rows`
+  recorded as the queue wrote them.
+- The pairing with the comparators' runs, for each run whose `docs/EVIDENCE.md` entry holds a Runs
+  row at the `origin/main` commit the pairing starts from, which E25 records:
+  - where the run's scores are on the Mac, each `bko-draw` fill's sha256 in the matching `e25` run
+    is compared with that run's own `bko-direct-2` `arm` line. They are expected equal only where
+    that run's `hier` line reads `clamped=0`, and the count that differ is recorded;
+  - then `paired --against-run` of `bko-draw` and the core arms from the `e25` run. Holdouts pair
+    only where both runs score `none` alike, and `paired` drops one that does not match with a
+    warning alone, so a reading whose log does not show `excluded=0` with every shared holdout
+    paired is recorded as failed, with no figure;
+  - a run whose scores are not on the Mac is recorded as not paired for that reason. A run recorded
+    later is paired by the unit that cites it.
+- E24's and E25's Runs, Result and Read against. E24's Result holds the six deciding intervals and
+  the rule's outcome. ADR
+  [`research/bko-direct-candidate`](../docs/adr/research/bko-direct-candidate.md) and RESEARCH
+  section 11 name the arm the rule picks.
+- `cleanup:tests/figure-check-skips-p-holm` of [`CLEANUP.md`](CLEANUP.md) is paid, since the two
+  Results print `p_holm`: the figures check compares each printed `p_holm` with its `paired.csv`,
+  for every group it registers, E24's and E25's included.
 
 **Out.**
 
 - A change to the arm after its scores are read. A change is a new arm.
+- A new fit of any comparator.
 
 ## Acceptance
 
-- Each entry is `complete`, and the candidate ADR names the confirmatory candidate.
-- The entry holds the drawn against fused shares, and its logs show the several-narrow draw in the
-  removed cell; without it the candidate rule says nothing of the added draw.
+- Both entries are `complete`, and the candidate ADR names the confirmatory candidate.
+- E24 holds the six intervals, the drawn against fused shares, the capped concepts' reading and
+  `e24-uci`'s readings.
+- On `diabetes-groups` at both fractions, the count of `pairs` lines with `several` above 0 at the
+  removed cell equals the holdout count. Without it the candidate rule says nothing of the added
+  draw.
+- E25 holds the integrity check's result, and each comparator run with a Runs row at the recorded
+  commit is paired, failed or not paired, with its reason.
+- A test shows that a wrong printed `p_holm` fails the figures check and a right one passes, and the
+  CLEANUP entry and every citation of its key are deleted.
+- The `--evidence` tests show no failure that is absent at `origin/main`.
 - `make check` passes.

@@ -20,9 +20,12 @@ The registration needs a development reading of the primary contrast, and its in
 
 ## Scope
 
+This unit runs only if [`concept-similarity-audit`](concept-similarity-audit.md) passes a frame. If
+none passes, it is retired with [`concept-removal-arm`](concept-removal-arm.md).
+
 **In.**
 
-- The runs [`concept-removal-arm`](concept-removal-arm.md) registers, with `rows`, `panel`,
+- The runs `concept-removal-arm` registers, on the frames the audit passes, with `rows`, `panel`,
   `privacy`, `truth` and `contradictions --rows`.
 - That unit's `docs/EVIDENCE.md` entry: its Runs, Result and Read against, with the primary
   contrast's branch, over the holdouts whose log shows the unseen fill ran.

@@ -2,7 +2,7 @@
 id: concept-removal-arm
 title: Remove a concept from training and build the arm that fills it from the ontology
 status: blocked
-depends_on: draw-arm
+depends_on: draw-arm, concept-similarity-audit
 blocks: concept-removal-results
 parallel_safe: true
 milestone: direct-method-research
@@ -25,17 +25,20 @@ places, so that its `is_a` neighbours say what it looks like.
 
 ## Scope
 
+Built only on a frame that [`concept-similarity-audit`](concept-similarity-audit.md)'s rule passes.
+If no frame passes, this unit is retired, with the units that depend on it, and the decision is
+recorded in the audit's entry.
+
 **In.**
 
-- A removal by concept on `diabetes-codes`, taking the field and the leaf, so another frame can use
-  it. At 1.0 every training record, of both labels, that shows the leaf's concept in any mapped
-  field leaves each holdout's training split, so the concept is unseen. The test split keeps its
-  records.
-- The cells, by a rule fixed before any score and read from record counts alone: each mapped leaf
+- A removal by concept on that frame, taking the field and the leaf, so another frame can use it. At
+  1.0 every training record, of both labels, that shows the leaf's concept in any mapped field
+  leaves each holdout's training split, so the concept is unseen. The test split keeps its records.
+- The cells, by a rule fixed before any score: each concept the audit passes that is a mapped leaf
   of `diag_1`'s tree (ADR
   [`research/ancestor-shrunk-shares`](../docs/adr/research/ancestor-shrunk-shares.md), Decision 3)
-  with a sibling leaf that holds training records, and with a floor of test label-1 records set from
-  E6's interval widths.
+  with a sibling leaf that holds training records. The audit's floor of 52 test label-1 records
+  holds for each.
 - A new arm, `bko-draw-concept`: `bko-draw`, plus a fill of an unseen concept from the other leaves
   of its nearest ancestor. Those leaves give the donors and the label rate, and the frame's codebook
   gives a code of the concept. On a request with no unseen concept it draws `bko-draw`'s bytes.
@@ -68,6 +71,14 @@ places, so that its `is_a` neighbours say what it looks like.
 
 **Findings from planning.**
 
+- Two development frames were read from their records during planning, with no generation and no
+  classifier:
+  - on `diabetes-codes`, applying the cell rule to record counts picks pneumonia alone. Counting the
+    label-1 records among its donors, the records of its sibling leaves, gives 1 to 3. Comparing
+    those donors with the donors under `diabetes-codes-permuted` finds the same records;
+  - on `diabetes-codes-auto-local`, counting the test label-1 records of each concept leaves heart
+    failure alone above a floor of 52. By the distance the audit measures, its siblings lie farther
+    from it than the whole split does, and farther than 85% of the 164 usable permutations do.
 - `Removal.cell` is a `Stratum` (`src/bko/evaluate/experiment.py`), so this is a new kind of
   removal. A run whose removal is a `Stratum` keeps its value and its bytes. `truth`, `reference`,
   `provenance` and `prepare` in `bko.evaluate` read `removal.cell` as a `Stratum`.

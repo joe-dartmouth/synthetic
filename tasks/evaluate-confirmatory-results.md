@@ -34,7 +34,8 @@ The study's claim rests on these runs.
   [`research/record-explainability`](../docs/adr/research/record-explainability.md), Decision 7),
   and `privacy`'s match attack and
   donor reuse (ADR [`research/membership-inference-reading`](../docs/adr/research/membership-inference-reading.md)).
-- Every registered contrast reported, null or not.
+- Every registered contrast reported, null or not, with its family's `p_holm` at the registered size
+  and its branch by the registered decision table.
 - A deviations paragraph.
 
 **Out.**
@@ -45,4 +46,7 @@ The study's claim rests on these runs.
 
 - Each [`docs/EVIDENCE.md`](../docs/EVIDENCE.md) entry is `complete`, with its verdict and its
   runs' sha256s.
+- Each entry records the sha of the tag object `registration/confirmatory` and its commit, equal to
+  those the registration's pull request comment holds, and the `commit=` of each run's `versions`
+  line equals that commit.
 - `make check` passes.
