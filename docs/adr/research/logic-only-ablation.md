@@ -143,9 +143,9 @@ label's rule in both arms, so neither arm tests them.
   an `is_a` child at 1/3 in the sampler, closure forced into fields, a label-only concept under a
   nested inner, the refusal above 12 concepts, and the seeded draw by digest),
   `tests/test_evaluate_logic_only.py` (both direct arms in one run, the refusal before any arm
-  fits), `tests/test_gaps_logic_only.py` (every dataset prior at 0.5 leaves the per-subgroup
+  fits, each direct arm's spec), `tests/test_gaps_logic_only.py` (every dataset prior at 0.5 leaves the per-subgroup
   and population listings on the Synthea fixture unchanged), `tests/test_evaluate_draw_ablations.py`
-  (`bko-draw-logic`'s spec, and its bytes different from `bko-draw`'s) and
+  (`bko-draw-logic`'s bytes different from `bko-draw`'s) and
   `tests/test_evaluate_draw_arm.py` (its trace's closed-draw concepts)
 
 ## Reversal Conditions

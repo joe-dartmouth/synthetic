@@ -297,8 +297,8 @@ pooled methods refuse a label-keyed request.
   (the multilevel fit, its grid, determinism, convergence and refusals, its log line and
   constants); `tests/test_generate_knowledge_draw.py` and `tests/test_evaluate_kb_arm.py`
   (`bko-kb` reads no training frame, its codebook and age draws, its seed prefixes, its
-  refusals); `tests/test_evaluate_draw_ablations.py` (`bko-draw-kb`'s spec, its bytes equal to
-  `bko-kb`'s and its refusal of a free field); `tests/test_evaluate_e19_supported.py` (a supported
+  refusals); `tests/test_evaluate_draw_ablations.py` (`bko-draw-kb`'s bytes equal to `bko-kb`'s
+  and its refusal of a free field); `tests/test_evaluate_logic_only.py` (its spec); `tests/test_evaluate_e19_supported.py` (a supported
   run scored, `bko-kb` traced, attributed and re-drawn for privacy);
   `tests/test_arm_inputs.py` (each arm's fill changes only with a declared input, the
   declared-inputs table mirrors `tests/_arm_inputs.py`); `tests/test_evaluate_control_runs.py`
