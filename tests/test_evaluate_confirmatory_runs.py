@@ -6,6 +6,8 @@ Nothing here fits, draws or scores, and no test reads `data/`: the frames come f
 from __future__ import annotations
 
 import dataclasses
+import itertools
+import re
 from pathlib import Path
 from typing import Final
 
@@ -24,12 +26,19 @@ from bko.evaluate.prepare import require_cells
 from bko.evaluate.queue_jobs import READINGS, plan
 from bko.evaluate.reference import REFERENCE, reference_of
 from bko.evaluate.run import ARMS
-from bko.evaluate.runs_confirmatory import CELLS, CONFIRMATORY_RUNS, HOLM, NOT_RUNNABLE
+from bko.evaluate.runs_confirmatory import (
+    CELLS,
+    CONFIRMATORY_CLASSIFIERS,
+    CONFIRMATORY_RUNS,
+    HOLM,
+    NOT_RUNNABLE,
+)
 from bko.gaps.quota import QuotaRule
 from bko.generate.messages import Level, Settings
 from bko.generate.spend import PRICES
 from bko.ontology.catalog import CATALOG
 from tests._acs_fixtures import acs_archive
+from tests._corpus import REPO_ROOT
 from tests._datasets_fixtures import pin
 from tests._named_run_keys import LETTERS
 from tests._nhamcs_fixtures import nhamcs_archive
@@ -37,7 +46,8 @@ from tests._ontology_fixtures import RoutingOpener
 from tests._physionet2012_fixtures import built
 from tests._support2_fixtures import support2_archive
 from tests.test_evaluate_confirmatory_cells_pinned import CELLS as PINNED_CELLS
-from tests.test_generate_draw_pinned import REFUSED
+from tests.test_evaluate_confirmatory_cells_pinned import REQUESTED_ROWS
+from tests.test_generate_draw_pinned import PLANS, REFUSED
 
 
 WHOLES: Final = (
@@ -105,8 +115,6 @@ FRAMES: Final = {
     "e27-acs": (Dataset.ACS, ("30-44", "male", 1), 3674, 0.995, 0.5852),
 }
 """Each dataset's name prefix: dataset, removed cell, training count, thin fraction and cutoff."""
-
-HEALTH: Final = ("e26-support", "e26-physionet", "e26-nhamcs")
 
 CONTROLS_AND_BASELINES: Final = (
     *("class-weight", "smote", "adasyn", "ctgan", "tvae", "bayes-net", "tabddpm"),
@@ -259,19 +267,22 @@ def test_only_the_paid_runs_hold_a_paid_arm_each_at_its_ceiling():
 
 
 @pytest.mark.parametrize(
-    ("name", "rows", "tokens_in", "tokens_out"),
+    ("name", "tokens_in", "tokens_out"),
     [
-        ("e26-support-bko-empty", 42_600, 393.8, 599.4),
-        ("e26-support-bko-thin", 40_700, 285.9, 590.4),
-        ("e26-physionet-bko-empty", 25_700, 393.8, 599.4),
-        ("e26-physionet-bko-thin", 23_800, 285.9, 590.4),
+        ("e26-support-bko-empty", 393.8, 599.4),
+        ("e26-support-bko-thin", 285.9, 590.4),
+        ("e26-physionet-bko-empty", 393.8, 599.4),
+        ("e26-physionet-bko-thin", 285.9, 590.4),
     ],
 )
-def test_each_ceiling_is_its_estimate_and_a_quarter(name, rows, tokens_in, tokens_out):
+def test_each_ceiling_is_its_estimate_and_a_quarter(name, tokens_in, tokens_out):
     """The rows `expected-size` asks over 100 holdouts, at the tokens E6's reruns billed per row.
 
-    It fails when the model's rates change, and the estimate is then owed again.
+    It fails when the model's rates change, and the estimate is then owed again. A `--releases`
+    test derives `REQUESTED_ROWS` from the training counts.
     """
+    assert set(REQUESTED_ROWS) == set(CEILINGS)
+    rows = REQUESTED_ROWS[name]
     price = PRICES[RUNS[name].settings.model]
     estimate = rows * (tokens_in * price.input + tokens_out * price.output) / 1e6
     assert RUNS[name].experiment.spend_ceiling == round(1.25 * estimate, 2)
@@ -280,7 +291,10 @@ def test_each_ceiling_is_its_estimate_and_a_quarter(name, rows, tokens_in, token
 def test_the_cells_are_those_the_cell_command_prints():
     printed = {
         str(dataset): ",".join(
-            (str(dataset), *map(str, held.cell), str(held.count), str(held.thin), str(held.cutoff))
+            (
+                *(str(dataset), *map(str, held.cell), str(held.count)),
+                *(f"{held.thin:.3f}", f"{held.cutoff:.4f}"),
+            )
         )
         for dataset, held in CELLS.items()
     }
@@ -326,16 +340,38 @@ def test_the_not_runnable_arms():
         Dataset.ACS: every | {"bko-logic", "bko-draw-logic", "hb-marginals", "cuts"},
     }
     assert {dataset for dataset, _ in NOT_RUNNABLE} == set(unfit)
-    assert all(NOT_RUNNABLE.values())
+
+
+def test_the_reasons_of_the_arms_no_plan_refuses():
+    assert {pair: why for pair, why in NOT_RUNNABLE.items() if pair[1] not in DIRECT_ARMS} == {
+        (Dataset.ACS, "hb-marginals"): (
+            "OCCP and POBP each imply more free parameters than the multilevel fit admits"
+        ),
+        (Dataset.ACS, "cuts"): (
+            "every is_a pair joins two codes of the single-valued OCCP, so each implication would "
+            "forbid the narrow occupation"
+        ),
+        (Dataset.NHAMCS, "tabsyn"): (
+            "one record alone carries some diagnosis codes, so no selection split leaves every "
+            "code in the training rows"
+        ),
+    }
+
+
+OPENING: Final = r"(frame \w+: |\w+:\d+(, \w+:\d+)* )?"
+"""What a refusal may open with that its reason leaves out: the frame, or the concepts."""
 
 
 @pytest.mark.parametrize("dataset", list(REFUSED))
 def test_the_not_runnable_direct_arms_are_those_the_plan_refuses(dataset: Dataset):
-    """`REFUSED` is held to `_check_draw`'s own refusals by a `--releases` test."""
+    """Each reason is the whole refusal after its `OPENING`.
+
+    `REFUSED` is held to `_check_draw`'s own refusals by a `--releases` test.
+    """
     unfit = {a: why for (d, a), why in NOT_RUNNABLE.items() if d is dataset and a in DIRECT_ARMS}
     assert set(unfit) == set(REFUSED[dataset])
-    for arm in ("bko-kb", "bko-draw-kb"):
-        assert REFUSED[dataset][arm].endswith(unfit[arm])
+    for arm, why in unfit.items():
+        assert re.fullmatch(OPENING + re.escape(why), REFUSED[dataset][arm]), arm
 
 
 @pytest.mark.parametrize("prefix", list(FRAMES))
@@ -366,9 +402,9 @@ def test_thin_runs_hold_no_out_of_lock_tool():
 
 
 def test_the_confirmatory_classifier_families():
-    assert {name for name in EXTRA if name.startswith(("e26", "e27"))} == {
-        *("e26-support-tabpfn", "e26-physionet-tabpfn", "e26-nhamcs-tabpfn", "e27-acs-tabpfn")
-    }
+    names = ("e26-support-tabpfn", "e26-physionet-tabpfn", "e26-nhamcs-tabpfn", "e27-acs-tabpfn")
+    assert dict(CONFIRMATORY_CLASSIFIERS) == dict.fromkeys(names, Model.TABPFN)
+    assert set(names) <= set(EXTRA)
 
 
 def _fixture_pins(dataset: Dataset) -> list[tuple[Source, bytes]]:
@@ -537,9 +573,60 @@ def test_each_holm_contrast_is_read_in_its_run_and_in_one_family():
         assert against not in {"real", *appendix}, (run, against)
 
 
-@pytest.mark.parametrize("prefix", ["e26-physionet", "e27-acs"])
-def test_no_holm_family_holds_a_contrast_the_draw_fixes(prefix: str):
+@pytest.mark.parametrize("prefix", list(FRAMES))
+def test_the_holm_families_leave_out_the_contrasts_the_draw_fixes_and_no_other(prefix: str):
     """On a frame with no `is_a` pair kept, `bko-draw` draws `bko-draw-nohier`'s bytes and
-    `bko-draw-nocoherent` draws `bko-draw-base`'s."""
-    held = {against for each in HOLM.values() for run, _, against in each if prefix in run}
-    assert not held & {"bko-draw-nohier", "bko-draw-nocoherent"}
+    `bko-draw-nocoherent` draws `bko-draw-base`'s.
+
+    `PLANS` is held to each frame's plan by a `--releases` test.
+    """
+    pair = {"bko-draw-nohier", "bko-draw-nocoherent"}
+    expected = pair if PLANS[FRAMES[prefix][0]].kept else set()
+    for fraction in ("empty", "thin"):
+        run = f"{prefix}-core-{fraction}"
+        held = {against for each in HOLM.values() for name, _, against in each if name == run}
+        assert held & pair == expected
+
+
+FAMILY_ROWS: Final = {
+    "Comparators, health, 1.0": (("comparators-empty",),),
+    "Comparators, health, thin": (("comparators-thin",),),
+    "TabPFN, health, 1.0": (("tabpfn",),),
+    "Core ablations, one family per dataset and fraction": (
+        ("core-support-empty", "core-support-thin"),
+        ("core-nhamcs-empty", "core-nhamcs-thin"),
+        ("core-physionet-empty", "core-physionet-thin"),
+    ),
+    "Paid, one family per fraction": (("paid-empty", "paid-thin"),),
+    "ACS, 1.0": (("acs-empty",),),
+    "ACS, thin": (("acs-thin",),),
+    "ACS core ablations, one family per fraction": (("acs-core-empty", "acs-core-thin"),),
+    "Outside every family": (),
+}
+"""Each row of `docs/RESEARCH.md`'s table of families, by label: for each size its Size cell gives,
+in order, the `HOLM` families of that size."""
+
+
+def _family_sizes() -> dict[str, str]:
+    """Each row's Size cell by its Family label, the table found by its header row."""
+    lines = (REPO_ROOT / "docs" / "RESEARCH.md").read_text(encoding="utf-8").splitlines()
+    [header] = [
+        at for at, line in enumerate(lines) if line == "| Family | Contrasts | Size | Correction |"
+    ]
+    rows = itertools.takewhile(lambda line: line.startswith("|"), lines[header + 2 :])
+    cells = [[cell.strip() for cell in row.strip("|").split("|")] for row in rows]
+    sizes = {family: size for family, _, size, _ in cells}
+    assert len(sizes) == len(cells)
+    return sizes
+
+
+def test_the_registrations_table_gives_each_family_its_size():
+    sizes = {
+        label: ", ".join(
+            "/".join(sorted({str(len(HOLM[family])) for family in families})) for families in row
+        )
+        or "none"
+        for label, row in FAMILY_ROWS.items()
+    }
+    assert _family_sizes() == sizes
+    assert sorted(f for row in FAMILY_ROWS.values() for held in row for f in held) == sorted(HOLM)

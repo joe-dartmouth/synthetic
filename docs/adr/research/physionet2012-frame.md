@@ -2,7 +2,7 @@
 status: accepted
 topic: research
 created: 2026-11-25
-updated: 2026-12-14
+updated: 2026-12-28
 ---
 # PhysioNet/CinC Challenge 2012's frame: in-hospital death as the label, each stay's 48 hours reduced to its minimum and maximum
 
@@ -285,15 +285,17 @@ as A and C do, and 3,406 of the 11,988 records read `map_min` from `NIMAP`. At `
 --no-sync python -m bko.ontology check` exited 0, its log ending `checked 821 rows: 0 disagree`,
 and the pinned test passed with `--releases`.
 
-**The zero rule and `map_min` over both readings change the frame under its own name**,
-`physionet2012`, because no `bko.evaluate.named_runs.RUNS` entry reads it, so no scored run
-folder is re-read under the frame's identity checks. The `d1` and `d2` readings above are of the
-frame before the change, and the readings after it are recorded beside the `run/<id>` tag at
-which it changed. The loader's `cohort` line counts, in place of `map_from_nimap`, the records
-whose `map_min` is a `NIMAP` reading with no `MAP` reading (`map_min_nimap`), the records holding
-both whose lowest `NIMAP` is the lower (`map_min_nimap_lower`) and the records with no `MAP` or
-`NIMAP` reading (`map_unmeasured`). Over the 11,988 records, from the `cohort` line of run
-`d1-14`:
+**The zero rule and `map_min` over both readings are part of the frame under its own name**,
+`physionet2012`: they precede every `bko.evaluate.named_runs.RUNS` entry that reads it, so no scored
+run folder holds the frame without them. The `d1` and `d2` readings above are of the frame without
+them, and the readings with them are recorded beside the `run/<id>` tag at which the frame changed.
+The runs of
+[E26](../../EVIDENCE.md#e26-confirmatory-removals-on-support2-physionet-2012-and-nhamcs) read the
+frame, so any further change to its rows takes a new dataset name. The loader's `cohort` line
+counts, in place of `map_from_nimap`, the records whose `map_min` is a `NIMAP` reading with no `MAP`
+reading (`map_min_nimap`), the records holding both whose lowest `NIMAP` is the lower
+(`map_min_nimap_lower`) and the records with no `MAP` or `NIMAP` reading (`map_unmeasured`). Over
+the 11,988 records, from the `cohort` line of run `d1-14`:
 
 | Count | Records |
 |---|---|

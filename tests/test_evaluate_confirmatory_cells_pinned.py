@@ -1,5 +1,7 @@
-"""The confirmatory datasets' removed cells, as `python -m bko.evaluate cell` prints them.
+"""What the confirmatory datasets' training counts decide, read from the pinned records.
 
+The removed cells are held as `python -m bko.evaluate cell` prints them, then the rows the paid runs
+ask for, and which frames TabSyn can carve its selection split from.
 Each test loads a dataset's pinned records, splits them and counts; none fits, draws or scores.
 The file is skipped unless `--releases` is passed, since the gate reads no `data/`; an absent
 snapshot fails it rather than skipping it.
@@ -11,10 +13,18 @@ import io
 import logging
 from typing import BinaryIO, Final
 
+import numpy as np
 import pytest
 
+from bko.datasets.cells import counts_by_cell
+from bko.datasets.fetch import default_data_dir
 from bko.evaluate.__main__ import main
 from bko.evaluate.context import Context
+from bko.evaluate.data import held_split, load
+from bko.evaluate.named_runs import RUNS
+from bko.evaluate.prepare import prepared
+from bko.gaps.quota import expected_size
+from tests.test_bench_fit_scripts import script
 
 
 pytestmark = [pytest.mark.releases, pytest.mark.integration]
@@ -45,6 +55,14 @@ TRAIN_SHA256: Final = {
 }
 """The sha256 of each dataset's training split at holdout seed 0, as its frame's ADR records it."""
 
+REQUESTED_ROWS: Final = {
+    "e26-support-bko-empty": 42_600,
+    "e26-support-bko-thin": 40_700,
+    "e26-physionet-bko-empty": 25_700,
+    "e26-physionet-bko-thin": 23_800,
+}
+"""The rows each paid run asks for over its holdouts, which its spend ceiling is estimated from."""
+
 
 def _cell(dataset: str) -> tuple[int, str]:
     out = io.StringIO()
@@ -67,3 +85,49 @@ def test_nhanes_is_excluded_by_the_count_filter(caplog: pytest.LogCaptureFixture
             "below 20 records: <40/female/1 count=10, <40/male/1 count=9"
         )
     ]
+
+
+@pytest.mark.parametrize("name", list(REQUESTED_ROWS))
+def test_the_rows_each_paid_run_asks_for(name: str):
+    """`expected-size`'s rows of the removed cell, the only one below the threshold."""
+    named = RUNS[name]
+    experiment = named.experiment
+    assert experiment.removal is not None
+    cell, rows = experiment.removal.cell, 0
+    data = load(named.dataset, default_data_dir(), CONTEXT)
+    axes = data.frame.cell_axes
+    for holdout in experiment.holdout_seeds:
+        train = prepared(held_split(data, holdout), experiment, axes=axes).ablated.train
+        counts = counts_by_cell(train, axes=axes)
+        assert [key for key, n in counts.items() if n < experiment.threshold] == [cell]
+        rows += max(0, expected_size(cell, counts) - counts[cell])
+    assert rows == REQUESTED_ROWS[name]
+
+
+@pytest.mark.parametrize(
+    ("name", "splits"),
+    [
+        ("e26-support-tabsyn", True),
+        ("e26-physionet-tabsyn", True),
+        ("e27-acs-tabsyn", True),
+        ("e26-nhamcs-cuts", False),
+    ],
+)
+def test_tabsyn_can_carve_its_selection_split_where_it_is_registered(name: str, splits: bool):
+    """TabSyn's own check of a holdout's training rows, before any fit; NHAMCS fails it.
+
+    `e26-nhamcs-cuts` stands for the `tabsyn` run NHAMCS lacks, at the same removal and holdouts.
+    """
+    named, selection = RUNS[name], script("tabsyn")._selection
+    data = load(named.dataset, default_data_dir(), CONTEXT)
+    frame = data.frame
+    coded = [column for column in frame.columns if column in frame.categorical] + [frame.label]
+    for holdout in named.experiment.holdout_seeds:
+        parts = held_split(data, holdout)
+        train = prepared(parts, named.experiment, axes=frame.cell_axes).ablated.train
+        if splits:
+            chosen, kept = selection(train, coded, holdout, np)
+            assert len(chosen) + len(kept) == len(train)
+        else:
+            with pytest.raises(SystemExit, match="no selection split of 1000 leaves every code"):
+                selection(train, coded, holdout, np)

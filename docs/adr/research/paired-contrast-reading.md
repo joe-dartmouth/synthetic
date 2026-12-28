@@ -49,22 +49,24 @@ family.
    contrast reads p = 0 whatever the holdout count.
 4. **Holm.** Holm's step-down adjustment
    ([`holm-1979`](../../literature.md#evaluation-and-failure-modes)) over the defined contrasts
-   of one invocation and the defined `p` values of each `paired.csv` named by `--holm-with`. A family may span runs, such as
-   E19's two frames; each file names its run in its sibling log, whose closing line must hold the
-   file's sha256 and, for a reading across two files, names the second file's run (`against=`).
-   A contrast is its run, its second file's run (none in one file), pair, source, measure and
-   scope, so the same pair read on two runs, in one file and across files, or across files
-   against two runs is two contrasts. Each row carries its `p`
-   and its `p_holm`. The join runs one way: a file's `p_holm` is family-wide only when its
-   invocation's `--holm-with` named every other file of the family, so an earlier file is read
-   again, into a new folder, with `--holm-with` naming the later ones. `--holm-size N` sets the
-   family's size: the k-th smallest defined `p` is multiplied by `N - k + 1`, which is Holm's
-   adjustment over a family of N whose absent contrasts sit at p = 1. An N below the count of
-   defined `p` values, the `--holm-with` files' included, is refused. The log gives N beside that
-   count, and `family=` is N. Without it the family's size is that count.
+   of one invocation and the defined `p` values of each `paired.csv` named by `--holm-with`. A
+   family may span runs, such as E19's two frames; each file names its run in its sibling log, whose
+   closing line must hold the file's sha256 and, for a reading across two files, names the second
+   file's run (`against=`). A contrast is its run, its second file's run (none in one file), pair,
+   source, measure and scope, so the same pair read on two runs, in one file and across files, or
+   across files against two runs is two contrasts. Each row carries its `p` and its `p_holm`. The
+   join runs one way: a file's `p_holm` is family-wide only when its invocation's `--holm-with`
+   named every other file of the family, so an earlier file is read again, into a new folder, with
+   `--holm-with` naming the later ones. `--holm-size N` sets the family's size: the k-th smallest
+   defined `p` is multiplied by `N - k + 1`, which is Holm's adjustment over a family of N whose
+   absent contrasts sit at p = 1. An N below the count of defined `p` values, the `--holm-with`
+   files' included, is refused. The log gives N beside that count, and `family=` is N. Without it
+   the family's size is that count. For a confirmatory family, `HOLM` in
+   `bko.evaluate.runs_confirmatory` is authoritative for the contrasts, and N is their number.
 5. **Undefined holdouts.** A holdout where either score is absent or blank, or a count is blank,
    is left out of the contrast and counted in `undefined`. A contrast with fewer than 2 defined
-   holdouts has no interval and no p, and is left out of the Holm family.
+   holdouts has no interval and no p, and is left out of the Holm family, unless `--holm-size` sets
+   the family's size: it then counts at p = 1 (Decision 4).
 6. **Counts.** The held-out ratio of a counts contrast comes from a scores file of the same run,
    named by `--ratio-from`. A counts row is written with source `added` and scope `all`. Counts
    are contrasted raw, not as rates, because a variant's target is the count per fill (EVIDENCE

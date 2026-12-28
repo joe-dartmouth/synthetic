@@ -281,27 +281,26 @@ def run_paired(args: argparse.Namespace, context: Context) -> str:
         size=args.holm_size,
         against_series=theirs,
     )
-    return _written(found, args, others=len(others), confidence=level)
+    return _written(
+        found, others=len(others), size=args.holm_size, against=args.against_run, level=level
+    )
 
 
 def _written(
-    found: Sequence[Paired], args: argparse.Namespace, *, others: int, confidence: float
+    found: Sequence[Paired], *, others: int, size: int | None, against: str | None, level: float
 ) -> str:
-    """`found`'s CSV, after logging each contrast's line and the closing line.
-
-    `others` counts the joined files' p values; the family is `--holm-size` when given.
-    """
-    family = args.holm_size or sum(f.interval is not None for f in found) + others
+    """`found`'s CSV, after logging its lines; `others` counts the joined files' p values."""
+    family = size or sum(f.interval is not None for f in found) + others
     for f in found:
         _log(f, family=family)
-    out = table(found, confidence=confidence)
+    out = table(found, confidence=level)
     logger.info(
         "paired rows=%d sha256=%s family=%d undefined=%d%s",
         len(found),
         hashlib.sha256(out.encode()).hexdigest(),
         family,
         sum(f.interval is None for f in found),
-        "" if args.against_run is None else f" against={args.against_run}",
+        "" if against is None else f" against={against}",
     )
     return out
 

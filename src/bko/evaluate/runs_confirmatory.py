@@ -145,9 +145,8 @@ comparators)."""
 _HIERARCHY_ARMS: Final = (HIER_0_ARM, HIER_W_ARM, HIER_CLOSED_ARM, DIRECT_2_ARM)
 """The arms that draw a broad concept given its one narrow concept."""
 
-_SEVERAL: Final = (
-    "a broad concept of its rows holds several narrow ones, and the arm draws one given one"
-)
+_SEVERAL: Final = "each hold more than one narrow concept; one is drawn given"
+"""How the refusal ends that names a frame's broad concepts over several narrow ones."""
 
 _FREE_FIELDS: Final[Mapping[Dataset, str]] = MappingProxyType(
     {
@@ -162,7 +161,7 @@ _FREE_FIELDS: Final[Mapping[Dataset, str]] = MappingProxyType(
 NOT_RUNNABLE: Final[Mapping[tuple[Dataset, str], str]] = MappingProxyType(
     {
         (dataset, arm): (
-            "no is_a pair joins its drawn concepts, and the arm draws one given another"
+            "a conditional draw needs an is_a pair among the drawn concepts, and none joins"
             if dataset is Dataset.PHYSIONET2012
             else _SEVERAL
         )
@@ -174,16 +173,21 @@ NOT_RUNNABLE: Final[Mapping[tuple[Dataset, str], str]] = MappingProxyType(
         for dataset, field in _FREE_FIELDS.items()
         for arm in (KB_ARM, DRAW_KB_ARM)
     }
-    | {(Dataset.PHYSIONET2012, TREE_ARM): "its rows hold no tree field"}
+    | {
+        (Dataset.PHYSIONET2012, TREE_ARM): (
+            "the field rows of dataset physionet2012 hold no tree field of frame physionet2012"
+        )
+    }
     | {
         (Dataset.ACS, arm): (
-            "a component of 13 concepts is above the 12 whose assignments are enumerated"
+            "a component of 13 concepts, OCCO:11900000 first, is above 12; its assignments are"
+            " not enumerated"
         )
         for arm in (LOGIC_ARM, DRAW_LOGIC_ARM)
     }
     | {
         (Dataset.ACS, str(Method.HB_MARGINALS)): (
-            "OCCP alone implies more free parameters than the multilevel fit admits"
+            "OCCP and POBP each imply more free parameters than the multilevel fit admits"
         ),
         (Dataset.ACS, str(Method.CUTS)): (
             "every is_a pair joins two codes of the single-valued OCCP, so each implication would"
@@ -196,8 +200,9 @@ NOT_RUNNABLE: Final[Mapping[tuple[Dataset, str], str]] = MappingProxyType(
     }
 )
 """Each arm that cannot run on a confirmatory dataset, with its reason. No confirmatory run holds
-one there. The direct arms are those `bko.evaluate.direct` refuses when it plans them; the other
-three are limits `tasks/confirmatory-arm-limits.md` holds."""
+one there. The direct arms are those `bko.evaluate.direct` refuses when it plans them, each reason
+the refusal's own words less the frame or concepts it opens with; the other three are limits
+`tasks/confirmatory-arm-limits.md` holds."""
 
 PAID_ARM: Final = "bko"
 """The paid ablation: the Messages arm guided by per-subgroup gaps."""

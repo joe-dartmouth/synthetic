@@ -4,11 +4,12 @@
 cells and applies the count filter of ADR `research/confirmatory-dataset-selection`: some fraction
 of the removed cell's training records, in thousandths from `FLOOR`, leaves `KEPT_LEAST` to
 `KEPT_MOST` of them, and every other cell holds `UNDERREPRESENTED_BELOW` or more. The filter leaves
-the removed cell the only one below that count, and at every seed, since a cell's training count
-is a function of its size (`bko.datasets.split`). Of the label-1 cells that pass, the one with the
-most training records is written, ties in grid order, with its thin fraction, the training
-prevalence as the cutoff and the training split's sha256. It writes no file, fits, draws and
-scores nothing, and makes no API call.
+the removed cell the only one below that count, and at every seed: a cell's training count is a
+function of its size where the split is drawn, and a published test split holds the same records at
+every seed (`bko.datasets.split`). Of the label-1 cells that pass, the one with the most training
+records is written, ties in grid order, with its thin fraction, the training prevalence as the
+cutoff and the training split's sha256. It fetches the dataset's pinned archive into the data root
+if absent and writes no output file. It fits, draws and scores nothing, and makes no API call.
 """
 
 from __future__ import annotations
@@ -106,7 +107,8 @@ def run_cell(args: argparse.Namespace, context: Context) -> str:
 
     Raises:
         EvaluationError: If no label-1 cell passes the count filter, naming the training cells
-            below `UNDERREPRESENTED_BELOW`.
+            below `UNDERREPRESENTED_BELOW`, or, when there is none, saying that no label-1 cell
+            can be thinned to the count.
         DatasetError: As `load`.
         OSError: As `load`.
     """
@@ -123,9 +125,13 @@ def run_cell(args: argparse.Namespace, context: Context) -> str:
             for cell, count in counts.items()
             if count < UNDERREPRESENTED_BELOW
         ]
+        cause = (
+            f"training cells below {UNDERREPRESENTED_BELOW} records: {', '.join(short)}"
+            if short
+            else f"none can be thinned to {KEPT_LEAST} to {KEPT_MOST} records"
+        )
         msg = (
-            f"dataset {args.dataset} is excluded: no label-1 cell passes the count filter; "
-            f"training cells below {UNDERREPRESENTED_BELOW} records: {', '.join(short) or 'none'}"
+            f"dataset {args.dataset} is excluded: no label-1 cell passes the count filter; {cause}"
         )
         raise EvaluationError(msg)
     out = io.StringIO()
