@@ -33,6 +33,7 @@ from bko.evaluate.named_runs import (
     RUNS,
     NamedRun,
 )
+from bko.evaluate.runs_confirmatory import CONFIRMATORY_RUNS
 from bko.generate.flight import OVERHEAD_TOKENS
 from bko.generate.messages import Settings
 from bko.generate.spend import PRICES
@@ -135,13 +136,19 @@ def test_each_pram_full_run_calls_no_api(full):
 
 
 def _perturbing() -> list[str]:
-    """Every run holding a perturbation arm, in `RUNS`' order."""
+    """Every development run holding a perturbation arm, in `RUNS`' order.
+
+    The confirmatory appendix runs hold `bko-direct-pram` too, read against `bko-draw-base`
+    (`tests/test_evaluate_confirmatory_runs.py`).
+    """
     return [
-        name for name, run in RUNS.items() if {PERTURBED_ARM, PRAM_ARM} & set(run.experiment.arms)
+        name
+        for name, run in RUNS.items()
+        if name not in CONFIRMATORY_RUNS and {PERTURBED_ARM, PRAM_ARM} & set(run.experiment.arms)
     ]
 
 
-def test_every_run_that_perturbs_is_an_e10_run_on_the_pinned_diabetes_frame():
+def test_every_development_run_that_perturbs_is_an_e10_run_on_the_pinned_diabetes_frame():
     perturbing = _perturbing()
     wholes = ["e10-pilot-thin", "e10-pilot-empty", "e10-pram-thin", "e10-pram-empty"]
     slices = [f"{whole}{letter}" for whole in wholes[2:] for letter in "abcdefghij"]
@@ -151,6 +158,6 @@ def test_every_run_that_perturbs_is_an_e10_run_on_the_pinned_diabetes_frame():
 
 
 @pytest.mark.parametrize("name", _perturbing())
-def test_every_run_that_perturbs_reads_its_privacy_against_bko_direct(name):
+def test_every_development_run_that_perturbs_reads_its_privacy_against_bko_direct(name):
     reference, _ = reference_of(name, RUNS[name].experiment, RUNS)
     assert reference == DIRECT_ARM

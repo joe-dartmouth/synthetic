@@ -43,6 +43,7 @@ from bko.evaluate.rows import ScoreKey, compare_holdout, folder_scores, held_out
 from bko.evaluate.rows_read import Rows, bind
 from bko.evaluate.run_folder import Folder
 from bko.evaluate.runs_comparators import CLASSIFIER_FAMILIES
+from bko.evaluate.runs_confirmatory import CONFIRMATORY_CLASSIFIERS
 from bko.evaluate.scores import CALIBRATION_MEASURES, Measure, Score, Source, suffixed
 from bko.evaluate.shared import rescore
 
@@ -50,11 +51,16 @@ from bko.evaluate.shared import rescore
 logger = logging.getLogger("bko.evaluate")
 
 EXTRA: Final[Mapping[str, tuple[Model, ...]]] = MappingProxyType(
-    {name: (model,) for name, model in CLASSIFIER_FAMILIES.items()}
+    {
+        name: (model,)
+        for families in (CLASSIFIER_FAMILIES, CONFIRMATORY_CLASSIFIERS)
+        for name, model in families.items()
+    }
 )
 """The models outside the lock (`BENCH_MODELS`) each whole run's family adds to the panel: TabPFN
-for its own runs and their slices (`runs_comparators.CLASSIFIER_FAMILIES`), which run on the
-third machine (ADR `research/modern-comparators`)."""
+for its own runs and their slices (`runs_comparators.CLASSIFIER_FAMILIES` and
+`runs_confirmatory.CONFIRMATORY_CLASSIFIERS`), which run on the third
+machine (ADR `research/modern-comparators`)."""
 
 ADMITTED: Final = frozenset(
     {

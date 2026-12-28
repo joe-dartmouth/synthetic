@@ -1,9 +1,9 @@
 """No `RUNS` entry reads a frame whose field rows a unit edits under its own dataset name.
 
 `tasks/direct-index.md`, What every unit relies on, lets a unit edit an existing dataset's field
-rows only when no `RUNS` entry reads the dataset. ADRs `research/support2-frame`,
-`research/nhanes-frame` and `research/physionet2012-frame` record SUPPORT2's, NHANES's and
-PhysioNet 2012's frames changing under their own names by that exception.
+rows only when no `RUNS` entry reads the dataset. ADR `research/nhanes-frame` records NHANES's frame
+changing under its own name by that exception, and no run reads NHANES: the count filter of ADR
+`research/confirmatory-dataset-selection` excludes it.
 """
 
 from __future__ import annotations
@@ -12,7 +12,7 @@ from bko.evaluate.data import Dataset
 from bko.evaluate.named_runs import RUNS
 
 
-UNRUN = frozenset({Dataset.SUPPORT2, Dataset.NHANES, Dataset.PHYSIONET2012})
+UNRUN = frozenset({Dataset.NHANES})
 """The datasets whose field rows a unit edits under the exception."""
 
 

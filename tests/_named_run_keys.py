@@ -11,6 +11,28 @@ LETTERS: Final = "abcdefghij"
 P1_LETTERS: Final = "abcde"
 """The five slice letters of a P1 partial-replica run."""
 
+CONFIRMATORY_KEYS: Final[tuple[str, ...]] = tuple(
+    f"{dataset}{family}{letter}"
+    for dataset, unfit, paid in (
+        ("e26-support", "", True),
+        ("e26-physionet", "", True),
+        ("e26-nhamcs", "tabsyn", False),
+        ("e27-acs", "cuts", False),
+    )
+    for family, letters in (
+        *(("-empty", LETTERS), ("-thin", LETTERS), ("-arf", LETTERS)),
+        *(("-forest-diffusion", "abcde"), ("-tabsyn", "abcde"), ("-cuts", "abcde")),
+        *(("-great", "ab"), ("-realtabformer", "ab"), ("-tabpfn", LETTERS)),
+        *(("-core-empty", LETTERS), ("-core-thin", LETTERS)),
+        *(("-appendix-empty", LETTERS), ("-appendix-thin", LETTERS)),
+        *((("-bko-empty", ""), ("-bko-thin", "")) if paid else ()),
+    )
+    if family != f"-{unfit}"
+    for letter in ("", *letters)
+)
+"""Every confirmatory run's name in `RUNS`' order: E26's on the health datasets, then E27's on ACS
+PUMS, each whole run before its slices."""
+
 KEYS: Final[tuple[str, ...]] = (
     "e1",
     "g3-cell",
@@ -447,6 +469,7 @@ KEYS: Final[tuple[str, ...]] = (
         )
         for letter in ("", *LETTERS)
     ),
+    *CONFIRMATORY_KEYS,
     *(f"b6-arf-{run}{letter}" for run in ("thin", "empty", "synthea") for letter in ("", *LETTERS)),
     *(
         f"b6-forest-diffusion-{run}{letter}"
@@ -482,6 +505,7 @@ tree-share runs E15, the conditional `is_a` runs E16, the coherent free-field ru
 removal fractions, the synthetic-share runs E18, the matched knowledge controls E19, the
 microaggregation runs E20, the quota sweep E21, the automatic-mapping runs E22, P1's partial
 runs' two-holdout slices, P4's CRC runs, the composite arm's runs E23, the reduced-pairs arm's
-runs E24, its core ablations' runs E25, the tree-ensemble comparators' runs B6, the modern
-comparators' generator runs B4, the language-model comparators' runs B5 and the modern comparators'
-classifier runs B4, P1's runs, P1's partial-replica runs and P2's."""
+runs E24, its core ablations' runs E25, the confirmatory runs E26 and E27, the tree-ensemble
+comparators' runs B6, the modern comparators' generator runs B4, the language-model comparators'
+runs B5 and the modern comparators' classifier runs B4, P1's runs, P1's partial-replica
+runs and P2's."""

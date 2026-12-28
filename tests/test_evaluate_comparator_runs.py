@@ -145,7 +145,8 @@ def test_classifier_runs_cut_each_frame_into_its_slices():
 
 
 def test_every_classifier_family_and_only_they_add_a_model_to_the_panel():
-    assert set(EXTRA) == {f"b4-{model}-{family}" for _, model, *_, family, _ in CLASSIFIER_RUNS}
+    development = {name for name in EXTRA if name.startswith("b4-")}
+    assert development == {f"b4-{model}-{family}" for _, model, *_, family, _ in CLASSIFIER_RUNS}
 
 
 def test_comparator_runs_refuse_an_unknown_frame():
