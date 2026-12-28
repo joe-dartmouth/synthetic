@@ -383,6 +383,19 @@ def test_no_narrow_without_the_inner_reads_none_where_rounding_leaves_a_residue(
     )
 
 
+def test_a_narrow_concept_certain_without_the_inner_reads_no_complement():
+    """At `s_N` `1 - 2**-52`, `ak` is `(3/4) 2**-52`, within `ROUNDING` of 0, so `P` is read as 1.
+
+    `B` is then drawn at `t = 1 - (1 - 3/4)(1 - k) / (a - ak)`, which is 2/3, with no complement,
+    where the exact `P`, `1 - 2**-52`, would cap it at its residual, `1 - (1 - 0.9) / (3/4)`.
+    """
+    part, shares, _ = _nested(6, N=1 - 2**-52, B=0.9)
+    assert _absent(NESTED, {B: part}, shares, INNER, N) == F(3, 4) * F(1, 2**52)
+    assert (part.any_share, part.complement, part.capped) == (1.0, None, False)
+    assert part.conditional == _near(F(2, 3))
+    assert marginal(B, NESTED.graph, {B: part}, shares, {}) == _near(1 - F(3, 4) * F(1, 3))
+
+
 @pytest.mark.parametrize("least", [0.0, 0.99999], ids=["any-inner-share", "inner-nearly-always"])
 def test_no_narrow_without_the_inner_reads_none_at_any_share(least):
     """Where the inner concept is nearly always present the residue is large beside its absence."""

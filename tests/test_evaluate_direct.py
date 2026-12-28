@@ -415,12 +415,12 @@ def refused_before_any_arm_fits(
     assert not any(m.startswith(("arm ", "direct ")) for m in caplog.messages)
 
 
-def test_a_hierarchy_the_rows_cannot_build_isrefused_before_any_arm_fits(tmp_path, caplog):
+def test_a_hierarchy_the_rows_cannot_build_is_refused_before_any_arm_fits(tmp_path, caplog):
     refused_before_any_arm_fits(tmp_path, caplog, HIER_W_ARM)
     assert "a conditional draw needs an is_a pair among the drawn concepts" in caplog.text
 
 
-def test_a_tree_the_rows_cannot_build_isrefused_before_any_arm_fits(tmp_path, caplog):
+def test_a_tree_the_rows_cannot_build_is_refused_before_any_arm_fits(tmp_path, caplog):
     refused_before_any_arm_fits(tmp_path, caplog, TREE_ARM)
     assert (
         "the field rows of dataset uci-heart-disease hold no tree field of frame uci" in caplog.text

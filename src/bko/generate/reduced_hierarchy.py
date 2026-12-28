@@ -259,7 +259,7 @@ class ReducedHierarchy:
 
         `lacking` is the chance that every concept it is given is absent. For an outer concept the
         arithmetic is read where its inner one is absent; a chance within `ROUNDING` of 0 that a
-        narrow one is present there is 0.
+        narrow one is present there, or that none is, is 0.
         """
         given, inner = self.graph.narrow.get(broad, ()), self.graph.inner.get(broad)
         both, held = weights
@@ -287,13 +287,14 @@ class ReducedHierarchy:
             without = lacking((inner,))
             if always_present(1 - without):
                 return stored(Fraction(0), 1.0, None)
-            alone = without - lacking((inner, *given))
+            neither = lacking((inner, *given))
+            alone = without - neither
             kept = residual(share[broad], without)
             if alone <= ROUNDING:
                 return stored(Fraction(0), float(kept), float(kept))
             missed = (1 - Fraction(chance)) * any_share / alone
             chance = float(max(Fraction(0), 1 - missed))
-            any_share = alone / without
+            any_share = Fraction(1) if neither <= ROUNDING else alone / without
         if always_present(any_share):
             complement, capped = None, False
         else:

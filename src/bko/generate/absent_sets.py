@@ -27,7 +27,7 @@ MAX_SETS: Final = 2**14
 """The most sets a graph's chances may be read over (`count_sets`)."""
 
 ROUNDING: Final = Fraction(1, 2**50)
-"""The most two chances that are equal but for rounding differ by: 16 roundings of a stored chance.
+"""The difference at or below which two chances count as equal: 16 roundings of a stored chance.
 
 A stored chance is a float in [0, 1], so it lies within `2**-54` of the value it rounds. The bound
 is on the difference itself, not relative to either chance, for the error does not shrink with them.

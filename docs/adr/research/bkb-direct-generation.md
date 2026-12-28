@@ -196,9 +196,9 @@ mapping table (ADR `research/no-mapping-ablation`).
       `s(B)`, and `t = max(0, 1 - (1 - c)(1 - k) / (a - ak))` in place of `c`. `B` keeps `s(B)`
       where `r > 0`, but for a `P` that is at least the largest float below 1, as under *Cap*; and
       `I` never appears without `B`. Where `I` is always present `B` is present; where `K` is empty,
-      or `a - ak` is at most `2**-50` (`bko.generate.absent_sets.ROUNDING`), so that no narrow
-      concept can be present with `I` absent but for the rounding of stored chances, `B` is drawn at
-      `r`. A nested outer concept's marginal, inside another concept's `P`, is `1 - a (1 - r)`, or
+      or `a - ak` is at most `2**-50` (`bko.generate.absent_sets.ROUNDING`), so that a narrow
+      concept present with `I` absent is treated as none, `B` is drawn at `r`. Where `ak` itself is
+      at most `2**-50`, `P` is read as 1, by the same bound. A nested outer concept's marginal, inside another concept's `P`, is `1 - a (1 - r)`, or
       `1 - a (1 - t)` where its part has no complement.
     - *Randomness.* Every concept takes one `random()` up front in Decision 2's order, and an outer
       concept's is ignored when its inner one is present. Decision 7 spends none there, so on a
