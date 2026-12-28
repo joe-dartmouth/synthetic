@@ -2,7 +2,7 @@
 id: concept-removal-arm
 title: Remove a concept from training and build the arm that fills it from the ontology
 status: blocked
-depends_on: draw-arm
+depends_on: draw-arm, concept-similarity-audit
 blocks: concept-removal-results
 parallel_safe: true
 milestone: direct-method-research
@@ -25,12 +25,16 @@ places, so that its `is_a` neighbours say what it looks like.
 
 ## Scope
 
+Built only on a frame that [`concept-similarity-audit`](concept-similarity-audit.md)'s rule passes.
+The audit gates the frame, not each cell. If no frame passes, this unit is
+[retired](concept-similarity-audit.md#retirement).
+
 **In.**
 
-- A removal by concept on `diabetes-codes`, taking the field and the leaf, so another frame can use
-  it. At 1.0 every training record, of both labels, that shows the leaf's concept in any mapped
-  field leaves each holdout's training split, so the concept is unseen. The test split keeps its
-  records.
+- A removal by concept on each frame the audit passes, taking the field and the leaf, so another
+  frame can use it. At 1.0 every training record, of both labels, that shows the leaf's concept in
+  any mapped field leaves each holdout's training split, so the concept is unseen. The test split
+  keeps its records.
 - The cells, by a rule fixed before any score and read from record counts alone: each mapped leaf
   of `diag_1`'s tree (ADR
   [`research/ancestor-shrunk-shares`](../docs/adr/research/ancestor-shrunk-shares.md), Decision 3)
@@ -56,7 +60,8 @@ places, so that its `is_a` neighbours say what it looks like.
   label it needs refuses.
 - Support for the new removal and the new arm in every reader, `rows`, `panel`, `privacy` with its
   donor reuse, `truth`, `contradictions --rows` and the `experiment` log line among them.
-- Named `RUNS` entries, and a `docs/EVIDENCE.md` entry at `not yet run`.
+- Named `RUNS` entries on each frame the audit passes, and a `docs/EVIDENCE.md` entry at
+  `not yet run`.
 - A new ADR under `docs/adr/research/` for the removal, the cell rule, the arm and the reading.
 
 **Out.**
@@ -68,6 +73,18 @@ places, so that its `is_a` neighbours say what it looks like.
 
 **Findings from planning.**
 
+- Two development frames were read from their records during planning. `concept-similarity-audit`
+  derives the distance figures again under its registered measure. The figures below were counted in
+  memory on 2026-12-26 over E6's 100 splits, with no generation, no classifier and no script kept:
+  - on `diabetes-codes`, applying the cell rule to record counts picks pneumonia alone. Counting the
+    label-1 records among its donors, the records of its sibling leaves, gives 1 to 3. Comparing
+    those donors with the donors under `diabetes-codes-permuted` finds the same records;
+  - on `diabetes-codes-auto-local`, counting the test label-1 records whose `diag_1` shows each
+    concept leaves heart failure alone above a floor of 52. The count is over `diag_1`: heart
+    failure's smallest over seeds 0 to 99 is 70 there and 205 in any diagnosis field, diabetes
+    mellitus's 0 and 161, essential hypertension's 1 and 110 (counted again on 2026-12-27). By total
+    variation distance, heart failure's siblings lie farther from it than the whole split does, and
+    farther than 85% of the 164 usable permutations do.
 - `Removal.cell` is a `Stratum` (`src/bko/evaluate/experiment.py`), so this is a new kind of
   removal. A run whose removal is a `Stratum` keeps its value and its bytes. `truth`, `reference`,
   `provenance` and `prepare` in `bko.evaluate` read `removal.cell` as a `Stratum`.
@@ -89,7 +106,12 @@ places, so that its `is_a` neighbours say what it looks like.
 - A fixture shows the permuted mapping changing the donor pool and the drawn records at a fixed
   seed.
 - A test holds the draw with no unseen concept equal to `bko-draw`'s bytes.
+- A holdout with no donor of a label it needs refuses with a message naming the holdout and the
+  label, and a test holds the per-holdout log line to a literal.
 - A test holds each new `NamedRun` to literals, and each reader's test covers the new removal.
 - The rules of [What every unit relies on](direct-index.md#what-every-unit-relies-on) for recorded
-  runs and for a new run family hold, and the existing digest tests pass unchanged.
+  runs and for a new run family hold, and the existing digests hold. `tests/_named_run_keys.py`,
+  which lists every run name, gains the new ones, and `ADDED` in `tests/test_base_unchanged.py`
+  gains this unit's keys and its layer's digest. The new runs are spliced before
+  `**COMPARATOR_RUNS`, so `test_run_names_precede_p1_id` holds.
 - `make check` passes.

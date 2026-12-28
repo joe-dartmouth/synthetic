@@ -14,21 +14,27 @@ unit's `milestone` is `direct-method-research`, the
    `synthea` alone.
    [`paper-baselines-llm-rest`](paper-baselines-llm-rest.md) runs the rest of B5 after it,
    and `paper-scarcity-results` reuses its fits.
-2. The confirmatory candidate: [`draw-arm`](draw-arm.md) builds `bko-draw`, since `bko-direct-2`
-   refuses every confirmatory frame, [`draw-ablations`](draw-ablations.md) registers its core
-   ablations, and [`draw-results`](draw-results.md) runs both;
+2. The confirmatory candidate: [`diabetes-groups-frame`](diabetes-groups-frame.md) adds the
+   development dataset that exercises its draw, [`draw-arm`](draw-arm.md) builds `bko-draw`, since
+   `bko-direct-2` refuses every confirmatory frame, [`draw-ablations`](draw-ablations.md) registers
+   its core ablations, and [`draw-results`](draw-results.md) runs both;
    `evaluate-confirmatory-registration` waits for them.
    [`confirmatory-arm-limits`](confirmatory-arm-limits.md) blocks no unit.
 3. The LoRA comparison: [`slm-lora-results`](slm-lora-results.md) is ready, and its run waits on
    the user's decision recorded in ADR
    [`research/slm-comparison-design`](../docs/adr/research/slm-comparison-design.md) Decision 8.
-4. The concept removals: [`concept-removal-arm`](concept-removal-arm.md) follows `draw-arm`, and its
-   chain tests whether the ontology adds anything where a whole concept is missing. The manuscript
-   does not wait for it, and the [retarget rule](#paper-readiness) reads its last unit.
+4. The concept removals: [`concept-similarity-audit`](concept-similarity-audit.md) comes first and
+   says whether a development frame can host one. [`concept-removal-arm`](concept-removal-arm.md)
+   follows it and `draw-arm`, and its chain tests whether the ontology adds anything where a whole
+   concept is missing. The audit's unit says when the chain is
+   [retired](concept-similarity-audit.md#retirement). The manuscript does not wait for it, and the
+   [retarget rule](#paper-readiness) reads its last unit.
 
 Landing-order constraints that are not dependencies:
 
-- A unit that adds `RUNS` entries inserts them before `p1-id`.
+- A unit that adds `RUNS` entries splices them before `**COMPARATOR_RUNS`
+  (`bko.evaluate.named_runs`), whose block sits directly before `p1-id`:
+  `test_run_names_precede_p1_id` holds that place.
 
 ## Graph and status
 
@@ -42,7 +48,8 @@ Landing-order constraints that are not dependencies:
 
 | Unit | Status | Depends on | Milestone |
 |---|---|---|---|
-| [`draw-arm`](draw-arm.md) | ready | -- | direct-method-research |
+| [`diabetes-groups-frame`](diabetes-groups-frame.md) | ready | -- | direct-method-research |
+| [`draw-arm`](draw-arm.md) | blocked | diabetes-groups-frame | direct-method-research |
 | [`draw-ablations`](draw-ablations.md) | blocked | draw-arm | direct-method-research |
 | [`draw-results`](draw-results.md) | blocked | draw-arm, draw-ablations | direct-method-research |
 | [`evaluate-confirmatory-registration`](evaluate-confirmatory-registration.md) | blocked | draw-results | direct-method-research |
@@ -52,7 +59,8 @@ Landing-order constraints that are not dependencies:
 
 | Unit | Status | Depends on | Milestone |
 |---|---|---|---|
-| [`concept-removal-arm`](concept-removal-arm.md) | blocked | draw-arm | direct-method-research |
+| [`concept-similarity-audit`](concept-similarity-audit.md) | ready | -- | direct-method-research |
+| [`concept-removal-arm`](concept-removal-arm.md) | blocked | draw-arm, concept-similarity-audit | direct-method-research |
 | [`concept-removal-results`](concept-removal-results.md) | blocked | concept-removal-arm | direct-method-research |
 | [`concept-confirmatory-registration`](concept-confirmatory-registration.md) | blocked | concept-removal-results, evaluate-confirmatory-registration | direct-method-research |
 | [`concept-confirmatory-results`](concept-confirmatory-results.md) | blocked | concept-confirmatory-registration | direct-method-research |
@@ -96,9 +104,9 @@ comes before the submission. If the manuscript is ready before that unit lands, 
 whether to wait for it. NeurIPS 2027's call is unpublished as read on 2026-12-26, so no date
 is given.
 
-The graph below holds the chain to `paper-manuscript`, from the candidate's arm unit and from the
-comparators' results unit, with the concept removals and the optional `paper-freeze-rerun` beside
-it.
+The graph below holds the chain to `paper-manuscript`, from the unit that adds the candidate's
+development dataset and from the comparators' results unit, with the concept removals and the
+optional `paper-freeze-rerun` beside it.
 
 | Unit | Status | Depends on | Milestone |
 |---|---|---|---|
@@ -112,10 +120,12 @@ it.
 flowchart LR
     u30[evaluate-confirmatory-registration] --> p4[paper-scarcity]
     u31[evaluate-confirmatory-results] --> p5[paper-scarcity-results]
-    d3a[draw-arm] --> d3b[draw-ablations]
+    d0[diabetes-groups-frame] --> d3a[draw-arm]
+    d3a --> d3b[draw-ablations]
     d3a --> d3r[draw-results]
     d3b --> d3r
     d3a --> c1[concept-removal-arm]
+    c0[concept-similarity-audit] --> c1
     c1 --> c2[concept-removal-results]
     c2 --> c3[concept-confirmatory-registration]
     u30 --> c3

@@ -53,9 +53,11 @@ split and settings, and the reused scores join through `paired --against-run`.
 field-to-concept mapping, for its donors and its `is_a` pairs alike. At each severity, use the same
 seeded subset of mappings for plausible incorrect assignments and for deletion. Require a fixture
 per arm where the perturbation changes the generated records with the seed fixed. Treat the deletion
-of an edge that joins no drawn pair as a trace control: `bko-draw` draws from its `is_a` pairs, so
-any other deletion changes its records. Test probability corruption only on a named variant whose
-draw consumes that input. Include zero external information and measure the amount retained.
+of an `is_a` edge that is not a kept pair of `bko-draw` as a trace control: a dropped or an implied
+edge changes no record. On ACS all 247 pairs are dropped ([`draw-arm`](draw-arm.md)), so every edge
+deletion there is a trace control, and the edge deletions read nothing about knowledge quality on
+ACS. Test probability corruption only on a named variant whose draw consumes that input. Include
+zero external information and measure the amount retained.
 
 **Findings from planning.**
 

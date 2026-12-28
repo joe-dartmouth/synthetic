@@ -16,19 +16,21 @@ The set's graph is [`direct-index.md`](direct-index.md).
 
 ## Why this unit exists
 
-`diabetes-codes` is a frame read many times, so an `above` on it confirms nothing.
+The development frames are read many times, so an `above` on one confirms nothing.
 
 ## Scope
+
+If [`concept-similarity-audit`](concept-similarity-audit.md) passes no development frame, this unit
+is [retired](concept-similarity-audit.md#retirement).
 
 **In.**
 
 - Confirmatory `RUNS` entries of concept removals on NHAMCS, the health family, and on ACS and NVD,
-  exploratory. The cells follow the development rule of
-  [`concept-removal-arm`](concept-removal-arm.md), and the unit names the field and tree that stand
-  for `diag_1`'s on each frame.
+  exploratory. The cells follow [`concept-removal-arm`](concept-removal-arm.md)'s cell rule, and the
+  unit names the field and tree that stand for `diag_1`'s on each frame.
 - The primary hypothesis: the hand mapping minus the permuted mapping is `above` at 1.0. Holm's
-  correction runs across the health family's cells, and the exploratory datasets stay outside it,
-  as [RESEARCH section 11](../docs/RESEARCH.md#data) keeps them. The thin fraction is secondary.
+  correction runs across the health family's cells, and the exploratory datasets stay outside it, as
+  [RESEARCH section 11](../docs/RESEARCH.md#data) keeps them. The thin fraction is secondary.
 - The rule that makes one verdict of the health cells' contrasts, which the board's retarget rule
   reads.
 - The holdout count, from the development run's interval widths.
@@ -63,5 +65,5 @@ The set's graph is [`direct-index.md`](direct-index.md).
 - A test holds each `NamedRun`'s cell, fraction, candidate, arms and holdout seeds equal to literal
   values.
 - `git ls-remote origin 'refs/tags/<tag>' 'refs/tags/<tag>^{}'` prints two lines, and the `^{}` sha
-  is the commit each Configuration names.
+  is the squash commit that a comment on the pull request records. Each Configuration names the tag.
 - `make check` passes.
