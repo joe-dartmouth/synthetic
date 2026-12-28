@@ -7,7 +7,7 @@ blocks: draw-results
 parallel_safe: true
 milestone: direct-method-research
 paid: false
-adrs: research/bko-direct-candidate, research/bkb-direct-generation, research/no-mapping-ablation, research/logic-only-ablation, research/matched-knowledge-controls, research/free-field-synthesis
+adrs: research/bko-direct-candidate, research/bkb-direct-generation, research/no-mapping-ablation, research/logic-only-ablation, research/matched-knowledge-controls, research/free-field-synthesis, research/record-explainability
 ---
 
 # Register bko-draw's core ablations and restate the arms in three tiers
@@ -32,11 +32,12 @@ a name that says what is off.
   | `bko-draw-nohier` | the `is_a` conditional draw | `DEFAULT_SPEC` | yes | `bko-coherent` |
   | `bko-draw-nocoherent` | the coherent free fields | `DrawSpec(hierarchy=20.0, reduced=True)` | no | `bko-hier-w`, on unclamped fills |
   | `bko-draw-nomap` | the mapping table | `DrawSpec(mapped=False)` | yes | none |
-  | `bko-draw-logic` | the data prior on presence | `DrawSpec(presence=LOGIC)` | yes | none |
-  | `bko-draw-kb` | donor records | `DrawSpec(presence=LOGIC, donors=False)` | no | `bko-kb` |
+  | `bko-draw-logic` | the data prior on presence | `DrawSpec(presence=Presence.LOGIC)` | yes | none |
+  | `bko-draw-kb` | donor records | `DrawSpec(presence=Presence.LOGIC, donors=False)` | no | `bko-kb` |
 
-  `bko-draw-nomap` redraws the same free fields as `bko-draw`. `bko-draw-kb` runs on
-  `diabetes-supported` alone.
+  `bko-draw-nomap`, `bko-draw-logic` and `bko-draw-kb` also lose the `is_a` draw, so each one's
+  contrast with `bko-draw` mixes two parts. `bko-draw-nomap` redraws the same free fields as
+  `bko-draw`. `bko-draw-kb` runs on `diabetes-supported` alone.
 
   `bko-direct-2` gets no successor, and it is not `bko-draw`'s twin: the two draw the same bytes on
   unclamped fills alone, which [`draw-arm`](draw-arm.md)'s recorded comparison counts. ADR
@@ -45,6 +46,11 @@ a name that says what is off.
 - `trace` of the closed coherent arms: `bko-draw-nomap` takes the facts of a spec that reads no
   concept and `bko-draw-logic` a logic spec's closed facts (`src/bko/evaluate/trace_perturb.py`
   refuses both shapes). A tree spec and pooled presence are still refused.
+- The docs that name what changes: [`docs/DEVELOPMENT.md`](../docs/DEVELOPMENT.md) (the `pairs` line
+  and refusals, `trace`'s list of `DIRECT_ARMS` and its refusal of a perturbation arm that does not
+  draw at shares), ADR
+  [`research/record-explainability`](../docs/adr/research/record-explainability.md) (Mechanism, the
+  same refusal) and the `generate` and `evaluate` READMEs.
 - RESEARCH section 11, Ablations and comparators, restated as three tiers, with one table of the
   old and new names, `bko-direct-2` beside `bko-draw` among them. The paper cites that table where
   it reads an old name's run:
@@ -73,10 +79,13 @@ a name that says what is off.
   on `diabetes-codes-auto-local`, whose role is the cap's reading in E24.
   [`draw-results`](draw-results.md) runs them.
 - Their `docs/EVIDENCE.md` entry, E25, at status `not yet run`, its Configuration holding the runs
-  and the readings. Each contrast is on recall, scope `flagged-subgroups`, at 0.95:
+  and the readings. The main, boosting and supported contrasts are on recall, scope
+  `flagged-subgroups`, at 0.95. The part targets are counts:
   - main: `bko-draw` minus each of `bko-draw-nohier`, `bko-draw-nocoherent`, `bko-draw-nomap` and
     `bko-draw-logic` under the regression, one Holm family per run, less any contrast that is 0 by
-    construction. `bko-draw-nocoherent` on Synthea is one, since that frame has no free field;
+    construction. `bko-draw-nocoherent` on Synthea is one, since that frame has no free field. The
+    contrasts with `bko-draw-nomap` and `bko-draw-logic` read the named part and the `is_a` draw
+    together;
   - the same contrasts under the boosting model, unadjusted;
   - part targets, each a family of 1: the narrow-without-broad count against `bko-draw-nohier`, and
     the total of the three coherence counts against `bko-draw-nocoherent`, on the Diabetes frames
@@ -85,7 +94,8 @@ a name that says what is off.
     The entry states the prediction: `above`, since
     [E19](../docs/EVIDENCE.md#e19-matched-knowledge-controls-on-the-diabetes-130-removal) reads
     `bko-direct` minus `bko-kb` there at +0.318 [+0.222, +0.414] at 0.985 and +0.364
-    [+0.330, +0.398] at 1.0;
+    [+0.330, +0.398] at 1.0. It expects half-widths near E19's 0.095 to 0.114 at 0.985. This
+    contrast too mixes the donor records with the `is_a` draw;
   - beside, with no claim: flagged AUC-PR, flagged Brier, `truth` and `panel`;
   - each twin pair by sha256 equality, an integrity check with no contrast.
 
@@ -98,8 +108,9 @@ a name that says what is off.
     `bko-direct-2` and the tool on E23's experiments (`src/bko/evaluate/runs_comparators.py`), or
     for TabPFN, a classifier, the four arms alone, so a new arm's TabPFN score is a new one;
   - a tool's contrast with `bko-direct-2` is not its contrast with `bko-draw` on E23's thin run,
-    where 26 of `bko-direct-2`'s 100 fills clamp (`rg -c 'clamped=0' runs/e23-*/scores.log`).
-    `bko-draw` and the core arms pair with the comparators' runs through their own E25 scores by
+    where 26 of `bko-direct-2`'s 100 fills clamp
+    (`cat runs/e23-{1..10}/scores.log | rg -c 'clamped=0'` counts the 74 that do not). `bko-draw`
+    and the core arms pair with the comparators' runs through their own E25 scores by
     `paired --against-run`, which `draw-results` runs. `bko-direct` is `bko-draw-base` there;
   - `truth`, `privacy`, `contradictions --rows`, `syntheval` and `panel` read a run's stored fills,
     so a later reading fits no generator again;
@@ -142,9 +153,10 @@ a name that says what is off.
 - `bko-draw-kb` refuses planted rows with a free field.
 - On planted rows with a broad concept over several narrow ones, where `bko-hier-w` refuses,
   `bko-draw-nocoherent` draws.
-- `--releases` tests are run and pass: every core arm and every appendix variant is planned on the
-  four confirmatory frames, with no draw, and the set of `(frame, arm)` pairs that refuse equals the
-  literal set of Findings from planning, each with its message.
+- A `--releases` test is run and passes: `_check_draw` runs over every entry of `DIRECT_ARMS`, the
+  existing arms and the new ones, on the four confirmatory frames, with no draw. The set of
+  `(frame, arm)` pairs that refuse equals the literal set of Findings from planning, `bko-hier-w`'s
+  and `bko-direct-2`'s included, each with its message.
 - RESEARCH section 11 holds the three tiers and the one table of old and new names, and every arm of
   `DIRECT_ARMS` that Scope places in a tier is in it.
 - Every reader that names the direct arms supports the new ones, `trace` of `bko-draw-nomap` and
@@ -154,7 +166,10 @@ a name that says what is off.
   comparators and the candidate. Another holds each family's `REFERENCE` and planned queue jobs.
 - E25's Configuration holds the runs, the readings, their Holm families and the prediction.
 - The rules of [What every unit relies on](direct-index.md#what-every-unit-relies-on) for recorded
-  runs and for a new run family hold, and the existing digest tests pass unchanged. Two kinds of
-  test change: the one that requires `trace` to refuse a logic spec, and the literals that list
-  every arm, which gain the six.
+  runs and for a new run family hold, and the existing digests hold. The tests that change are:
+  - the one that requires `trace` to refuse a logic spec;
+  - the literals that list every arm, which gain the six;
+  - `tests/_named_run_keys.py`, which lists every run name and gains the new ones;
+  - `ADDED` in `tests/test_base_unchanged.py`, which gains this unit's keys and its layer's digest.
+- The new runs are spliced before `**COMPARATOR_RUNS`, so `test_run_names_precede_p1_id` holds.
 - `make check` passes.

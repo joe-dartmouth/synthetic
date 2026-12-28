@@ -34,26 +34,34 @@ frame before this run.
   4. `mac-e24-auto`: `e24-auto-thin` and `e24-auto-empty`;
   5. step 2: condition 3, the two `diabetes-codes-auto-local` intervals.
 
-  Both steps met names `bko-draw` the confirmatory candidate. At anything else the intervals read so
-  far are recorded, no ADR and no RESEARCH text changes, and the user decides the candidate. Before
-  a step is read, each run's `scores.log` is checked to flag the removed cell alone. Another flagged
-  cell on a deciding run is "anything else" too. A failed job is resumed with the identical command
-  only for a cause outside the code.
+  Each interval must also read `undefined=0`, at step 1 and at step 2. Before a step is read, each
+  deciding run's `scores.log` is checked to flag the removed cell alone, and E24 cites, per run, the
+  `flagged` log lines that show it. A deciding run that flags another cell leaves its step not met.
+  Both steps met names `bko-draw` the confirmatory candidate.
+- The stop path, where step 1 or step 2 is not met. E24 is `complete`, with the intervals read and
+  the outcome that the user decides. E25 keeps the status its runs reached. No ADR and no RESEARCH
+  text names a candidate.
+- The resume rule. A failed job is resumed with the identical command only for a cause outside the
+  code. A resume deletes the job's stage (`src/bko/evaluate/queue_runner.py:170-181`), so before any
+  resume the queue runner's log is kept and the failed job's stage logs are copied out. The entry
+  lists each stop, its cause and each resume, and cites the runner log by sha256.
 - The share reading, for every broad concept of every E24 and E25 run, from the slices' `rows`
   stores:
   - its drawn share against its fused share, and the share of rows with any of its narrow concepts
     present against the draw's `P`, with the count of those rows. The COPD and the cardiovascular
-    concepts are reported apart;
+    concepts are reported apart. The script checks the `P` and the target it recomputes against the
+    `any_share`, `conditional` and `complement` of a `trace` of `bko-draw` at holdout 0 of each E24
+    run;
   - the target against the drawn share of each capped concept on `diabetes-groups` and on
     `diabetes-codes-auto-local`, the cap's development reading;
-  - from the logs, `capped=` per run, and the count of `pairs` lines with `several` above 0 at the
-    removed cell.
+  - from the `pairs` lines of `arm=bko-draw`, `capped=` per run, and the count of lines with
+    `several` above 0 at the removed cell.
 
   Its script is untracked, and E24 cites it and its output by sha256.
 - `e24-uci`'s readings, which decide nothing: `bko-draw` minus `bko-direct` over its three flagged
   cells, a pooled-scope reading reported apart from the six deciding intervals; the count of `pairs`
-  lines with `nested=1`; the drawn share of `HP:0003115` against its fused share; and the count of
-  added rows that show `HP:0001712` without `HP:0003115`, which must be 0.
+  lines with `arm=bko-draw` and `nested=1`; the drawn share of `HP:0003115` against its fused share;
+  and the count of added rows that show `HP:0001712` without `HP:0003115`, which must be 0.
 - An integrity check before any E25 reading. On `diabetes-groups` at both fractions, each fill's
   sha256 for `none`, `real`, `bko-direct` and `bko-draw` is equal between the `e24-groups-*` and
   `e25-groups-*` runs, `bko-coherent`'s equals `bko-draw-nohier`'s, and those arms' scores are
@@ -82,16 +90,20 @@ frame before this run.
 **Out.**
 
 - A change to the arm after its scores are read. A change is a new arm.
-- A new fit of any comparator.
 
 ## Acceptance
 
 - Both entries are `complete`, and the candidate ADR names the confirmatory candidate.
+- On the stop path, E24 is `complete` with the outcome that the user decides, and these items do not
+  apply: E25 `complete`, the candidate named in the ADR, and each reading of a run that did not
+  start.
+- E24 cites, per deciding run, the `flagged` lines that show the removed cell alone, and each entry
+  lists its stops, causes and resumes with the runner log's sha256.
 - E24 holds the six intervals, the drawn against fused shares, the capped concepts' reading and
   `e24-uci`'s readings.
-- On `diabetes-groups` at both fractions, the count of `pairs` lines with `several` above 0 at the
-  removed cell equals the holdout count. Without it the candidate rule says nothing of the added
-  draw.
+- On `diabetes-groups` at both fractions, the count of `pairs` lines with `arm=bko-draw` and
+  `several` above 0 at the removed cell equals the holdout count. Without it the candidate rule says
+  nothing of the added draw.
 - E25 holds the integrity check's result, and each comparator run with a Runs row at the recorded
   commit is paired, failed or not paired, with its reason.
 - A test shows that a wrong printed `p_holm` fails the figures check and a right one passes, and the

@@ -21,7 +21,7 @@ The registration needs a development reading of the primary contrast, and its in
 ## Scope
 
 This unit runs only if [`concept-similarity-audit`](concept-similarity-audit.md) passes a frame. If
-none passes, it is retired with [`concept-removal-arm`](concept-removal-arm.md).
+none passes, it is [retired](concept-similarity-audit.md#retirement).
 
 **In.**
 

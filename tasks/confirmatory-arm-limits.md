@@ -16,9 +16,10 @@ The set's graph is [`direct-index.md`](direct-index.md).
 
 ## Why this unit exists
 
-Four arms cannot run on one confirmatory frame each.
-[`evaluate-confirmatory-registration`](evaluate-confirmatory-registration.md) records each as not
-runnable with its reason and waits for none of these changes. Each reason was found by reading the
+Four arms each stop at a limit on one confirmatory frame that a code change could lift.
+[`evaluate-confirmatory-registration`](evaluate-confirmatory-registration.md) holds the list of arms
+recorded not runnable. That list is longer, because it also holds the arms that refuse a frame by
+design. The registration waits for none of these changes. Each reason below was found by reading the
 code and counting training rows, with no fit.
 
 ## Scope

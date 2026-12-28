@@ -26,13 +26,15 @@ unit's `milestone` is `direct-method-research`, the
 4. The concept removals: [`concept-similarity-audit`](concept-similarity-audit.md) comes first and
    says whether a development frame can host one. [`concept-removal-arm`](concept-removal-arm.md)
    follows it and `draw-arm`, and its chain tests whether the ontology adds anything where a whole
-   concept is missing. If no frame passes, the chain is retired and the
-   [retarget rule](#paper-readiness), which reads its last unit, has nothing to read. The manuscript
-   does not wait for it.
+   concept is missing. The audit's unit says when the chain is
+   [retired](concept-similarity-audit.md#retirement). The manuscript does not wait for it, and the
+   [retarget rule](#paper-readiness) reads its last unit.
 
 Landing-order constraints that are not dependencies:
 
-- A unit that adds `RUNS` entries inserts them before `p1-id`.
+- A unit that adds `RUNS` entries splices them before `**COMPARATOR_RUNS`
+  (`bko.evaluate.named_runs`), whose block sits directly before `p1-id`:
+  `test_run_names_precede_p1_id` holds that place.
 
 ## Graph and status
 

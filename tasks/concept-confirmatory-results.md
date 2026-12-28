@@ -21,6 +21,9 @@ A claim that the ontology helps rests on these runs, and the board's retarget ru
 
 ## Scope
 
+If [`concept-similarity-audit`](concept-similarity-audit.md) passes no development frame, this unit
+is [retired](concept-similarity-audit.md#retirement).
+
 **In.**
 
 - Every run [`concept-confirmatory-registration`](concept-confirmatory-registration.md) registers,
