@@ -42,13 +42,13 @@ from bko.ontology.terms import Ontology
 logger = logging.getLogger("bko.evaluate")
 
 CENSUS: Final = (Dataset.UCI, Dataset.SYNTHEA, Dataset.DIABETES)
-"""The datasets whose frames the census reads, in order; `diabetes-codes` is not among them (ADR
-`research/diabetes-diagnosis-codes`)."""
+"""The datasets whose frames the census reads, in order; `diabetes-codes` and `diabetes-groups` are
+not among them (ADRs `research/diabetes-diagnosis-codes` and `research/diabetes-groups-frame`)."""
 
 CHOICES: Final = (*CENSUS, *(Dataset(name) for name in CATALOG))
 """The datasets `--dataset` may name: `CENSUS`'s, then each catalogued dataset; the census reads
 each frame's split by seed, so the datasets that hold a published partition out are not among
-them."""
+them, and neither are `diabetes-codes` and `diabetes-groups`."""
 
 COLUMNS: Final = (
     "kind",

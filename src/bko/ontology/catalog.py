@@ -1,4 +1,7 @@
-"""The dataset catalog: each frame added after Diabetes 130, with what loads it and its field rows.
+"""The dataset catalog: each frame it holds, with what loads it and its field rows.
+
+It holds every frame but UCI Heart Disease's, Synthea's and those over the Diabetes 130 archive,
+which `bko.evaluate.data` loads itself.
 
 A catalogued dataset is read the same way by every command: `Catalogued.read` ensures each pinned
 source, runs the entry's loader and builds the entry's frame from the records, then checks the

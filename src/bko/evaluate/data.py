@@ -15,9 +15,11 @@ from __future__ import annotations
 
 import hashlib
 import logging
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import assert_never
+from types import MappingProxyType
+from typing import Final, assert_never
 
 import pandas as pd
 
@@ -175,6 +177,15 @@ def load(dataset: Dataset, data_dir: Path, context: Reach) -> Data:
     return data
 
 
+_INDICATORS: Final[Mapping[Dataset, Mapping[str, tuple[str, ...]]]] = MappingProxyType(
+    {
+        Dataset.DIABETES: DIABETES_INDICATORS,
+        Dataset.DIABETES_GROUPS: DIABETES_GROUPS_INDICATORS,
+    }
+)
+"""The indicators `load_diabetes` builds for each dataset that `_read` loads with some."""
+
+
 def _read(dataset: Dataset, data_dir: Path, context: Reach) -> Data:
     """`load`'s data, logging no line.
 
@@ -207,10 +218,7 @@ def _read(dataset: Dataset, data_dir: Path, context: Reach) -> Data:
         case Dataset.DIABETES | Dataset.DIABETES_GROUPS:
             source = context.diabetes
             ensure(source, data_dir, open_url=context.open_url)
-            indicators = (
-                DIABETES_INDICATORS if dataset is Dataset.DIABETES else DIABETES_GROUPS_INDICATORS
-            )
-            records = load_diabetes(data_dir, indicators=indicators, source=source)
+            records = load_diabetes(data_dir, indicators=_INDICATORS[dataset], source=source)
             check_records(records, frame(dataset))
             data = Data(records, frame(dataset), rows, source.name, source.agreement)
         case Dataset.DIABETES_CODES:

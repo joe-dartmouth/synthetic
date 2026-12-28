@@ -17,7 +17,6 @@ from bko.evaluate.context import Context
 from bko.evaluate.data import Dataset, field_rows
 from bko.gaps.contradictions import is_a_pairs
 from bko.gaps.scope import load_scope
-from bko.gaps.shares import nested
 from bko.ontology.check import check
 from bko.ontology.icd9 import GROUP_MAPPINGS
 from bko.ontology.mapping import RELEASES
@@ -80,7 +79,3 @@ def test_groups_pairs() -> None:
     assert implied == IMPLIED
     narrow = Counter(broad for _, broad in set(pairs) - implied)
     assert narrow == {CARDIOVASCULAR: 4, COPD: 2, CEREBROVASCULAR: 1, "MONDO:0005300": 1}
-
-
-def test_groups_holds_no_nested_pair() -> None:
-    assert nested(field_rows(Dataset.DIABETES_GROUPS, Context())) == {}

@@ -176,8 +176,8 @@ def field_rows(dataset: Dataset, context: Reach) -> tuple[FieldMapping, ...]:
     UCI's are the context's; Synthea's are `SYNTHEA_FIELD_ROWS`, Diabetes 130's
     `DIABETES_FIELD_ROWS`, `diabetes-groups`' `DIABETES_GROUPS_FIELD_ROWS`, `diabetes-codes`'
     `DIABETES_CODES_FIELD_ROWS` and the TableShift datasets' `LAB_FIELD_ROWS`, whatever the
-    context's; a catalogued dataset's are its entry's in the context's catalog. A
-    variant's are its own, else its base's.
+    context's; a catalogued dataset's are its entry's in the context's catalog. A variant's are
+    its own, else its base's.
     """
     if is_catalogued(dataset):
         return context.catalog[dataset.value].rows

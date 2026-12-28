@@ -2,15 +2,15 @@
 
 `bko-direct` copies each field no field row reads from its own training record
 (`bko.generate.direct`), so its rows are mosaics of training values. `unmapped` names those fields:
-every column but the field rows' fields, `age`, `sex` and the label. On the Diabetes frame they
-must be `DIABETES_UNMAPPED`, the 19 a rewrite call may send; `unmapped` refuses another set there.
-`Perturbing` holds what both perturbation arms share; `bko.evaluate.pram.PramArm` redraws the
-fields, and `bko.evaluate.perturbed.PerturbedArm` rewrites them through calls merged by
-`bko.evaluate.perturbed.merge`.
+every column but the field rows' fields, `age`, `sex` and the label. On the `diabetes` and
+`diabetes-groups` frames they must be `DIABETES_UNMAPPED`, the 19 a rewrite call may send;
+`unmapped` refuses another set there. `Perturbing` holds what both perturbation arms share;
+`bko.evaluate.pram.PramArm` redraws the fields, and `bko.evaluate.perturbed.PerturbedArm` rewrites
+them through calls merged by `bko.evaluate.perturbed.merge`.
 
 `read_distribution` reads a holdout's perturbed rows and its unperturbed rows against the label-1
 training rows over the perturbed fields: SDMetrics' column shapes, column pair trends and each
-column's shape, and on the Diabetes frame the share of rows `incoherent` counts. The reading never
+column's shape, and on those two frames the share of rows `incoherent` counts. The reading never
 changes a row; each arm keeps its own rows on every holdout. ADR
 `research/identifier-perturbation` records both arms and the reading.
 """
@@ -40,7 +40,7 @@ from bko.evaluate.fidelity import quality_report
 from bko.evaluate.holdout_candidates import CHANGED, MOVED, UNCHANGED
 from bko.evaluate.scores import Measure, Source
 from bko.generate.direct import field_groups, free_fields
-from bko.ontology.frames import DIABETES_NAME
+from bko.ontology.frames import DIABETES_GROUPS_NAME, DIABETES_NAME
 from bko.ontology.schema import FieldMapping
 
 
@@ -75,9 +75,12 @@ DIABETES_UNMAPPED: Final = (
     "change",
     "diabetesMed",
 )
-"""The 19 Diabetes fields no field row reads, in frame order: all a rewrite call may send."""
+"""The 19 fields no field row of `diabetes` or `diabetes-groups` reads, in frame order: all a
+rewrite call may send."""
 
-PINNED: Final[Mapping[str, tuple[str, ...]]] = MappingProxyType({DIABETES_NAME: DIABETES_UNMAPPED})
+PINNED: Final[Mapping[str, tuple[str, ...]]] = MappingProxyType(
+    {DIABETES_NAME: DIABETES_UNMAPPED, DIABETES_GROUPS_NAME: DIABETES_UNMAPPED}
+)
 """Each frame's pinned perturbed fields, by frame name.
 
 A frame absent from it perturbs its free fields (`bko.generate.fields.free_fields`), unchecked.
@@ -207,8 +210,9 @@ class Reading:
     Attributes:
         perturbed: The perturbed rows' quality against the reference rows.
         unperturbed: The unperturbed rows' quality against them.
-        incoherent: The perturbed rows' share breaking a Diabetes rule; None off Diabetes.
-        unperturbed_incoherent: The unperturbed rows' share; None off Diabetes.
+        incoherent: The perturbed rows' share breaking a Diabetes rule; None on a frame other than
+            `diabetes` and `diabetes-groups`.
+        unperturbed_incoherent: The unperturbed rows' share; None as `incoherent` is.
     """
 
     perturbed: Quality
@@ -232,9 +236,9 @@ def read_distribution(
 ) -> Reading:
     """Read `perturbed` and `original` against `reference` over `fields`.
 
-    `incoherent` is read only on the Diabetes frame.
+    `incoherent` is read only on the `diabetes` and `diabetes-groups` frames.
     """
-    diabetes = frame.name == DIABETES_NAME
+    diabetes = frame.name in {DIABETES_NAME, DIABETES_GROUPS_NAME}
     return Reading(
         quality(perturbed, reference, fields=fields, frame=frame),
         quality(original, reference, fields=fields, frame=frame),

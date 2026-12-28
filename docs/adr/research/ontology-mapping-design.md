@@ -183,10 +183,11 @@ constants in `bko.ontology.mapping`, each row naming its source.**
   check reads the xref and its holders and never the codes. The check covers the group rows; they
   stay outside `ICD9_MAPPINGS`, so no other frame's rows change, and outside `MAPPED`, so the ELK
   comparison's scope does not (ADR
-  [`research/diabetes-groups-frame`](diabetes-groups-frame.md)). A lab row (`LAB_MAPPINGS`) maps the archive's result states of
-  `A1Cresult` and `max_glu_serum`, verbatim, to an HPO phenotype. The `ICD9_MAPPINGS` and
-  `LAB_MAPPINGS` rows' concepts join the table's scope. The `diabetes-codes` frame's per-code rows are generated from the release's
-  `MONDO:equivalentTo` xrefs and stay outside the scope (ADR
+  [`research/diabetes-groups-frame`](diabetes-groups-frame.md)). A lab row (`LAB_MAPPINGS`) maps
+  the archive's result states of `A1Cresult` and `max_glu_serum`, verbatim, to an HPO phenotype. The
+  `ICD9_MAPPINGS` and `LAB_MAPPINGS` rows' concepts join the table's scope. The `diabetes-codes`
+  frame's per-code rows are generated from the release's `MONDO:equivalentTo` xrefs and stay outside
+  the scope (ADR
   [`research/diabetes-diagnosis-codes`](diabetes-diagnosis-codes.md)).
 - **Coded states**: a frame that holds a measured lab or vital with a cited cutoff keeps it as a
   coded field: `0` = not measured, then one state per band between the cited cutoffs, so a row is
@@ -200,12 +201,15 @@ constants in `bko.ontology.mapping`, each row naming its source.**
   ADR lists its fields, a field whose 0 is plausible left out (ADRs
   [`research/support2-frame`](support2-frame.md) and
   [`research/physionet2012-frame`](physionet2012-frame.md)).
-- **The catalog**: a frame added after Diabetes 130 joins `bko.ontology.catalog.CATALOG`, an
-  entry naming its pins, its loader, its frame builder, its field rows and, when its rows name
-  another ontology, its own release map. `bko.evaluate.data` reaches it through its context's
-  `catalog`, and `bko.gaps` lists each entry's training split as its own command, so a new frame
-  edits no stage beyond one `Dataset` member and one alternative at each of
-  `bko.evaluate.data`'s four `match` sites.
+- **The catalog**: `bko.ontology.catalog.CATALOG` holds each frame over an archive other than UCI
+  Heart Disease's, Synthea's and Diabetes 130's, an entry naming its pins, its loader, its frame
+  builder, its field rows and, when its rows name another ontology, its own release map.
+  `bko.evaluate.data` reaches it through its context's `catalog`, and `bko.gaps` lists each entry's
+  training split as its own command, so a new entry edits no stage beyond one `Dataset` member and
+  one alternative at each of `bko.evaluate.data`'s four `match` sites. The frames over the Diabetes
+  130 archive have no entry: `bko.evaluate.data` loads `diabetes`, `diabetes-codes` and
+  `diabetes-groups` through `bko.datasets.diabetes.load_diabetes`, and the TableShift frame through
+  `bko.datasets.tableshift.load_tableshift`.
 - **Range bounds**: published plausibility tables, the OHDSI Data Quality Dashboard v1.4.1 first
   ([`blacketer-2021`](../../literature.md#gap-detection-and-data-quality)) and the MIMIC-III
   benchmark where the Dashboard rejects a Cleveland record
@@ -215,8 +219,9 @@ constants in `bko.ontology.mapping`, each row naming its source.**
   requires on the mapped concept and on no other live concept, and on no live concept for an
   excluded code.
 - **ICD-9 evidence**: MONDO's `xref: ICD9:<code>`, or a group row's `xref: ICD9:<first>-<last>`,
-  with that exact id and any qualifier, which the check requires on the mapped concept; the release's live holders of the xref must equal the
-  row's declared holders, and an excluded category must have none.
+  with that exact id and any qualifier, which the check requires on the mapped concept; the
+  release's live holders of the xref must equal the row's declared holders, and an excluded category
+  must have none.
 - **ELK comparison**: `bko.ontology.elk` runs the pinned ROBOT jar with ELK on the pinned OWL
   files of the same MONDO and HPO releases, as a Java subprocess outside the gate, and compares its
   classification with the hierarchy the OBO releases give (`python -m bko.ontology elk`), as
@@ -328,7 +333,7 @@ import statement) converts to an OBO that pronto reads with no skipped construct
 | Text-named rows only | Grounds four of thirteen predictors; the BKO arms would reduce to label-by-cell counts, which `research/bko-formal-gap-definition` evaluates separately | 2026-10-16 |
 | Listing all of MONDO and HPO as scope | An unbounded default turns every unmapped concept into a gap | 2026-10-16 |
 | Data-derived range bounds | `bko.baselines.records` already refuses added rows outside the split's range, and RESEARCH asks for separately specified constraints | 2026-10-16 |
-| Evidence from an xref's qualifier, for SNOMED-CT or the curated ICD-9 rows | SNOMED-CT rows read `skos:exactMatch`; the curated ICD-9 rows are held fixed by run folders and only 2 of the 10 carry `MONDO:equivalentTo`, so they read the xref id under any qualifier and declare every live holder. The generated `diabetes-codes` rows read the qualifier (ADR [`research/diabetes-diagnosis-codes`](diabetes-diagnosis-codes.md)) | 2026-11-24 |
+| Evidence from an xref's qualifier, for SNOMED-CT or the curated ICD-9 rows | SNOMED-CT rows read `skos:exactMatch`; the curated ICD-9 rows are held fixed by run folders and only 2 of the 10 in `ICD9_MAPPINGS` carry `MONDO:equivalentTo`, so they read the xref id under any qualifier and declare every live holder. The generated `diabetes-codes` rows read the qualifier (ADR [`research/diabetes-diagnosis-codes`](diabetes-diagnosis-codes.md)) | 2026-11-24 |
 | SNOMED-CT evidence from HPO | HPO carries no SNOMED-CT reference | 2026-10-16 |
 | Committed release slices and a manifest for an offline concept check | HPO's license bars altered extracts, and the table changes only on a re-pin | 2026-10-16 |
 | Keeping owlready2 in the `ontology` extra | A Cython build on every clone for a library nothing imports | 2026-10-16 |
@@ -351,6 +356,7 @@ import statement) converts to an OBO that pronto reads with no skipped construct
 | Reading a physiologically implausible recorded 0 as measured | It shows a finding, such as Hypotension from a mean arterial pressure of 0, from no measurement | 2026-11-26 |
 | Parsing every release on every load | Every `bko.evaluate` process pays the parse before its first holdout, and a batch starts many such processes | 2026-12-17 |
 | A pickle cache | Reading a pickle runs code the file names, and a pickle ties the cache to class layouts; JSON holds the same standard-library values and is read as data | 2026-12-17 |
+| An ICD-9 row by its first category's `ICD9:<code>` xref only | A group concept carries its group's range: MONDO puts `ICD9:420-429` on cardiovascular disorder and `ICD9:430-438` on cerebrovascular disorder, and neither `ICD9:420` nor `ICD9:430` on them (ADR [`research/diabetes-groups-frame`](diabetes-groups-frame.md)) | 2026-12-27 |
 
 ## Enforcement
 
@@ -365,8 +371,9 @@ import statement) converts to an OBO that pronto reads with no skipped construct
   releases from a catalog entry's map), `tests/test_evaluate_data.py` (each dataset's releases),
   `tests/test_contradictions_census.py` (one release per prefix across the census's datasets),
   `tests/test_ontology_release_cache.py` (the cache's key, rebuild reasons, replayed lines,
-  atomic write and field-by-field equality with a fresh parse), and
-  `tests/test_ontology_pinned_releases.py` with `--releases`
+  atomic write and field-by-field equality with a fresh parse), and, with `--releases`,
+  `tests/test_ontology_pinned_releases.py` and `tests/test_ontology_groups_pinned.py` (the group
+  rows and their `is_a` pairs)
 - `python -m bko.ontology check` is the check the gate cannot make, and
   `tests/test_ontology_pinned_releases.py` asserts it over the real releases when `--releases` is
   passed; a person runs one of them after editing the table, re-pinning, or changing

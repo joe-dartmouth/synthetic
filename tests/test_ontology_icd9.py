@@ -51,7 +51,7 @@ MEASURED = {
 
 ICD9_DIGEST = "c9642a13558582a0b46fa01603046d13d9df0ddb88e9534213a4bb76892ba7b4"
 """The sha256 of each `ICD9_MAPPINGS` row's fields, `holders` sorted, before `GROUP_MAPPINGS`: every
-run on a Diabetes frame reads these rows."""
+run that reads `DIABETES_FIELD_ROWS` reads these rows."""
 
 LAB_STATES = {
     "A1Cresult": frozenset({"None", "Norm", ">7", ">8"}),

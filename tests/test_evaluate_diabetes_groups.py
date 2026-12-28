@@ -1,7 +1,8 @@
 """The `diabetes-groups` dataset: the `diabetes` frame and three ICD-9 group indicators.
 
 No test reaches the API or reads `data/`: the archives are the toy cohort `toy_archive` builds and
-one of a patient per diagnosis code.
+one of a patient per diagnosis code, and the MONDO release is `MONDO`, which holds the pinned
+release's `is_a` structure over the frame's concepts and no other term but a root.
 """
 
 from __future__ import annotations
@@ -13,14 +14,26 @@ from typing import BinaryIO, Final
 import pandas as pd
 import pytest
 
+from bko.datasets.diabetes import CHANGE_CODES, DIABETES_MED_CODES, DRUG_CODES, DRUGS
 from bko.datasets.frames import check_records
 from bko.evaluate.context import Context
 from bko.evaluate.data import Dataset, dataset_releases, digest, field_rows, frame, load
 from bko.evaluate.data_reach import VARIANTS
+from bko.evaluate.perturb import read_distribution
+from bko.gaps.contradictions import is_a_pairs
+from bko.gaps.scope import load_scope
 from bko.gaps.shares import nested
 from bko.ontology.frames import DIABETES_FIELD_ROWS, DIABETES_FRAME, LAB_FIELD_ROWS
+from bko.ontology.icd9 import GROUP_MAPPINGS, ICD9_MAPPINGS
 from bko.ontology.schema import Codes
-from tests._diabetes_fixtures import archive, diabetic_line, pin, text, toy_archive
+from tests._diabetes_fixtures import (
+    archive,
+    diabetes_releases,
+    diabetic_line,
+    pin,
+    text,
+    toy_archive,
+)
 from tests._ontology_fixtures import RoutingOpener
 
 
@@ -42,6 +55,40 @@ TOKENS: Final = (
     *("427.31", "429.2", "434.91", "438.2", "492.8", "4.29", "42", "V42", "E429", "?"),
 )
 """Diagnosis tokens inside each range, at and beyond its two ends, and in no category."""
+
+IS_A: Final = {
+    "MONDO:0001134": "MONDO:0004995",
+    "MONDO:0004781": "MONDO:0004995",
+    "MONDO:0005252": "MONDO:0004995",
+    "MONDO:0011057": "MONDO:0004995",
+    "MONDO:0005607": "MONDO:0005002",
+    "MONDO:0004849": "MONDO:0005002",
+    "MONDO:0000944": "MONDO:0011057",
+    "MONDO:0005016": "MONDO:0005300",
+}
+"""Each narrow concept to its broad one: the pairs the pinned release's transitive reduction keeps
+(`tests/test_ontology_groups_pinned.py`)."""
+
+MONDO: Final = "\n".join(
+    [
+        "format-version: 1.2",
+        "data-version: releases/2026-01-01",
+        "ontology: mondo",
+        "",
+        *("[Term]", "id: MONDO:9000001", "name: disease", ""),
+        *(
+            line
+            for row in (*ICD9_MAPPINGS, *GROUP_MAPPINGS)
+            for line in (
+                "[Term]",
+                f"id: {row.concept}",
+                f"name: {row.label}",
+                f"is_a: {IS_A.get(row.concept, 'MONDO:9000001')}",
+                "",
+            )
+        ),
+    ]
+)
 
 
 def _refusing_opener(url: str, timeout: float) -> BinaryIO:
@@ -117,11 +164,58 @@ def test_groups_field_rows_add_three_rows_and_need_no_data() -> None:
             "mondo",
         ),
     ]
-    assert tuple(row for row in rows if row in DIABETES_FIELD_ROWS) == DIABETES_FIELD_ROWS
-    assert rows[-len(LAB_FIELD_ROWS) :] == LAB_FIELD_ROWS
-    assert nested(rows) == {}
+    curated = DIABETES_FIELD_ROWS[: -len(LAB_FIELD_ROWS)]
+    assert rows == (*curated, *added, *LAB_FIELD_ROWS)
     assert dataset_releases(Dataset.DIABETES_GROUPS, context) == context.releases
     assert Dataset.DIABETES_GROUPS not in VARIANTS
+
+
+def test_groups_holds_no_nested_pair() -> None:
+    assert nested(field_rows(Dataset.DIABETES_GROUPS, Context())) == {}
+
+
+def test_groups_concepts_hold_eight_kept_pairs_and_one_implied(tmp_path: Path) -> None:
+    pins, served = diabetes_releases()
+    body = MONDO.encode()
+    mondo = pin(body, "mondo")
+    concepts = {row.concept for row in field_rows(Dataset.DIABETES_GROUPS, Context())}
+    ontologies, _ = load_scope(
+        concepts,
+        tmp_path,
+        releases={**pins, "MONDO": mondo},
+        open_url=RoutingOpener({**served, mondo.url: body}),
+    )
+    assert is_a_pairs(sorted(concepts), ontologies) == (
+        ("MONDO:0000944", "MONDO:0004995"),
+        ("MONDO:0000944", "MONDO:0011057"),
+        ("MONDO:0001134", "MONDO:0004995"),
+        ("MONDO:0004781", "MONDO:0004995"),
+        ("MONDO:0004849", "MONDO:0005002"),
+        ("MONDO:0005016", "MONDO:0005300"),
+        ("MONDO:0005252", "MONDO:0004995"),
+        ("MONDO:0005607", "MONDO:0005002"),
+        ("MONDO:0011057", "MONDO:0004995"),
+    )
+
+
+@pytest.mark.parametrize(
+    ("dataset", "shares"),
+    [(Dataset.DIABETES_GROUPS, (0.25, 0.0)), (Dataset.DIABETES_CODES, (None, None))],
+)
+def test_the_reading_carries_a_coherence_share_on_the_groups_frame_and_not_on_codes(
+    tmp_path: Path, dataset: Dataset, shares: tuple[float | None, float | None]
+) -> None:
+    data = load(dataset, tmp_path, _context())
+    original = data.records.head(4).reset_index(drop=True)
+    original[list(DRUGS)] = DRUG_CODES["No"]
+    original["change"] = CHANGE_CODES["No"]
+    original["diabetesMed"] = DIABETES_MED_CODES["No"]
+    broken = original.copy()
+    broken.loc[0, "change"] = CHANGE_CODES["Ch"]
+    found = read_distribution(
+        broken, original, data.records, fields=("change", "diabetesMed"), frame=data.frame
+    )
+    assert (found.incoherent, found.unperturbed_incoherent) == shares
 
 
 def test_groups_records_extend_diabetes_records(tmp_path: Path, caplog) -> None:

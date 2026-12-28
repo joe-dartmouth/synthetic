@@ -211,8 +211,9 @@ import it (ADR `tooling/agent-config-single-home`).
   classify the pinned MONDO and HPO OWL releases with ELK through ROBOT and list each in-scope
   ancestor pair that the classification or the loaded hierarchy holds and the other lacks. It
   needs a JDK and makes no API call ([`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md#elk-comparison)).
-- `uv run --no-sync pytest tests/test_ontology_pinned_releases.py --releases -q -p no:cacheprovider --no-cov </dev/null`:
-  check the table and the fusion reproduction against the pinned releases already in `data/`
+- `uv run --no-sync pytest tests/test_ontology_pinned_releases.py tests/test_ontology_groups_pinned.py --releases -q -p no:cacheprovider --no-cov </dev/null`:
+  check the table, the fusion reproduction and the `diabetes-groups` frame's `is_a` pairs against
+  the pinned releases already in `data/`
   ([`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md#ontologies)).
 - `uv run --no-sync pytest tests/test_evidence_hashes.py --evidence -q -p no:cacheprovider --no-cov </dev/null`:
   check that each file name or path a Runs cell of `docs/EVIDENCE.md` cites by sha256 still

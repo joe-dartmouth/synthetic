@@ -32,6 +32,14 @@ _RANGE_XREF: Final = re.compile(r"ICD9:([0-9]{3})-([0-9]{3})")
 """An xref over a range of whole ICD-9 categories, its first and last."""
 
 
+def _spanned(xref: str) -> tuple[str, ...] | None:
+    """Every category of the range `xref` names, in order; None for an xref over no range."""
+    span = _RANGE_XREF.fullmatch(xref)
+    if span is None:
+        return None
+    return tuple(f"{code:03}" for code in range(int(span[1]), int(span[2]) + 1))
+
+
 @dataclass(frozen=True, slots=True)
 class Icd9Mapping:
     """An ICD-9 diagnosis category, or a range of them, and the MONDO concept carrying its xref.
@@ -69,10 +77,9 @@ class Icd9Mapping:
         if not self.codes:
             msg = f"{self.label}: no ICD-9 categories"
             raise ValueError(msg)
-        span = _RANGE_XREF.fullmatch(self.xref)
-        if span is not None:
-            held = tuple(f"{code:03}" for code in range(int(span[1]), int(span[2]) + 1))
-            if self.codes != held:
+        spanned = _spanned(self.xref)
+        if spanned is not None:
+            if self.codes != spanned:
                 msg = f"{self.label}: xref {self.xref} is not the range of {', '.join(self.codes)}"
                 raise ValueError(msg)
             return
@@ -84,9 +91,9 @@ class Icd9Mapping:
     @property
     def categories(self) -> str:
         """The categories as text: the range its xref names, else each of `codes`."""
-        if _RANGE_XREF.fullmatch(self.xref):
-            return self.xref.removeprefix("ICD9:")
-        return ", ".join(self.codes)
+        if _spanned(self.xref) is None:
+            return ", ".join(self.codes)
+        return self.xref.removeprefix("ICD9:")
 
 
 @dataclass(frozen=True, slots=True)

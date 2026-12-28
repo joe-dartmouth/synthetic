@@ -8,15 +8,28 @@ updated: 2026-12-27
 
 ## Context
 
-[`tasks/draw-arm.md`](../../../tasks/draw-arm.md) specifies `bko-draw`, which draws a broad concept
-given whether any of its narrow concepts is present, and caps the conditional where the complement
-would clamp. Below, `s_B` is the broad concept's fused share, and a broad concept's conditional is
-the share of the records showing any of its narrow concepts that show it too.
+The candidate arm `bko-draw` ([`tasks/direct-index.md`](../../../tasks/direct-index.md)) draws a
+broad concept given whether any of its narrow concepts is present. Below, `s_B` is the broad
+concept's fused share, `P` the chance that any of its narrow concepts is present, and a broad
+concept's conditional the share of the records showing any of its narrow concepts that show it too.
+The draw shrinks the conditional's counts, the cell's and its weighted label group's, toward 1 at
+pseudo-count 20. Its complement, the broad concept's chance where no narrow one is present, follows
+from that conditional, `s_B` and `P`. Only where the complement would fall outside 0 to 1 does the
+cap apply: the complement is held at 0 or 1 and the conditional set so that the broad concept keeps
+`s_B`.
 
-The development frames cannot exercise that draw. In the `diabetes` frame and Synthea's no broad
-concept holds several narrow ones, and in the model-judged frame `diabetes-codes-auto-local`, whose
-one such concept is `MONDO:0005249`, 3 label-1 records carry a narrow one. The draw needs a
-development frame that holds one at a mid-range conditional before any confirmatory run reads it.
+The other development frames cannot exercise that draw. In UCI Heart Disease's, which holds one
+nested pair, Synthea's and `diabetes`, no broad concept holds several narrow ones. In the
+model-judged `diabetes-codes-auto-local` one does, `MONDO:0005249`: 44 records show a narrow concept
+of it, 3 of them with label 1. The draw needs a development frame that holds one at a mid-range
+conditional before any confirmatory run reads it. One command derives this paragraph's counts, with
+no draw, no fit and no score:
+
+    uv run --no-sync python scratchpad/diabetes-groups-counts/nested_frames.py
+
+It writes `nested_frames.txt` beside itself, both gitignored: `nested_frames.py` sha256
+`bcd87201a5457262f123c69a9a79985392fb7e56c3f6ed58d77185e3ea257569`, `nested_frames.txt`
+`91a0f895cef0d02d93602188e949228fea3800d2b9989ae28c11a7ed75f26b04` (2026-12-27).
 
 MONDO puts ICD-9 ranges on some group concepts as xrefs. `MONDO:0004995` (cardiovascular disorder)
 carries `ICD9:420-429` and `ICD9:390-459`, `MONDO:0011057` (cerebrovascular disorder)
@@ -61,6 +74,8 @@ snapshot `2631e8e165d41def`, MONDO `releases/2026-10-06`, 2026-12-27).
    - chronic kidney disease over diabetic kidney disease.
 
    Cerebral artery occlusion under cardiovascular disorder is the one implied pair.
+5. **The `contradictions` census** does not read it: it is in neither `CENSUS` nor `CHOICES` of
+   `bko.evaluate.contradictions`.
 
 ## Rationale
 
@@ -70,9 +85,9 @@ that ignores the narrow ones both miss it.
 
 The counts below read the cohort's 69,283 records and the training splits of E6's 100 holdouts, with
 E6's cell `(6-7, male, 1)` thinned at 0.985 or removed at 1.0. They involve no draw, no fit and no
-score. Each range is the least and greatest value over the 100 holdouts. The part is computed as
-[`tasks/draw-arm.md`](../../../tasks/draw-arm.md) states it, at pseudo-count 20. One command derives
-every figure of this section and the next:
+score. Each range is the least and greatest value over the 100 holdouts. Each broad concept's
+conditional, complement and cap are computed as Context states them. One command derives every
+figure of this section and the next:
 
     uv run --no-sync python scratchpad/diabetes-groups-counts/counts.py
 
@@ -125,13 +140,15 @@ all occur in one fill, on real records.
   records' own is 0.528 to 0.578.
 - **One end of the cap is not reached.** Every cap above binds at complement 0. No family of the
   frame reaches complement 1, which only a planted test can cover.
+- **The three group xrefs are imported unreviewed**, the kind ADR
+  [`research/diabetes-diagnosis-codes`](diabetes-diagnosis-codes.md) Decision 3 maps nothing by.
+  Each names only another ontology's class as its `source`: `ICD9:492 {source="EFO:0000464"}`,
+  `ICD9:420-429 {source="EFO:0000319"}` and
+  `ICD9:430-438 {source="EFO:0003763", source="DOID:6713"}` in the pinned `mondo.obo`.
 - **Neither confirmatory shape is mirrored**: exclusive narrow concepts on one field, as SUPPORT2's
   `dzgroup` (ADR [`research/support2-frame`](support2-frame.md)), and narrow concepts that share one
   diagnosis donor group, as NHAMCS's (ADR [`research/nhamcs-frame`](nhamcs-frame.md)). Here each
   concept has an indicator of its own.
-- **The coherence share is not logged for it.** `bko.evaluate.perturb.read_distribution` reads the
-  Diabetes coherence rules on the frame named `diabetes` alone, so a perturbing arm's line on this
-  frame reads `incoherent=none`; `contradictions --rows` counts the rules by column and covers it.
 
 ## Ruled Out
 
@@ -140,20 +157,24 @@ all occur in one fill, on real records.
 | `ICD9:390-459` for cardiovascular disorder | The chapter contains 401, 410, 428 and 430 to 438, every narrow concept's categories, so the pair is a closure and its conditional 1 | 2026-12-27 |
 | Adding the columns to `diabetes` | Moves the records and rows every run of record on it reads | 2026-12-27 |
 | The rows in `ICD9_MAPPINGS` | `diabetes` reads that tuple, and the ELK comparison's scope is built from it | 2026-12-27 |
-| Developing the draw on `diabetes-codes-auto-local` alone | 3 label-1 records carry a narrow concept of its one broad concept over several, too few to read a conditional from | 2026-12-27 |
+| Developing the draw on `diabetes-codes-auto-local` alone | Too few label-1 records show a narrow concept of its one broad concept over several (Context) to read a conditional from | 2026-12-27 |
 | A planted synthetic population | Its conditionals would be the team's choice, and the draw's unit tests already plant such cases | 2026-12-27 |
+| An entry in `bko.ontology.catalog.CATALOG` | The frame shares Diabetes 130's archive and loader, which the catalog does not hold. So the commands `python -m bko.gaps diabetes-groups` and `python -m bko.evaluate contradictions --dataset diabetes-groups` do not exist | 2026-12-27 |
 
 ## Enforcement
 
 - Owner: `src/bko/ontology/icd9.py`, `src/bko/ontology/frames.py`, `src/bko/evaluate/dataset.py`,
   `src/bko/evaluate/data_reach.py`, `src/bko/evaluate/data.py`
 - Pinned by: `tests/test_ontology_icd9.py` (the three rows, the range rule, the existing rows'
-  digest), `tests/test_evaluate_diabetes_groups.py` (the frame's columns, its shared columns equal to
-  `diabetes`' on a toy archive, each indicator read from each diagnosis field),
-  `tests/test_base_unchanged.py` (every earlier run and arm spec), and
-  `tests/test_ontology_groups_pinned.py` with `--releases` (the rows against the pinned release, the
-  9 pairs, the implied pair, no nested pair)
-- The counts of Rationale: nothing -- convention only
+  digest), `tests/test_evaluate_diabetes_groups.py` (the frame's columns, its shared columns equal
+  to `diabetes`' on a toy archive, each indicator read from each diagnosis field, the 9 pairs over a
+  toy release, no nested pair, the coherence share), `tests/test_evaluate_pram.py` (the unmapped
+  fields a rewrite call may send), `tests/test_contradictions_census.py` (the census does not read
+  the frame), `tests/test_base_unchanged.py` (every earlier run and arm spec, and
+  `test_the_diabetes_frame_and_rows_are_unchanged` the `diabetes` frame, indicators, field rows and
+  lab rows), and `tests/test_ontology_groups_pinned.py` with `--releases` (the rows against the
+  pinned release, the 9 pairs, the implied pair)
+- The counts of Context and Rationale: nothing -- convention only
 
 ## Reversal Conditions
 
