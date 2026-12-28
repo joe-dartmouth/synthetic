@@ -3555,8 +3555,10 @@ test calls `paired` in process on the run folders under `runs/`; a missing folde
 `runs/`, a failed reader or a reading with no rows fails it. It compares each `mean [low, high]`
 at 6 decimals with the figures that follow the anchor in the entry's Result cell: up to the next
 listed anchor, or to the cell's end after the last one. A blank derived value never equals a
-printed figure. A figure the file does not list is not checked. Without `--evidence` the gate
-skips the test; it reads `runs/` and writes nothing.
+printed figure. A Holm-adjusted p is optional: print it right after its figure, as
+`` (`p_holm=0.0335808`) ``, and it is compared at `%.6g`; a `p_holm` value printed elsewhere before
+the next figure fails the test. A figure the file does not list is not checked. Without
+`--evidence` the gate skips the test; it reads `runs/` and writes nothing.
 
 ## App
 

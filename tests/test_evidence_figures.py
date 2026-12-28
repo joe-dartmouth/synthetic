@@ -3,7 +3,8 @@
 `runs/` is gitignored and present only on the machine that ran each run, so the gate skips this
 and `--evidence` runs it (ADR `tooling/evidence-hash-check`, Decision 7). Each reading calls
 `paired` in process with the argument list below, copied by hand from its entry's Runs row, and
-writes nothing. A figure not listed here is not checked.
+writes nothing. A `p_holm` printed after a listed figure is compared too. A figure not listed here
+is not checked.
 """
 
 from __future__ import annotations

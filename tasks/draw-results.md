@@ -97,9 +97,8 @@ frame before this run.
   the rule's outcome. ADR
   [`research/bko-direct-candidate`](../docs/adr/research/bko-direct-candidate.md) and RESEARCH
   section 11 name the arm the rule picks.
-- `cleanup:tests/figure-check-skips-p-holm` of [`CLEANUP.md`](CLEANUP.md) is paid, since the two
-  Results print `p_holm`: the figures check compares each printed `p_holm` with its `paired.csv`,
-  for every group it registers, E24's and E25's included.
+- The figures check, `tests/test_evidence_figures.py`, registers E24's and E25's groups. For every
+  group it registers it compares each printed `p_holm` with the one its reading derives.
 
 **Out.**
 
