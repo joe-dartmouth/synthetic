@@ -56,7 +56,7 @@ def trace_direct(
     concepts are its share facts (`bko.evaluate.redraw.Shares`); a `Presence.LOGIC` record's are
     its closed draw (`closed_facts`), since a logic-only draw reads no share; a tree draw's are
     `TreeShares`'; a conditional `is_a` draw's are its share facts with each broad concept's
-    pair parts (`bko.generate.hierarchy.PairPart`); a record drawn without the mapping table, or
+    part (`bko.generate.reduced_hierarchy.Part`); a record drawn without the mapping table, or
     at `Presence.POOLED`, has none.
 
     Raises:
@@ -142,7 +142,14 @@ def redrawn_fill(
     seeded = dataclasses.replace(request, seed=fill.seed)
     tag = (fill.holdout, fill.kind)
     redrawn = redraw(
-        train, seeded, data=data, ontologies=ontologies, budget=budget, tag=tag, spec=spec
+        train,
+        seeded,
+        data=data,
+        ontologies=ontologies,
+        budget=budget,
+        tag=tag,
+        spec=spec,
+        arm=fill.name,
     )
     return Checked(redrawn, seeded, fields(fill.line)["sha256"], digest(redrawn.rows))
 

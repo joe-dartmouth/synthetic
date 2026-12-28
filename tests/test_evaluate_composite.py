@@ -33,6 +33,7 @@ from bko.evaluate.direct import WRAPPERS, DirectArm
 from bko.evaluate.direct_arms import (
     COHERENT_ARM,
     DIRECT_2_ARM,
+    DRAW_ARM,
     HIER_0_ARM,
     HIER_CLOSED_ARM,
     HIER_W_ARM,
@@ -132,7 +133,7 @@ def test_the_composite_spec_is_hier_w_at_20_with_the_coherent_change():
     assert DIRECT_ARMS[DIRECT_2_ARM] == DrawSpec(hierarchy=20.0)
     assert DIRECT_ARMS[HIER_W_ARM] == DrawSpec(hierarchy=20.0)
     assert DIRECT_ARMS[DIRECT_2_ARM].params() == {"hierarchy": 20.0}
-    assert COHERENT_ARMS == (COHERENT_ARM, DIRECT_2_ARM)
+    assert COHERENT_ARMS == (COHERENT_ARM, DIRECT_2_ARM, DRAW_ARM)
     assert isinstance(_composite(), CoherentArm)
     assert _composite().inner.name == DIRECT_2_ARM
 

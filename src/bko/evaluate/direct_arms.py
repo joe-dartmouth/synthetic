@@ -65,7 +65,13 @@ DIRECT_2_ARM: Final = "bko-direct-2"
 """The composite free arm: it draws as `HIER_W_ARM` does, then changes its free fields as
 `COHERENT_ARM` does (ADR `research/bko-direct-candidate`)."""
 
-COHERENT_ARMS: Final = (COHERENT_ARM, DIRECT_2_ARM)
+DRAW_ARM: Final = "bko-draw"
+"""As `DIRECT_2_ARM` over the reduced pairs: each broad concept drawn given whether any of its
+narrow ones is present, its conditional capped so it keeps its share, and a frame with no pair
+drawn as `COHERENT_ARM` draws it (`bko.generate.reduced_hierarchy`; ADR
+`research/bkb-direct-generation`)."""
+
+COHERENT_ARMS: Final = (COHERENT_ARM, DIRECT_2_ARM, DRAW_ARM)
 """The arms whose draw `bko.evaluate.coherent.CoherentArm` changes, each at its own spec."""
 
 DONOR_ARM: Final = "bko-donor"
@@ -100,6 +106,7 @@ DIRECT_ARMS: Final[Mapping[str, DrawSpec]] = MappingProxyType(
         HIER_CLOSED_ARM: DrawSpec(closed=True),
         COHERENT_ARM: DEFAULT_SPEC,
         DIRECT_2_ARM: DrawSpec(hierarchy=float(GROUP_WEIGHT)),
+        DRAW_ARM: DrawSpec(hierarchy=float(GROUP_WEIGHT), reduced=True),
         DONOR_ARM: DrawSpec(presence=Presence.POOLED),
         POOL_RANDOM_ARM: DrawSpec(presence=Presence.POOLED, pool=Pool.RANDOM),
         POOL_ALL_ARM: DrawSpec(presence=Presence.POOLED, pool=Pool.ALL),

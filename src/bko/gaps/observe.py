@@ -15,6 +15,7 @@ from __future__ import annotations
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from types import MappingProxyType
+from typing import NamedTuple
 
 import numpy as np
 import pandas as pd
@@ -39,6 +40,22 @@ type Cell = tuple[str | int, ...]
 `("60-69", "male")` on Synthea, whose cells carry no label."""
 
 
+type Several = tuple[tuple[str, ...], str]
+"""A broad concept after the sorted tuple of its narrow ones: what an `AnyNarrow` is counted for."""
+
+
+class AnyNarrow(NamedTuple):
+    """The records showing any of a broad concept's narrow ones, each counted once.
+
+    Attributes:
+        both: Those that also show the broad concept.
+        held: All of them.
+    """
+
+    both: int
+    held: int
+
+
 @dataclass(frozen=True, slots=True, eq=False)
 class Observed:
     """How many of a dataset's records show each concept its rows map.
@@ -50,26 +67,38 @@ class Observed:
             copy of the mapping given.
         both: Each `(narrow, broad)` pair asked for, with how many records show both concepts;
             empty unless pairs were asked for, and a read-only copy of the mapping given.
+        several: Each broad concept asked for with its narrow ones, and its `AnyNarrow`; empty
+            unless asked for, and a read-only copy of the mapping given.
 
     Raises:
         GapError: If a pair in `both` names a concept `holders` lacks, or counts more records
-            than show either of its concepts.
+            than show either of its concepts; or an entry of `several` likewise.
     """
 
     name: str
     records: int
     holders: Mapping[str, int]
     both: Mapping[tuple[str, str], int] = field(default_factory=dict)
+    several: Mapping[Several, AnyNarrow] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "holders", MappingProxyType(dict(self.holders)))
         object.__setattr__(self, "both", MappingProxyType(dict(self.both)))
-        absent = sorted({concept for pair in self.both for concept in pair} - self.holders.keys())
+        object.__setattr__(self, "several", MappingProxyType(dict(self.several)))
+        pairs = (*self.both, *_member_pairs(self.several))
+        absent = sorted({concept for pair in pairs for concept in pair} - self.holders.keys())
         if absent:
             msg = f"{self.name}'s pairs name concepts it holds no count for: {', '.join(absent)}"
             raise GapError(msg)
-        for (narrow, broad), count in self.both.items():
-            most = min(self.holders[narrow], self.holders[broad])
+        counts = [
+            (narrow, broad, count, min(self.holders[narrow], self.holders[broad]))
+            for (narrow, broad), count in self.both.items()
+        ]
+        counts += [
+            (f"any of {', '.join(given)}", broad, both, min(held, self.holders[broad]))
+            for (given, broad), (both, held) in self.several.items()
+        ]
+        for narrow, broad, count, most in counts:
             if count > most:
                 msg = (
                     f"{self.name} counts {count} records showing both {narrow} and {broad}, "
@@ -127,6 +156,7 @@ def observe_records(
     *,
     name: str,
     pairs: Sequence[tuple[str, str]] = (),
+    several: Sequence[Several] = (),
 ) -> Observed:
     """Count the records of `frame` that show each concept `rows` map.
 
@@ -140,14 +170,16 @@ def observe_records(
         name: The dataset's source name.
         pairs: The `(narrow, broad)` pairs whose records showing both are counted in
             `Observed.both`, such as `bko.gaps.contradictions.is_a_pairs` lists.
+        several: Each broad concept, after the sorted tuple of its narrow ones, whose records
+            showing any of them are counted in `Observed.several`.
 
     Raises:
-        GapError: If `frame` holds no record, a row reads a field it lacks, or a pair names a
-            concept `rows` do not map or the same concept twice.
+        GapError: If `frame` holds no record, a row reads a field it lacks, or a pair, or an entry
+            of `several`, names a concept `rows` do not map or the same concept twice.
     """
     shows = record_shows(frame, rows, name=name)
-    _check_pairs(name, shows, pairs)
-    return _whole(name, shows, pairs)
+    _check_pairs(name, shows, (*pairs, *_member_pairs(several)))
+    return _whole(name, shows, pairs, several)
 
 
 def record_cells(
@@ -157,6 +189,7 @@ def record_cells(
     name: str,
     axes: CellAxes,
     pairs: Sequence[tuple[str, str]] = (),
+    several: Sequence[Several] = (),
 ) -> Cells:
     """Observe the records of `frame` whole and in each cell of `axes` and the label.
 
@@ -171,6 +204,7 @@ def record_cells(
         name: The dataset's source name; a cell's fragment takes it followed by the cell's key.
         axes: The cell axes.
         pairs: As `observe_records`, counted whole and in each cell.
+        several: As `pairs`.
 
     Raises:
         GapError: As `observe_records`, or if `frame` lacks a cell column.
@@ -182,12 +216,14 @@ def record_cells(
         raise GapError(msg)
     mappings = tuple(rows)
     shows = record_shows(frame, mappings, name=name)
-    _check_pairs(name, shows, pairs)
-    whole = _whole(name, shows, pairs)
+    _check_pairs(name, shows, (*pairs, *_member_pairs(several)))
+    whole = _whole(name, shows, pairs, several)
     keys = cell_keys(frame, axes=axes)
     assumed = {label: _only_other_labels(mappings, label) for label in sorted(LABEL_CODES)}
     each: dict[Cell, CellRecords] = {
-        cell: CellRecords(_member(name, shows, keys, cell, pairs), cell[2], assumed[cell[2]])
+        cell: CellRecords(
+            _member(name, shows, keys, cell, pairs, several), cell[2], assumed[cell[2]]
+        )
         for cell in cell_grid(frame, axes)
     }
     return Cells(whole=whole, each=each)
@@ -292,12 +328,18 @@ def conditional_fragment(observed: Observed) -> BKB:
 
 
 def _observed(
-    name: str, records: int, holders: dict[str, int], both: dict[tuple[str, str], int]
+    name: str,
+    records: int,
+    holders: dict[str, int],
+    both: dict[tuple[str, str], int],
+    several: dict[Several, AnyNarrow],
 ) -> Observed:
     if records == 0:
         msg = f"{name} holds no record, so no concept has a share"
         raise GapError(msg)
-    return Observed(name=name, records=records, holders=MappingProxyType(holders), both=both)
+    return Observed(
+        name=name, records=records, holders=MappingProxyType(holders), both=both, several=several
+    )
 
 
 def record_shows(frame: pd.DataFrame, rows: Iterable[FieldMapping], *, name: str) -> pd.DataFrame:
@@ -337,9 +379,14 @@ def _population_shows(population: Population, rows: Iterable[CodeMapping]) -> pd
     return pd.DataFrame(columns, index=pd.RangeIndex(len(population.patients)), dtype=bool)
 
 
-def _whole(name: str, shows: pd.DataFrame, pairs: Sequence[tuple[str, str]] = ()) -> Observed:
+def _whole(
+    name: str,
+    shows: pd.DataFrame,
+    pairs: Sequence[tuple[str, str]] = (),
+    several: Sequence[Several] = (),
+) -> Observed:
     holders = {str(concept): int(shows[concept].sum()) for concept in shows.columns}
-    return _observed(name, len(shows), holders, _both(shows, pairs))
+    return _observed(name, len(shows), holders, _both(shows, pairs), _several(shows, several))
 
 
 def _check_pairs(name: str, shows: pd.DataFrame, pairs: Sequence[tuple[str, str]]) -> None:
@@ -363,6 +410,20 @@ def _both(shows: pd.DataFrame, pairs: Sequence[tuple[str, str]]) -> dict[tuple[s
     return {(narrow, broad): int((shows[narrow] & shows[broad]).sum()) for narrow, broad in pairs}
 
 
+def _member_pairs(several: Iterable[Several]) -> list[tuple[str, str]]:
+    """Each narrow concept of each entry of `several` with the entry's broad one."""
+    return [(narrow, broad) for given, broad in several for narrow in given]
+
+
+def _several(shows: pd.DataFrame, several: Sequence[Several]) -> dict[Several, AnyNarrow]:
+    """The `AnyNarrow` of each entry of `several` over the records of `shows`."""
+    found = {}
+    for given, broad in several:
+        held = shows[list(given)].any(axis=1)
+        found[given, broad] = AnyNarrow(int((held & shows[broad]).sum()), int(held.sum()))
+    return found
+
+
 def in_cell(keys: pd.DataFrame, cell: Cell) -> np.ndarray:
     """Whether each record `keys` names, by position, falls in `cell`."""
     inside = np.ones(len(keys), dtype=bool)
@@ -377,6 +438,7 @@ def _member(
     keys: pd.DataFrame,
     cell: Cell,
     pairs: Sequence[tuple[str, str]] = (),
+    several: Sequence[Several] = (),
 ) -> Observed:
     """The records `keys` puts in `cell`, observed; `keys` and `shows` align by position."""
     inside = in_cell(keys, cell)
@@ -387,6 +449,7 @@ def _member(
         records=int(inside.sum()),
         holders=holders,
         both=_both(members, pairs),
+        several=_several(members, several),
     )
 
 

@@ -17,10 +17,11 @@ set's closure is forced into the fields (ADR `research/logic-only-ablation`). At
 `tree=True`, each tree field is drawn as one leaf of its ontology tree at its ancestor-shrunk share
 (`bko.generate.tree` and `bko.generate.tree_draw`; ADR `research/ancestor-shrunk-shares`). At a
 spec with `hierarchy` or `closed`, each `is_a` pair's broad concept is drawn given its narrow one
-(`bko.generate.hierarchy`; ADR `research/bkb-direct-generation`, Decision 12). With
-`Presence.POOLED`, `sample` draws as `mapped=False` does but for the units `bko.generate.pooling`
-pools, each copied by the pooled rule (ADR `research/matched-knowledge-controls`). At a spec with
-`donors=False`, `sample` reads only the training split's age range (`bko.generate.knowledge_draw`).
+(`bko.generate.hierarchy`), or at `reduced` given whether any of its narrow ones is present
+(`bko.generate.reduced_hierarchy`; ADR `research/bkb-direct-generation`). With `Presence.POOLED`,
+`sample` draws as `mapped=False` does but for the units `bko.generate.pooling` pools, each copied by
+the pooled rule (ADR `research/matched-knowledge-controls`). At a spec with `donors=False`, `sample`
+reads only the training split's age range (`bko.generate.knowledge_draw`).
 """
 
 from __future__ import annotations
@@ -30,6 +31,7 @@ from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
 from functools import cache, partial
 from types import MappingProxyType
+from typing import cast
 
 import numpy as np
 import pandas as pd
@@ -61,13 +63,14 @@ from bko.generate.fields import (
     field_groups,
     free_fields,
 )
-from bko.generate.hierarchy import Hierarchy, log_pairs
+from bko.generate.hierarchy import Hierarchy, PairPart, log_pairs
 from bko.generate.knowledge_draw import kb_sample
 from bko.generate.logic import Component, components, logic_assignment
 from bko.generate.micro import MeanError, averaged_fields, fill_limits
 from bko.generate.patterns import Sources, Widened, log_fallback, matching, showing, swap, widen
 from bko.generate.pooling import pooled_for
 from bko.generate.presence import Presence
+from bko.generate.reduced_hierarchy import ReducedHierarchy, draw_present, hierarchy_for, unions
 from bko.generate.tree import column_trees
 from bko.generate.tree_draw import TreeDraw, log_trees
 from bko.ontology.schema import FieldMapping
@@ -77,7 +80,7 @@ from bko.ontology.terms import Ontology, closure
 logger = logging.getLogger(__name__)
 
 
-def sample(
+def sample(  # ruff: ignore[too-many-arguments]  (a draw's inputs beside its log names)
     train: pd.DataFrame,
     quota: Mapping[Cell, int],
     *,
@@ -89,6 +92,7 @@ def sample(
     tag: tuple[int, str] | None = None,
     spec: DrawSpec = DEFAULT_SPEC,
     steps: Counter[str] | None = None,
+    arm: str = "none",
 ) -> dict[Cell, tuple[Draw, ...]]:
     """Draw `quota` records per cell from the fused BKB's concept shares.
 
@@ -137,14 +141,15 @@ def sample(
             group's; the leaf's concept joins the draw's concepts. At `hierarchy` or `closed`,
             the cells and label groups count each `is_a` pair of drawn concepts, every concept
             takes its uniform in the order above, and presence is decided narrow before broad,
-            a pair's broad concept at its `bko.generate.hierarchy.PairPart` chance; a
-            `hier` line per cell counts the pairs and the clamped complements. At
+            a broad concept at its part's chance (`bko.generate.reduced_hierarchy.Part`); a
+            `hier` line per cell, or at `reduced` a `pairs` line, counts the pairs and clamps. At
             `Presence.POOLED`, the draw reads `rows` only for `bko.generate.pooling.pooled_for`.
             At `microaggregate`, a unit holding a numeric field but a banded first axis's is
             averaged over that many donors (`bko.generate.micro.Means.pick`), and a `micro-field`
             line per cell and averaged field follows the `limits` line.
         steps: When given, counts per widening step the draws reading a pool of that step, each
             as it is taken, so a call that raises keeps its counts so far.
+        arm: The arm the draw serves, which its `pairs` lines name.
 
     Returns:
         Each cell's draws, in quota order.
@@ -160,7 +165,7 @@ def sample(
             quota label no training record holds.
         ValueError: As `nested`, for nesting deeper or wider than one pair, as
             `bko.generate.logic.components`, for a component too large to enumerate, or as
-            `bko.generate.hierarchy.Hierarchy`, or at `donors=False` as
+            `bko.generate.reduced_hierarchy.hierarchy_for`, or at `donors=False` as
             `bko.generate.knowledge_draw.kb_sample`, naming the dataset, the frame, the holdout
             and the fill; at `donors=False`, `SamplingError` as `kb_sample`.
         ContractError: At `donors=False`, as `require_person`, if `frame` names its own axes.
@@ -191,10 +196,12 @@ def sample(
     except ValueError as exc:
         msg = f"{name} frame={frame.name} holdout={holdout} fill={fill} cannot draw: {exc}"
         raise ValueError(msg) from exc
-    cells = record_cells(train, mappings, name=name, axes=frame.cell_axes, pairs=plan.pairs)
+    cells = record_cells(
+        train, mappings, name=name, axes=frame.cell_axes, pairs=plan.pairs, several=plan.several
+    )
     keys = cell_keys(train, axes=frame.cell_axes)
     groups = _label_groups(
-        train, keys, {int(cell[2]) for cell in quota}, mappings, name, frame, plan.pairs
+        train, keys, {int(c[2]) for c in quota}, mappings, name, frame, plan.pairs, plan.several
     )
     rng = np.random.default_rng(seed)
     everyone = cache(partial(_records, train, frame))
@@ -214,8 +221,10 @@ def sample(
             presence,
         )
         log_trees(holdout, fill, cell, sources.trees)
-        if plan.hierarchy is not None:
-            log_pairs(holdout, fill, cell, sources.pairs)
+        if isinstance(plan.hierarchy, ReducedHierarchy):
+            plan.hierarchy.log(arm, holdout, fill, cell, sources.pairs)
+        elif plan.hierarchy is not None:
+            log_pairs(holdout, fill, cell, cast("Mapping[str, PairPart]", sources.pairs))
         try:
             draws = tuple(plan.draw(sources, rng) for _ in range(count))
         except MeanError as exc:
@@ -253,11 +262,11 @@ def plan_hierarchy(
     ontologies: Mapping[str, Ontology],
     frame: FrameSpec,
     spec: DrawSpec,
-) -> Hierarchy | None:
-    """The `Hierarchy` a draw of `rows` at `spec` reads; None unless `spec.conditional`.
+) -> Hierarchy | ReducedHierarchy | None:
+    """The `hierarchy_for` a draw of `rows` at `spec` reads; None unless `spec.conditional`.
 
     Raises:
-        ValueError: As `bko.generate.hierarchy.Hierarchy`.
+        ValueError: As `bko.generate.reduced_hierarchy.hierarchy_for`.
     """
     return _Plan(tuple(rows) if spec.mapped else (), ontologies, frame, spec).hierarchy
 
@@ -298,12 +307,11 @@ class _Plan:
         self.widened: Widened = Counter()
         self.steps: Counter[str] = Counter() if steps is None else steps
         self.components: tuple[Component, ...] | None = None
-        self.hierarchy = (
-            Hierarchy(self._order, self._inner_of, ontologies, pseudo=spec.hierarchy)
-            if spec.conditional
-            else None
+        self.hierarchy = hierarchy_for(
+            self._order, self._inner_of, ontologies, rows=rows, spec=spec
         )
         self.pairs = () if self.hierarchy is None else self.hierarchy.pairs
+        self.several = unions(self.hierarchy)
         if spec.presence is Presence.LOGIC:
             implies = [(inner, outer) for outer, inner in self._inner_of.items()]
             implies += [(c, a) for c in self._order for a in closure({c}, self._ontologies) - {c}]
@@ -454,9 +462,9 @@ class _Plan:
                 present |= logic_assignment(component, rng)
             return self._implied(present)
         share = sources.share
-        if self.hierarchy is not None:
+        if self.hierarchy is not None and self.hierarchy.draws:
             uniforms = [rng.random() for _ in self._order]
-            return self.hierarchy.present(present, uniforms, share, sources.pairs)
+            return draw_present(self.hierarchy, present, uniforms, share, sources.pairs)
         for concept in self._order:
             inner = self._inner_of.get(concept)
             if inner is None:

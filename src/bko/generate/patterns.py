@@ -29,8 +29,8 @@ from bko.generate.donors import _Source
 from bko.generate.draws import Draw
 from bko.generate.errors import SamplingError
 from bko.generate.fields import FieldGroup
-from bko.generate.hierarchy import PairPart
 from bko.generate.presence import Presence
+from bko.generate.reduced_hierarchy import Part
 from bko.generate.tree import leaf_concept
 from bko.generate.tree_draw import Placed, leaf_at
 from bko.ontology.schema import FieldMapping
@@ -61,7 +61,7 @@ class Sources:
 
     cell: Cell
     share: Mapping[str, float]
-    pairs: Mapping[str, PairPart]
+    pairs: Mapping[str, Part]
     own: list[_Source]
     group: list[_Source]
     banded: list[_Source]

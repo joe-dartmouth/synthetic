@@ -3,7 +3,7 @@
 `bko.generate.direct.sample` takes a `DrawSpec`. Its default is `bko-direct`'s draw; each other
 field value names an ablation or a variant (ADRs `research/logic-only-ablation`,
 `research/no-mapping-ablation`, `research/sampler-donor-limits`, `research/ancestor-shrunk-shares`,
-`research/bkb-direct-generation`, Decision 12, `research/matched-knowledge-controls` and
+`research/bkb-direct-generation`, `research/matched-knowledge-controls` and
 `research/microaggregated-donors`).
 `params` and `tokens` hold only the fields that differ from their defaults, so the default spec's
 sampler lines and `arm` params keep their bytes; `values` holds every field, so
@@ -59,6 +59,9 @@ class DrawSpec:
             needs `Presence.LOGIC`.
         microaggregate: How many distinct donors of one key class each numeric field but `age`
             is averaged over (`bko.generate.micro`); None copies it from one donor.
+        reduced: Whether the conditional draw reads the transitive reduction of the pairs some
+            record can show, each broad concept drawn given whether any of its narrow ones is
+            present (`bko.generate.reduced_hierarchy`); it needs `hierarchy`.
     """
 
     presence: Presence = Presence.SHARES
@@ -71,6 +74,7 @@ class DrawSpec:
     pool: Pool = Pool.MAPPED
     donors: bool = True
     microaggregate: int | None = None
+    reduced: bool = False
 
     def __post_init__(self) -> None:
         """Refuse a field combination the draw cannot read.
@@ -80,6 +84,7 @@ class DrawSpec:
                 reads rows through `pool` alone, so it keeps `mapped` true); if a limit is below
                 1; if `microaggregate` is not an int, a bool or a float among them, or is below
                 2; if `hierarchy` is not a finite non-negative float, or is set beside `closed`;
+                if `reduced` is set without `hierarchy`;
                 if `tree` is set beside `hierarchy` or `closed`; if a field of `_VARIANTS` is off
                 its default without the mapping table or at a presence other than shares; if
                 `pool` is off its default at a presence other than pooled; or if `donors` is
@@ -110,6 +115,9 @@ class DrawSpec:
             raise ValueError(msg)
         if pseudo is not None and self.closed:
             msg = "closed sets the conditional to 1, so it takes no hierarchy pseudo-count"
+            raise ValueError(msg)
+        if self.reduced and pseudo is None:
+            msg = "reduced chooses the pairs of a hierarchy pseudo-count, so it needs hierarchy"
             raise ValueError(msg)
         if self.tree and self.conditional:
             msg = "tree draws each tree field as one leaf, so it takes no conditional is_a draw"
@@ -167,7 +175,9 @@ class DrawSpec:
         ]
 
 
-_VARIANTS: Final = ("min_donors", "reuse_cap", "tree", "hierarchy", "closed", "microaggregate")
+_VARIANTS: Final = (
+    *("min_donors", "reuse_cap", "tree", "hierarchy", "closed", "microaggregate", "reduced"),
+)
 """The fields that need `mapped=True` and `Presence.SHARES` off their defaults."""
 
 

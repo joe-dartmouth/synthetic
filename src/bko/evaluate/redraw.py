@@ -4,10 +4,10 @@
 `bko.evaluate.attempts.Attempt` as `bko.evaluate.direct.DirectArm` does, so its rows are the fill's
 rows byte for byte when the code and the data are the run's. `Shares` holds each asked cell's
 records and its label group's, from which `concept_facts` reads one concept's share, its parts,
-its S-nodes and its label, and, given the draw's `bko.generate.hierarchy.Hierarchy`, each broad
-concept's `PairPart`. `TreeShares` reads a `bko-tree` draw's tree fields instead, through the
-draw's own `bko.generate.tree_draw.TreeDraw`: each drawn leaf's parts at every level of its tree
-(ADR `research/ancestor-shrunk-shares`).
+its S-nodes and its label, and, given the hierarchy the draw reads
+(`bko.generate.reduced_hierarchy.hierarchy_for`), each broad concept's part. `TreeShares` reads a
+`bko-tree` draw's tree fields instead, through the draw's own `bko.generate.tree_draw.TreeDraw`:
+each drawn leaf's parts at every level of its tree (ADR `research/ancestor-shrunk-shares`).
 `bko.evaluate.trace_direct` and `bko.evaluate.trace_perturb` read them (ADR
 `research/record-explainability`).
 """
@@ -33,6 +33,7 @@ from bko.generate.direct import Draw, label_group, sample
 from bko.generate.donors import _records, cell_records, members
 from bko.generate.draw_spec import DEFAULT_SPEC, DrawSpec
 from bko.generate.hierarchy import Hierarchy
+from bko.generate.reduced_hierarchy import ReducedHierarchy, unions
 from bko.generate.tree import TOP, column_trees, leaf_concept
 from bko.generate.tree_draw import Placed, TreeDraw
 from bko.ontology.fragments import INDIVIDUAL
@@ -63,10 +64,12 @@ def redraw(
     budget: int,
     tag: tuple[int, str],
     spec: DrawSpec = DEFAULT_SPEC,
+    arm: str = "none",
 ) -> Redrawn:
     """Draw `request` at its seed as the direct arm does, with no other random draw.
 
-    `spec` is the arm's (`bko.evaluate.experiment.DIRECT_ARMS`).
+    `spec` is the arm's (`bko.evaluate.experiment.DIRECT_ARMS`), and `arm` its name, for the
+    draw's log lines.
 
     Raises:
         SamplingError: As `sample`.
@@ -81,6 +84,7 @@ def redraw(
         frame=data.frame,
         tag=tag,
         spec=spec,
+        arm=arm,
     )
     attempt = Attempt(train, request, budget * request.rows)
     draws: list[Draw] = []
@@ -101,20 +105,23 @@ class Shares:
         *,
         data: Data,
         ontologies: Mapping[str, Ontology],
-        hierarchy: Hierarchy | None = None,
+        hierarchy: Hierarchy | ReducedHierarchy | None = None,
     ) -> None:
-        """Observe `train`'s cells and the label groups of `cells`, counting `hierarchy`'s pairs.
+        """Observe `train`'s cells and the label groups of `cells`, counting what `hierarchy` reads.
 
         Raises:
             GapError: As `record_cells` and `label_group`.
         """
         rows, frame = data.field_rows, data.frame
         pairs = () if hierarchy is None else hierarchy.pairs
+        several = unions(hierarchy)
         self._cells = record_cells(
-            train, rows, name=data.name, axes=frame.cell_axes, pairs=pairs
+            train, rows, name=data.name, axes=frame.cell_axes, pairs=pairs, several=several
         ).each
         self._groups = {
-            label: label_group(train, label, rows, name=data.name, frame=frame, pairs=pairs)
+            label: label_group(
+                train, label, rows, name=data.name, frame=frame, pairs=pairs, several=several
+            )
             for label in {int(cell[2]) for cell in cells}
         }
         self._ontologies = ontologies
@@ -123,8 +130,8 @@ class Shares:
     def concepts(self, draw: Draw) -> tuple[Json, ...]:
         """`concept_facts` of every mapped concept at `draw`'s cell, in sorted order.
 
-        Given a hierarchy, a broad concept's facts add `hierarchy`, its `PairPart` at the cell
-        (`Hierarchy.at`, as the draw reads it).
+        Given a hierarchy, a broad concept's facts add `hierarchy`, its part at the cell as the
+        draw reads it (`bko.generate.reduced_hierarchy.Part`).
         """
         records, group = self._cells[draw.cell], self._groups[int(draw.cell[2])]
         parts = share_parts(records, group)
