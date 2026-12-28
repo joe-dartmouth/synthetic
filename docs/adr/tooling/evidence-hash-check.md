@@ -57,7 +57,11 @@ its figures are read from those files, and a sign or bound typed wrong there is 
    occurs once in the cell, and its figures follow it in the group's listed row order. Between
    two listed anchors of an entry a lost figure fails as a shortfall; after the entry's last
    listed anchor the search runs to the end of the cell. A blank or NaN derived value reads as
-   `undefined`, which never equals a printed figure. The file's list is the coverage: a figure
+   `undefined`, which never equals a printed figure. A Holm-adjusted p printed right after a
+   listed figure, as `` (`p_holm=0.0335808`) ``, is compared with the derived `p_holm` at `%.6g`,
+   the format `paired` logs; a listed figure that prints none passes without one. A `p_holm` value
+   printed elsewhere between a listed figure and the next figure, or the end of the search, fails
+   the check, since nothing ties it to its contrast. The file's list is the coverage: a figure
    outside it, and a printed figure after a group's listed rows, are not checked.
 
 ## Rationale

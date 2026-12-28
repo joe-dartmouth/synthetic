@@ -73,6 +73,18 @@ def figures(root: Path) -> list[str]:
     ]
 
 
+def p_holms(root: Path) -> list[str]:
+    """Each fixture row's Holm-adjusted p at `%.6g`, derived by `paired` directly."""
+    code, out = run([str(root / arg) if arg.startswith("runs/") else arg for arg in READING.argv])
+    assert code == 0
+    return [f"{float(row['p_holm']):.6g}" for row in csv.DictReader(io.StringIO(out))]
+
+
+def with_p(figure: str, p_holm: str) -> str:
+    """`figure` with `p_holm` printed after it, as a Result prints it."""
+    return f"{figure} (`p_holm={p_holm}`)"
+
+
 def spaced(figure: str) -> str:
     """A printed `mean [low, high]` as a problem names it: `mean low high`."""
     return figure.replace(" [", " ").replace(",", "").removesuffix("]")
@@ -336,11 +348,16 @@ def fake(text: str, code: int = 0, raised: BaseException | None = None) -> Calla
     return reader
 
 
-def csv_rows(*rows: tuple[str, str, str, str]) -> str:
-    """A paired CSV whose rows hold `(arm, against, measure, mean)`, low and high equal to mean."""
+def csv_rows(*rows: tuple[str, str, str, str], p_holm: str = "") -> str:
+    """A paired CSV whose rows hold `(arm, against, measure, mean)`, low and high equal to mean.
+
+    Every row's p is blank and its Holm-adjusted p is `p_holm`.
+    """
     lines = [",".join(PAIRED_COLUMNS)]
     for arm, against, measure, mean in rows:
-        lines.append(f"{arm},{against},augmented,{measure},all,0.95,{mean},{mean},{mean},4,4,0,,")
+        lines.append(
+            f"{arm},{against},augmented,{measure},all,0.95,{mean},{mean},{mean},4,4,0,,{p_holm}"
+        )
     return "\n".join(lines) + "\n"
 
 
@@ -444,3 +461,89 @@ def test_an_unreadable_csv_is_a_problem(
     found = checked(register(recall, hgb), root)
     assert len(found) == 1
     assert found[0].startswith(f"reading r-2: paired's CSV cannot be read: {error}")
+
+
+def test_a_p_holm_that_matches_its_derivation_passes(root: Path) -> None:
+    recall, hgb = figures(root)
+    recall_p, hgb_p = p_holms(root)
+    assert recall_p != hgb_p
+    assert counted(register(with_p(recall, recall_p), with_p(hgb, hgb_p)), root) == ([], 2)
+
+
+def test_a_wrong_p_holm_is_reported(root: Path) -> None:
+    recall, hgb = figures(root)
+    recall_p, hgb_p = p_holms(root)
+    assert checked(register(with_p(recall, hgb_p), with_p(hgb, hgb_p)), root) == [
+        (
+            f"E1 '`smote`: recall LR': smote:none recall reads p_holm={hgb_p}, "
+            f"r-2 derives p_holm={recall_p}"
+        )
+    ]
+
+
+def test_a_p_holm_is_compared_beside_a_figure_that_prints_none(root: Path) -> None:
+    recall, hgb = figures(root)
+    recall_p, hgb_p = p_holms(root)
+    assert checked(register(recall, with_p(hgb, hgb_p)), root) == []
+    assert checked(register(recall, with_p(hgb, recall_p)), root) == [
+        (
+            f"E1 '`smote`: recall LR': smote:none recall-hgb reads p_holm={recall_p}, "
+            f"r-2 derives p_holm={hgb_p}"
+        )
+    ]
+
+
+@pytest.mark.parametrize(
+    ("derived", "printed", "matches"),
+    [
+        ("0.012345678", "0.0123457", True),
+        ("0.012345678", "0.0123456", False),
+        ("0.012345678", "0.012346", False),
+        ("1.0", "1", True),
+        ("", "0.0123457", False),
+    ],
+)
+def test_a_p_holm_is_compared_at_six_significant_digits(
+    root: Path, monkeypatch: pytest.MonkeyPatch, derived: str, printed: str, *, matches: bool
+) -> None:
+    text = csv_rows(("smote", "none", "recall", "0.1"), p_holm=derived)
+    monkeypatch.setattr(_evidence_figures, "main", fake(text))
+    figure = with_p("+0.100000 [+0.100000, +0.100000]", printed)
+    group = Group("E1", GROUP.anchor, GROUP.rows[:1])
+    found = checked(register(figure, "unread"), root, (group,))
+    wants = "0.0123457" if derived else "undefined"
+    expected = (
+        f"E1 '`smote`: recall LR': smote:none recall reads p_holm={printed}, "
+        f"r-2 derives p_holm={wants}"
+    )
+    assert found == ([] if matches else [expected])
+
+
+def test_a_printed_p_holm_with_no_holm_column_is_reported(
+    root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    text = csv_rows(("smote", "none", "recall", "0.1"))
+    without = "\n".join(line.rpartition(",")[0] for line in text.splitlines()) + "\n"
+    monkeypatch.setattr(_evidence_figures, "main", fake(without))
+    figure = with_p("+0.100000 [+0.100000, +0.100000]", "0.0123457")
+    group = Group("E1", GROUP.anchor, GROUP.rows[:1])
+    assert checked(register(figure, "unread"), root, (group,)) == [
+        "reading r-2: paired's CSV cannot be read: KeyError('p_holm')"
+    ]
+
+
+@pytest.mark.parametrize("prose", ["`p_holm=0.5` for recall", "`p_holm` 0.5 and 0.25"])
+def test_a_p_holm_printed_away_from_its_figure_is_reported(root: Path, prose: str) -> None:
+    recall, hgb = figures(root)
+    unread = "a p_holm is printed away from the figure it belongs to, so it is not compared"
+    assert checked(register(recall, f"{hgb}; {prose}"), root) == [
+        f"E1 '`smote`: recall LR': smote:none recall-hgb: {unread}"
+    ]
+    group = Group("E1", GROUP.anchor, GROUP.rows[:1])
+    assert checked(register(recall, f"{hgb}; {prose}"), root, (group,)) == []
+
+
+def test_prose_that_bounds_every_p_holm_is_not_a_printed_value(root: Path) -> None:
+    recall, hgb = figures(root)
+    prose = "every other `p_holm` above 0.05 (`rg -o 'p_holm=\\S+' runs/r-2/paired.log`)"
+    assert checked(register(recall, f"{hgb}; {prose}"), root) == []
