@@ -56,7 +56,8 @@ E25_ARMS: Final[tuple[str, ...]] = (
 `bko-draw-kb`, which runs on `diabetes-supported` alone."""
 
 E25_SUPPORTED_ARMS: Final[tuple[str, ...]] = ("none", REAL_ARM, DIRECT_ARM, DRAW_ARM, DRAW_KB_ARM)
-"""The arms of E25's `diabetes-supported` runs, the frame `bko-draw-kb` can draw."""
+"""The arms of E25's `diabetes-supported` runs: a frame with no free field, which `bko-draw-kb`
+needs, and the one `bko-kb` has a reading on (ADR `research/bko-direct-candidate`)."""
 
 UCI_CELL: Final = ("<55", "male", 1)
 """`e24-uci`'s removed cell: men under 55 with heart disease."""

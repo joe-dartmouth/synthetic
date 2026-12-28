@@ -100,7 +100,7 @@ def kb_sample(
         SamplingError: If a group has no codebook tuple showing a drawn pattern, or a cell's band
             holds no integer inside `age_range`.
     """
-    require_person(frame, "bko-kb")
+    require_person(frame, "a draw with no donors")
     kb_check(rows, frame)
     plan = _Knowledge(tuple(rows), ontologies, frame)
     holdout, fill = (-1, "none") if tag is None else tag

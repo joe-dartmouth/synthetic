@@ -56,10 +56,12 @@ Configuration. The candidate stays `bko-direct-2` while E24's Result is empty.
 ### Core ablations
 
 Each part of `bko-draw` gets an arm that draws as `bko-draw` does with that part off, under a name
-that says what is off. [RESEARCH section 11](../../RESEARCH.md#ablations-and-comparators) lists them
-beside the development names. The hierarchy draw and the coherent free fields can each be switched
-off alone, as `bko-draw-nohier` and `bko-draw-nocoherent` do, and `bko-draw-base` switches off both.
-The other parts cannot:
+that says what is off. ADR [`research/bkb-direct-generation`](bkb-direct-generation.md), Decision
+11, holds each one's draw spec, and
+[RESEARCH section 11](../../RESEARCH.md#ablations-and-comparators) lists them beside the development
+names. The hierarchy draw and the coherent free fields can each be switched off alone, as
+`bko-draw-nohier` and `bko-draw-nocoherent` do, and `bko-draw-base` switches off both. The other
+parts cannot:
 
 | Arm | Part | Why it does not go alone | What the arm does |
 |---|---|---|---|
@@ -79,7 +81,9 @@ together, and with `bko-draw-kb` the data prior too.
 - `bko-draw-logic` runs on Synthea as on the `diabetes-groups` and `diabetes` frames. A pattern its
   closure forces and no training record matches widens the group pick (ADR
   [`research/bkb-direct-generation`](bkb-direct-generation.md), Decision 5), so it does not stop the
-  run.
+  run. [E13](../../EVIDENCE.md#e13-control-arms-on-the-synthea-removal)'s `bko-logic` refused
+  holdout 8 of the same removal at a commit whose group pick did not widen; E25's Configuration
+  discloses a draw-only check in which every `bko-draw-logic` fill of that run drew.
 - The ablations do not run on `diabetes-codes-auto-local`, whose role is the cap's reading in E24.
 
 [E25](../../EVIDENCE.md#e25-core-ablations-of-bko-draw-on-the-diabetes-130-and-synthea-removals)'s
@@ -152,7 +156,9 @@ the rule was fixed, scores included, is disclosed in [RESEARCH](../../RESEARCH.m
   `tests/test_evaluate_draw_runs.py` (E24's runs)
 - Also pinned by: `tests/test_evaluate_draw_ablations.py` (each core ablation's bytes beside its
   development arm's and `bko-draw`'s, the fields `bko-draw-nomap` redraws, and `bko-draw-kb`'s
-  refusal of a free field) and `tests/test_evaluate_draw_ablation_runs.py` (E25's runs)
+  refusal of a free field), `tests/test_evaluate_draw_ablation_runs.py` (E25's runs) and, with
+  `--releases`, `tests/test_generate_draw_pinned.py` (`bko-draw-logic` draws the Synthea holdout
+  E13's `bko-logic` refused)
 
 ## Reversal Conditions
 

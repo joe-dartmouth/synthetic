@@ -340,7 +340,7 @@ its draw over dependent narrow concepts has no run behind it (Decision 13).
   draw, the set count), `tests/test_evaluate_draw_arm.py` (the arm, its log line, its bytes beside
   `bko-coherent`'s and `bko-direct-2`'s) and, with `--releases`,
   `tests/test_generate_draw_pinned.py` (every dataset's plan, Rationale's counts among them, and
-  which arms of `DIRECT_ARMS` refuse each confirmatory frame, with their messages)
+  which arms of `DIRECT_ARMS` refuse SUPPORT2, PhysioNet 2012, NHAMCS or ACS, with their messages)
 
 ## Reversal Conditions
 

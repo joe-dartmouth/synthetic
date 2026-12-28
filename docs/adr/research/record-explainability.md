@@ -110,18 +110,18 @@ is not. A baseline fits a method at a seed. A run folder keeps the call log, the
    change at the fill's seed, whose leaf draws read their own stream, and is refused unless the
    changed rows are the candidate lines' records. A perturbation arm's concept facts are its spec's:
    the shares and pair parts at shares, the closed draw at logic, and none at `mapped=False`.
-   `trace` refuses a perturbation arm whose spec draws a tree or at pooled presence. It refuses
-   (exit 3) a holdout whose
-   `split` line the data does not reproduce, a re-drawn fill whose digest is not the sha256 of the
-   folder's `arm` line, re-drawn kept records that are not the candidates file's kept lines, a
-   direct fill whose `arm` line's params are not a JSON object or whose logged spec fields are
-   not its arm's, and a perturbation fill whose rebuilt rows miss its `arm` sha256, whose returned
-   attempt is not one line per draw, or whose unperturbed columns differ from the re-draw. It
-   writes `trace.jsonl` with sorted keys, one line per record, one per fill for a baseline. A
-   baseline's line names its method and seed with no re-draw; for a replica that filled
-   partially (`Experiment.partial_replica`, ADR
-   [`research/e1-evaluation-protocol`](e1-evaluation-protocol.md)) its request also holds the
-   `arm` line's `short` params.
+   `trace` refuses a perturbation arm whose spec draws a tree or at pooled presence: no perturbation
+   arm draws at either, so no scored fill exists to check such a trace against. It refuses (exit 3)
+   a holdout whose `split` line the data does not reproduce, a re-drawn fill whose digest is not the
+   sha256 of the folder's `arm` line, re-drawn kept records that are not the candidates file's kept
+   lines, a direct fill whose `arm` line's params are not a JSON object or whose logged spec fields
+   are not its arm's, and a perturbation fill whose rebuilt rows miss its `arm` sha256, whose
+   returned attempt is not one line per draw, or whose unperturbed columns differ from the re-draw.
+   It writes `trace.jsonl` with sorted keys, one line per record, one per fill for a baseline. A
+   baseline's line names its method and seed with no re-draw; for a replica that filled partially
+   (`Experiment.partial_replica`, ADR
+   [`research/e1-evaluation-protocol`](e1-evaluation-protocol.md)) its request also holds the `arm`
+   line's `short` params.
    `Draw.sources` carries the source ids out of the draw (ADR `research/bkb-direct-generation`).
 4. **Readers.** The app reads only `trace.jsonl` and a Demo fill's own run folder
    (`bko.app.provenance_frames` builds the frames); a Demo fill of a Messages arm is traced from
@@ -146,11 +146,10 @@ is not. A baseline fits a method at a seed. A run folder keeps the call log, the
      the mapping chose only which fields pool and the value is a donor's; else (`sex`, the label,
      and the `age` of `bko-kb` and `bko-draw-kb`, drawn from its band and range by the seed) it is
      method and seed. A mapped field of those two is a knowledge fact, its value drawn from the
-     mapping table and the codebook alone. A direct fill's reading writes one count per class,
-     zeros included,
-     but writes `donor-mean` only for an arm whose `DrawSpec` sets `microaggregate`, so every other
-     fill's counts keep their bytes; a fill that names an averaged field under any other arm is
-     refused.
+     mapping table and the codebook alone. A direct fill's reading writes one count per class, zeros
+     included, but writes `donor-mean` only for an arm whose `DrawSpec` sets `microaggregate`, so
+     every other fill's counts keep their bytes; a fill that names an averaged field under any other
+     arm is refused.
    * Perturbation: a field the line's `perturb` names as changed is prompt section only under the
      rewrite arm, method and seed only under PRAM, and a training donor id under an arm of
      `COHERENT_ARMS`, whose leaf donor it names, a mapped field among them, since its
@@ -203,6 +202,7 @@ folder.
 | Per-record attribution counts for a baseline | The trace holds no baseline record, only the fill's method and seed | 2026-11-24 |
 | A sixth attribution class for untraced Messages records | Each class names a value's source; an untraced record's fields are method and seed only, and the log counts the records | 2026-11-26 |
 | A new trace format for the attribution reading | Every class is read from the lines `trace` writes now | 2026-11-24 |
+| Refusing every perturbation arm whose spec does not read the mapping table at shares | `bko-draw-logic` and `bko-draw-nomap` are perturbation arms whose draws read the closed draw or no concept, and the direct arms' trace already writes those facts | 2026-12-28 |
 | Refusing a frame built from its loaded records | E15's `diabetes-codes` runs then get no attribution; loading the records builds the frame and reads nothing else | 2026-11-27 |
 
 ## Enforcement

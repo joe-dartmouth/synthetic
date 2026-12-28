@@ -45,9 +45,8 @@ share of a concept with its label group's (ADR `research/frequency-aware-gap-sco
 1. **Presence is a field of the direct sampler's `DrawSpec`** (`Presence` in
    `bko.generate.presence`). At shares it is `bko-direct` (ADR `research/bkb-direct-generation`);
    at logic it is `bko-logic`, below. Field groups, record picks, the other fields and the
-   candidates file are the direct sampler's for both. `bko-draw-logic` draws at logic too, then
-   redraws the free fields as `bko-draw` does (ADR `research/bko-direct-candidate`, Core ablations);
-   Decisions 2 to 5 hold for it as for `bko-logic`.
+   candidates file are the direct sampler's for both. Decisions 2 to 5 hold for `bko-draw-logic`
+   too, which shares `bko-logic`'s draw (ADR `research/bkb-direct-generation`, Decision 11).
 2. **Consistent assignments.** Over the mapped concepts other than the label-only ones, an
    assignment of present or absent is consistent when every present concept's mapped `is_a`
    ancestors in its release (`bko.ontology.terms.ancestors`) are present and every present inner
@@ -144,8 +143,10 @@ label's rule in both arms, so neither arm tests them.
   an `is_a` child at 1/3 in the sampler, closure forced into fields, a label-only concept under a
   nested inner, the refusal above 12 concepts, and the seeded draw by digest),
   `tests/test_evaluate_logic_only.py` (both direct arms in one run, the refusal before any arm
-  fits) and `tests/test_gaps_logic_only.py` (every dataset prior at 0.5 leaves the per-subgroup
-  and population listings on the Synthea fixture unchanged)
+  fits), `tests/test_gaps_logic_only.py` (every dataset prior at 0.5 leaves the per-subgroup
+  and population listings on the Synthea fixture unchanged), `tests/test_evaluate_draw_ablations.py`
+  (`bko-draw-logic`'s spec, and its bytes different from `bko-draw`'s) and
+  `tests/test_evaluate_draw_arm.py` (its trace's closed-draw concepts)
 
 ## Reversal Conditions
 

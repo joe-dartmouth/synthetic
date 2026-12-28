@@ -1,15 +1,17 @@
 """`bko-draw`'s plan of every dataset, read from its mapping rows and the pinned releases.
 
-Each test builds a frame and calls `plan_hierarchy`; none draws, fits or scores. Others read which
-arms `_check_draw` refuses on the four confirmatory frames, and what E24's and E25's runs need
-before they start: that each of their direct arms can draw its frame, and that `e24-uci`'s
-registered values are the split's. The file is skipped unless `--releases` is passed, since the gate
-reads no `data/`; an absent snapshot or release fails it rather than skipping it.
+The plan tests build a frame and call `plan_hierarchy`; no test fits or scores, and one draws.
+Others read which arms `_check_draw` refuses on SUPPORT2, PhysioNet 2012, NHAMCS and ACS, and what
+E24's and E25's runs need before they start: that each of their direct arms plans on its frame, that
+`bko-draw-logic` draws the Synthea holdout E13 stopped on, and that `e24-uci`'s registered values
+are the split's. The file is skipped unless `--releases` is passed, since the gate reads no `data/`;
+an absent snapshot or release fails it rather than skipping it.
 """
 
 from __future__ import annotations
 
 import functools
+import logging
 from collections.abc import Iterable, Mapping
 from fractions import Fraction
 from math import prod
@@ -23,13 +25,15 @@ from bko.datasets.frames import FrameSpec
 from bko.datasets.sources import UCI_HEART_DISEASE
 from bko.datasets.split import uci_split
 from bko.evaluate.context import Context
-from bko.evaluate.data import Dataset, field_rows, load
+from bko.evaluate.data import Dataset, field_rows, held_split, load
 from bko.evaluate.data_reach import RecordBuiltFrameError, dataset_releases, frame
-from bko.evaluate.direct import _check_draw
-from bko.evaluate.direct_arms import DIRECT_ARMS, DRAW_ARM
+from bko.evaluate.direct import WRAPPERS, _check_draw, direct_arm
+from bko.evaluate.direct_arms import DIRECT_ARMS, DRAW_ARM, DRAW_LOGIC_ARM
+from bko.evaluate.experiment import gap_request
 from bko.evaluate.guided import Knowledge
 from bko.evaluate.named_runs import RUNS
 from bko.evaluate.perturb import unmapped
+from bko.evaluate.prepare import prepared
 from bko.evaluate.runs_draw import E24, E25
 from bko.gaps.observe import AnyNarrow, Observed
 from bko.gaps.scope import load_scope
@@ -225,8 +229,8 @@ def _knowledge(dataset: Dataset) -> Knowledge:
 @pytest.mark.parametrize(
     "name", [*(f"e24-{name}" for name in E24), *(f"e25-{name}" for name in E25)]
 )
-def test_every_direct_arm_of_every_draw_run_can_draw(name: str):
-    """`run_direct`'s refusals, read before a queue starts."""
+def test_every_direct_arm_of_every_draw_run_plans(name: str):
+    """`run_direct`'s refusals, read before a queue starts. A plan draws no record."""
     run = RUNS[name]
     knowledge, spec = _knowledge(run.dataset), _frame(run.dataset)
     direct = [arm for arm in run.experiment.arms if arm in DIRECT_ARMS]
@@ -235,6 +239,31 @@ def test_every_direct_arm_of_every_draw_run_can_draw(name: str):
         _check_draw(DIRECT_ARMS[arm], knowledge, spec)
     free = unmapped(knowledge.field_rows, frame=spec)
     assert bool(free) == (run.dataset not in NO_FREE_FIELD)
+
+
+def test_draw_logic_draws_the_synthea_holdout_e13_stopped_on(caplog: pytest.LogCaptureFixture):
+    """`e25-synthea`'s gap fill at holdout 8, whose closure forces a pattern no donor shows.
+
+    E13's `bko-logic` stopped there. The fill widens to records of either label, with no fit and no
+    score.
+    """
+    caplog.set_level(logging.INFO, logger="bko.generate")
+    experiment, holdout = RUNS["e25-synthea"].experiment, 8
+    data = load(Dataset.SYNTHEA, default_data_dir(), CONTEXT)
+    train = prepared(held_split(data, holdout), experiment, axes=data.frame.cell_axes).ablated.train
+    request = gap_request(
+        train,
+        experiment,
+        seed=holdout,
+        frame=data.frame,
+        rows=data.field_rows,
+        source_name=data.name,
+    )
+    inner = direct_arm(DRAW_LOGIC_ARM, _knowledge(Dataset.SYNTHEA), experiment, None)
+    arm = WRAPPERS[DRAW_LOGIC_ARM](inner, unmapped(data.field_rows, frame=data.frame))
+    added = arm(train, request).added
+    assert len(added) == sum(request.quota.values()) > 0
+    assert any(m.startswith("widen ") and " step=either " in m for m in caplog.messages)
 
 
 NO_FREE_FIELD: Final = (Dataset.SYNTHEA, Dataset.DIABETES_SUPPORTED)
@@ -298,13 +327,13 @@ REFUSED: Final[Mapping[Dataset, Mapping[str, str]]] = {
         ),
     },
 }
-"""Each confirmatory frame's direct arms that `_check_draw` refuses, with its message; every other
+"""Each of the four frames' direct arms that `_check_draw` refuses, with its message; every other
 arm of `DIRECT_ARMS` plans there."""
 
 
 @pytest.mark.parametrize("dataset", list(REFUSED))
-def test_the_arms_each_confirmatory_frame_refuses(dataset: Dataset):
-    """Plans only: no draw, fit or score on a confirmatory frame."""
+def test_the_arms_each_frame_refuses(dataset: Dataset):
+    """Plans only: no draw, fit or score on any of the four frames."""
     knowledge, spec = _knowledge(dataset), _frame(dataset)
     found = {}
     for arm, draw in DIRECT_ARMS.items():

@@ -59,9 +59,9 @@ every field would differ from `bko-direct` in which fields pool as well as in K.
    | `hb-marginals` | `Method` | each column from a multilevel model | a competitor, not an ablation |
    | `bko-kb` | `DrawSpec(presence=Presence.LOGIC, donors=False)` | codebook values consistent with a drawn pattern; no record | from `bko-logic`: the donors |
 
-   `bko-draw-kb`, a core ablation of `bko-draw`, draws at `bko-kb`'s spec, so Decision 9 fixes its
-   draw and its refusals (ADR [`research/bko-direct-candidate`](bko-direct-candidate.md), Core
-   ablations).
+   Decision 9 also fixes the draw and the refusals of `bko-draw-kb`, a core ablation of `bko-draw`
+   that shares `bko-kb`'s draw (ADR [`research/bkb-direct-generation`](bkb-direct-generation.md),
+   Decision 11).
 3. **The pooled rule, direct arms.** A unit's donor is a uniform cell record with probability
    n/(n+`GROUP_WEIGHT`), n the cell's records, else a uniform record of the whole label group.
    `Pool.RANDOM` draws its fields without replacement from the features less `age` and `sex`, by
@@ -297,8 +297,9 @@ pooled methods refuse a label-keyed request.
   (the multilevel fit, its grid, determinism, convergence and refusals, its log line and
   constants); `tests/test_generate_knowledge_draw.py` and `tests/test_evaluate_kb_arm.py`
   (`bko-kb` reads no training frame, its codebook and age draws, its seed prefixes, its
-  refusals); `tests/test_evaluate_e19_supported.py` (a supported run scored, `bko-kb` traced,
-  attributed and re-drawn for privacy);
+  refusals); `tests/test_evaluate_draw_ablations.py` (`bko-draw-kb`'s spec, its bytes equal to
+  `bko-kb`'s and its refusal of a free field); `tests/test_evaluate_e19_supported.py` (a supported
+  run scored, `bko-kb` traced, attributed and re-drawn for privacy);
   `tests/test_arm_inputs.py` (each arm's fill changes only with a declared input, the
   declared-inputs table mirrors `tests/_arm_inputs.py`); `tests/test_evaluate_control_runs.py`
   (E19's runs are E12's but for arms and comparators, their stated arms, the empty run's
@@ -314,6 +315,7 @@ the [matched-control reading](../../RESEARCH.md#matched-control-reading).
 
 ## Related
 
+- [`bko-direct-2` is the candidate of the direct-method study, and E1's candidate stays `bko`](bko-direct-candidate.md)
 - [The no-mapping ablation draws bko-direct's records with an empty mapping table](no-mapping-ablation.md)
 - [The logic-only ablation draws each component of mapped concepts uniformly from the assignments the ontology allows](logic-only-ablation.md)
 - [Direct generation draws each mapped concept at its fused share and reads fields from matching records](bkb-direct-generation.md)

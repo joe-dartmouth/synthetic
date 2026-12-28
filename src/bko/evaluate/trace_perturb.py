@@ -7,11 +7,11 @@ unmapped fields of a `bko-direct` draw (`bko.evaluate.perturb.unmapped`), `bko-d
 unperturbed rows.
 `trace_perturbation` rebuilds the fill's rows from its lines (`bko.evaluate.shared.rebuilt`) and
 refuses (`IdentityError`, exit 3) unless they hash to the `arm` line's sha256. It refuses
-(`EvaluationError`) an arm whose spec draws a tree or at `Presence.POOLED`, which no perturbation
-arm does. It then re-draws the fill at that line's seed and its arm's spec
-(`bko.evaluate.redraw.redraw`, `bko.evaluate.trace_direct.redraw_spec`), aligns the returned
-attempt's lines with the draws in generation order, and refuses unless every other column of
-every line is its draw's.
+(`EvaluationError`) an arm whose spec draws a tree or at `Presence.POOLED`: no perturbation arm
+draws at one, so no scored fill exists to check such a trace against. It then re-draws the fill at
+that line's seed and its arm's spec (`bko.evaluate.redraw.redraw`,
+`bko.evaluate.trace_direct.redraw_spec`), aligns the returned attempt's lines with the draws in
+generation order, and refuses unless every other column of every line is its draw's.
 Each record carries its draw's facts, as `bko.evaluate.trace_direct` writes them for a draw at that
 spec (`spec_facts`): its shares, with each broad concept's part for a conditional `is_a` draw,
 its closed draw for a logic-only one, or none without the mapping table; and a `perturb`

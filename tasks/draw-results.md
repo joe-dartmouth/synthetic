@@ -46,19 +46,19 @@ frame before this run.
   code. A resume deletes the job's stage (`src/bko/evaluate/queue_runner.py:170-181`), so before any
   resume the queue runner's log is kept and the failed job's stage logs are copied out. The entry
   lists each stop, its cause and each resume, and cites the runner log by sha256.
-- The share reading, which
+- The share reading, from the slices' `rows` stores.
   [E24](../docs/EVIDENCE.md#e24-reduced-hierarchy-draw-on-the-diabetes-130-and-uci-removals)'s
-  Configuration registers, for every broad concept of every E24 and E25 run, from the slices' `rows`
-  stores. Its script is untracked, and E24 cites it and its output by sha256.
+  Configuration defines it and registers it for E24's runs, and E25's registers it for E25's. Its
+  script is untracked, and each entry cites it and the output for its own runs by sha256.
 - `e24-uci`'s readings, which decide nothing: `bko-draw` minus `bko-direct` over its three flagged
   cells, a pooled-scope reading reported apart from the six deciding intervals, and the share
   reading's own items for that run.
-- An integrity check before any E25 reading. On `diabetes-groups` at both fractions, each fill's
-  sha256 for `none`, `real`, `bko-direct` and `bko-draw` is equal between the `e24-groups-*` and
-  `e25-groups-*` runs, `bko-coherent`'s equals `bko-draw-nohier`'s, and those arms' scores are
-  equal. A difference is recorded in E25 and stops the readings of that run.
-- The readings of E25's Configuration, its integrity check among them, with `truth`, `panel`,
-  `privacy` and `contradictions --rows` recorded as the queue wrote them.
+- The integrity check that
+  [E25](../docs/EVIDENCE.md#e25-core-ablations-of-bko-draw-on-the-diabetes-130-and-synthea-removals)'s
+  Configuration registers, before any other E25 reading. That Configuration holds what is compared
+  and what a difference stops.
+- The other readings of E25's Configuration, with `truth`, `panel`, `privacy`, `representativeness`
+  and `contradictions --rows` recorded as the queue wrote them.
 - The pairing with the comparators' runs, for each run whose `docs/EVIDENCE.md` entry holds a Runs
   row at the `origin/main` commit the pairing starts from, which E25 records:
   - where the run's scores are on the Mac, each `bko-draw` fill's sha256 in the matching `e25` run
@@ -71,8 +71,9 @@ frame before this run.
     only where both runs score `none` alike, and `paired` drops one that does not match with a
     warning alone, so a reading whose log does not show `excluded=0` with every shared holdout
     paired is recorded as failed, with no figure;
-  - no comparator is fitted again. `bko-draw-base` draws the bytes of those runs' `bko-direct`. A
-    core arm's TabPFN score is a new one, since TabPFN is a classifier that scores each arm's fill;
+  - no comparator is fitted again. `bko-draw-base` draws the bytes of those runs' `bko-direct`. The
+    core arms get no TabPFN score: `EXTRA` of `bko.evaluate.panel`, which names the run families
+    TabPFN scores, names no E25 run;
   - a run whose scores are not on the Mac is recorded as not paired for that reason. A run recorded
     later is paired by the unit that cites it.
 - E24's and E25's Runs, Result and Read against. E24's Result holds the six deciding intervals and
@@ -100,8 +101,8 @@ frame before this run.
 - On `diabetes-groups` at both fractions, the count of `pairs` lines with `arm=bko-draw` and
   `several` above 0 at the removed cell equals the holdout count. Without it the candidate rule says
   nothing of the added draw.
-- E25 holds the integrity check's result, and each comparator run with a Runs row at the recorded
-  commit is paired, failed or not paired, with its reason.
+- E25 holds the integrity check's result and its runs' share reading, and each comparator run with a
+  Runs row at the recorded commit is paired, failed or not paired, with its reason.
 - A test shows that a wrong printed `p_holm` fails the figures check and a right one passes, and the
   CLEANUP entry and every citation of its key are deleted.
 - The `--evidence` tests show no failure that is absent at `origin/main`.

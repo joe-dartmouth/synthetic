@@ -48,7 +48,6 @@ from bko.evaluate.direct_arms import (
     KB_ARM,
     LOGIC_ARM,
     NOMAP_ARM,
-    TREE_ARM,
 )
 from bko.evaluate.donor_attacks import donor_counts, match_groups
 from bko.evaluate.experiment import Experiment, gap_request
@@ -399,14 +398,34 @@ SEVERAL_MONDO: Final = re.sub(
 )
 
 WORLD: Final[Mapping[str, str]] = {
-    **dict.fromkeys(DIRECT_ARMS, "pairs"),
-    **dict.fromkeys((DRAW_ARM, DRAW_NOCOHERENT_ARM), "several"),
-    TREE_ARM: "codes",
-    **dict.fromkeys((KB_ARM, DRAW_KB_ARM), "synthea"),
+    "bko-direct": "pairs",
+    "bko-logic": "pairs",
+    "bko-direct-pram": "pairs",
+    "bko-nomap": "pairs",
+    "bko-capped": "pairs",
+    "bko-micro": "pairs",
+    "bko-tree": "codes",
+    "bko-hier-0": "pairs",
+    "bko-hier-w": "pairs",
+    "bko-hier-closed": "pairs",
+    "bko-coherent": "pairs",
+    "bko-direct-2": "pairs",
+    "bko-draw": "several",
+    "bko-donor": "pairs",
+    "bko-pool-random": "pairs",
+    "bko-pool-all": "pairs",
+    "bko-kb": "synthea",
+    "bko-draw-base": "pairs",
+    "bko-draw-nohier": "pairs",
+    "bko-draw-nocoherent": "several",
+    "bko-draw-nomap": "pairs",
+    "bko-draw-logic": "pairs",
+    "bko-draw-kb": "synthea",
 }
 """The toy world each direct arm is read back in: the `reduced` arms' holds a broad concept over two
 narrow ones, which `bko-direct-2` refuses; `bko-tree` needs a tree field and the arms with no donors
-a frame with no free field. Every other arm is read back in `pairs`."""
+a frame with no free field. A new arm goes in one by hand, for the test below holds the keys to
+`DIRECT_ARMS`'."""
 
 
 def _several_context(experiment: Experiment) -> Context:
@@ -486,6 +505,10 @@ def _traced(name: str, folder: Path) -> str:
 
 def test_every_direct_arm_has_a_world():
     assert set(WORLD) == set(DIRECT_ARMS)
+    for name, spec in DIRECT_ARMS.items():
+        assert (WORLD[name] == "several") == spec.reduced, name
+        assert (WORLD[name] == "synthea") == (not spec.donors), name
+        assert (WORLD[name] == "codes") == spec.tree, name
     assert SEVERAL_MONDO != MONDO
 
 
@@ -499,7 +522,7 @@ def test_every_direct_arm_traces(name, folder_of, caplog):
     assert line.endswith(" matches=true")
     pairs = _lines(caplog, "pairs")
     assert all(f"pairs arm={name} holdout=0 fill=gap " in one for one in pairs)
-    assert bool(pairs) == DIRECT_ARMS[name].reduced
+    assert bool(pairs) == (name in {DRAW_ARM, DRAW_NOCOHERENT_ARM})
 
 
 def test_trace_of_nomap_and_logic(folder_of, caplog):
@@ -587,7 +610,7 @@ def test_every_direct_arms_donors_are_counted(name, folder_of):
         budget=experiment.budget,
         groups=match_groups(data.field_rows, frame=frame),
     )
-    assert bool(found) == DIRECT_ARMS[name].donors
+    assert bool(found) == (name not in {KB_ARM, DRAW_KB_ARM})
 
 
 def test_the_draw_arms_trace_records_each_part(folder_of):

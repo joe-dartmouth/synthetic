@@ -136,9 +136,14 @@ def test_the_composite_spec_is_hier_w_at_20_with_the_coherent_change():
     assert DIRECT_ARMS[DIRECT_2_ARM] == DrawSpec(hierarchy=20.0)
     assert DIRECT_ARMS[HIER_W_ARM] == DrawSpec(hierarchy=20.0)
     assert DIRECT_ARMS[DIRECT_2_ARM].params() == {"hierarchy": 20.0}
-    earlier, later = COHERENT_ARMS[:3], COHERENT_ARMS[3:]
-    assert earlier == (COHERENT_ARM, DIRECT_2_ARM, DRAW_ARM)
-    assert later == (DRAW_NOHIER_ARM, DRAW_NOMAP_ARM, DRAW_LOGIC_ARM)
+    assert COHERENT_ARMS == (
+        COHERENT_ARM,
+        DIRECT_2_ARM,
+        DRAW_ARM,
+        DRAW_NOHIER_ARM,
+        DRAW_NOMAP_ARM,
+        DRAW_LOGIC_ARM,
+    )
     assert isinstance(_composite(), CoherentArm)
     assert _composite().inner.name == DIRECT_2_ARM
 

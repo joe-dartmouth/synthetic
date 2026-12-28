@@ -81,7 +81,8 @@ DRAW_NOHIER_ARM: Final = "bko-draw-nohier"
 
 DRAW_NOCOHERENT_ARM: Final = "bko-draw-nocoherent"
 """`DRAW_ARM` without its coherent free fields: `HIER_W_ARM`'s bytes on a fill whose conditional
-`HIER_W_ARM` does not clamp, and a draw where `HIER_W_ARM` refuses several narrow concepts."""
+`HIER_W_ARM` does not clamp, where the reduced selection keeps every pair, and a draw on the
+mappings `HIER_W_ARM` refuses."""
 
 DRAW_NOMAP_ARM: Final = "bko-draw-nomap"
 """`DRAW_ARM` without the mapping table, so without its hierarchy draw too: `NOMAP_ARM`'s draw with

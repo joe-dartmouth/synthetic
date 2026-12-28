@@ -72,9 +72,10 @@ Include zero external information and measure the amount retained.
   [E20](../docs/EVIDENCE.md#e20-microaggregated-count-fields-on-the-diabetes-130-removal), which is
   why the ablations run apart.
 - `bko-draw-nohier` and `bko-draw-nocoherent` each read one part of the method at each level of
-  support. `bko-draw-nomap`, `bko-draw-logic` and `bko-draw-kb` lose the `is_a` draw with their own
-  part (ADR [`research/bko-direct-candidate`](../docs/adr/research/bko-direct-candidate.md), Core
-  ablations), so their contrasts mix the two.
+  support. `bko-draw-nomap`, `bko-draw-logic` and `bko-draw-kb` each lose more than the part they
+  name, so the contrast of each reads together all the parts that ADR
+  [`research/bko-direct-candidate`](../docs/adr/research/bko-direct-candidate.md), Core ablations,
+  gives it.
 - The mapping perturbation reuses the hand rows' permutation
   `bko.ontology.automatic.permuted` (ADR `research/automatic-mapping`, Decision 8).
 - "P3 masks" means P3's registered removals (`bko.evaluate.runs_published.P3`), not its results.

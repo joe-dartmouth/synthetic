@@ -22,7 +22,9 @@ The claims and the abstract depend on the measured result.
 
 Draft the main paper, references and appendix. The main text holds `bko-draw`, its core ablations,
 the matched controls and the comparators; an appendix holds the other variants. Choose the paper's
-name for the method, which may differ from the arm id `bko-draw`. Tie each claim and
+name for the method, which may differ from the arm id `bko-draw`. Where the paper reads a run that
+holds an older arm name, it cites the table of names in
+[RESEARCH section 11](../docs/RESEARCH.md#ablations-and-comparators). Tie each claim and
 plotted point to an evidence entry and a reproduction command. State each experiment's held-out
 split exclusion rule (`decontaminate=False` on removal and control runs, union exclusion on E1, and
 `shared-split` on cross-run pairings) and report per-arm exact test-copy counts (`test-copies`)

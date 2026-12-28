@@ -1,4 +1,5 @@
-"""`bko-draw`'s core ablations: each arm's spec, the arm whose bytes it draws, and its refusals.
+"""`bko-draw`'s core ablations: each arm's name and wrapper, the arm whose bytes it draws, and its
+refusals.
 
 Each arm is `bko-draw` with the part its name says switched off. The draws read
 `tests/test_evaluate_composite.py`'s planted rows, whose frame has free fields, but `bko-draw-kb`'s,
@@ -23,6 +24,7 @@ from bko.evaluate.data import digest
 from bko.evaluate.direct import WRAPPERS, DirectArm, run_direct
 from bko.evaluate.direct_arms import (
     COHERENT_ARMS,
+    DIRECT_ARM,
     DIRECT_ARMS,
     DRAW_ARM,
     DRAW_BASE_ARM,
@@ -36,8 +38,6 @@ from bko.evaluate.guided import Knowledge
 from bko.evaluate.holdout_candidates import CandidateFile, Origin
 from bko.evaluate.perturb import unmapped
 from bko.gaps.observe import Cell
-from bko.generate.draw_spec import DrawSpec
-from bko.generate.presence import Presence
 from bko.ontology.schema import FieldMapping
 from bko.ontology.terms import Ontology
 from tests import _kb_fixtures as kb
@@ -89,24 +89,19 @@ def _kb_added(name: str) -> pd.DataFrame:
 
 
 @pytest.mark.parametrize(
-    ("name", "arm", "spec", "coherent"),
+    ("name", "arm", "coherent"),
     [
-        ("bko-draw-base", DRAW_BASE_ARM, DrawSpec(), False),
-        ("bko-draw-nohier", DRAW_NOHIER_ARM, DrawSpec(), True),
-        (
-            "bko-draw-nocoherent",
-            DRAW_NOCOHERENT_ARM,
-            DrawSpec(hierarchy=20.0, reduced=True),
-            False,
-        ),
-        ("bko-draw-nomap", DRAW_NOMAP_ARM, DrawSpec(mapped=False), True),
-        ("bko-draw-logic", DRAW_LOGIC_ARM, DrawSpec(presence=Presence.LOGIC), True),
-        ("bko-draw-kb", DRAW_KB_ARM, DrawSpec(presence=Presence.LOGIC, donors=False), False),
+        ("bko-draw-base", DRAW_BASE_ARM, False),
+        ("bko-draw-nohier", DRAW_NOHIER_ARM, True),
+        ("bko-draw-nocoherent", DRAW_NOCOHERENT_ARM, False),
+        ("bko-draw-nomap", DRAW_NOMAP_ARM, True),
+        ("bko-draw-logic", DRAW_LOGIC_ARM, True),
+        ("bko-draw-kb", DRAW_KB_ARM, False),
     ],
 )
-def test_each_core_arm_holds_its_spec_and_wrapper(name, arm, spec, coherent):
+def test_each_core_arm_holds_its_name_and_wrapper(name, arm, coherent):
+    """`tests/test_evaluate_logic_only.py` holds each arm's spec."""
     assert arm == name
-    assert DIRECT_ARMS[name] == spec
     assert (name in COHERENT_ARMS) == (name in WRAPPERS) == coherent
 
 
@@ -132,6 +127,15 @@ def test_twin_bytes(arm, twin, caplog):
     if arm == DRAW_NOCOHERENT_ARM:
         hier = [m for m in caplog.messages if m.startswith("hier ")]
         assert [m.rpartition(" ")[2] for m in hier] == ["clamped=0"] * len(UNCLAMPED)
+
+
+def test_the_coherent_change_moves_nothing_on_a_frame_with_no_free_field():
+    """So E25 leaves `bko-draw-nocoherent`'s contrast out on Synthea and `diabetes-supported`."""
+    assert unmapped(kb.ROWS, frame=kb.FRAME) == ()
+    draw, direct = digest(_kb_added(DRAW_ARM)), digest(_kb_added(DIRECT_ARM))
+    assert digest(_kb_added(DRAW_NOCOHERENT_ARM)) == draw
+    assert digest(_kb_added(DRAW_NOHIER_ARM)) == direct
+    assert draw != direct
 
 
 def test_nocoherent_draws_where_hier_w_refuses():
