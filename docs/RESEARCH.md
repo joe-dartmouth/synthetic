@@ -1326,16 +1326,19 @@ exploratory when reported.
 **Runs that stop.**
 
 - Before any resume, the queue runner's log is kept and every failed job's stage logs are copied
-  out, since a resume deletes the stages. Each stop is classified from those copies as outside the
-  code or as a refusal or fit failure the code raised. The entry lists each stop, its cause and each
-  resume, and cites the runner's log by sha256.
+  out, since a resume deletes the stages. Each stop is classified from those copies and the
+  runner's log as outside the code or as a refusal or fit failure the code raised. The entry lists
+  each stop, its cause and each resume, and cites the runner's log by sha256.
 - A free run stopped by a cause outside the code (power, a reboot, a killed process, the semaphore
-  limit) is resumed with the identical command until it completes or the code refuses.
+  limit) is resumed with the identical command until it completes or the code refuses. The queue's
+  own `refused` state, which marks a job the queue would not start or commit, is such a cause and no
+  refusal of the run's code. A job the queue refuses for needing more cores or GPU slots than its
+  tag was started with runs again under a new tag.
 - A refusal or a fit failure the code raises is final. The run is recorded as it ended, and nothing
-  registered changes. The queue's own `refused` state, which marks a job the queue would not start
-  or commit, is a cause outside the run's code and no such refusal. A resume requeues every job of its tag that is not complete, so it can rerun
-  such a job. The rerun is not read, nor is any merge or reading made from it: the first ending is
-  the run's record.
+  registered changes. A resume requeues every job of its tag that is not complete and has no
+  finished stage, so it can rerun a job that ended by a refusal or a fit failure of the code. That
+  rerun is not read, nor is any merge or reading made from it: the first ending is the run's
+  record.
 - A run that does not finish its holdouts gives no contrast. Its contrasts count in their family at
   p = 1, which is what `--holm-size` computes, so a stopped run cannot shrink its family (ADR
   [`research/paired-contrast-reading`](adr/research/paired-contrast-reading.md), Decision 4).

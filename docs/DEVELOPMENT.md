@@ -2566,7 +2566,8 @@ draws and scores nothing, and makes no API call:
 - **Exit codes**: 0 the row is printed; 1 an unexpected error, with its traceback; 2 a dataset
   that `bko.evaluate.dataset.Dataset` does not name, which argparse refuses, or a dataset no
   label-1 cell of which passes the filter, with nothing on stdout and a message naming each
-  training cell below 20 records; the dataset loader's errors exit as they do for `score`.
+  training cell below 20 records or, when there is none, saying that no label-1 cell can be
+  thinned to 5 to 19 records; the dataset loader's errors exit as they do for `score`.
 
 The confirmatory datasets' rows are held by a release test, which reads the pinned archives in
 `data/`. It also derives the rows each paid run requests from the training counts, and holds
