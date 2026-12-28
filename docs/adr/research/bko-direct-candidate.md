@@ -82,8 +82,8 @@ together, and with `bko-draw-kb` the data prior too.
   closure forces and no training record matches widens the group pick (ADR
   [`research/bkb-direct-generation`](bkb-direct-generation.md), Decision 5), so it does not stop the
   run. [E13](../../EVIDENCE.md#e13-control-arms-on-the-synthea-removal)'s `bko-logic` refused
-  holdout 8 of the same removal at a commit whose group pick did not widen; E25's Configuration
-  discloses a draw-only check in which every `bko-draw-logic` fill of that run drew.
+  holdout 8 of the same removal at a commit whose group pick did not widen; E25's Runs record a
+  draw-only check in which every `bko-draw-logic` fill of that run drew, four of them by widening.
 - The ablations do not run on `diabetes-codes-auto-local`, whose role is the cap's reading in E24.
 
 [E25](../../EVIDENCE.md#e25-core-ablations-of-bko-draw-on-the-diabetes-130-and-synthea-removals)'s
