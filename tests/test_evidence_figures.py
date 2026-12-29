@@ -187,6 +187,101 @@ E22_226 = Reading(
 )
 """E22's widening split of `codes-auto-local` against `codes-hand` at 0.985."""
 
+E25_DIABETES = (("e25-groups-empty", "e25-22"), ("e25-empty", "e25-44"))
+"""E25's Diabetes runs at 1.0 and their merges, in its readings' order."""
+
+E25_SUPPORTED = ("e25-supported-empty", "e25-77")
+"""E25's `diabetes-supported` run at 1.0 and its merge."""
+
+
+def e25_against(run: str) -> tuple[str, ...]:
+    """The arms E25 contrasts `bko-draw` with on `run`, in its readings' pair order."""
+    if run.startswith("e25-supported"):
+        return ("bko-draw-kb",)
+    return ("bko-draw-nohier", "bko-draw-nocoherent", "bko-draw-nomap", "bko-draw-logic")
+
+
+def e25_scores(name: str, run: str, folder: str, measure: str) -> Reading:
+    """E25's contrasts on `run` in `measure`, read from the merged scores in `folder`."""
+    return Reading(
+        name,
+        (
+            "paired",
+            run,
+            f"runs/{folder}/scores.csv",
+            *(arg for against in e25_against(run) for arg in ("--pair", f"bko-draw:{against}")),
+            "--measure",
+            measure,
+            "--scope",
+            "flagged-subgroups",
+            "--source",
+            "augmented",
+            "--confidence",
+            "0.95",
+        ),
+    )
+
+
+def e25_counts(name: str, run: str, home: str, against: str, kinds: tuple[str, ...]) -> Reading:
+    """E25's contrast of `kinds`, summed when several, in the counts at `run`'s merge `home`."""
+    return Reading(
+        name,
+        (
+            "paired",
+            run,
+            f"runs/{home}/contradictions.csv",
+            "--pair",
+            f"bko-draw:{against}",
+            *(arg for kind in kinds for arg in ("--kind", kind)),
+            *(("--total",) if len(kinds) > 1 else ()),
+            "--ratio-from",
+            f"runs/{home}/scores.csv",
+            "--confidence",
+            "0.95",
+        ),
+    )
+
+
+E25_RECALL = tuple(
+    (run, e25_scores(f"e25-{number}", run, home, "recall"))
+    for number, (run, home) in zip((87, 89), E25_DIABETES, strict=True)
+)
+"""E25's main reading at 1.0, `e25-87` and `e25-89`, with each one's run."""
+E25_BOOSTING = tuple(
+    (run, e25_scores(f"e25-{number}", run, home, "recall-hgb"))
+    for number, (run, home) in zip((92, 94), E25_DIABETES, strict=True)
+)
+"""E25's boosting contrasts at 1.0, `e25-92` and `e25-94`, with each one's run."""
+E25_NARROW = tuple(
+    e25_counts(f"e25-{number}", run, home, "bko-draw-nohier", ("narrow-without-broad",))
+    for number, (run, home) in zip((97, 99), E25_DIABETES, strict=True)
+)
+"""E25's hierarchy draw's target at 1.0, `e25-97` and `e25-99`."""
+E25_COHERENCE = tuple(
+    e25_counts(f"e25-{number}", run, home, "bko-draw-nocoherent", COHERENCE)
+    for number, (run, home) in zip((102, 104), E25_DIABETES, strict=True)
+)
+"""E25's coherent free fields' target at 1.0, `e25-102` and `e25-104`."""
+E25_DONORS = e25_scores("e25-106", *E25_SUPPORTED, "recall")
+"""E25's donor records contrast at 1.0, `e25-106`."""
+E25_BESIDE = tuple(
+    (
+        anchor,
+        measure,
+        tuple(
+            (run, e25_scores(f"e25-{number}", run, f"{home}{suffix}", measure))
+            for number, (run, home) in zip(numbers, (*E25_DIABETES, E25_SUPPORTED), strict=True)
+        ),
+    )
+    for anchor, measure, numbers, suffix in (
+        ("AUC-PR under the regression", "auc-pr", (108, 110, 113), ""),
+        ("AUC-PR under the boosting model", "auc-pr-hgb", (115, 117, 120), ""),
+        ("Brier under the regression", "brier", (122, 124, 127), "-panel"),
+        ("Brier under the boosting model", "brier-hgb", (129, 131, 134), "-panel"),
+    )
+)
+"""E25's readings beside at 1.0: each measure's anchor and its three readings."""
+
 READINGS = (
     E13_6,
     E13_8,
@@ -203,6 +298,11 @@ READINGS = (
     E23_38,
     E23_42,
     E23_43,
+    *(reading for _, reading in (*E25_RECALL, *E25_BOOSTING)),
+    *E25_NARROW,
+    *E25_COHERENCE,
+    E25_DONORS,
+    *(reading for _, _, readings in E25_BESIDE for _, reading in readings),
 )
 """Every reading the groups re-derive."""
 
@@ -309,6 +409,56 @@ E22_WIDENING_GROUPS = (
 )
 """E22's widening split, each form's regression then boosting contrast."""
 
+E25_RECALL_GROUPS = tuple(
+    Group(
+        "E25",
+        f"{model} on `{run}`",
+        tuple((reading, "bko-draw", against, measure) for against in e25_against(run)),
+    )
+    for model, measure, readings in (
+        ("Regression", "recall", E25_RECALL),
+        ("Boosting", "recall-hgb", E25_BOOSTING),
+    )
+    for run, reading in readings
+)
+"""E25's main reading and its boosting contrasts, one Result sentence per run and model."""
+
+E25_PART_GROUPS = (
+    Group(
+        "E25",
+        "Count `narrow-without-broad`",
+        tuple(
+            (reading, "bko-draw", "bko-draw-nohier", "narrow-without-broad")
+            for reading in E25_NARROW
+        ),
+    ),
+    Group(
+        "E25",
+        "Coherence total",
+        tuple((reading, "bko-draw", "bko-draw-nocoherent", TOTAL) for reading in E25_COHERENCE),
+    ),
+    Group(
+        "E25",
+        "Donor contrast",
+        ((E25_DONORS, "bko-draw", "bko-draw-kb", "recall"),),
+    ),
+)
+"""E25's part targets and its donor records contrast."""
+
+E25_BESIDE_GROUPS = tuple(
+    Group(
+        "E25",
+        anchor,
+        tuple(
+            (reading, "bko-draw", against, measure)
+            for run, reading in readings
+            for against in e25_against(run)
+        ),
+    )
+    for anchor, measure, readings in E25_BESIDE
+)
+"""E25's AUC-PR and Brier contrasts, one Result sentence per measure over its three runs."""
+
 GROUPS = (
     *SUMMARY_GROUPS,
     *CONTROL_GROUPS,
@@ -316,6 +466,9 @@ GROUPS = (
     *E22_WIDENING_GROUPS,
     *E23_RECALL_GROUPS,
     *E23_PART_GROUPS,
+    *E25_RECALL_GROUPS,
+    *E25_PART_GROUPS,
+    *E25_BESIDE_GROUPS,
 )
 """Every registered Result sentence."""
 
