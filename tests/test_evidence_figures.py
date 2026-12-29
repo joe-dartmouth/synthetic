@@ -187,6 +187,46 @@ E22_226 = Reading(
 )
 """E22's widening split of `codes-auto-local` against `codes-hand` at 0.985."""
 
+E24_PAIRS = ("bko-direct", "bko-coherent")
+"""The arms E24 contrasts `bko-draw` with on `diabetes-groups`, in its readings' pair order."""
+
+
+def e24_recall(
+    name: str, run: str, home: str, pairs: tuple[str, ...], measure: str = "recall"
+) -> Reading:
+    """E24's contrasts of `bko-draw` with `pairs` on `run` in `measure`, from its merge `home`."""
+    return Reading(
+        name,
+        (
+            "paired",
+            run,
+            f"runs/{home}/scores.csv",
+            *(arg for against in pairs for arg in ("--pair", f"bko-draw:{against}")),
+            "--measure",
+            measure,
+            "--scope",
+            "flagged-subgroups",
+            "--source",
+            "augmented",
+            "--confidence",
+            "0.95",
+        ),
+    )
+
+
+E24_67 = e24_recall("e24-67", "e24-groups-thin", "e24-11", E24_PAIRS)
+"""E24's candidate rule contrasts on `e24-groups-thin`."""
+E24_68 = e24_recall("e24-68", "e24-groups-empty", "e24-22", E24_PAIRS)
+"""E24's candidate rule contrasts on `e24-groups-empty`."""
+E24_69 = e24_recall("e24-69", "e24-uci", "e24-33", ("bko-direct",))
+"""E24's pooled-scope contrast on `e24-uci`, no part of the rule."""
+E24_70 = e24_recall("e24-70", "e24-groups-thin", "e24-11", E24_PAIRS, "recall-hgb")
+"""E24's boosting contrasts on `e24-groups-thin`."""
+E24_71 = e24_recall("e24-71", "e24-groups-empty", "e24-22", E24_PAIRS, "recall-hgb")
+"""E24's boosting contrasts on `e24-groups-empty`."""
+E24_72 = e24_recall("e24-72", "e24-uci", "e24-33", ("bko-direct",), "recall-hgb")
+"""E24's pooled-scope boosting contrast on `e24-uci`."""
+
 E25_RUNS = (
     ("e25-groups-thin", "e25-11"),
     ("e25-groups-empty", "e25-22"),
@@ -308,6 +348,12 @@ READINGS = (
     E23_38,
     E23_42,
     E23_43,
+    E24_67,
+    E24_68,
+    E24_69,
+    E24_70,
+    E24_71,
+    E24_72,
     *(reading for _, reading in (*E25_RECALL, *E25_BOOSTING)),
     *E25_NARROW,
     *E25_COHERENCE,
@@ -419,6 +465,28 @@ E22_WIDENING_GROUPS = (
 )
 """E22's widening split, each form's regression then boosting contrast."""
 
+E24_RECALL_GROUPS = tuple(
+    Group(
+        "E24",
+        f"{model} on `{run}`",
+        tuple((reading, "bko-draw", against, measure) for against in pairs),
+    )
+    for model, measure, readings in (
+        ("Recall", "recall", (E24_67, E24_68, E24_69)),
+        ("Boosting", "recall-hgb", (E24_70, E24_71, E24_72)),
+    )
+    for (run, pairs), reading in zip(
+        (
+            ("e24-groups-thin", E24_PAIRS),
+            ("e24-groups-empty", E24_PAIRS),
+            ("e24-uci", ("bko-direct",)),
+        ),
+        readings,
+        strict=True,
+    )
+)
+"""E24's recall contrasts, one Result sentence per run and model."""
+
 E25_RECALL_GROUPS = tuple(
     Group(
         "E25",
@@ -476,6 +544,7 @@ GROUPS = (
     *E22_WIDENING_GROUPS,
     *E23_RECALL_GROUPS,
     *E23_PART_GROUPS,
+    *E24_RECALL_GROUPS,
     *E25_RECALL_GROUPS,
     *E25_PART_GROUPS,
     *E25_BESIDE_GROUPS,
