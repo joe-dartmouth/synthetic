@@ -93,15 +93,30 @@ def test_a_limit_below_1_is_refused(changes, message):
 @pytest.mark.parametrize(
     "changes",
     [
-        {"mapped": False, "min_donors": 2},
         {"mapped": False, "reuse_cap": 1},
-        {"presence": Presence.LOGIC, "min_donors": 2},
         {"presence": Presence.LOGIC, "reuse_cap": 1},
+        {"mapped": False, "min_donors": 2, "reuse_cap": 1},
+        {"presence": Presence.LOGIC, "min_donors": 2, "reuse_cap": 1},
     ],
 )
-def test_a_limit_is_refused_without_the_table_or_beside_logic(changes):
-    with pytest.raises(ValueError, match="needs the mapping table and presence shares"):
+def test_a_cap_is_refused_without_the_table_or_beside_logic(changes):
+    with pytest.raises(ValueError, match=r"^reuse_cap needs the mapping table and presence shares"):
         DrawSpec(**changes)
+
+
+@pytest.mark.parametrize("changes", [{"mapped": False}, {"presence": Presence.LOGIC}])
+def test_a_floor_alone_is_taken_without_the_table_and_beside_logic(changes):
+    spec = DrawSpec(**changes, min_donors=2)
+    assert spec.limited
+    assert spec.params()["min_donors"] == 2
+
+
+@pytest.mark.parametrize(
+    "changes", [{"presence": Presence.POOLED}, {"presence": Presence.LOGIC, "donors": False}]
+)
+def test_a_floor_is_refused_where_no_donor_is_picked_by_pattern(changes):
+    with pytest.raises(ValueError, match="min_donors needs presence shares or logic, and donors"):
+        DrawSpec(**changes, min_donors=2)
 
 
 def test_draws_never_exceed_the_reuse_cap():

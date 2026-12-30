@@ -65,36 +65,49 @@ DIRECT_2_ARM: Final = "bko-direct-2"
 """The composite free arm: it draws as `HIER_W_ARM` does, then changes its free fields as
 `COHERENT_ARM` does (ADR `research/bko-direct-candidate`)."""
 
+DIRECT_FLOOR: Final = 20
+"""`DRAW_ARM`'s donor floor, `DrawSpec.min_donors`: the gap threshold,
+`bko.datasets.cells.UNDERREPRESENTED_BELOW`, the count below which a cell is a count gap. A unit
+whose cell holds fewer records showing its drawn pattern is copied from the label group's other
+records, so a thinned cell's fill does not repeat the few records left (ADR
+`research/sampler-donor-limits`)."""
+
 DRAW_ARM: Final = "bko-draw"
-"""As `DIRECT_2_ARM` over the reduced pairs: each broad concept drawn given whether any of its
-narrow ones is present, its conditional capped so it keeps its share but in the cases ADR
-`research/bkb-direct-generation`'s Decision 13 names, and a frame with no pair drawn as
-`COHERENT_ARM` draws it (`bko.generate.reduced_hierarchy`)."""
+"""As `DIRECT_2_ARM` over the reduced pairs, under the donor floor `DIRECT_FLOOR`: each broad
+concept drawn given whether any of its narrow ones is present, its conditional capped so it keeps
+its share but in the cases ADR `research/bkb-direct-generation`'s Decision 13 names, and a frame
+with no pair drawn as `COHERENT_ARM` draws it under the floor (`bko.generate.reduced_hierarchy`)."""
 
 DRAW_BASE_ARM: Final = "bko-draw-base"
-"""`DRAW_ARM` without its hierarchy draw and its coherent free fields: `DIRECT_ARM`'s bytes. Each
-`bko-draw-` arm is a core ablation, `DRAW_ARM` with the part its name says off (ADR
-`research/bko-direct-candidate`)."""
+"""`DRAW_ARM` without its hierarchy draw, its coherent free fields and its donor floor:
+`DIRECT_ARM`'s bytes. Each `bko-draw-` arm is a core ablation, `DRAW_ARM` with the part its name
+says off (ADR `research/bko-direct-candidate`)."""
 
 DRAW_NOHIER_ARM: Final = "bko-draw-nohier"
-"""`DRAW_ARM` without its hierarchy draw: `COHERENT_ARM`'s bytes."""
+"""`DRAW_ARM` without its hierarchy draw: `COHERENT_ARM`'s draw under the donor floor, so its bytes
+on a fill none of whose picks the floor redirects."""
 
 DRAW_NOCOHERENT_ARM: Final = "bko-draw-nocoherent"
 """`DRAW_ARM` without its coherent free fields: `HIER_W_ARM`'s bytes on a fill whose conditional
-`HIER_W_ARM` does not clamp, where the reduced selection keeps every pair, and a draw on the
-mappings `HIER_W_ARM` refuses."""
+`HIER_W_ARM` does not clamp and none of whose picks the floor redirects, where the reduced
+selection keeps every pair, and a draw on the mappings `HIER_W_ARM` refuses."""
+
+DRAW_NOFLOOR_ARM: Final = "bko-draw-nofloor"
+"""`DRAW_ARM` without its donor floor: each unit copied from a cell record showing its drawn
+pattern whenever the cell holds one."""
 
 DRAW_NOMAP_ARM: Final = "bko-draw-nomap"
-"""`DRAW_ARM` without the mapping table, so without its hierarchy draw too: `NOMAP_ARM`'s draw with
-the frame's unmapped fields redrawn, the same fields `DRAW_ARM` redraws."""
+"""`DRAW_ARM` without the mapping table, so without its hierarchy draw too: `NOMAP_ARM`'s draw
+under the donor floor with the frame's unmapped fields redrawn, the same fields `DRAW_ARM`
+redraws."""
 
 DRAW_LOGIC_ARM: Final = "bko-draw-logic"
 """`DRAW_ARM` without the data prior on presence, so without its hierarchy draw too: `LOGIC_ARM`'s
-draw with its free fields redrawn."""
+draw under the donor floor with its free fields redrawn."""
 
 DRAW_KB_ARM: Final = "bko-draw-kb"
-"""`DRAW_ARM` without donor records, so without its hierarchy draw and data prior too: `KB_ARM`'s
-bytes, on a frame with no free field alone."""
+"""`DRAW_ARM` without donor records, so without its hierarchy draw, data prior and donor floor too:
+`KB_ARM`'s bytes, on a frame with no free field alone."""
 
 COHERENT_ARMS: Final = (
     COHERENT_ARM,
@@ -103,6 +116,7 @@ COHERENT_ARMS: Final = (
     DRAW_NOHIER_ARM,
     DRAW_NOMAP_ARM,
     DRAW_LOGIC_ARM,
+    DRAW_NOFLOOR_ARM,
 )
 """The arms whose draw `bko.evaluate.coherent.CoherentArm` changes, each at its own spec."""
 
@@ -138,17 +152,20 @@ DIRECT_ARMS: Final[Mapping[str, DrawSpec]] = MappingProxyType(
         HIER_CLOSED_ARM: DrawSpec(closed=True),
         COHERENT_ARM: DEFAULT_SPEC,
         DIRECT_2_ARM: DrawSpec(hierarchy=float(GROUP_WEIGHT)),
-        DRAW_ARM: DrawSpec(hierarchy=float(GROUP_WEIGHT), reduced=True),
+        DRAW_ARM: DrawSpec(hierarchy=float(GROUP_WEIGHT), reduced=True, min_donors=DIRECT_FLOOR),
         DONOR_ARM: DrawSpec(presence=Presence.POOLED),
         POOL_RANDOM_ARM: DrawSpec(presence=Presence.POOLED, pool=Pool.RANDOM),
         POOL_ALL_ARM: DrawSpec(presence=Presence.POOLED, pool=Pool.ALL),
         KB_ARM: DrawSpec(presence=Presence.LOGIC, donors=False),
         DRAW_BASE_ARM: DEFAULT_SPEC,
-        DRAW_NOHIER_ARM: DEFAULT_SPEC,
-        DRAW_NOCOHERENT_ARM: DrawSpec(hierarchy=float(GROUP_WEIGHT), reduced=True),
-        DRAW_NOMAP_ARM: DrawSpec(mapped=False),
-        DRAW_LOGIC_ARM: DrawSpec(presence=Presence.LOGIC),
+        DRAW_NOHIER_ARM: DrawSpec(min_donors=DIRECT_FLOOR),
+        DRAW_NOCOHERENT_ARM: DrawSpec(
+            hierarchy=float(GROUP_WEIGHT), reduced=True, min_donors=DIRECT_FLOOR
+        ),
+        DRAW_NOMAP_ARM: DrawSpec(mapped=False, min_donors=DIRECT_FLOOR),
+        DRAW_LOGIC_ARM: DrawSpec(presence=Presence.LOGIC, min_donors=DIRECT_FLOOR),
         DRAW_KB_ARM: DrawSpec(presence=Presence.LOGIC, donors=False),
+        DRAW_NOFLOOR_ARM: DrawSpec(hierarchy=float(GROUP_WEIGHT), reduced=True),
     }
 )
 """Every direct arm, with the spec its draw reads (`bko.generate.draw_spec.DrawSpec`)."""

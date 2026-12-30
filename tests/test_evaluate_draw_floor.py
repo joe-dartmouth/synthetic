@@ -8,19 +8,41 @@ reads `data/`.
 
 from __future__ import annotations
 
+import logging
+import re
+from collections import Counter
 from collections.abc import Mapping
 from typing import Any, Final
 
+import numpy as np
 import pandas as pd
+import pytest
 
+from bko.baselines.errors import BaselineError
 from bko.baselines.request import Request, Strata
+from bko.datasets.cells import UNDERREPRESENTED_BELOW
 from bko.datasets.uci import UCI_FRAME
 from bko.evaluate.data import digest
 from bko.evaluate.direct import WRAPPERS, DirectArm
-from bko.evaluate.direct_arms import DIRECT_ARMS
+from bko.evaluate.direct_arms import (
+    CAPPED_ARM,
+    DIRECT_ARMS,
+    DIRECT_FLOOR,
+    DRAW_ARM,
+    DRAW_LOGIC_ARM,
+    DRAW_NOCOHERENT_ARM,
+    DRAW_NOFLOOR_ARM,
+    DRAW_NOHIER_ARM,
+    DRAW_NOMAP_ARM,
+    MICRO_ARM,
+)
+from bko.evaluate.named_runs import RUNS
 from bko.evaluate.perturb import unmapped
 from bko.gaps.observe import Cell
-from tests._contradiction_fixtures import NAME, YM1, YW0, YW1, ontologies
+from bko.generate.direct import Draw, sample
+from bko.generate.donors import _pick_limited, _Tally
+from bko.generate.errors import SamplingError
+from tests._contradiction_fixtures import NAME, NARROW, YM1, YW0, YW1, ontologies
 from tests._validate_fixtures import planted
 from tests.test_evaluate_composite import ROWS
 from tests.test_generate_direct import frame
@@ -75,15 +97,27 @@ THIN_PATTERNS: Final = [
 """Eight patterns: `cp` 1 on 5 of them."""
 
 
-def _train(thin: list[tuple[int, int, int]] = THIN_PATTERNS) -> pd.DataFrame:
+type Patterns = list[tuple[int, int, int]]
+
+
+def _train(thin: Patterns = THIN_PATTERNS, full: Patterns = HALVES) -> pd.DataFrame:
     """`THIN`'s records first, ids from 1, then `FULL`'s 40 and `YM0`'s 40."""
     records = _cell(THIN, thin, 0)
-    records += _cell(FULL, HALVES, len(records))
+    records += _cell(FULL, full, len(records))
     records += _cell(YM0, HALVES, len(records))
     return frame(records)
 
 
 TRAIN: Final = _train()
+
+WIDE: Final = _train([(1, 0, 0)] * 5 + [(4, 0, 0)] * 20)
+"""`THIN` at 25 records, above the floor: 5 show `NARROW` and 20 do not."""
+
+SOLE: Final = _train([(1, 0, 0)] + [(4, 0, 0)] * 4, [(4, exang, ecg) for _, exang, ecg in HALVES])
+"""`THIN` at 5 records, one of them the only record of its label group that shows `NARROW`."""
+
+FLOORED: Final = (DRAW_ARM, DRAW_NOHIER_ARM, DRAW_NOCOHERENT_ARM, DRAW_NOMAP_ARM, DRAW_LOGIC_ARM)
+"""The arms that draw under `DIRECT_FLOOR`."""
 
 
 def _added(name: str, cell: Cell, train: pd.DataFrame = TRAIN, rows: int = ROWS_ASKED) -> Any:
@@ -142,9 +176,141 @@ PRE_FLOOR: Final[Mapping[str, Mapping[str, str]]] = {
 ablations took the donor floor."""
 
 
+def _draws(train: pd.DataFrame, rows: int, name: str = DRAW_ARM) -> tuple[Draw, ...]:
+    """The arm `name`'s `rows` draws of `THIN` at seed 0, before any change to its free fields."""
+    return sample(
+        train,
+        {THIN: rows},
+        rows=ROWS,
+        ontologies=ontologies(),
+        name=NAME,
+        seed=0,
+        frame=UCI_FRAME,
+        tag=(0, "gap"),
+        spec=DIRECT_ARMS[name],
+        arm=name,
+    )[THIN]
+
+
+def _limits(caplog: pytest.LogCaptureFixture) -> list[str]:
+    return [message for message in caplog.messages if message.startswith("limits ")]
+
+
 def test_pre_floor_bytes_are_pinned():
-    arms = (
-        *("bko-draw", "bko-draw-nohier", "bko-draw-nocoherent", "bko-draw-nomap"),
-        *("bko-draw-logic", "bko-capped", "bko-micro"),
+    """The capped arms keep their bytes, and `bko-draw-nofloor` holds `bko-draw`'s."""
+    assert set(PRE_FLOOR) == {*FLOORED, CAPPED_ARM, MICRO_ARM}
+    assert _digests(CAPPED_ARM) == PRE_FLOOR[CAPPED_ARM]
+    assert _digests(MICRO_ARM) == PRE_FLOOR[MICRO_ARM]
+    assert _digests(DRAW_NOFLOOR_ARM) == PRE_FLOOR[DRAW_ARM]
+
+
+def test_direct_floor_is_the_gap_threshold():
+    assert DIRECT_FLOOR == UNDERREPRESENTED_BELOW == 20
+    assert RUNS["e25-thin"].experiment.threshold == DIRECT_FLOOR
+    floored = {name for name, spec in DIRECT_ARMS.items() if spec.min_donors == DIRECT_FLOOR}
+    assert floored == set(FLOORED)
+    assert all(DIRECT_ARMS[name].reuse_cap is None for name in FLOORED)
+    assert DIRECT_ARMS[DRAW_NOFLOOR_ARM].min_donors == 1
+
+
+def test_floor_reads_no_cell_record_below_it():
+    """The count showing the drawn pattern decides, not the cell's 25 records."""
+    cell = set(range(1, 26))
+    draws = _draws(WIDE, 200)
+    narrow = [draw for draw in draws if NARROW in draw.concepts]
+    rest = [draw for draw in draws if NARROW not in draw.concepts]
+    assert narrow
+    assert rest
+    for draw in narrow:
+        assert draw.sources["cp"] not in cell
+        assert "cp" in draw.fallback
+    assert {draw.sources["cp"] for draw in rest} <= cell - set(range(1, 6))
+    assert {draw.sources["age"] for draw in draws} <= cell
+    unfloored = [draw for draw in _draws(WIDE, 200, DRAW_NOFLOOR_ARM) if NARROW in draw.concepts]
+    assert unfloored
+    assert {draw.sources["cp"] for draw in unfloored} <= set(range(1, 6))
+
+
+@pytest.mark.parametrize("name", FLOORED)
+def test_floor_reads_no_record_of_a_cell_under_it(name):
+    """`THIN` holds 8 records, so no unit of any floored arm is copied from one of them."""
+    draws = _draws(TRAIN, ROWS_ASKED, name)
+    assert all(source > 8 for draw in draws for source in draw.sources.values())
+    unfloored = _draws(TRAIN, ROWS_ASKED, DRAW_NOFLOOR_ARM)
+    assert any(source <= 8 for draw in unfloored for source in draw.sources.values())
+
+
+def test_floor_keeps_the_cell_at_or_above_it():
+    """Each pattern of `FULL` is shown by exactly `DIRECT_FLOOR` records."""
+    assert digest(_added(DRAW_ARM, FULL)) == digest(_added(DRAW_NOFLOOR_ARM, FULL))
+    assert digest(_added(DRAW_ARM, FULL)) == PRE_FLOOR[DRAW_ARM]["full"]
+    assert digest(_added(DRAW_ARM, THIN)) != PRE_FLOOR[DRAW_ARM]["thin"]
+    for name in (DRAW_NOHIER_ARM, DRAW_NOCOHERENT_ARM):
+        found = _digests(name)
+        assert found["full"] == PRE_FLOOR[name]["full"]
+        assert found["thin"] != PRE_FLOOR[name]["thin"]
+
+
+@pytest.mark.parametrize("name", FLOORED)
+def test_emptied_cell_is_nofloors_bytes(name):
+    ours = digest(_added(name, EMPTY))
+    assert ours == PRE_FLOOR[name]["empty"]
+    if name == DRAW_ARM:
+        assert ours == digest(_added(DRAW_NOFLOOR_ARM, EMPTY))
+
+
+def test_floor_without_cap_falls_back_to_the_cell(caplog):
+    """Record 1 alone shows `NARROW`, so a draw holding it reads the cell, and is counted."""
+    caplog.set_level(logging.INFO)
+    draws = _draws(SOLE, 200)
+    narrow = [draw for draw in draws if NARROW in draw.concepts]
+    assert narrow
+    assert {draw.sources["cp"] for draw in narrow} == {1}
+    assert not any("cp" in draw.fallback for draw in narrow)
+    (line,) = _limits(caplog)
+    assert re.fullmatch(
+        r"limits holdout=0 fill=gap key=<55/female/1 floor_redirects=\d+ cap_skips=0"
+        rf" cell_fallbacks={len(narrow)}",
+        line,
     )
-    assert {name: _digests(name) for name in arms} == PRE_FLOOR
+    redirects = int(line.partition("floor_redirects=")[2].split()[0])
+    assert redirects > len(narrow)
+    assert len(_added(DRAW_ARM, THIN, SOLE, 200)) == 200
+    caplog.clear()
+    _draws(TRAIN, ROWS_ASKED)
+    (line,) = _limits(caplog)
+    assert line.endswith(" cell_fallbacks=0")
+
+
+def test_capped_arms_still_refuse_there(caplog):
+    """A cap keeps the refusal, and its `limits` line."""
+    says = "<55/female/1 cannot draw cp: no matching donor is left at min_donors=2 reuse_cap=1"
+    with pytest.raises(BaselineError, match=f"^{says}$"):
+        _added(CAPPED_ARM, THIN, SOLE, 40)
+    one = [(1, {"x": 1.0})]
+    capped, floored = _Tally(), _Tally()
+    rng = np.random.default_rng(0)
+    with pytest.raises(SamplingError, match="no matching donor is left at min_donors=2"):
+        _pick_limited(THIN, ("x",), one, one, rng, floor=2, cap=1, used=Counter(), tally=capped)
+    assert capped.cells == 0
+    picked = _pick_limited(
+        THIN, ("x",), one, one, rng, floor=2, cap=None, used=Counter(), tally=floored
+    )
+    assert picked == (one[0], False)
+    assert (floored.redirects, floored.cells) == (1, 1)
+    caplog.set_level(logging.INFO)
+    for name in (CAPPED_ARM, MICRO_ARM):
+        caplog.clear()
+        _draws(TRAIN, ROWS_ASKED, name)
+        (line,) = _limits(caplog)
+        assert re.fullmatch(
+            r"limits holdout=0 fill=gap key=<55/female/1 floor_redirects=\d+ cap_skips=\d+", line
+        )
+
+
+@pytest.mark.parametrize("name", [DRAW_NOMAP_ARM, DRAW_LOGIC_ARM])
+def test_floor_applies_to_nomap_and_logic(name):
+    found = _digests(name)
+    assert found["thin"] != PRE_FLOOR[name]["thin"]
+    assert found["empty"] == PRE_FLOOR[name]["empty"]
+    assert found["full"] == PRE_FLOOR[name]["full"]

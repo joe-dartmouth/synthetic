@@ -5,7 +5,8 @@ rows, so a unit that adds runs, arms or a frame may change none of them (`tasks/
 What every unit relies on). `ADDED` holds the run keys each later unit adds, in landing order, and
 `ADDED_DIGESTS` one digest per unit; a unit that adds runs appends its keys and their digest, and
 edits no earlier value. `DRAW_ARMS` and `DRAW_FIELDS` hold the arms and spec fields at the later
-base commit that has `bko-draw`, and `DRAW_ARMS_DIGEST` their digest.
+base commit that has `bko-draw`, and `DRAW_ARMS_DIGEST` their digest with `bko-draw` at its donor
+floor.
 """
 
 from __future__ import annotations
@@ -44,9 +45,10 @@ ADDED: Final[tuple[frozenset[str], ...]] = (
 
 ADDED_DIGESTS: Final[tuple[str, ...]] = (
     "53c5afc94db3103c22bf083355a828c50cf4cee812e488d2df422dbc79e5b1e0",
-    "ce318575e734c6872eb3d149ee538a5c020420be4b35d1d47c3d38eba6e9fde5",
+    "6af51bd557c7a617d27cb82e6bb1f1fe1982d57dc9cf640da2cf4e81fc9e6411",
 )
-"""`_runs_digest` of each `ADDED` layer, taken when its unit lands."""
+"""`_runs_digest` of each `ADDED` layer, taken when its unit lands; E25's holds `bko-draw-nofloor`
+in its three thinned runs, `e25-groups-thin`, `e25-thin` and `e25-synthea`, and their slices."""
 
 LATER: Final[frozenset[str]] = frozenset[str]().union(*ADDED)
 """Every key of `RUNS` the base commit lacks."""
@@ -78,8 +80,9 @@ DRAW_ARMS: Final = (*BASE_ARMS, "bko-draw")
 DRAW_FIELDS: Final = (*BASE_FIELDS, "reduced")
 """Every field of `DrawSpec` at `6912d4a00`, in its order."""
 
-DRAW_ARMS_DIGEST: Final = "3da42717ba6c08f6962eabf4a4280edb7925b2a55982e6ae3d603382acc5676a"
-"""`_arms_digest` of `DRAW_ARMS` over `DRAW_FIELDS`, taken from the code at `6912d4a00`."""
+DRAW_ARMS_DIGEST: Final = "6ca72ca69674145a9739af6b39e39afade198c055e29f715ef22446b65aed9b4"
+"""`_arms_digest` of `DRAW_ARMS` over `DRAW_FIELDS`: the code at `6912d4a00` but for `bko-draw`'s
+`min_donors`, which is its donor floor, `bko.evaluate.direct_arms.DIRECT_FLOOR`."""
 
 DIABETES_DIGEST: Final = "224b48cbddc1e3771ec1d0392515dcc7ac5e75cafed980b5ade05d74db27cf9c"
 """The sha256 of `_plain` of the `diabetes` frame, its indicators, its field rows and its lab rows

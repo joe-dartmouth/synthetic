@@ -43,7 +43,10 @@ class DrawSpec:
         mapped: Whether the draw reads the mapping table; without it there is no concept and
             every column but `age`, `sex` and the label is a free field.
         min_donors: The fewest cell records showing a unit's drawn pattern that the unit may be
-            copied from; below it the unit reads the label group less the cell's records.
+            copied from; below it the unit reads the label group less the cell's records, or
+            with no `reuse_cap` the cell's when the label group holds no other. A draw without
+            the mapping table, or by logic, takes it too; a pooled one and one with no donors
+            do not.
         reuse_cap: The most times one record may give one unit's values in a fill attempt; None
             sets no cap.
         tree: Whether each tree field (`bko.generate.tree.tree_fields`) is drawn as one leaf of
@@ -87,6 +90,7 @@ class DrawSpec:
                 if `reduced` is set without `hierarchy`;
                 if `tree` is set beside `hierarchy` or `closed`; if a field of `_VARIANTS` is off
                 its default without the mapping table or at a presence other than shares; if
+                `min_donors` is off its default at presence pooled or without donors; if
                 `pool` is off its default at a presence other than pooled; or if `donors` is
                 false at a presence other than logic.
         """
@@ -126,6 +130,9 @@ class DrawSpec:
         changed = [name for name in _VARIANTS if getattr(self, name) != defaults[name]]
         if changed and (self.presence is not Presence.SHARES or not self.mapped):
             msg = f"{', '.join(changed)} needs the mapping table and presence shares"
+            raise ValueError(msg)
+        if self.min_donors != 1 and (self.presence is Presence.POOLED or not self.donors):
+            msg = "min_donors needs presence shares or logic, and donors"
             raise ValueError(msg)
         if self.pool is not Pool.MAPPED and self.presence is not Presence.POOLED:
             msg = f"pool {self.pool.value} needs presence pooled"
@@ -176,7 +183,6 @@ class DrawSpec:
 
 
 _VARIANTS: Final = (
-    "min_donors",
     "reuse_cap",
     "tree",
     "hierarchy",

@@ -24,6 +24,7 @@ from bko.evaluate.direct_arms import (
     DRAW_KB_ARM,
     DRAW_LOGIC_ARM,
     DRAW_NOCOHERENT_ARM,
+    DRAW_NOFLOOR_ARM,
     DRAW_NOHIER_ARM,
     DRAW_NOMAP_ARM,
 )
@@ -52,8 +53,24 @@ E25_ARMS: Final[tuple[str, ...]] = (
     DRAW_NOMAP_ARM,
     DRAW_LOGIC_ARM,
 )
-"""The arms of E25's `diabetes-groups`, Diabetes and Synthea runs: every core ablation but
-`bko-draw-kb`, which runs on `diabetes-supported` alone."""
+"""The arms of E25's emptied `diabetes-groups` and Diabetes runs: every core ablation but
+`bko-draw-kb`, which runs on `diabetes-supported` alone, and `bko-draw-nofloor`, which runs where
+the removal leaves records in its cell."""
+
+E25_THINNED_ARMS: Final[tuple[str, ...]] = (
+    "none",
+    REAL_ARM,
+    DIRECT_ARM,
+    DRAW_ARM,
+    DRAW_BASE_ARM,
+    DRAW_NOHIER_ARM,
+    DRAW_NOCOHERENT_ARM,
+    DRAW_NOFLOOR_ARM,
+    DRAW_NOMAP_ARM,
+    DRAW_LOGIC_ARM,
+)
+"""`E25_ARMS` with `bko-draw-nofloor` after `bko-draw-nocoherent`: the arms of E25's thinned
+`diabetes-groups`, Diabetes and Synthea runs, whose removed cell keeps records under the floor."""
 
 E25_SUPPORTED_ARMS: Final[tuple[str, ...]] = ("none", REAL_ARM, DIRECT_ARM, DRAW_ARM, DRAW_KB_ARM)
 """The arms of E25's `diabetes-supported` runs: a frame with no free field, which `bko-draw-kb`
@@ -104,11 +121,11 @@ API, so the ceiling is inert."""
 
 E25: Final[Mapping[str, tuple[Experiment, Settings, Dataset]]] = MappingProxyType(
     {
-        "groups-thin": (_drawn(E23_THIN, E25_ARMS), E6_SETTINGS, Dataset.DIABETES_GROUPS),
+        "groups-thin": (_drawn(E23_THIN, E25_THINNED_ARMS), E6_SETTINGS, Dataset.DIABETES_GROUPS),
         "groups-empty": (_drawn(E23_EMPTY, E25_ARMS), E6_SETTINGS, Dataset.DIABETES_GROUPS),
-        "thin": (_drawn(E23_THIN, E25_ARMS), E6_SETTINGS, Dataset.DIABETES),
+        "thin": (_drawn(E23_THIN, E25_THINNED_ARMS), E6_SETTINGS, Dataset.DIABETES),
         "empty": (_drawn(E23_EMPTY, E25_ARMS), E6_SETTINGS, Dataset.DIABETES),
-        "synthea": (_drawn(E23_SYNTHEA, E25_ARMS), SETTINGS, Dataset.SYNTHEA),
+        "synthea": (_drawn(E23_SYNTHEA, E25_THINNED_ARMS), SETTINGS, Dataset.SYNTHEA),
         "supported-thin": (
             _drawn(E23_THIN, E25_SUPPORTED_ARMS),
             E6_SETTINGS,

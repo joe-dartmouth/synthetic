@@ -3,13 +3,14 @@
 `label_group` observes a label's training records as the group whose prior a share reads, and
 `_pick` draws a donor record from a cell's matches, else from its label group's (ADRs
 `research/bkb-direct-generation` and `research/data-contradiction-handling`). `_pick_limited`
-draws under a donor floor and a reuse cap, and `_Limits` holds one fill attempt's counts (ADR
-`research/sampler-donor-limits`). `_pick_pooled` draws by the pooled rule (ADR
-`research/matched-knowledge-controls`).
+draws under a donor floor and a reuse cap, and `_Limits` holds one fill attempt's counts and logs
+each cell's `limits` line (ADR `research/sampler-donor-limits`). `_pick_pooled` draws by the pooled
+rule (ADR `research/matched-knowledge-controls`).
 """
 
 from __future__ import annotations
 
+import logging
 from collections import Counter
 from collections.abc import Collection, Sequence
 from dataclasses import dataclass, field
@@ -23,6 +24,8 @@ from bko.gaps.shares import cell_weight
 from bko.generate.errors import SamplingError
 from bko.ontology.schema import FieldMapping
 
+
+logger = logging.getLogger("bko.generate.direct")
 
 type _Source = tuple[int, dict[str, float]]
 """A training record with its id."""
@@ -103,11 +106,14 @@ def _pick_limited(
 
     With at least `floor` records in `own`, the pool is `own` less the donors at `cap` for
     `fields`; when that is empty, or the floor fails, the pool is `other` less the donors at the
-    cap, and less `own`'s records when the floor fails. One uniform draw picks from the pool, and
-    the pick counts one donation in `used`. `tally`, when given, counts a floor redirect when
-    `own` holds at least one but fewer than `floor` records, and a cap skip when the first pool
-    held a donor at the cap. Counts are kept in `scale`-ths: the pick is one whole donation,
-    weighing `scale`, and a donor is at the cap when `scale` more would pass `cap * scale`.
+    cap, and less `own`'s records when the floor fails. With no cap, a floor that fails over an
+    `other` holding no record but `own`'s reads `own`, as `_pick` does, so a floor alone refuses
+    no pick `_pick` makes. One uniform draw picks from the pool, and the pick counts one donation
+    in `used`. `tally`, when given, counts a floor redirect when `own` holds at least one but
+    fewer than `floor` records, a cell fallback when that pick reads `own` after all, and a cap
+    skip when the first pool held a donor at the cap. Counts are kept in `scale`-ths: the pick is
+    one whole donation, weighing `scale`, and a donor is at the cap when `scale` more would pass
+    `cap * scale`.
 
     Raises:
         SamplingError: If the pool is empty.
@@ -116,6 +122,11 @@ def _pick_limited(
     if under:
         barred = {source for source, _ in own}
         first = [r for r in other if r[0] not in barred]
+        if cap is None and own and not first:
+            if tally is not None:
+                tally.redirects += 1
+                tally.cells += 1
+            return own[int(rng.integers(len(own)))], False
     else:
         first = list(own)
     pool = _below_cap(first, fields, cap, used, scale, scale)
@@ -151,15 +162,18 @@ def _below_cap(
 
 @dataclass(slots=True, eq=False)
 class _Tally:
-    """The picks each limit changed since the last `_Limits.taken`.
+    """The picks each limit changed since the last `_Limits.log`.
 
     Attributes:
         redirects: Picks whose cell held at least one but fewer than `floor` matching records.
         skips: Picks whose first pool held a donor at the cap.
+        cells: The redirects that read the cell after all, for want of any other matching record,
+            which only a floor with no cap makes.
     """
 
     redirects: int = 0
     skips: int = 0
+    cells: int = 0
 
 
 @dataclass(slots=True, eq=False)
@@ -172,7 +186,7 @@ class _Limits:
         scale: What one donation counts in `used`: the spec's `microaggregate`, else 1, so a
             whole donation weighs `scale` and a mean-only donor's 1 (`bko.generate.micro`).
         used: Each (unit, record id)'s donations so far, in `scale`-ths.
-        tally: The redirects and skips `_pick_limited` counted since the last `taken`.
+        tally: What `_pick_limited` counted since the last `log`.
     """
 
     floor: int
@@ -181,11 +195,23 @@ class _Limits:
     used: _Used = field(default_factory=Counter)
     tally: _Tally = field(default_factory=_Tally)
 
-    def taken(self) -> tuple[int, int]:
-        """The redirects and skips since the last call, which restarts both at 0."""
-        counts = (self.tally.redirects, self.tally.skips)
-        self.tally = _Tally()
-        return counts
+    def log(self, holdout: int, fill: str, cell: Cell) -> None:
+        """Log `cell`'s `limits` line: the tally since the last call, which restarts it at 0.
+
+        The line counts `floor_redirects` and `cap_skips`; a floor above 1 with no cap adds
+        `cell_fallbacks`, the tally's `cells`.
+        """
+        tally, self.tally = self.tally, _Tally()
+        floored = self.floor > 1 and self.cap is None
+        logger.info(
+            "limits holdout=%d fill=%s key=%s floor_redirects=%d cap_skips=%d%s",
+            holdout,
+            fill,
+            cell_key(cell),
+            tally.redirects,
+            tally.skips,
+            f" cell_fallbacks={tally.cells}" if floored else "",
+        )
 
     def pick(
         self,

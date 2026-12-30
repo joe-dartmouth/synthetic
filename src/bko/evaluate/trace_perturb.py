@@ -1,10 +1,9 @@
 """A perturbation arm's fill rebuilt from its candidate lines, each record over its direct draw.
 
-`bko-direct-pram`, `bko-direct-perturbed`, `bko-coherent` and `bko-draw-nohier` change the
-unmapped fields of a `bko-direct` draw (`bko.evaluate.perturb.unmapped`), `bko-direct-2` those of a
-`bko-hier-w` draw, `bko-draw-nomap` those of a `bko-nomap` draw, `bko-draw-logic` those of a
-`bko-logic` draw and `bko-draw` those of a draw at its own spec, so a re-draw alone gives their
-unperturbed rows.
+`bko-direct-pram`, `bko-direct-perturbed` and `bko-coherent` change the unmapped fields of a
+`bko-direct` draw (`bko.evaluate.perturb.unmapped`), `bko-direct-2` those of a `bko-hier-w` draw,
+and `bko-draw` and each `bko-draw-` arm of `COHERENT_ARMS` those of a draw at its own spec, so a
+re-draw alone gives their unperturbed rows.
 `trace_perturbation` rebuilds the fill's rows from its lines (`bko.evaluate.shared.rebuilt`) and
 refuses (`IdentityError`, exit 3) unless they hash to the `arm` line's sha256. It refuses
 (`EvaluationError`) an arm whose spec draws a tree or at `Presence.POOLED`: no perturbation arm

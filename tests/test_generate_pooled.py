@@ -91,7 +91,7 @@ def _sources(ids: range) -> list[_Source]:
 def test_a_pooled_spec_refuses_what_it_cannot_read():
     with pytest.raises(ValueError, match="pool random needs presence pooled"):
         DrawSpec(pool=Pool.RANDOM)
-    with pytest.raises(ValueError, match="min_donors needs the mapping table and presence shares"):
+    with pytest.raises(ValueError, match="min_donors needs presence shares or logic"):
         DrawSpec(presence=Presence.POOLED, min_donors=2)
     with pytest.raises(ValueError, match="presence pooled keeps mapped true"):
         DrawSpec(presence=Presence.POOLED, mapped=False)

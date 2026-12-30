@@ -127,13 +127,15 @@ def sample(  # ruff: ignore[too-many-arguments]  (a draw's inputs beside its log
             record, else a label-group record. `min_donors` and `reuse_cap` limit who donates
             (ADR `research/sampler-donor-limits`): a unit whose cell holds fewer than
             `min_donors` records showing the drawn pattern reads the label group less the
-            cell's records, and a record that has given a unit's values `reuse_cap` times in
-            this call is skipped for that unit. The `direct` and `fallback` lines name its
-            presence, after a ` name=value` token per other field off its default (`tokens`).
+            cell's records, or with no cap the cell's when that leaves none, and a record that
+            has given a unit's values `reuse_cap` times in this call is skipped for that unit.
+            The `direct` and `fallback` lines name its presence, after a ` name=value` token
+            per other field off its default (`tokens`).
             When either limit is set, a `limits` line per cell follows its `direct` line and
             counts `floor_redirects`, the cell's picks below the floor with at least one
-            matching cell record, and `cap_skips`, its picks whose first pool held a donor at
-            the cap. At `tree=True`, each tree field leaves the concept draw and the field
+            matching cell record, `cap_skips`, its picks whose first pool held a donor at the
+            cap, and under a floor with no cap `cell_fallbacks`, the redirects that read the
+            cell. At `tree=True`, each tree field leaves the concept draw and the field
             groups: per record, in column order, one uniform places its leaf by cumulative
             share over the leaves of positive share (`bko.generate.tree_draw.TreeDraw`, the
             cell's records against the label group's), and its value is
@@ -232,13 +234,7 @@ def sample(  # ruff: ignore[too-many-arguments]  (a draw's inputs beside its log
             msg = f"{name} frame={frame.name} holdout={holdout} fill={fill} cannot draw: {exc}"
             raise SamplingError(msg) from exc
         if plan.limits is not None:
-            logger.info(
-                "limits holdout=%d fill=%s key=%s floor_redirects=%d cap_skips=%d",
-                holdout,
-                fill,
-                cell_key(cell),
-                *plan.limits.taken(),
-            )
+            plan.limits.log(holdout, fill, cell)
         if plan.means is not None:
             plan.means.log(holdout, fill, cell, draws, sources.group, sources.everyone)
         log_fallback(draws, plan.widened, (holdout, fill), spec.tokens(), presence)

@@ -1,11 +1,11 @@
 """The `COHERENT_ARMS`: a direct draw, its free fields redrawn by sequential CART.
 
 `CoherentArm` draws exactly as its inner arm's spec does (`DIRECT_ARMS`: `bko-direct`'s for
-`bko-coherent` and `bko-draw-nohier`, `bko-hier-w`'s for `bko-direct-2`, `bko-nomap`'s for
-`bko-draw-nomap`, `bko-logic`'s for `bko-draw-logic`, its own for `bko-draw`), then redraws the free
-fields (`bko.evaluate.perturb.unmapped`) by `bko.baselines.conditional.conditional_cart`: one tree
-per free field, fit once per fill on the holdout's whole training split, given `age`, `sex`, the
-label and the mapped fields in frame order and the free fields visited before it, in frame order.
+`bko-coherent`, `bko-hier-w`'s for `bko-direct-2`, its own for `bko-draw` and each `bko-draw-` arm
+among them), then redraws the free fields (`bko.evaluate.perturb.unmapped`) by
+`bko.baselines.conditional.conditional_cart`: one tree per free field, fit once per fill on the
+holdout's whole training split, given `age`, `sex`, the label and the mapped fields in frame order
+and the free fields visited before it, in frame order.
 Each value is copied from a training row drawn uniformly from the new row's leaf, its leaf donor.
 The leaf draws come from `numpy.random.default_rng([seed, COHERENT_STREAM])` at the request's seed,
 a stream apart from the inner arm's draw and from PRAM's. Each row's candidates line's `perturb`
