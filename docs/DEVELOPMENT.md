@@ -515,7 +515,11 @@ the runs `e14-thin` and `e14-empty` hold it. Its `direct` and `fallback` lines r
 `"reuse_cap": 1`, its `direct arm=` line ends in `fallback_draws=%d`, and the sampler writes one
 `limits holdout=%d fill=%s key=%s floor_redirects=%d cap_skips=%d` line per cell: the picks whose
 cell held fewer matching records than the floor, at least one, and the picks whose first pool
-held a donor at the cap. A fill whose pools run out is refused and retried at a derived seed.
+held a donor at the cap. A fill whose pools run out is refused and retried at a derived seed. A
+spec with a floor and no cap, `bko-draw`'s below, writes the same line, `cap_skips=0`, and ends it
+` cell_fallbacks=%d`: the picks below the floor that read the cell after all, since the label group
+less the cell held no record showing the pattern (ADR
+[`research/sampler-donor-limits`](adr/research/sampler-donor-limits.md)).
 
 The microaggregation direct arm `bko-micro` draws as `bko-capped` does, but writes each numeric
 field other than `age` as the mean of three distinct donors that share the unit's coded values
@@ -590,18 +594,22 @@ Its `direct`, `direct arm=` and `hier` lines take `bko-hier-w`'s forms, and its 
 `bko-hier-w`'s with `"perturb": "coherent"` added. It logs `bko-coherent`'s `perturb` lines under
 its own name, and its candidates lines' `perturb` is `changed` or `unchanged`.
 
-The composite direct arm `bko-draw` draws as `bko-direct-2` does over reduced pairs: a pair no
+The composite direct arm `bko-draw` draws as `bko-direct-2` does over reduced pairs, under a donor
+floor of 20 per unit: a unit whose cell holds fewer records showing the drawn pattern is copied from
+the label group's records less the cell's (ADR
+[`research/bkb-direct-generation`](adr/research/bkb-direct-generation.md), Decision 14). A pair no
 record can show both concepts of is dropped, the rest are reduced to their transitive reduction, and
 each broad concept is drawn given whether any of its narrow ones is present, its conditional capped
 where the complement would clamp (ADR
 [`research/bkb-direct-generation`](adr/research/bkb-direct-generation.md), Decision 13); the E24
-runs hold it. It draws the frames `bko-direct-2` refuses: one with no pair draws `bko-coherent`'s
-bytes, and one with a nested pair keeps the outer concept wherever the inner is drawn. It refuses,
+runs hold it. It draws the frames `bko-direct-2` refuses: one with no pair draws
+`bko-draw-nohier`'s bytes, and one with a nested pair keeps the outer concept wherever the inner is drawn. It refuses,
 before any draw, chained or multiple nesting, pairs that hold a cycle and a mapping whose dependent
 narrow concepts need more than `bko.generate.absent_sets.MAX_SETS` sets. Its `direct` and `fallback`
-lines read ` hierarchy=20.0 reduced=true presence=shares`, its `arm` line's params add
-`"hierarchy": 20.0`, `"reduced": true` and `"perturb": "coherent"`, its `direct arm=` line ends in
-`fallback_draws=%d`, and it logs `bko-coherent`'s `perturb` lines under its own name. In place of
+lines read ` min_donors=20 hierarchy=20.0 reduced=true presence=shares`, its `arm` line's params add
+`"min_donors": 20`, `"hierarchy": 20.0`, `"reduced": true` and `"perturb": "coherent"`, its
+`direct arm=` line ends in `fallback_draws=%d`, it writes the floor's `limits` line per cell, and it
+logs `bko-coherent`'s `perturb` lines under its own name. In place of
 the `hier` line the sampler writes one line per asked cell per draw attempt, as that line is
 written, so a retried attempt writes its lines again:
 
@@ -609,7 +617,7 @@ written, so a retried attempt writes its lines again:
 pairs arm=%s holdout=%d fill=%s key=%s kept=%d dropped=%d implied=%d several=%d nested=%d shared=%d no_pair=%s capped=%d
 ```
 
-- `arm` is the arm the draw serves, `bko-draw` or `bko-draw-nocoherent`.
+- `arm` is the arm the draw serves, `bko-draw`, `bko-draw-nocoherent` or `bko-draw-nofloor`.
 - `kept`, `dropped` and `implied` sum to the drawn concepts' `is_a` pairs; a kept pair that is also
   nested counts in both `kept` and `nested`.
 - `several` counts the broad concepts over several narrow ones, `nested` the nested pairs, and
@@ -625,30 +633,34 @@ pairs arm=%s holdout=%d fill=%s key=%s kept=%d dropped=%d implied=%d several=%d 
   where `capped` is, each the broad concepts sorted and comma-separated.
 
 The core ablations of `bko-draw` each draw as it does with the part their name says off, and
-whatever cannot be drawn without it; `bko-draw-base` has both the hierarchy draw and the coherent
-free fields off (ADR [`research/bko-direct-candidate`](adr/research/bko-direct-candidate.md), Core
+whatever cannot be drawn without it; `bko-draw-base` has the hierarchy draw, the coherent free
+fields and the donor floor off (ADR [`research/bko-direct-candidate`](adr/research/bko-direct-candidate.md), Core
 ablations). The E25 runs hold them. Each logs the lines of the arm whose spec it draws at. The
 `arm`, `direct arm=`, `widened arm=`, `pairs arm=` and `perturb` lines carry its own name. The
 per-cell `direct`, `fallback` and `widen` lines name no arm, so arms that draw at one spec write the
-same ones: `bko-direct`, `bko-draw-base` and `bko-draw-nohier`, and `bko-draw` and
-`bko-draw-nocoherent`. Position alone attributes them: an attempt's per-cell lines come before its
+same ones: `bko-direct` and `bko-draw-base`, and `bko-draw` and `bko-draw-nocoherent`. The
+`limits` lines name no arm either. Position alone attributes them: an attempt's per-cell lines come before its
 arm's `direct arm=` line, and attempts run in parallel are replayed in attempt order.
 
 | Arm | Its `direct`, `fallback`, `direct arm=` and per-cell lines | Its `arm` line's params add |
 |---|---|---|
 | `bko-draw-base` | `bko-direct`'s | nothing |
-| `bko-draw-nohier` | `bko-direct`'s | `"perturb": "coherent"` |
-| `bko-draw-nocoherent` | `bko-draw`'s, the `pairs` line among them | `"hierarchy": 20.0` and `"reduced": true` |
-| `bko-draw-nomap` | `bko-nomap`'s | `"mapped": false` and `"perturb": "coherent"` |
-| `bko-draw-logic` | `bko-logic`'s | `"presence": "logic"` and `"perturb": "coherent"` |
+| `bko-draw-nohier` | `bko-direct`'s under the floor | `"min_donors": 20` and `"perturb": "coherent"` |
+| `bko-draw-nocoherent` | `bko-draw`'s, the `pairs` line among them | `"min_donors": 20`, `"hierarchy": 20.0` and `"reduced": true` |
+| `bko-draw-nofloor` | `bko-draw`'s without `min_donors=20` and the `limits` line | `"hierarchy": 20.0`, `"reduced": true` and `"perturb": "coherent"` |
+| `bko-draw-nomap` | `bko-nomap`'s under the floor | `"mapped": false`, `"min_donors": 20` and `"perturb": "coherent"` |
+| `bko-draw-logic` | `bko-logic`'s under the floor | `"presence": "logic"`, `"min_donors": 20` and `"perturb": "coherent"` |
 | `bko-draw-kb` | `bko-kb`'s | `"presence": "logic"` and `"donors": false` |
+
+A line under the floor carries ` min_donors=20` among its ` name=value` tokens, and each cell has a
+`limits` line.
 
 The arms that redraw the free fields are the coherent arms, `COHERENT_ARMS` of
 `bko.evaluate.direct_arms`: `bko-coherent`, `bko-direct-2`, `bko-draw`, `bko-draw-nohier`,
-`bko-draw-nomap` and `bko-draw-logic`. Each logs `bko-coherent`'s `perturb` lines under its own
+`bko-draw-nomap`, `bko-draw-logic` and `bko-draw-nofloor`. Each logs `bko-coherent`'s `perturb` lines under its own
 name, and its candidates lines' `perturb` is `changed` or `unchanged`. A core ablation refuses,
-before any draw, what the arm whose spec it draws at refuses: `bko-draw-nocoherent` what `bko-draw`
-does, `bko-draw-logic` what `bko-logic` does, and `bko-draw-kb` what `bko-kb` does.
+before any draw, what the arm whose spec it draws at refuses: `bko-draw-nocoherent` and
+`bko-draw-nofloor` what `bko-draw` does, `bko-draw-logic` what `bko-logic` does, and `bko-draw-kb` what `bko-kb` does.
 
 The pooled direct arms `bko-donor`, `bko-pool-random` and `bko-pool-all` draw `bko-nomap`'s
 record with a set of fields drawn by the pooled rule: a unit's donor is a uniform cell record with
@@ -2168,9 +2180,11 @@ pinned ontology releases too, fetching what is absent ([Data](#data), [Ontologie
 Every arm of `DIRECT_ARMS` (`bko-direct`, `bko-logic`, `bko-direct-pram`, `bko-nomap`, `bko-capped`,
 `bko-micro`, `bko-tree`, `bko-hier-0`, `bko-hier-w`, `bko-hier-closed`, `bko-coherent`,
 `bko-direct-2`, `bko-draw`, `bko-donor`, `bko-pool-random`, `bko-pool-all`, `bko-kb` and the core
-ablations `bko-draw-base`, `bko-draw-nohier`, `bko-draw-nocoherent`, `bko-draw-nomap`,
-`bko-draw-logic` and `bko-draw-kb`) re-draws at its `arm` line's seed with that arm's draw spec and
-no extra random draw. The concepts of a record drawn at logic (`bko-logic`, `bko-kb`,
+ablations `bko-draw-base`, `bko-draw-nohier`, `bko-draw-nocoherent`, `bko-draw-nofloor`,
+`bko-draw-nomap`, `bko-draw-logic` and `bko-draw-kb`) re-draws at its `arm` line's seed with that
+arm's draw spec and no extra random draw. It refuses a folder whose `arm` line names another spec
+than the arm's, as does `privacy`, which checks the line the same way, so a folder is
+traced with the code of its own `versions commit=` line. The concepts of a record drawn at logic (`bko-logic`, `bko-kb`,
 `bko-draw-logic`, `bko-draw-kb`) are its closed draw, not share priors; a `bko-nomap` or
 `bko-draw-nomap` record names no concept, nor does a pooled direct arm's; and a `bko-tree` record's
 concepts end in one entry per tree field: its `field`, `leaf`, `concept` and `label`, and `parts`,
@@ -3495,7 +3509,7 @@ The commands in [Evaluation](#evaluation), [Generation](#generation) and
 - **Runs whose rows name `scratchpad/`**: their artifacts are where the row says. The latest such
   run of each entry also has a folder whose files are hard links to those artifacts, with write
   permission removed: `e1-3`, `c1-2`, `c1-2-closure`, `g1-13`, `e2-5`, `r1-2`, `e10-37`, `p2-2`,
-  `e24-65`, `e24-66` and `e25-78`. A hard link is the same file under a second name, sharing its
+  `e24-65`, `e24-66`, `e24-108`, `e24-109`, `e25-78`, `e25-187`, `e25-188` and `e25-189`. A hard link is the same file under a second name, sharing its
   bytes and its mode, so the row's paths, sha256 and commands stay true; `c1-2`'s live check, a
   pytest directory, stays only where its row says. Never write into a linked folder or restore a
   linked file's write permission: a redirect into a writable link empties the register's artifact

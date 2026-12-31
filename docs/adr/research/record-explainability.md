@@ -2,7 +2,7 @@
 status: accepted
 topic: research
 created: 2026-11-05
-updated: 2026-12-28
+updated: 2026-12-30
 ---
 # A record's explanation is the stored or re-derivable facts that determine it
 
@@ -84,7 +84,8 @@ is not. A baseline fits a method at a seed. A run folder keeps the call log, the
 
      The branch a part took is read from these fields, not from the log line.
    * `bko-draw`'s core ablations (ADR `research/bko-direct-candidate`, Core ablations):
-     - `bko-draw-base` as `bko-direct`, and `bko-draw-kb` as `bko-kb`;
+     - `bko-draw-base` as `bko-direct`, `bko-draw-kb` as `bko-kb`, and `bko-draw-nofloor` as
+       `bko-draw`;
      - `bko-draw-nocoherent` as `bko-direct`, its broad concepts adding `bko-draw`'s parts;
      - `bko-draw-nohier` as `bko-coherent`;
      - `bko-draw-nomap` as `bko-coherent`, over a draw at `bko-nomap`'s spec, so its `concepts` and

@@ -2,7 +2,7 @@
 status: accepted
 topic: research
 created: 2026-11-25
-updated: 2026-12-28
+updated: 2026-12-30
 ---
 # The `bko-coherent` arm redraws `bko-direct`'s free fields by sequential CART conditioned on the cell, the label and the mapped fields
 
@@ -37,8 +37,8 @@ structure without a joint copy.
    fields are then redrawn by sequential CART, a `Change` passed through
    `DirectArm.fill(change=...)` (`bko.evaluate.direct`), as `bko-direct-pram`'s PRAM is. The same
    change follows the draw of every arm of `COHERENT_ARMS` (`bko.evaluate.direct_arms`), each at its
-   own spec: `bko-direct-2`, `bko-draw`, `bko-draw-nohier`, `bko-draw-nomap` and `bko-draw-logic`
-   beside `bko-coherent`. Decisions 2 to 6 hold for each. The fields it redraws are those no mapping
+   own spec: `bko-direct-2`, `bko-draw`, `bko-draw-nohier`, `bko-draw-nomap`, `bko-draw-logic`
+   and `bko-draw-nofloor` beside `bko-coherent`. Decisions 2 to 6 hold for each. The fields it redraws are those no mapping
    row of the frame reads, whatever the arm's spec, so `bko-draw-nomap`, whose draw reads no
    mapping, redraws the fields `bko-draw` does.
 2. **Trees.** The trees are fit once per fill on the holdout's whole training split, with

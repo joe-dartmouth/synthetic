@@ -2,7 +2,7 @@
 status: accepted
 topic: research
 created: 2026-11-05
-updated: 2026-12-28
+updated: 2026-12-30
 ---
 # The logic-only ablation draws each component of mapped concepts uniformly from the assignments the ontology allows
 
@@ -46,7 +46,8 @@ share of a concept with its label group's (ADR `research/frequency-aware-gap-sco
    `bko.generate.presence`). At shares it is `bko-direct` (ADR `research/bkb-direct-generation`);
    at logic it is `bko-logic`, below. Field groups, record picks, the other fields and the
    candidates file are the direct sampler's for both. Decisions 2 to 5 hold for `bko-draw-logic`
-   too, which shares `bko-logic`'s draw (ADR `research/bkb-direct-generation`, Decision 11).
+   too, which shares `bko-logic`'s draw under `bko-draw`'s donor floor (ADR
+   `research/bkb-direct-generation`, Decisions 11 and 14).
 2. **Consistent assignments.** Over the mapped concepts other than the label-only ones, an
    assignment of present or absent is consistent when every present concept's mapped `is_a`
    ancestors in its release (`bko.ontology.terms.ancestors`) are present and every present inner

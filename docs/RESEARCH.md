@@ -768,9 +768,9 @@ builds on). `bko-direct` is an ablation arm beside it. E1's registered `candidat
 
 The arms around `bko-draw` ([Composite arm](#composite-arm)) fall in three tiers:
 
-- **Core ablations**: `bko-draw-base`, `bko-draw-nohier`, `bko-draw-nocoherent`, `bko-draw-nomap`,
-  `bko-draw-logic` and `bko-draw-kb`. Each is `bko-draw` with what the table below names
-  switched off. ADR [`research/bko-direct-candidate`](adr/research/bko-direct-candidate.md), Core
+- **Core ablations**: `bko-draw-base`, `bko-draw-nohier`, `bko-draw-nocoherent`,
+  `bko-draw-nofloor`, `bko-draw-nomap`, `bko-draw-logic` and `bko-draw-kb`. Each is `bko-draw` with
+  what the table below names switched off. ADR [`research/bko-direct-candidate`](adr/research/bko-direct-candidate.md), Core
   ablations, says which parts cannot be switched off alone and what else goes with each, and
   [E25](EVIDENCE.md#e25-core-ablations-of-bko-draw-on-the-diabetes-130-and-synthea-removals)
   registers the runs and their readings.
@@ -790,13 +790,17 @@ its core ablations with those names, for a reader of an entry that holds the old
 
 | Name | Part switched off | Development name | Their records at one seed |
 |---|---|---|---|
-| `bko-draw` | none | `bko-direct-2` | Equal where no complement clamps and `bko-draw` drops no pair; `bko-draw` also draws the mappings `bko-direct-2` refuses |
-| `bko-draw-base` | the hierarchy draw and the coherent free fields | `bko-direct` | Equal |
-| `bko-draw-nohier` | the hierarchy draw | `bko-coherent` | Equal |
-| `bko-draw-nocoherent` | the coherent free fields | `bko-hier-w` | Equal where no complement clamps and `bko-draw-nocoherent` drops no pair; `bko-draw-nocoherent` also draws the mappings `bko-hier-w` refuses |
-| `bko-draw-nomap` | the mapping table | `bko-nomap` | Not equal on a frame with a free field, which `bko-draw-nomap` then redraws |
-| `bko-draw-logic` | the data prior on presence | `bko-logic` | Not equal on a frame with a free field, which `bko-draw-logic` then redraws |
+| `bko-draw` | none | `bko-direct-2` | Equal where no complement clamps, `bko-draw` drops no pair and the floor changes no pick; `bko-draw` also draws the mappings `bko-direct-2` refuses |
+| `bko-draw-base` | the hierarchy draw, the coherent free fields and the donor floor | `bko-direct` | Equal |
+| `bko-draw-nohier` | the hierarchy draw | `bko-coherent` | Equal where the floor changes no pick |
+| `bko-draw-nocoherent` | the coherent free fields | `bko-hier-w` | Equal where no complement clamps, `bko-draw-nocoherent` drops no pair and the floor changes no pick; `bko-draw-nocoherent` also draws the mappings `bko-hier-w` refuses |
+| `bko-draw-nofloor` | the donor floor | `bko-direct-2` | Equal where no complement clamps and `bko-draw-nofloor` drops no pair; `bko-draw-nofloor` also draws the mappings `bko-direct-2` refuses |
+| `bko-draw-nomap` | the mapping table | `bko-nomap` | Not equal on a frame with a free field, which `bko-draw-nomap` then redraws, or where the floor changes a pick |
+| `bko-draw-logic` | the data prior on presence | `bko-logic` | Not equal on a frame with a free field, which `bko-draw-logic` then redraws, or where the floor changes a pick |
 | `bko-draw-kb` | the donor records | `bko-kb` | Equal |
+
+The floor changes a pick only where 1 to 19 of the cell's records show the drawn pattern, so it
+changes none in an emptied cell.
 
 Of the development arms, `bko-nomap`, `bko-logic` and `bko-kb` are appendix variants. The other four
 are in no tier: `bko-direct-2` is the study's candidate, `bko-direct` is the ablation arm beside it,
@@ -852,6 +856,16 @@ for a frame whose record is not a person, and [section 6](#6-datasets) lists the
 
 The candidate was chosen after E6's results were read, so E6 is development data for this study,
 not a test of it.
+
+The donor floor (ADR
+[`research/bkb-direct-generation`](adr/research/bkb-direct-generation.md), Decision 14) joined
+`bko-draw` after the arm's development scores had been read beside the comparator tools' on
+Diabetes 130 and Synthea, on the evidence of `e25-187`, a 10-holdout pilot
+([E25](EVIDENCE.md#e25-core-ablations-of-bko-draw-on-the-diabetes-130-and-synthea-removals), Runs).
+It joined before the registration tag and before any score, fit or draw on a confirmatory dataset.
+Conditions 1 and 2 of E24's rule had been read at the arm without the floor. The candidate rule
+keeps the words fixed before its first run, so on a thinned cell condition 2, against
+`bko-coherent`, reads the hierarchy draw and the floor together.
 
 The rule that can make `bko-draw` the confirmatory candidate
 ([E24](EVIDENCE.md#e24-reduced-hierarchy-draw-on-the-diabetes-130-and-uci-removals),
@@ -1117,7 +1131,9 @@ development reading and registers no confirmatory claim.
 `bko-draw` is the composite over the pairs some record can show, reduced, with each broad concept
 drawn given whether any of its narrow ones is present and its conditional capped where its
 complement would clamp (ADR
-[`research/bkb-direct-generation`](adr/research/bkb-direct-generation.md), Decision 13). It draws on
+[`research/bkb-direct-generation`](adr/research/bkb-direct-generation.md), Decision 13), under a
+donor floor: a unit whose cell holds fewer than 20 records showing the drawn pattern is copied from
+the label group less the cell's records (Decision 14; [Disclosure](#disclosure)). It draws on
 the confirmatory frames, which `bko-direct-2` refuses. The added draw improves no target measure, so
 the variant inclusion rule does not read it.
 [E24](EVIDENCE.md#e24-reduced-hierarchy-draw-on-the-diabetes-130-and-uci-removals)'s Configuration

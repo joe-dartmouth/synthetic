@@ -27,13 +27,23 @@ frame before this run.
   [E24](../docs/EVIDENCE.md#e24-reduced-hierarchy-draw-on-the-diabetes-130-and-uci-removals) and of
   [E25](../docs/EVIDENCE.md#e25-core-ablations-of-bko-draw-on-the-diabetes-130-and-synthea-removals),
   with the `rows`, `panel`, `truth`, `privacy`, `representativeness` and `contradictions --rows` the
-  queue plans for them. The queues and the two steps of the candidate rule run in this order:
+  queue plans for them. Each reading takes a 1.0 run from its recorded folders, `e24-groups-empty`,
+  `e24-auto-empty`, `e25-groups-empty`, `e25-empty` and `e25-supported-empty`, and every other run,
+  `e24-uci` among them, from the folders scored at the donor floor's code (E24's and E25's
+  Configurations). `trace` and `privacy` refuse a folder whose `arm` line names another spec than
+  the arm's, so a recorded folder is read with the code of its own `versions commit=` line. The
+  queues and the two steps of the candidate rule run in this order:
   1. `mac-e24`: `e24-groups-thin`, `e24-groups-empty` and `e24-uci`;
   2. step 1: the rule's conditions 1 and 2, the four `diabetes-groups` intervals. One that is not
      wholly above -0.0480 stops the unit;
   3. `mac-e25`: the seven E25 runs, started only with step 1 met;
   4. `mac-e24-auto`: `e24-auto-thin` and `e24-auto-empty`;
-  5. step 2: condition 3, the two `diabetes-codes-auto-local` intervals.
+  5. `mac-floor`: `e24-groups-thin`, `e24-uci`, `e25-groups-thin`, `e25-thin`, `e25-synthea` and
+     `e25-supported-thin` at the floor's code;
+  6. `mac-floor-auto`: `e24-auto-thin` at the floor's code;
+  7. step 2: condition 3, the two `diabetes-codes-auto-local` intervals, the thin one from
+     `mac-floor-auto`'s folders, and conditions 1 and 2 read again with their thin intervals from
+     `mac-floor`'s.
 
   Each interval must also read `undefined=0`, at step 1 and at step 2. Before a step is read, each
   deciding run's `scores.log` is checked to flag the removed cell alone, and E24 cites, per run, the
@@ -56,18 +66,21 @@ frame before this run.
 - The integrity check that
   [E25](../docs/EVIDENCE.md#e25-core-ablations-of-bko-draw-on-the-diabetes-130-and-synthea-removals)'s
   Configuration registers, before any other E25 reading. That Configuration holds what is compared
-  and what a difference stops.
+  and what a difference stops. `bko-draw-base` equals `bko-direct` everywhere; `bko-draw-nohier`
+  equals `bko-coherent` at 1.0 alone, since it carries the floor.
+- E25's `bko-draw` minus `bko-draw-nofloor` on `e25-groups-thin`, `e25-thin` and `e25-synthea`,
+  inside each run's Holm family and under boosting.
 - The other readings of E25's Configuration, with `truth`, `panel`, `privacy`, `representativeness`
   and `contradictions --rows` recorded as the queue wrote them.
 - The pairing with the comparators' runs, for each run whose `docs/EVIDENCE.md` entry holds a Runs
   row at the `origin/main` commit the pairing starts from, which E25 records:
   - where the run's scores are on the Mac, each `bko-draw` fill's sha256 in the matching `e25` run
-    is compared with that run's own `bko-direct-2` `arm` line. They are expected equal only where
-    that run's `hier` line reads `clamped=0`, and the count that differ is recorded.
-    A tool's contrast with `bko-direct-2` stands for its contrast with `bko-draw` only where every
-    fill reads `clamped=0`, which E23's thin run does not (E24's Configuration, Check against E23,
-    holds the count);
-  - then `paired --against-run` of `bko-draw` and the core arms from the `e25` run. Holdouts pair
+    is compared with that run's own `bko-direct-2` `arm` line. They are expected equal only on an
+    emptied cell's fill where that run's `hier` line reads `clamped=0`, and the count that differ is
+    recorded. A tool's contrast with `bko-direct-2` stands for its contrast with `bko-draw` only
+    where every fill is of that kind; on a thinned cell the floor makes the two arms differ;
+  - then `paired --against-run` of `bko-draw` and the core arms from the `e25` run, a thinned one
+    from the floor's folders. Holdouts pair
     only where both runs score `none` alike, and `paired` drops one that does not match with a
     warning alone, so a reading whose log does not show `excluded=0` with every shared holdout
     paired is recorded as failed, with no figure;
@@ -86,7 +99,8 @@ frame before this run.
 
 **Out.**
 
-- A change to the arm after its scores are read. A change is a new arm.
+- A change to the arm after the scores of the floor's folders are read. A change then is a new
+  arm.
 
 ## Acceptance
 

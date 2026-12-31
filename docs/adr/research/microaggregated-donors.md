@@ -189,6 +189,6 @@ check is E20's Result in `docs/EVIDENCE.md`. **A fill of E6's cell raises at eve
 
 ## Related
 
-- [The `bko-capped` arm reads a pattern with fewer cell donors than a floor from outside the cell and skips a donor at a reuse cap per unit](sampler-donor-limits.md)
+- [A draw reads a pattern with fewer cell donors than a floor from outside the cell, and `bko-capped` also skips a donor at a reuse cap per unit](sampler-donor-limits.md)
 - [Direct generation draws each mapped concept at its fused share and reads fields from matching records](bkb-direct-generation.md)
 - [Membership inference, verbatim matches and NNDR read an arm's added rows against a null arm, outside the removed cell](membership-inference-reading.md)

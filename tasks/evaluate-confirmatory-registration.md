@@ -72,7 +72,8 @@ readings are fixed before any score exists on the new datasets.
     SUPPORT2 and PhysioNet 2012 alone, at both fractions, in a run of its own per dataset and
     fraction, since the queue refuses a run with a paid arm. The core arms run in a family of their
     own per dataset, with `none`, `real` and `bko-draw`, so an ablation's refusal cannot stop the
-    candidate's run. One that cannot plan on a frame is left out there;
+    candidate's run. One that cannot plan on a frame is left out there. `bko-draw-nofloor` runs at
+    the thin fraction alone, since on an emptied cell its fill is `bko-draw`'s bytes;
   - the quota rule `expected-size`, named in each Configuration, as E24's and E25's runs draw. E12's
     and E13's draw at `fill-to`;
   - what a run that stops after the tag means. A free run stopped by a cause outside the code
@@ -173,17 +174,23 @@ removed one is reported with its scope named and makes no `above` reading.
 | Comparators, health, 1.0 | `bko-draw` minus each of `none`, `class-weight`, `smote`, `adasyn`, `ctgan`, `tvae`, `bayes-net`, `tabddpm`, `label-bootstrap`, `prior-shift`, `hb-marginals`, `eb-marginals`, `arf`, `forest-diffusion`, `tabsyn`, `cuts`, `great`, `realtabformer`: 18 on SUPPORT2, 18 on PhysioNet 2012, 17 on NHAMCS, which has no `tabsyn` | 53 | Holm |
 | Comparators, health, thin | `bko-draw` minus each of the first 12 above, per dataset | 36 | Holm |
 | TabPFN, health, 1.0 | `bko-draw` minus `none` on `recall-tabpfn`, per dataset | 3 | Holm |
-| Core ablations, per dataset and fraction | `bko-draw` minus each of `bko-draw-base`, `bko-draw-nohier`, `bko-draw-nocoherent`, `bko-draw-nomap` and `bko-draw-logic` on SUPPORT2 and NHAMCS; minus `bko-draw-base`, `bko-draw-nomap` and `bko-draw-logic` on PhysioNet 2012 | 5, 5, 3 | Holm |
+| Core ablations, per dataset, 1.0 | `bko-draw` minus each of `bko-draw-base`, `bko-draw-nohier`, `bko-draw-nocoherent`, `bko-draw-nomap` and `bko-draw-logic` on SUPPORT2 and NHAMCS; minus `bko-draw-base`, `bko-draw-nomap` and `bko-draw-logic` on PhysioNet 2012 | 5, 5, 3 | Holm |
+| Core ablations, per dataset, thin | on SUPPORT2 and NHAMCS the five above and `bko-draw-nofloor`; on PhysioNet 2012 `bko-draw-base`, `bko-draw-nocoherent`, `bko-draw-nomap`, `bko-draw-logic` and `bko-draw-nofloor` | 6, 6, 5 | Holm |
 | Paid, per fraction | `bko-draw` minus `bko` on SUPPORT2 and PhysioNet 2012 | 2 | Holm; a run not launched counts at p = 1 here and nowhere else |
 | ACS, 1.0 | `bko-draw` minus each of the 18 less `hb-marginals` and `cuts` | 16 | Holm, exploratory |
 | ACS, thin | `bko-draw` minus each of the 12 less `hb-marginals` | 11 | Holm, exploratory |
-| ACS core ablations, per fraction | `bko-draw` minus `bko-draw-base` and `bko-draw-nomap` | 2 | Holm, exploratory |
+| ACS core ablations, 1.0 | `bko-draw` minus `bko-draw-base` and `bko-draw-nomap` | 2 | Holm, exploratory |
+| ACS core ablations, thin | `bko-draw` minus `bko-draw-base`, `bko-draw-nocoherent`, `bko-draw-nomap` and `bko-draw-nofloor` | 4 | Holm, exploratory |
 | Outside every family | `bko-draw` minus `real`; `bko-draw-base` minus each appendix variant; ACS's TabPFN contrast; every boosting, AUC-PR and Brier contrast | none | none, descriptive |
 
 `none` is a comparator; `real` is the oracle and is not. On PhysioNet 2012 and ACS no pair is kept,
-so `bko-draw` draws `bko-draw-nohier`'s bytes and `bko-draw-nocoherent` draws `bko-draw-base`'s:
-`bko-draw` minus `bko-draw-nohier` is 0 by construction there, `bko-draw-nocoherent` repeats
-`bko-draw-base`'s contrast, and neither enters a family.
+so `bko-draw` draws `bko-draw-nohier`'s bytes there, both under the donor floor: `bko-draw` minus
+`bko-draw-nohier` is 0 by construction and enters no family. `bko-draw-nocoherent` there is the
+floored draw with no free field redrawn. At 1.0, where the floor changes no pick of an emptied
+cell, it draws `bko-draw-base`'s bytes, so its contrast repeats `bko-draw-base`'s and enters no
+family. At the thin fraction it differs from `bko-draw-base` by the floor, so both contrasts enter:
+the one with `bko-draw-nocoherent` reads the coherent free fields alone, and the one with
+`bko-draw-base` reads them and the floor together.
 
 **How a family's `p_holm` is read.** In two passes:
 
