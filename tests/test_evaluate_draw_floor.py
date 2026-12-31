@@ -44,10 +44,12 @@ from bko.generate.direct import Draw, sample
 from bko.generate.donors import _pick_limited, _Source, _Tally
 from bko.generate.draw_spec import DEFAULT_SPEC, DrawSpec
 from bko.generate.errors import SamplingError
+from bko.generate.tree import column_trees
 from tests._contradiction_fixtures import NAME, NARROW, YM1, YW0, YW1, ontologies
 from tests._validate_fixtures import planted
 from tests.test_evaluate_composite import ROWS
 from tests.test_generate_direct import FIELD_MAPPINGS, LABEL_1_TWO_PATTERNS, ONTOLOGIES, frame
+from tests.test_generate_tree import CP_ROWS
 
 
 THIN: Final[Cell] = YW1
@@ -355,7 +357,7 @@ def test_an_emptied_cell_reads_its_label_group_and_two_empty_pools_refuse() -> N
 def test_every_units_label_group_pool_holds_each_cell_record_once(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """The union's premise, for `age`, each field group, each free field and a widened pick."""
+    """The union's premise: `age`, each field group, each free field, a widened and a tree pick."""
     seen: list[tuple[tuple[str, ...], list[int], list[int]]] = []
 
     def spy(
@@ -373,6 +375,21 @@ def test_every_units_label_group_pool_holds_each_cell_record_once(
     _draws(TRAIN, 60)
     _draws(TRAIN, 60, DRAW_NOMAP_ARM)
     _mapped(frame(LABEL_1_TWO_PATTERNS), DrawSpec(min_donors=DRAW_FLOOR))
+    before = len(seen)
+    assert set(column_trees(CP_ROWS, UCI_FRAME, ONTOLOGIES)) == {"cp"}
+    sample(
+        TRAIN,
+        {THIN: 60},
+        rows=CP_ROWS,
+        ontologies=ONTOLOGIES,
+        name=NAME,
+        seed=0,
+        frame=UCI_FRAME,
+        spec=DrawSpec(tree=True, min_donors=DRAW_FLOOR),
+    )
+    leaves = [(own, other) for fields, own, other in seen[before:] if fields == ("cp",)]
+    assert len(leaves) == 60, "one tree pick per draw"
+    assert any(own and set(other) - set(own) for own, other in leaves)
     units = {fields for fields, _, _ in seen}
     assert {("age",), ("cp",), ("exang",), ("restecg",), ("chol",), ("cp", "exang")} <= units
     assert any(not own and other for _, own, other in seen), "a widened pick has no cell pool"

@@ -196,6 +196,10 @@ def test_no_pair_draw_is_bko_coherents_bytes(rows, dropped, caplog):
     assert digest(found) == digest(_added(COHERENT_ARM, rows, TENFOLD))
     assert digest(_added(DRAW_ARM, rows)) != digest(_added(COHERENT_ARM, rows))
     assert digest(_added(DRAW_NOFLOOR_ARM, rows)) == digest(_added(COHERENT_ARM, rows))
+    # With no pair to draw, the hierarchy draw is all `bko-draw-nohier` lacks: the two are one
+    # draw, under the floor on the planted cells and where it redirects no pick.
+    assert digest(_added(DRAW_ARM, rows)) == digest(_added(DRAW_NOHIER_ARM, rows))
+    assert digest(found) == digest(_added(DRAW_NOHIER_ARM, rows, TENFOLD))
 
 
 def test_unclamped_draw_is_bko_direct_2s_bytes(caplog):
