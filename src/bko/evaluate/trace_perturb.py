@@ -16,11 +16,11 @@ spec (`spec_facts`): its shares, with each broad concept's part for a conditiona
 its closed draw for a logic-only one, or none without the mapping table; and a `perturb`
 object: the line's result, the fields that differ from the draw and the draw's values for them
 (ADR `research/record-explainability`). A fill of an arm of `COHERENT_ARMS` re-runs its change
-over the re-draw (`bko.evaluate.coherent.coherent_draws`), refuses unless it gives every line's
-record, and names each free field's leaf donor as its source (`leaf_sourced`). Its `trace arm`
-line's check is `coherent=`, which holds only when the unperturbed check held and the re-run
-gives every line's record; when the unperturbed check fails, the re-run is skipped, a
-`trace coherent` WARNING says so, and the check stays `unperturbed=`.
+over the re-draw at its spec's redraw floor (`bko.evaluate.coherent.coherent_draws`), refuses
+unless it gives every line's record, and names each free field's leaf donor as its source
+(`leaf_sourced`). Its `trace arm` line's check is `coherent=`, which holds only when the
+unperturbed check held and the re-run gives every line's record; when the unperturbed check fails,
+the re-run is skipped, a `trace coherent` WARNING says so, and the check stays `unperturbed=`.
 
 A schema-4 line holds its result. An older line's is read from the draw: a PRAM line is
 `CHANGED` when a field differs, else `UNCHANGED`; a rewrite line that names its call is
@@ -39,7 +39,7 @@ import pandas as pd
 
 from bko.baselines.request import Request
 from bko.evaluate.call_prompts import Json
-from bko.evaluate.coherent import coherent_draws
+from bko.evaluate.coherent import coherent_draws, redraw_floor
 from bko.evaluate.data import Data, digest
 from bko.evaluate.errors import EvaluationError, IdentityError
 from bko.evaluate.experiment import COHERENT_ARMS, PRAM_ARM
@@ -111,7 +111,14 @@ def trace_perturbation(
     free = unmapped(data.field_rows, frame=data.frame)
     paired, differs = line_draws(returned, redrawn.drawn, free)
     check, paired, differs = _coherent_rerun(
-        fill, paired, differs, train=train, request=seeded, drawn=redrawn.drawn, free=free
+        fill,
+        paired,
+        differs,
+        train=train,
+        request=seeded,
+        drawn=redrawn.drawn,
+        free=free,
+        floor=redraw_floor(spec),
     )
     log_arm(fill, logged=logged, rebuilt=found, check=check, held=not differs)
     if found != logged:
@@ -155,12 +162,14 @@ def _coherent_rerun(
     request: Request,
     drawn: Sequence[Draw],
     free: Sequence[str],
+    floor: int,
 ) -> tuple[str, list[Paired], str]:
     """The `trace arm` line's check, with `paired` and `differs` after a `COHERENT_ARMS` re-run.
 
     Another arm's check is `unperturbed`, its pairs as given. A `COHERENT_ARMS` fill whose
     unperturbed check failed skips the re-run and logs a `trace coherent` WARNING; otherwise its
-    check is `coherent` and its pairs are `leaf_sourced` from the re-run at `request`'s seed.
+    check is `coherent` and its pairs are `leaf_sourced` from the re-run at `request`'s seed and
+    the arm's `floor` (`bko.evaluate.coherent.redraw_floor`).
     """
     if fill.name not in COHERENT_ARMS:
         return "unperturbed", paired, differs
@@ -171,7 +180,8 @@ def _coherent_rerun(
             fill.arm,
         )
         return "unperturbed", paired, differs
-    return "coherent", *leaf_sourced(paired, coherent_draws(train, request, drawn, fields=free))
+    changed = coherent_draws(train, request, drawn, fields=free, floor=floor)
+    return "coherent", *leaf_sourced(paired, changed)
 
 
 def leaf_sourced(paired: Sequence[Paired], changed: Sequence[Draw]) -> tuple[list[Paired], str]:

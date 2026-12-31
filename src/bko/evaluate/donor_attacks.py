@@ -29,7 +29,7 @@ import pandas as pd
 from bko.baselines.request import Request, Stratum
 from bko.datasets.frames import FrameSpec
 from bko.evaluate.attack_stats import RATES, SCOPE_FPRS, SCOPES, attack, scopes
-from bko.evaluate.coherent import coherent_draws
+from bko.evaluate.coherent import coherent_draws, redraw_floor
 from bko.evaluate.data import Data, digest
 from bko.evaluate.errors import IdentityError
 from bko.evaluate.experiment import COHERENT_ARMS, DIRECT_ARMS
@@ -243,8 +243,9 @@ def donor_counts(
     ones; a perturbation arm's are those of its candidate `lines` that its own attempt kept, each
     returned line paired with its draw in generation order as `trace` pairs them
     (`bko.evaluate.trace_perturb.line_draws`). A draw of an arm of `COHERENT_ARMS` is first
-    changed as the arm changes it (`bko.evaluate.coherent.coherent_draws`), so each free field
-    donates from its leaf donor, and every column of its stored row must be the changed draw's.
+    changed as the arm changes it, at its spec's redraw floor
+    (`bko.evaluate.coherent.coherent_draws`), so each free field donates from its leaf donor, and
+    every column of its stored row must be the changed draw's.
 
     Raises:
         IdentityError: If a direct arm's re-drawn rows do not hash to its `arm` line's sha256; if
@@ -267,7 +268,8 @@ def donor_counts(
     if coherent:
         # The change re-run gives each draw its stored values and leaf donors, so every column
         # of a stored row is checked against it below.
-        drawn = tuple(coherent_draws(train, seeded, drawn, fields=sorted(free)))
+        floor = redraw_floor(spec)
+        drawn = tuple(coherent_draws(train, seeded, drawn, fields=sorted(free), floor=floor))
     if perturbed:
         draws = _perturbed_draws(lines, drawn, seeded, logged=logged, where=where, free=free)
     else:

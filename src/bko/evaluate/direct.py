@@ -111,6 +111,11 @@ class DirectArm:
         """The field mappings it draws by."""
         return self._rows
 
+    @property
+    def spec(self) -> DrawSpec:
+        """What each of its draws reads."""
+        return self._spec
+
     def __call__(self, train: pd.DataFrame, request: Request) -> Baseline:
         """Fill `request` from `train`'s concept shares, seeded by the request's seed.
 

@@ -71,9 +71,10 @@ DRAW_FLOOR: Final = UNDERREPRESENTED_BELOW
 """`DRAW_ARM`'s donor floor, `DrawSpec.min_donors`: the gap threshold, the count below which a cell
 is a count gap. A unit whose cell holds at least one and fewer records showing its drawn pattern is
 copied from one pool of the cell's records and the label group's others that show it, so a thinned
-cell's fill does not repeat the few records left (ADR `research/sampler-donor-limits`). The floor
-is the draw's: the coherent redraw of a free field can still take a value from a record of the
-cell (`bko.evaluate.coherent`)."""
+cell's fill does not repeat the few records left (ADR `research/sampler-donor-limits`). The
+coherent redraw reads the floor too: the rows of a cell holding at least one and fewer training
+records take their free fields from trees fit on the training split less that cell's records, so
+none is copied from a record of the cell (`bko.evaluate.coherent.redraw_floor`)."""
 
 DRAW_ARM: Final = "bko-draw"
 """As `DIRECT_2_ARM` over the reduced pairs, under the donor floor `DRAW_FLOOR`: each broad
@@ -97,7 +98,8 @@ selection keeps every pair, and a draw on the mappings `HIER_W_ARM` refuses."""
 
 DRAW_NOFLOOR_ARM: Final = "bko-draw-nofloor"
 """`DRAW_ARM` without its donor floor: each unit copied from a cell record showing its drawn
-pattern whenever the cell holds one."""
+pattern whenever the cell holds one, and every free field redrawn from trees fit on the whole
+training split."""
 
 DRAW_NOMAP_ARM: Final = "bko-draw-nomap"
 """`DRAW_ARM` without the mapping table, so without its hierarchy draw too: `NOMAP_ARM`'s draw
