@@ -188,6 +188,16 @@ PRE_FLOOR: Final[Mapping[str, Mapping[str, str]]] = {
 """Each arm's `digest` of its added rows per cell of `CELLS`, at seed 0, with its spec's
 `min_donors` at 1; the capped arms' are their own specs'."""
 
+FLOORED_THIN: Final[Mapping[str, str]] = {
+    "bko-draw": "293876544ef6132cff0aca4b87d4b874ed09c5777e74ad441c1346272ffcad03",
+    "bko-draw-nohier": "c8aba7810e5fa3920876ab85f0d274f7609c201fdff35cf1d8d4fad7b3cb2139",
+    "bko-draw-nocoherent": "485354756ca6ff9b72a01faaf14ff7ce45c44e7408dd5a876da0971421ecd096",
+    "bko-draw-nomap": "5b70c01305c3de36505be34038d74dfd4a437d7f34608ce818de850e21b6fca3",
+    "bko-draw-logic": "e4c860b8f1ddb100f1479d2fed7a713052c10115f5008a66fafe70f69ffc6ad8",
+}
+"""Each floored arm's `digest` of its added rows in `THIN`, at seed 0, under `DRAW_FLOOR`: the
+union pick, and for the arms that redraw their free fields the redraw apart."""
+
 
 def _draws(
     train: pd.DataFrame, rows: int, name: str = DRAW_ARM, cell: Cell = THIN
@@ -226,7 +236,7 @@ def _limits(caplog: pytest.LogCaptureFixture) -> list[str]:
     return [message for message in caplog.messages if message.startswith("limits ")]
 
 
-def test_pre_floor_bytes_are_pinned():
+def test_pre_floor_bytes_are_pinned() -> None:
     """The capped arms keep their bytes, and `bko-draw-nofloor` holds `bko-draw`'s."""
     assert set(PRE_FLOOR) == {*FLOORED, CAPPED_ARM, MICRO_ARM}
     assert _digests(CAPPED_ARM) == PRE_FLOOR[CAPPED_ARM]
@@ -234,7 +244,14 @@ def test_pre_floor_bytes_are_pinned():
     assert _digests(DRAW_NOFLOOR_ARM) == PRE_FLOOR[DRAW_ARM]
 
 
-def test_draw_floor_is_the_gap_threshold():
+def test_floored_thin_bytes_are_pinned() -> None:
+    assert set(FLOORED_THIN) == set(FLOORED)
+    for name in FLOORED:
+        assert digest(_added(name, THIN)) == FLOORED_THIN[name]
+        assert FLOORED_THIN[name] != PRE_FLOOR[name]["thin"]
+
+
+def test_draw_floor_is_the_gap_threshold() -> None:
     assert DRAW_FLOOR is UNDERREPRESENTED_BELOW
     assert DRAW_FLOOR == 20
     assert RUNS["e25-thin"].experiment.threshold == DRAW_FLOOR
@@ -244,7 +261,7 @@ def test_draw_floor_is_the_gap_threshold():
     assert DIRECT_ARMS[DRAW_NOFLOOR_ARM].min_donors == 1
 
 
-def test_floor_reads_the_label_group_below_it():
+def test_floor_reads_the_label_group_below_it() -> None:
     """The count showing the drawn pattern decides, not the cell's 25 records."""
     cell = set(range(1, 26))
     shows = set(range(1, 6))
@@ -266,7 +283,7 @@ def test_floor_reads_the_label_group_below_it():
 
 
 @pytest.mark.parametrize("name", FLOORED)
-def test_floor_reads_the_cell_and_its_label_group_under_it(name):
+def test_floor_reads_the_cell_and_its_label_group_under_it(name: str) -> None:
     """`THIN` holds 8 records, so each floored arm's `age` comes from all 48 of its band."""
     draws = _draws(TRAIN, 400, name)
     ages = {draw.sources["age"] for draw in draws}
@@ -299,7 +316,7 @@ def _floored(
     )
 
 
-def test_one_outside_donor_joins_the_cells_nineteen():
+def test_one_outside_donor_joins_the_cells_nineteen() -> None:
     """The floor never narrows a pick to fewer donors than the cell holds."""
     label_group = [*NINETEEN, OUTSIDER]
     rng = np.random.default_rng(0)
@@ -315,7 +332,7 @@ def test_one_outside_donor_joins_the_cells_nineteen():
     assert bounds.bounds == [20], "each cell record weighs once"
 
 
-def test_the_union_is_not_taken_at_or_above_the_floor():
+def test_the_union_is_not_taken_at_or_above_the_floor() -> None:
     twenty = [*NINETEEN, (20, {"x": 20.0})]
     label_group = [*twenty, OUTSIDER]
     bounds, tally = _Bounds(), _Tally()
@@ -326,7 +343,7 @@ def test_the_union_is_not_taken_at_or_above_the_floor():
     assert {_floored(twenty, label_group, rng)[0][0] for _ in range(500)} == set(range(1, 21))
 
 
-def test_an_emptied_cell_reads_its_label_group_and_two_empty_pools_refuse():
+def test_an_emptied_cell_reads_its_label_group_and_two_empty_pools_refuse() -> None:
     tally = _Tally()
     assert _floored([], [OUTSIDER], _Bounds(), tally) == (OUTSIDER, True)
     assert (tally.redirects, tally.cells) == (0, 0)
@@ -335,11 +352,20 @@ def test_an_emptied_cell_reads_its_label_group_and_two_empty_pools_refuse():
         _floored([], [], np.random.default_rng(0))
 
 
-def test_every_units_label_group_pool_holds_each_cell_record_once(monkeypatch):
+def test_every_units_label_group_pool_holds_each_cell_record_once(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """The union's premise, for `age`, each field group, each free field and a widened pick."""
     seen: list[tuple[tuple[str, ...], list[int], list[int]]] = []
 
-    def spy(cell, fields, own, other, rng, **limits):
+    def spy(
+        cell: Cell,
+        fields: tuple[str, ...],
+        own: Sequence[_Source],
+        other: Sequence[_Source],
+        rng: np.random.Generator,
+        **limits: Any,
+    ) -> tuple[_Source, bool]:
         seen.append((fields, [source for source, _ in own], [source for source, _ in other]))
         return _pick_limited(cell, fields, own, other, rng, **limits)
 
@@ -356,7 +382,7 @@ def test_every_units_label_group_pool_holds_each_cell_record_once(monkeypatch):
         assert set(own) <= set(other), fields
 
 
-def test_floor_keeps_the_cell_at_or_above_it():
+def test_floor_keeps_the_cell_at_or_above_it() -> None:
     """Each pattern of `FULL` is shown by exactly `DRAW_FLOOR` records."""
     assert digest(_added(DRAW_ARM, FULL)) == digest(_added(DRAW_NOFLOOR_ARM, FULL))
     assert digest(_added(DRAW_ARM, FULL)) == PRE_FLOOR[DRAW_ARM]["full"]
@@ -368,14 +394,14 @@ def test_floor_keeps_the_cell_at_or_above_it():
 
 
 @pytest.mark.parametrize("name", FLOORED)
-def test_emptied_cell_is_nofloors_bytes(name):
+def test_emptied_cell_is_nofloors_bytes(name: str) -> None:
     ours = digest(_added(name, EMPTY))
     assert ours == PRE_FLOOR[name]["empty"]
     if name == DRAW_ARM:
         assert ours == digest(_added(DRAW_NOFLOOR_ARM, EMPTY))
 
 
-def test_floor_draws_a_pattern_only_the_cell_shows(caplog):
+def test_floor_draws_a_pattern_only_the_cell_shows(caplog: pytest.LogCaptureFixture) -> None:
     """Record 1 alone shows `NARROW`: a draw holding it reads record 1, as with no floor."""
     caplog.set_level(logging.INFO)
     draws = _draws(SOLE, 200)
@@ -402,7 +428,7 @@ def test_floor_draws_a_pattern_only_the_cell_shows(caplog):
     assert len(_added(DRAW_ARM, THIN, SOLE, 200)) == 200
 
 
-def test_a_floor_of_1_writes_no_cell_picks(caplog):
+def test_a_floor_of_1_writes_no_cell_picks(caplog: pytest.LogCaptureFixture) -> None:
     """Only a floor above 1 with no cap adds the token: a spec that averages alone has no such."""
     caplog.set_level(logging.INFO)
     sample(
@@ -422,7 +448,9 @@ def test_a_floor_of_1_writes_no_cell_picks(caplog):
     )
 
 
-def test_a_widened_pick_under_the_floor_reads_the_nearest_pool(caplog):
+def test_a_widened_pick_under_the_floor_reads_the_nearest_pool(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
     """The label group is the cell's 10 records, so the floored draw is the unlimited draw."""
     caplog.set_level(logging.INFO)
     train = frame(LABEL_1_TWO_PATTERNS)
@@ -440,7 +468,7 @@ def test_a_widened_pick_under_the_floor_reads_the_nearest_pool(caplog):
     assert floored == _mapped(train, DEFAULT_SPEC)
 
 
-def test_capped_arms_still_refuse_there(caplog):
+def test_capped_arms_still_refuse_there(caplog: pytest.LogCaptureFixture) -> None:
     """A cap keeps the refusal, and its `limits` line."""
     says = "<55/female/1 cannot draw cp: no matching donor is left at min_donors=2 reuse_cap=1"
     with pytest.raises(BaselineError, match=f"^{says}$"):
@@ -473,7 +501,7 @@ def test_capped_arms_still_refuse_there(caplog):
 
 
 @pytest.mark.parametrize("name", [DRAW_NOMAP_ARM, DRAW_LOGIC_ARM])
-def test_floor_applies_to_nomap_and_logic(name):
+def test_floor_applies_to_nomap_and_logic(name: str) -> None:
     found = _digests(name)
     assert found["thin"] != PRE_FLOOR[name]["thin"]
     assert found["empty"] == PRE_FLOOR[name]["empty"]

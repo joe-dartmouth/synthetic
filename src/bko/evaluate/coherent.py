@@ -13,7 +13,9 @@ says whether its record differs from its draw (`changed`) or not (`unchanged`). 
 An arm whose spec sets a donor floor with no reuse cap (`redraw_floor`) redraws apart the rows of
 each cell holding at least one and fewer training records than the floor: their trees fit, and
 their leaf donors are drawn, on the training split less that cell's records, so no free value of
-the cell's fill is copied from one of the few records it keeps.
+the cell's fill is copied from one of the few records it keeps. A cell whose label no other
+training record holds is not redrawn apart. The arm's `perturb coherent` line then ends with the
+floor and the rows redrawn apart.
 `coherent_records` is the one redraw both the arm and `coherent_draws`, which `trace` and donor
 reuse read, run. ADR `research/free-field-synthesis` records the arm.
 """
@@ -32,7 +34,7 @@ from bko.baselines.conditional import conditional_cart
 from bko.baselines.fills import CURRENT_FILL
 from bko.baselines.records import Baseline
 from bko.baselines.request import Request, Stratum
-from bko.datasets.cells import cell_keys
+from bko.datasets.cells import LABEL, cell_keys
 from bko.evaluate.perturb import Changed, Perturbing, Record, native
 from bko.generate.direct import Draw
 from bko.generate.draw_spec import DrawSpec
@@ -77,10 +79,12 @@ def coherent_records(
     With `floor` above 1, the records of each cell of `request.quota` that holds at least one and
     fewer than `floor` rows of `train` are then redrawn apart: their trees fit on `train` less
     that cell's rows, which no leaf donor of theirs is then one of, and their leaf draws read
-    `default_rng([request.seed, COHERENT_STREAM, position])`, `position` the cell's place in the
-    quota. Every other record is the record the first redraw gave it, so a cell `train` holds no
-    row of, or `floor` or more of, keeps the bytes a `floor` of 1 gives it. A cell holding every
-    row of `train` is not redrawn apart, for no other row is left to read.
+    `default_rng([request.seed, COHERENT_STREAM, position + 1])`, `position` the cell's place in
+    the quota. The third word is never 0, since a generator seeded `[seed, COHERENT_STREAM, 0]` is
+    the first redraw's own. Every other record is the record the first redraw gave it, so a cell
+    `train` holds no row of, or `floor` or more of, keeps the bytes a `floor` of 1 gives it for
+    the same `records`. A cell whose label no other row of `train` holds is not redrawn apart,
+    for the rows left would all hold the other label, or be none.
 
     Args:
         train: The holdout's training split, indexed by record id.
@@ -98,12 +102,30 @@ def coherent_records(
         ValueError: If an entry of `fields` is not a column of the request's frame, or `floor` is
             above 1 and `cells` is not one cell per record.
     """
+    redrawn, ids, _ = _floored(train, request, records, fields, cells, floor)
+    return redrawn, ids
+
+
+def _floored(
+    train: pd.DataFrame,
+    request: Request,
+    records: Sequence[Record],
+    fields: Sequence[str],
+    cells: Sequence[Stratum],
+    floor: int,
+) -> tuple[list[Record], list[dict[str, int]], int]:
+    """`coherent_records`, and how many of `records` it redrew apart.
+
+    Raises:
+        ValueError: As `coherent_records`.
+    """
     frame = request.frame
     for name in fields:
         if name not in frame.columns:
             msg = f"field {name!r} is not a column of frame {frame.name!r}"
             raise ValueError(msg)
     redrawn, ids = _redraw(train, request, records, fields, [request.seed, COHERENT_STREAM])
+    apart = 0
     if floor > 1 and fields and records:
         if len(cells) != len(records):
             msg = f"{len(cells)} cells for {len(records)} records under a floor of {floor}"
@@ -112,14 +134,16 @@ def coherent_records(
         for position, cell in enumerate(request.quota):
             at = [k for k, own in enumerate(cells) if tuple(own) == tuple(cell)]
             inside = keys.eq(pd.Series(cell, index=keys.columns)).all(axis=1).to_numpy()
-            if not at or not 0 < int(inside.sum()) < min(floor, len(train)):
+            labelled = keys[LABEL].eq(cell[-1]).to_numpy() & ~inside
+            if not at or not 0 < int(inside.sum()) < floor or not labelled.any():
                 continue
-            seed = [request.seed, COHERENT_STREAM, position]
+            seed = [request.seed, COHERENT_STREAM, position + 1]
             held = [records[k] for k in at]
             news, donors = _redraw(train.loc[~inside], request, held, fields, seed)
             for k, record, donor in zip(at, news, donors, strict=True):
                 redrawn[k], ids[k] = record, donor
-    return redrawn, ids
+            apart += len(at)
+    return redrawn, ids, apart
 
 
 def _redraw(
@@ -212,18 +236,22 @@ class CoherentArm(Perturbing):
         frame = request.frame
         cells = [cell for cell, records in drawn.items() for _ in records]
         floor = redraw_floor(self.inner.spec)
-        changed = self.changes(
-            drawn,
-            lambda records: coherent_records(
-                train, request, records, fields=self.fields, cells=cells, floor=floor
-            )[0],
-        )
+        apart = 0
+
+        def redraw(records: list[Record]) -> list[Record]:
+            nonlocal apart
+            news, _, apart = _floored(train, request, records, self.fields, cells, floor)
+            return news
+
+        changed = self.changes(drawn, redraw)
         fill = CURRENT_FILL.get()
+        # Only a floored arm's line names the floor: every other arm's line keeps its bytes.
         logger.info(
-            "perturb coherent holdout=%d arm=%s rows=%d",
+            "perturb coherent holdout=%d arm=%s rows=%d%s",
             -1 if fill is None else fill.holdout,
             self.name,
             sum(len(records) for records in drawn.values()),
+            f" redraw_floor={floor} apart_rows={apart}" if floor > 1 else "",
         )
         self.read(train, drawn, changed, frame)
         return changed

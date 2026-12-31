@@ -683,8 +683,8 @@ def test_every_direct_arms_donors_are_counted(name, folder_of):
     ("name", "unfloored"), [(DRAW_ARM, DRAW_NOFLOOR_ARM), (DRAW_NOHIER_ARM, COHERENT_ARM)]
 )
 def test_a_floored_arms_trace_names_no_leaf_donor_of_its_thinned_cell(
-    name, unfloored, folder_of, caplog
-):
+    name: str, unfloored: str, folder_of: Callable[[str], Path], caplog: pytest.LogCaptureFixture
+) -> None:
     """The removed cell keeps 4 records, under the floor, so its rows are redrawn apart.
 
     `trace` and donor reuse re-run that redraw: each free value's source is a record outside the
