@@ -1818,8 +1818,9 @@ killed before its `queue done` line still leaves one:
   on `acs`. Per dataset, `<fraction>` `empty` or `thin`: `<prefix>-<fraction>`, `bko-draw` beside
   the comparators in the lock and the matched controls; `<prefix>-<tool>`, one per generator outside
   the lock, at `attempts` 1 and the cell removed whole; `<prefix>-tabpfn`, which `panel.EXTRA`
-  names; `<prefix>-core-<fraction>`, the core ablations; and `<prefix>-appendix-<fraction>`, the
-  appendix variants beside `bko-draw-base`. Their slices are `<run>a` onward, by each tool's tier.
+  names; `<prefix>-core-<fraction>`, the core ablations, `bko-draw-nofloor` among them at `thin`
+  alone; and `<prefix>-appendix-<fraction>`, the appendix variants beside `bko-draw-base`. Their
+  slices are `<run>a` onward, by each tool's tier.
   `e26-support-bko-<fraction>` and `e26-physionet-bko-<fraction>` hold the paid `bko`, unsliced, so
   `launch` starts them and `queue` refuses them. `REFERENCE` is each run's candidate, `bko-draw` or,
   for the appendix runs, `bko-draw-base`. The same module holds `NOT_RUNNABLE`, the arms a dataset

@@ -13,6 +13,7 @@ from bko.evaluate.experiment import PAID_ARMS, REAL_ARM, Removal
 from bko.evaluate.named_runs import RUNS
 from bko.evaluate.reference import REFERENCE, reference_of
 from bko.evaluate.run import ARMS
+from bko.evaluate.runs_confirmatory import CONFIRMATORY_RUNS
 from bko.evaluate.runs_diabetes import E6_SETTINGS
 from bko.evaluate.runs_draw import DRAW_RUNS, E25
 from bko.gaps.quota import QuotaRule
@@ -88,7 +89,10 @@ def test_ablation_runs_hold_their_literals(name, dataset, cell, fraction, arms, 
 
 
 def test_only_the_four_thinned_runs_hold_nofloor():
-    """An emptied cell holds no record for the floor to redirect; every thinned E25 run does."""
+    """An emptied cell holds no record for the floor to redirect; every thinned E25 run does.
+
+    `tests/test_evaluate_confirmatory_runs.py` holds the confirmatory runs that hold the arm.
+    """
     after = {
         "groups-thin": "bko-draw-nocoherent",
         "thin": "bko-draw-nocoherent",
@@ -99,7 +103,7 @@ def test_only_the_four_thinned_runs_hold_nofloor():
         f"e25-{name}{letter}": arm for name, arm in after.items() for letter in ("", *LETTERS)
     }
     holding = {key for key, run in RUNS.items() if "bko-draw-nofloor" in run.experiment.arms}
-    assert holding == set(thinned)
+    assert holding - set(CONFIRMATORY_RUNS) == set(thinned)
     leaving = {name for name, _, _, fraction, *_ in RUN_LITERALS if fraction < 1}
     assert leaving == set(after), "each E25 run whose removal leaves records"
     for key, arm in thinned.items():

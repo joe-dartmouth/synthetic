@@ -1259,16 +1259,32 @@ Two checks come before a family is read:
 | Comparators, health, 1.0 | `bko-draw` minus each of `none`, `class-weight`, `smote`, `adasyn`, `ctgan`, `tvae`, `bayes-net`, `tabddpm`, `label-bootstrap`, `prior-shift`, `hb-marginals`, `eb-marginals`, `arf`, `forest-diffusion`, `tabsyn`, `cuts`, `great` and `realtabformer`: 18 on SUPPORT2, 18 on PhysioNet 2012, 17 on NHAMCS, which has no `tabsyn` | 53 | Holm |
 | Comparators, health, thin | `bko-draw` minus each of the first 12 above, per dataset | 36 | Holm |
 | TabPFN, health, 1.0 | `bko-draw` minus `none` on `recall-tabpfn`, per dataset | 3 | Holm |
-| Core ablations, one family per dataset and fraction | `bko-draw` minus each of `bko-draw-base`, `bko-draw-nohier`, `bko-draw-nocoherent`, `bko-draw-nomap` and `bko-draw-logic` on SUPPORT2 and on NHAMCS; minus `bko-draw-base`, `bko-draw-nomap` and `bko-draw-logic` on PhysioNet 2012 | 5, 5, 3 | Holm |
+| Core ablations, per dataset, 1.0 | `bko-draw` minus each of `bko-draw-base`, `bko-draw-nohier`, `bko-draw-nocoherent`, `bko-draw-nomap` and `bko-draw-logic` on SUPPORT2 and on NHAMCS; minus `bko-draw-base`, `bko-draw-nomap` and `bko-draw-logic` on PhysioNet 2012 | 5, 5, 3 | Holm |
+| Core ablations, per dataset, thin | `bko-draw` minus each of the five above and `bko-draw-nofloor` on SUPPORT2 and on NHAMCS; minus `bko-draw-base`, `bko-draw-nocoherent`, `bko-draw-nomap`, `bko-draw-logic` and `bko-draw-nofloor` on PhysioNet 2012 | 6, 6, 5 | Holm |
 | Paid, one family per fraction | `bko-draw` minus `bko` on SUPPORT2 and PhysioNet 2012 | 2 | Holm; a run not launched counts at p = 1 here and in no other family |
 | ACS, 1.0 | `bko-draw` minus each of the 18 less `hb-marginals` and `cuts` | 16 | Holm, exploratory |
 | ACS, thin | `bko-draw` minus each of the 12 less `hb-marginals` | 11 | Holm, exploratory |
-| ACS core ablations, one family per fraction | `bko-draw` minus `bko-draw-base` and `bko-draw-nomap` | 2 | Holm, exploratory |
+| ACS core ablations, 1.0 | `bko-draw` minus `bko-draw-base` and `bko-draw-nomap` | 2 | Holm, exploratory |
+| ACS core ablations, thin | `bko-draw` minus `bko-draw-base`, `bko-draw-nocoherent`, `bko-draw-nomap` and `bko-draw-nofloor` | 4 | Holm, exploratory |
 | Outside every family | `bko-draw` minus `real`; `bko-draw-base` minus each appendix variant; ACS's TabPFN contrast; every boosting, AUC-PR and Brier contrast | none | none, descriptive |
 
-On PhysioNet 2012 and ACS `bko-draw` keeps no `is_a` pair, so it draws `bko-draw-nohier`'s bytes and
-`bko-draw-nocoherent` draws `bko-draw-base`'s. The first contrast is 0 by construction and the
-second repeats another, so neither enters a family there.
+Each core family is one dataset's at one fraction, read in that dataset's core run, and a Size cell
+lists SUPPORT2's, NHAMCS's and PhysioNet 2012's in that order. The thin families read the donor
+floor, as `bko-draw` minus `bko-draw-nofloor`. `bko-draw-nofloor` is an arm of the thin core runs
+alone: at 1.0, in a run that flags the emptied cell alone, the floor changes no pick and no cell is
+redrawn apart, so its fill is `bko-draw`'s bytes.
+
+On PhysioNet 2012 and ACS `bko-draw` keeps no `is_a` pair, so it draws `bko-draw-nohier`'s bytes,
+both under the donor floor. `bko-draw` minus `bko-draw-nohier` is 0 by construction there and enters
+no family. `bko-draw-nocoherent` there is the floored draw with no free field redrawn. At 1.0, in a
+run that flags the emptied cell alone, the floor changes no pick, so it draws `bko-draw-base`'s
+bytes: its contrast repeats `bko-draw-base`'s and enters no family. At the thin fraction the count
+filter leaves the thinned cell 5 to 19 training records (ADR
+[`research/confirmatory-dataset-selection`](adr/research/confirmatory-dataset-selection.md),
+Decision 2). That is under the floor of 20, both for the matching records a pick reads and for the
+total the redraw counts, so `bko-draw-nocoherent` differs from `bko-draw-base` by the floor and both
+contrasts enter. The one with `bko-draw-nocoherent` reads the coherent free fields alone, their
+redraw floor among them, and the one with `bko-draw-base` reads them and the floor together.
 
 A family's `p_holm` ([`holm-1979`][holm-1979]) is read in two passes of `paired`:
 

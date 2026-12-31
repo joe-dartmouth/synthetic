@@ -118,7 +118,13 @@ On the confirmatory datasets the core ablations run in families of their own
 ([E26](../../EVIDENCE.md#e26-confirmatory-removals-on-support2-physionet-2012-and-nhamcs) and
 [E27](../../EVIDENCE.md#e27-confirmatory-removal-on-acs-pums)). `NOT_RUNNABLE`
 (`src/bko/evaluate/runs_confirmatory.py`) names those left out there: `bko-draw-kb` on all four, and
-`bko-draw-logic` on ACS PUMS.
+`bko-draw-logic` on ACS PUMS. `bko-draw-nofloor` runs there at the thin fraction alone, where the
+core families read the floor as `bko-draw` minus `bko-draw-nofloor`: at 1.0, in a run that flags the
+emptied cell alone, the floor changes no pick and no cell is redrawn apart, so its fill is
+`bko-draw`'s bytes. On PhysioNet 2012 and ACS PUMS, where `bko-draw` keeps no pair,
+`bko-draw-nocoherent` draws `bko-draw-base`'s bytes at 1.0 and differs from it by the floor in a
+thinned cell, so its contrast enters the thin family alone
+([RESEARCH section 11](../../RESEARCH.md#confirmatory-registration), Families).
 
 ## Rationale
 

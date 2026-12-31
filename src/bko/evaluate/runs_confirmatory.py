@@ -7,7 +7,8 @@ arms are every arm of the family that `NOT_RUNNABLE` does not name there:
 - `<entry>-<dataset>-<fraction>`: `bko-draw`, the comparators in the lock and the matched controls;
 - `<entry>-<dataset>-<tool>`: `bko-draw` beside one generator outside the lock, or, for `tabpfn`,
   the arms that classifier scores, at full removal alone;
-- `<entry>-<dataset>-core-<fraction>`: `bko-draw` and its core ablations;
+- `<entry>-<dataset>-core-<fraction>`: `bko-draw` and its core ablations, `bko-draw-nofloor` among
+  them at `thin` alone;
 - `<entry>-<dataset>-appendix-<fraction>`: `bko-draw-base` and the appendix variants;
 - `<entry>-<dataset>-bko-<fraction>`: `bko-draw` beside the paid `bko`, on the datasets
   `PAID_CEILINGS` names.
@@ -36,6 +37,7 @@ from bko.evaluate.direct_arms import (
     DRAW_KB_ARM,
     DRAW_LOGIC_ARM,
     DRAW_NOCOHERENT_ARM,
+    DRAW_NOFLOOR_ARM,
     DRAW_NOHIER_ARM,
     DRAW_NOMAP_ARM,
     HIER_0_ARM,
@@ -124,7 +126,12 @@ CORE: Final[tuple[str, ...]] = (
     DRAW_LOGIC_ARM,
     DRAW_KB_ARM,
 )
-"""The core ablations of `bko-draw` (`docs/RESEARCH.md`, Ablations and comparators)."""
+"""The core ablations of `bko-draw` that run at both fractions (`docs/RESEARCH.md`, Ablations and
+comparators)."""
+
+THIN_CORE: Final[tuple[str, ...]] = (*CORE, DRAW_NOFLOOR_ARM)
+"""A thin core run's ablations: `CORE` and `bko-draw-nofloor`, which reads the donor floor. A whole
+removal leaves it out: in a run that flags the emptied cell alone its fill is `bko-draw`'s bytes."""
 
 APPENDIX: Final[tuple[str, ...]] = (
     CAPPED_ARM,
@@ -272,10 +279,21 @@ def _removing(
     )
 
 
-def _free(dataset: Dataset, family: str, candidate: str, arms: tuple[str, ...]) -> Iterator[_Whole]:
-    """`dataset`'s runs of `family` at both fractions, each on E23's holdouts in ten slices."""
+def _free(
+    dataset: Dataset,
+    family: str,
+    candidate: str,
+    arms: tuple[str, ...],
+    *,
+    thin: tuple[str, ...] | None = None,
+) -> Iterator[_Whole]:
+    """`dataset`'s runs of `family` at both fractions, each on E23's holdouts in ten slices.
+
+    `thin` holds the thin run's arms where they are not the whole removal's, `arms`.
+    """
     for fraction in FRACTIONS:
-        experiment = _removing(dataset, fraction, candidate=candidate, arms=arms)
+        held = arms if thin is None or fraction == "empty" else thin
+        experiment = _removing(dataset, fraction, candidate=candidate, arms=held)
         yield _Whole(f"{_prefix(dataset)}{family}-{fraction}", dataset, experiment, E6_SLICES)
 
 
@@ -312,7 +330,7 @@ def _wholes(dataset: Dataset) -> Iterator[_Whole]:
     """Every whole run of `dataset`, family by family."""
     yield from _free(dataset, "", DRAW_ARM, COMPARATORS)
     yield from _outside_lock(dataset)
-    yield from _free(dataset, "-core", DRAW_ARM, CORE)
+    yield from _free(dataset, "-core", DRAW_ARM, CORE, thin=THIN_CORE)
     yield from _free(dataset, "-appendix", DRAW_BASE_ARM, APPENDIX)
     yield from _paid(dataset)
 
@@ -345,8 +363,11 @@ HEALTH: Final = tuple(dataset for dataset in CELLS if dataset is not Dataset.ACS
 """The health datasets, whose comparator contrasts share a family at each fraction."""
 
 _NO_PAIR: Final = frozenset({Dataset.PHYSIONET2012, Dataset.ACS})
-"""The datasets on which `bko-draw` keeps no `is_a` pair, so it draws `bko-draw-nohier`'s bytes and
-`bko-draw-nocoherent` draws `bko-draw-base`'s: the first contrast is 0 and the second a repeat."""
+"""The datasets on which `bko-draw` keeps no `is_a` pair, so it draws `bko-draw-nohier`'s bytes,
+both under the donor floor, and that contrast is 0. In a whole removal that flags the emptied cell
+alone the floor changes no pick, so `bko-draw-nocoherent` draws `bko-draw-base`'s bytes there and
+its contrast is a repeat. A thinned cell keeps 5 to 19 training records, under the floor, so there
+the two differ by the floor."""
 
 
 def _against(dataset: Dataset, fraction: str) -> tuple[Contrast, ...]:
@@ -359,11 +380,18 @@ def _against(dataset: Dataset, fraction: str) -> tuple[Contrast, ...]:
 
 
 def _core(dataset: Dataset, fraction: str) -> tuple[Contrast, ...]:
-    """`bko-draw` minus each core ablation of `dataset` whose contrast the draw does not fix."""
-    fixed = (DRAW_NOHIER_ARM, DRAW_NOCOHERENT_ARM) if dataset in _NO_PAIR else ()
+    """`bko-draw` minus each core ablation of `dataset` at `fraction` whose contrast no draw fixes.
+
+    On a dataset of `_NO_PAIR` the draw fixes `bko-draw-nohier`'s contrast and, in a whole removal,
+    `bko-draw-nocoherent`'s.
+    """
+    whole = fraction == "empty"
+    fixed: tuple[str, ...] = ()
+    if dataset in _NO_PAIR:
+        fixed = (DRAW_NOHIER_ARM, DRAW_NOCOHERENT_ARM) if whole else (DRAW_NOHIER_ARM,)
     return tuple(
         (f"{_prefix(dataset)}-core-{fraction}", DRAW_ARM, arm)
-        for arm in _runnable(dataset, CORE)
+        for arm in _runnable(dataset, CORE if whole else THIN_CORE)
         if arm not in fixed
     )
 

@@ -130,6 +130,8 @@ CORE: Final = (
     "bko-draw-logic",
 )
 ACS_CORE: Final = ("bko-draw-base", "bko-draw-nohier", "bko-draw-nocoherent", "bko-draw-nomap")
+NOFLOOR: Final = "bko-draw-nofloor"
+"""The floor's ablation, an arm of the thin core runs alone: at 1.0 it draws `bko-draw`'s bytes."""
 
 APPENDIX: Final = {
     "e26-support": (
@@ -200,7 +202,8 @@ def _expected(prefix: str) -> dict[str, Expected]:
             found[f"{prefix}-{tool}"] = Expected("bko-draw", (tool,), "empty", holdouts, letters, 1)
     found[f"{prefix}-tabpfn"] = Expected("bko-draw", (), "empty", attempts=1)
     for fraction in ("empty", "thin"):
-        found[f"{prefix}-core-{fraction}"] = Expected("bko-draw", core, fraction)
+        ablations = core if fraction == "empty" else (*core, NOFLOOR)
+        found[f"{prefix}-core-{fraction}"] = Expected("bko-draw", ablations, fraction)
         found[f"{prefix}-appendix-{fraction}"] = Expected(
             "bko-draw-base", APPENDIX[prefix], fraction
         )
@@ -304,7 +307,7 @@ def test_the_cells_are_those_the_cell_command_prints():
 FULL_SET: Final = frozenset(
     {
         *("none", *CONTROLS_AND_BASELINES, *TOOLS),
-        *(*CORE, "bko-draw-kb"),
+        *(*CORE, NOFLOOR, "bko-draw-kb"),
         *("bko-capped", "bko-micro", "bko-tree", "bko-hier-0", "bko-hier-closed"),
         *("bko-direct-pram", "bko-donor", "bko-pool-all", "bko-logic", "bko-kb", "bko-nomap"),
         *("bko-direct-2", "bko-hier-w"),
@@ -325,6 +328,16 @@ def test_registered_arms_plus_not_runnable_is_the_full_set(prefix: str):
     assert registered >= {"real", "bko-draw"}
     assert (registered - {"real", "bko-draw"}) | unfit == FULL_SET | paid
     assert registered <= {"real", *ARMS, *DIRECT_ARMS, *PAID_ARMS, *TOOLS}
+
+
+def test_the_floor_ablation_runs_in_the_thin_core_runs_alone():
+    held = {name for name, run in CONFIRMATORY_RUNS.items() if NOFLOOR in run.experiment.arms}
+    thin = [f"{prefix}-core-thin" for prefix in FRAMES]
+    assert held == {f"{name}{letter}" for name in thin for letter in ("", *LETTERS)}
+    for name in held:
+        removal = RUNS[name].experiment.removal
+        assert removal is not None
+        assert removal.fraction < 1, name
 
 
 def test_the_not_runnable_arms():
@@ -499,6 +512,12 @@ def _tools(prefix: str, *tools: str) -> tuple[Contrast, ...]:
 ALL_TOOLS: Final = ("arf", "forest-diffusion", "tabsyn", "cuts", "great", "realtabformer")
 TWELVE: Final = ("none", *CONTROLS_AND_BASELINES)
 NO_PAIR_CORE: Final = ("bko-draw-base", "bko-draw-nomap", "bko-draw-logic")
+THIN_CORE: Final = (*CORE, NOFLOOR)
+NO_PAIR_THIN_CORE: Final = (
+    *("bko-draw-base", "bko-draw-nocoherent", "bko-draw-nomap", "bko-draw-logic"),
+    NOFLOOR,
+)
+ACS_THIN_CORE: Final = ("bko-draw-base", "bko-draw-nocoherent", "bko-draw-nomap", NOFLOOR)
 
 FAMILIES: Final = {
     "comparators-empty": (
@@ -529,11 +548,11 @@ FAMILIES: Final = {
         ),
     ),
     "core-support-empty": (5, _minus("e26-support-core-empty", *CORE)),
-    "core-support-thin": (5, _minus("e26-support-core-thin", *CORE)),
+    "core-support-thin": (6, _minus("e26-support-core-thin", *THIN_CORE)),
     "core-physionet-empty": (3, _minus("e26-physionet-core-empty", *NO_PAIR_CORE)),
-    "core-physionet-thin": (3, _minus("e26-physionet-core-thin", *NO_PAIR_CORE)),
+    "core-physionet-thin": (5, _minus("e26-physionet-core-thin", *NO_PAIR_THIN_CORE)),
     "core-nhamcs-empty": (5, _minus("e26-nhamcs-core-empty", *CORE)),
-    "core-nhamcs-thin": (5, _minus("e26-nhamcs-core-thin", *CORE)),
+    "core-nhamcs-thin": (6, _minus("e26-nhamcs-core-thin", *THIN_CORE)),
     "paid-empty": (
         2,
         (*_minus("e26-support-bko-empty", "bko"), *_minus("e26-physionet-bko-empty", "bko")),
@@ -551,7 +570,7 @@ FAMILIES: Final = {
     ),
     "acs-thin": (11, _minus("e27-acs-thin", "none", *ACS_CONTROLS_AND_BASELINES)),
     "acs-core-empty": (2, _minus("e27-acs-core-empty", "bko-draw-base", "bko-draw-nomap")),
-    "acs-core-thin": (2, _minus("e27-acs-core-thin", "bko-draw-base", "bko-draw-nomap")),
+    "acs-core-thin": (4, _minus("e27-acs-core-thin", *ACS_THIN_CORE)),
 }
 """Each Holm family's registered size and contrasts."""
 
@@ -575,32 +594,43 @@ def test_each_holm_contrast_is_read_in_its_run_and_in_one_family():
 
 @pytest.mark.parametrize("prefix", list(FRAMES))
 def test_the_holm_families_leave_out_the_contrasts_the_draw_fixes_and_no_other(prefix: str):
-    """On a frame with no `is_a` pair kept, `bko-draw` draws `bko-draw-nohier`'s bytes and
-    `bko-draw-nocoherent` draws `bko-draw-base`'s.
+    """On a frame with no `is_a` pair kept, `bko-draw` draws `bko-draw-nohier`'s bytes, and at 1.0
+    `bko-draw-nocoherent` draws `bko-draw-base`'s; at the thin fraction the floor parts those two.
 
     `PLANS` is held to each frame's plan by a `--releases` test.
     """
     pair = {"bko-draw-nohier", "bko-draw-nocoherent"}
-    expected = pair if PLANS[FRAMES[prefix][0]].kept else set()
-    for fraction in ("empty", "thin"):
+    kept = bool(PLANS[FRAMES[prefix][0]].kept)
+    expected = {
+        "empty": pair if kept else set(),
+        "thin": pair if kept else {"bko-draw-nocoherent"},
+    }
+    for fraction, left in expected.items():
         run = f"{prefix}-core-{fraction}"
         held = {against for each in HOLM.values() for name, _, against in each if name == run}
-        assert held & pair == expected
+        assert held & pair == left
+        assert (NOFLOOR in held) == (fraction == "thin")
 
 
 FAMILY_ROWS: Final = {
     "Comparators, health, 1.0": (("comparators-empty",),),
     "Comparators, health, thin": (("comparators-thin",),),
     "TabPFN, health, 1.0": (("tabpfn",),),
-    "Core ablations, one family per dataset and fraction": (
-        ("core-support-empty", "core-support-thin"),
-        ("core-nhamcs-empty", "core-nhamcs-thin"),
-        ("core-physionet-empty", "core-physionet-thin"),
+    "Core ablations, per dataset, 1.0": (
+        ("core-support-empty",),
+        ("core-nhamcs-empty",),
+        ("core-physionet-empty",),
+    ),
+    "Core ablations, per dataset, thin": (
+        ("core-support-thin",),
+        ("core-nhamcs-thin",),
+        ("core-physionet-thin",),
     ),
     "Paid, one family per fraction": (("paid-empty", "paid-thin"),),
     "ACS, 1.0": (("acs-empty",),),
     "ACS, thin": (("acs-thin",),),
-    "ACS core ablations, one family per fraction": (("acs-core-empty", "acs-core-thin"),),
+    "ACS core ablations, 1.0": (("acs-core-empty",),),
+    "ACS core ablations, thin": (("acs-core-thin",),),
     "Outside every family": (),
 }
 """Each row of `docs/RESEARCH.md`'s table of families, by label: for each size its Size cell gives,

@@ -49,7 +49,7 @@ ADDED: Final[tuple[frozenset[str], ...]] = (
 ADDED_DIGESTS: Final[tuple[str, ...]] = (
     "53c5afc94db3103c22bf083355a828c50cf4cee812e488d2df422dbc79e5b1e0",
     "82d2047d3c971165ed8e97ed3a5db47288e255f57383b1862e6a49203c654e90",
-    "7dc146878e6517e0fd5a1c07be6b2a7eaa640fa511ec9b65a7d38d5759c1e75d",
+    "025ce31a708bb94622be3a34a45865603860133d6ae95ae8385847a28ec4f3c9",
 )
 """`_runs_digest` of each `ADDED` layer, taken when its unit lands; E25's holds `bko-draw-nofloor`
 in its four thinned runs, `e25-groups-thin`, `e25-thin`, `e25-synthea` and `e25-supported-thin`,
