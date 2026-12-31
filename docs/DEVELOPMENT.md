@@ -2143,7 +2143,8 @@ Both arms, and the coherent arms (`COHERENT_ARMS`, `bko.evaluate.direct_arms`), 
 - `perturb arm=%s fields=%s` at construction, ending `theta=%s` for PRAM,
   `per_call=%d model=%s` for the perturbed arm and `stream=%d` for a coherent arm.
 - `perturb pram holdout=%d arm=%s rows=%d`: the rows PRAM read; a coherent arm
-  logs `perturb coherent holdout=%d arm=%s rows=%d` in its place.
+  logs `perturb coherent holdout=%d arm=%s rows=%d` in its place, ending in the redraw floor's
+  tokens where the arm carries it, as the coherent arms' paragraph above says.
 - `perturb call=%d holdout=%d rows=%d returned=%d accepted=%d refused=%d reason=%s stop_reason=%s
   checks=%s quota_off=%d` per rewrite call: `returned` the items its reply decoded to, `reason`
   the first refusal (`empty`, `short`, `undecodable` or `order` for the whole call; `keys`,
@@ -2195,10 +2196,9 @@ Every arm of `DIRECT_ARMS` (`bko-direct`, `bko-logic`, `bko-direct-pram`, `bko-n
 ablations `bko-draw-base`, `bko-draw-nohier`, `bko-draw-nocoherent`, `bko-draw-nofloor`,
 `bko-draw-nomap`, `bko-draw-logic` and `bko-draw-kb`) re-draws at its `arm` line's seed with that
 arm's draw spec and no extra random draw. It refuses a folder whose `arm` line names another spec
-than the arm's, as does `privacy`, which checks the line the same way, so a folder is
-traced with the code of its own `versions commit=` line. The concepts of a record drawn at logic
-(`bko-logic`, `bko-kb`, `bko-draw-logic`, `bko-draw-kb`)
-are its closed draw, not share priors; a `bko-nomap` or
+than the arm's, as does `privacy`, which checks the line the same way, so a folder is traced with
+the code of its own `versions commit=` line. The concepts of a record drawn at logic (`bko-logic`,
+`bko-kb`, `bko-draw-logic`, `bko-draw-kb`) are its closed draw, not share priors; a `bko-nomap` or
 `bko-draw-nomap` record names no concept, nor does a pooled direct arm's; and a `bko-tree` record's
 concepts end in one entry per tree field: its `field`, `leaf`, `concept` and `label`, and `parts`,
 each level's node from the top's child down to the leaf with both counts at the node and its parent,
@@ -2229,11 +2229,11 @@ arm then re-runs its change at the fill's seed, which reads its own stream, is r
 changed rows are the lines' records, and names each free field's leaf donor in `sources`. The other
 arm kinds read their facts from the run folder, a Messages arm's from its `calls.jsonl`. A baseline
 is never re-drawn: its one line names its method and seed, and for a replica filled partially
-(`Experiment.partial_replica`) its `arm` line's `short` params too, logging a WARNING
-`trace replica-short holdout=%d arm=<arm>-replica cells=%s`, the params as compact sorted JSON. It
-writes `trace.jsonl`, one sorted-key JSON line per record (one per fill for a baseline), which holds
-source training record ids; keep the file in its run folder. `<run-id>` is the folder read, `<run>`
-the named run, `<h>` the holdout and `<arm>` the arm:
+(`Experiment.partial_replica`) its `arm` line's `short` params too, logging a WARNING `trace
+replica-short holdout=%d arm=<arm>-replica cells=%s`, the params as compact sorted JSON. It writes
+`trace.jsonl`, one sorted-key JSON line per record (one per fill for a baseline), which holds source
+training record ids; keep the file in its run folder. `<run-id>` is the folder read, `<run>` the
+named run, `<h>` the holdout and `<arm>` the arm:
 
     mkdir -p runs/<run-id>-trace && test ! -e runs/<run-id>-trace/trace.jsonl && test ! -e runs/<run-id>-trace/trace.log && uv run --no-sync python -m bko.evaluate trace <run> --folder runs/<run-id> --holdout <h> --arm <arm> > runs/<run-id>-trace/trace.jsonl 2> runs/<run-id>-trace/trace.log </dev/null
 

@@ -34,10 +34,10 @@ the table carries.
    than shares at `mapped=False`, since presence has no meaning without the table. `sample`,
    `DirectArm` and `redraw` take a `spec`. `bko-direct` and `bko-direct-pram` draw at the default
    spec, `bko-logic` at `presence=logic`, and `bko-nomap` at `mapped=False`.
-   `bko-draw-nomap` shares this draw, under `bko-draw`'s donor floor (ADR
-   `research/bkb-direct-generation`, Decisions 11 and 14). The frame's
-   mapping rows, not the arm's spec, say which fields its change then redraws, so a mapped field
-   keeps the value this draw gave it.
+      `bko-draw-nomap` shares this draw, under `bko-draw`'s donor floor (ADR
+   `research/bkb-direct-generation`, Decisions 11 and 14). The frame's mapping rows, not the arm's
+   spec, say which fields its change then redraws, so a mapped field keeps the value this draw gave
+   it.
 2. **No table.** At `mapped=False` the sampler reads an empty mapping table: no concept, share,
    prior or field group. Every column but `age`, `sex` and the label is a free field, picked
    uniformly from the cell's records, else from the label group's.

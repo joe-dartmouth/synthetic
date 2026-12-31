@@ -94,15 +94,16 @@ free field from a record of the cell. The redraw floor stops that in the cells i
 free field is copied whatever pattern its donor shows, so the redraw floor counts all the cell's
 training records.
 
-The redraw floor's rule was fixed before its first look. On `e25-thin` and on `e25-groups-thin`
-both, the mean over holdouts of the candidate minus the arm with the draw's floor alone, on
-removed-cell recall under the boosting model (scope `flagged-subgroups`, source `augmented`), is
-above twice its standard error, and the same mean under the regression is not below -0.01. By its
-own terms it gave no adoption at that look, on holdouts 0 to 9. The extension to holdouts 0 to 29,
-with the same thresholds and its outcome final, was added after the first look and before the
-further 20 holdouts were scored, and the thresholds were met there. Adopting on it departs from the
-rule as first written, with no correction for the two looks, on development holdouts that the
-rescored runs also contain. No tracked artifact dates the extension's terms; the order stated here
+The redraw floor's rule was fixed before its first look. It adopts if, on `e25-thin` and on
+`e25-groups-thin` both, the mean over holdouts of the candidate minus the arm with the draw's floor
+alone, on removed-cell recall under the boosting model (scope `flagged-subgroups`, source
+`augmented`), is above twice its standard error, and the same mean under the regression is not below
+-0.01. By its own terms it gave no adoption at that look, on holdouts 0 to 9. The extension to
+holdouts 0 to 29, with the same thresholds and its outcome final, was added after the first look and
+before the further 20 holdouts were scored, and the thresholds were met there. Adopting on it
+departs from the rule as first written, with no correction for the two looks, on development
+holdouts that the rescored runs also contain. No tracked artifact dates either rule's terms, and the
+first rule first appears in a tracked file at `f0a7736fc`, after both looks; the order stated here
 is the author's. Both looks also drew a one-cell fill's redraw apart on the first redraw's stream,
 where the arm draws it on its own (Decision 7), so their candidate rows are not the arm's bytes.
 They are development readings of the mechanism, and the rescored runs are the evidence for the arm.

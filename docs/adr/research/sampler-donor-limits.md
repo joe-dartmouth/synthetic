@@ -4,7 +4,7 @@ topic: research
 created: 2026-11-25
 updated: 2026-12-31
 ---
-# A donor floor keeps a thin cell's few records from donating a whole fill, and `bko-capped` also skips a donor at a reuse cap per unit
+# Below a donor floor a pick reads the label group's matching records, the cell's included where no reuse cap is set, so a thin cell's few records need not supply every copy, and `bko-capped` also skips a donor at a reuse cap per unit
 
 ## Context
 

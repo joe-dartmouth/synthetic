@@ -67,14 +67,13 @@ readings are fixed before any score exists on the new datasets.
       - `bko-logic` and `bko-draw-logic` on ACS, for a component of 13 concepts, above 12;
     - `hb-marginals` and `cuts` on ACS and `tabsyn` on NHAMCS, whose limits
       [`confirmatory-arm-limits`](confirmatory-arm-limits.md) holds;
-  - ablations the core ablations of
-    [RESEARCH section 11](../docs/RESEARCH.md#ablations-and-comparators),
-    and the paid `bko` on SUPPORT2 and PhysioNet 2012 alone, at both fractions, in a run of its own
-    per dataset and fraction, since the queue refuses a run with a paid arm. The core arms run in a
-    family of their own per dataset, with `none`, `real` and `bko-draw`, so an ablation's refusal
-    cannot stop the candidate's run. One that cannot plan on a frame is left out there.
-    `bko-draw-nofloor` runs at the thin fraction alone, since at 1.0, in a run that flags the
-    emptied cell alone, its fill is `bko-draw`'s bytes;
+  - - ablations the core ablations of [RESEARCH section
+    11](../docs/RESEARCH.md#ablations-and-comparators), and the paid `bko` on SUPPORT2 and PhysioNet
+    2012 alone, at both fractions, in a run of its own per dataset and fraction, since the queue
+    refuses a run with a paid arm. The core arms run in a family of their own per dataset, with
+    `none`, `real` and `bko-draw`, so an ablation's refusal cannot stop the candidate's run. One
+    that cannot plan on a frame is left out there. `bko-draw-nofloor` runs at the thin fraction
+    alone, since at 1.0, in a run that flags the emptied cell alone, its fill is `bko-draw`'s bytes;
   - the quota rule `expected-size`, named in each Configuration, as E24's and E25's runs draw. E12's
     and E13's draw at `fill-to`;
   - what a run that stops after the tag means. A free run stopped by a cause outside the code

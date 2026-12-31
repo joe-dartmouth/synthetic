@@ -800,10 +800,10 @@ its core ablations with those names, for a reader of an entry that holds the old
 | `bko-draw-logic` | the data prior on presence | `bko-logic` | Not equal on a frame with a free field, which `bko-draw-logic` then redraws, or where the floor changes a pick |
 | `bko-draw-kb` | the donor records | `bko-kb` | Equal |
 
-The floor changes a pick only where 1 to 19 of the cell's records show the drawn pattern. In an
-arm that redraws the free fields, it also redraws apart a cell of 1 to 19 training records (ADR
+The floor changes a pick only where 1 to 19 of the cell's records show the drawn pattern. In an arm
+that redraws the free fields, it also redraws apart a cell of 1 to 19 training records (ADR
 [`research/free-field-synthesis`](adr/research/free-field-synthesis.md), Decision 7). It does
-neither in an emptied cell.
+neither in an emptied cell, and it redraws no cell apart whose label no other training record holds.
 
 Of the development arms, `bko-nomap`, `bko-logic` and `bko-kb` are appendix variants. The other four
 are in no tier: `bko-direct-2` is the study's candidate, `bko-direct` is the ablation arm beside it,
@@ -880,14 +880,15 @@ The floor's first rule, which left the cell's records out below the floor, was r
 and before any rescoring by the one pool of Decision 14. Each rule's pilot was read on holdouts 0 to
 9 of `e25-synthea` and `e25-thin` (`e25-187`, `e25-190`), the second on `e25-groups-thin` too.
 
-The floor's second part, which redraws a small cell's free fields without the cell's records,
-has a rule that was fixed before its first look and, by its own terms, gave no adoption on holdouts
-0 to 9 of `e25-thin` and `e25-groups-thin` (`e25-190`). The extension to holdouts 0 to 29, with the
-same thresholds and its outcome final, was added after that look and before the further 20 holdouts
-were scored (`e25-191`). Adopting on it departs from the rule as first written, with no correction
+The floor's second part, which redraws a small cell's free fields without the cell's records, has a
+rule that was fixed before its first look and, by its own terms, gave no adoption on holdouts 0 to 9
+of `e25-thin` and `e25-groups-thin` (`e25-190`). The extension to holdouts 0 to 29, with the same
+thresholds and its outcome final, was added after that look and before the further 20 holdouts were
+scored; the order stated here is the author's. The thresholds were met on holdouts 0 to 29
+(`e25-191`). Adopting on the extension departs from the rule as first written, with no correction
 for the two looks, on development holdouts that the rescored runs also contain. No tracked artifact
-dates the extension's terms (ADR
-[`research/free-field-synthesis`](adr/research/free-field-synthesis.md), Rationale).
+dates either rule: the first rule first appears in a tracked file at `f0a7736fc`, after both looks
+(ADR [`research/free-field-synthesis`](adr/research/free-field-synthesis.md), Rationale).
 
 Unit `draw-results`' earlier rule, that a change to an arm after its scores are read is a new arm,
 no longer holds for `bko-draw` and its ablations, on the user's decision that `bko-draw` is changed

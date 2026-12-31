@@ -190,6 +190,6 @@ check is E20's Result in `docs/EVIDENCE.md`. **A fill of E6's cell raises at eve
 
 ## Related
 
-- [A donor floor keeps a thin cell's few records from donating a whole fill, and `bko-capped` also skips a donor at a reuse cap per unit](sampler-donor-limits.md)
+- [Below a donor floor a pick reads the label group's matching records, the cell's included where no reuse cap is set, so a thin cell's few records need not supply every copy, and `bko-capped` also skips a donor at a reuse cap per unit](sampler-donor-limits.md)
 - [Direct generation draws each mapped concept at its fused share and reads fields from matching records](bkb-direct-generation.md)
 - [Membership inference, verbatim matches and NNDR read an arm's added rows against a null arm, outside the removed cell](membership-inference-reading.md)
