@@ -540,6 +540,37 @@ def test_every_direct_arm_traces(name, folder_of, caplog):
     assert bool(pairs) == (name in {DRAW_ARM, DRAW_NOCOHERENT_ARM, DRAW_NOFLOOR_ARM})
 
 
+@pytest.mark.parametrize(
+    ("name", "unchanged"), [(DRAW_NOMAP_ARM, NOMAP_ARM), (DRAW_LOGIC_ARM, LOGIC_ARM)]
+)
+def test_nomap_and_logic_draw_as_their_arms_less_the_floor_where_it_redirects_no_pick(
+    name, unchanged
+):
+    """The draws `trace` re-draws and reads each record's concept facts from, draw for draw.
+
+    `TENFOLD`'s cells hold 20 or more records of each pattern they show, which no toy run folder's
+    flagged cell does, so the exact reading is of the draws and not of a traced folder.
+    """
+    ours, theirs = (
+        sample(
+            TENFOLD,
+            QUOTA,
+            rows=ROWS,
+            ontologies=ontologies(),
+            name=NAME,
+            seed=0,
+            frame=UCI_FRAME,
+            spec=DIRECT_ARMS[arm],
+            arm=arm,
+        )
+        for arm in (name, unchanged)
+    )
+    assert ours == theirs
+    drawn = {concept for draws in ours.values() for draw in draws for concept in draw.concepts}
+    assert bool(drawn) == (name == DRAW_LOGIC_ARM)
+    assert dataclasses.replace(DIRECT_ARMS[name], min_donors=1) == DIRECT_ARMS[unchanged]
+
+
 def test_trace_of_nomap_and_logic(folder_of, caplog):
     """Each record's facts are of the kind of the arm that draws at its spec less the floor.
 
@@ -564,8 +595,11 @@ def test_trace_of_nomap_and_logic(folder_of, caplog):
             {frozenset(fact) for one in read for fact in one["concepts"]} for read in (ours, theirs)
         ]
         assert kinds[0] == kinds[1]
-        same = [one["concepts"] for one in ours] == [one["concepts"] for one in theirs]
-        assert same == (name == DRAW_NOMAP_ARM)
+        if name == DRAW_LOGIC_ARM:
+            assert [one["concepts"] for one in ours] != [one["concepts"] for one in theirs]
+        else:
+            assert [one["concepts"] for one in ours] == [[]] * len(ours)
+            assert [one["concepts"] for one in theirs] == [[]] * len(ours)
         assert any(one["perturb"]["result"] == "changed" for one in ours)
         found[name] = [fact for one in ours for fact in one["concepts"]]
     assert found[DRAW_NOMAP_ARM] == []

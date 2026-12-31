@@ -86,8 +86,21 @@ def _added(
     return arm(train, request).added
 
 
-def _kb_added(name: str, wrapped: bool = True) -> pd.DataFrame:
-    train = kb.kb_train([25, *range(30, 80, 3), 80], shift=1)
+KB_TRAIN: Final = kb.kb_train([25, *range(30, 80, 3), 80], shift=1)
+"""The no-free-field frame's toy split, whose cells lie under the donor floor."""
+
+
+def _twentyfold() -> pd.DataFrame:
+    data = pd.concat([KB_TRAIN] * 20, ignore_index=True)
+    data.index = pd.RangeIndex(1, len(data) + 1, name=KB_TRAIN.index.name)
+    return data
+
+
+KB_TWENTYFOLD: Final = _twentyfold()
+"""`KB_TRAIN` twenty times over, ids from 1: each pattern a cell shows, 20 or more records show."""
+
+
+def _kb_added(name: str, wrapped: bool = True, train: pd.DataFrame = KB_TRAIN) -> pd.DataFrame:
     return _added(name, kb.ROWS, kb.ONTOLOGIES, train, kb.QUOTA, kb.FRAME, wrapped)
 
 
@@ -166,6 +179,17 @@ def test_the_coherent_change_moves_nothing_on_a_frame_with_no_free_field():
     assert digest(_kb_added(DRAW_NOHIER_ARM)) == digest(_kb_added(DRAW_NOHIER_ARM, wrapped=False))
     assert digest(_kb_added(DRAW_NOHIER_ARM)) != direct, "the toy cells lie under the floor"
     assert draw != direct
+
+
+def test_nohier_is_bko_directs_bytes_with_no_free_field_and_no_pick_under_the_floor():
+    """With nothing to redraw and no pick redirected, only the hierarchy draw is left to differ."""
+    direct = digest(_kb_added(DIRECT_ARM, train=KB_TWENTYFOLD))
+    assert digest(_kb_added(DRAW_NOHIER_ARM, train=KB_TWENTYFOLD)) == direct
+    assert digest(_kb_added("bko-coherent", train=KB_TWENTYFOLD)) == direct
+    assert digest(_kb_added(DRAW_ARM, train=KB_TWENTYFOLD)) != direct
+    assert digest(_kb_added(DRAW_NOFLOOR_ARM, train=KB_TWENTYFOLD)) == digest(
+        _kb_added(DRAW_ARM, train=KB_TWENTYFOLD)
+    )
 
 
 def test_nocoherent_draws_where_hier_w_refuses():
