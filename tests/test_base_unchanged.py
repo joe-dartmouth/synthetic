@@ -82,7 +82,7 @@ DRAW_FIELDS: Final = (*BASE_FIELDS, "reduced")
 
 DRAW_ARMS_DIGEST: Final = "6ca72ca69674145a9739af6b39e39afade198c055e29f715ef22446b65aed9b4"
 """`_arms_digest` of `DRAW_ARMS` over `DRAW_FIELDS`: the code at `6912d4a00` but for `bko-draw`'s
-`min_donors`, which is its donor floor, `bko.evaluate.direct_arms.DIRECT_FLOOR`."""
+`min_donors`, which is its donor floor, `bko.evaluate.direct_arms.DRAW_FLOOR`."""
 
 DIABETES_DIGEST: Final = "224b48cbddc1e3771ec1d0392515dcc7ac5e75cafed980b5ade05d74db27cf9c"
 """The sha256 of `_plain` of the `diabetes` frame, its indicators, its field rows and its lab rows

@@ -1,7 +1,7 @@
 """`bko-draw`'s donor floor: the bytes it moves, the cells it leaves alone and its fallback.
 
 The draws read a planted split of four cells: `THIN` holds 8 records, so every pattern of it is
-shown by fewer than `DIRECT_FLOOR`; `FULL` holds 40, each pattern of each field group shown by 20;
+shown by fewer than `DRAW_FLOOR`; `FULL` holds 40, each pattern of each field group shown by 20;
 `EMPTY` holds none, and its label group is the fourth cell's 40. No test scores, calls the API or
 reads `data/`.
 """
@@ -27,8 +27,8 @@ from bko.evaluate.direct import WRAPPERS, DirectArm
 from bko.evaluate.direct_arms import (
     CAPPED_ARM,
     DIRECT_ARMS,
-    DIRECT_FLOOR,
     DRAW_ARM,
+    DRAW_FLOOR,
     DRAW_LOGIC_ARM,
     DRAW_NOCOHERENT_ARM,
     DRAW_NOFLOOR_ARM,
@@ -117,7 +117,7 @@ SOLE: Final = _train([(1, 0, 0)] + [(4, 0, 0)] * 4, [(4, exang, ecg) for _, exan
 """`THIN` at 5 records, one of them the only record of its label group that shows `NARROW`."""
 
 FLOORED: Final = (DRAW_ARM, DRAW_NOHIER_ARM, DRAW_NOCOHERENT_ARM, DRAW_NOMAP_ARM, DRAW_LOGIC_ARM)
-"""The arms that draw under `DIRECT_FLOOR`."""
+"""The arms that draw under `DRAW_FLOOR`."""
 
 
 def _added(name: str, cell: Cell, train: pd.DataFrame = TRAIN, rows: int = ROWS_ASKED) -> Any:
@@ -204,10 +204,11 @@ def test_pre_floor_bytes_are_pinned():
     assert _digests(DRAW_NOFLOOR_ARM) == PRE_FLOOR[DRAW_ARM]
 
 
-def test_direct_floor_is_the_gap_threshold():
-    assert DIRECT_FLOOR == UNDERREPRESENTED_BELOW == 20
-    assert RUNS["e25-thin"].experiment.threshold == DIRECT_FLOOR
-    floored = {name for name, spec in DIRECT_ARMS.items() if spec.min_donors == DIRECT_FLOOR}
+def test_draw_floor_is_the_gap_threshold():
+    assert DRAW_FLOOR is UNDERREPRESENTED_BELOW
+    assert DRAW_FLOOR == 20
+    assert RUNS["e25-thin"].experiment.threshold == DRAW_FLOOR
+    floored = {name for name, spec in DIRECT_ARMS.items() if spec.min_donors == DRAW_FLOOR}
     assert floored == set(FLOORED)
     assert all(DIRECT_ARMS[name].reuse_cap is None for name in FLOORED)
     assert DIRECT_ARMS[DRAW_NOFLOOR_ARM].min_donors == 1
@@ -241,7 +242,7 @@ def test_floor_reads_no_record_of_a_cell_under_it(name):
 
 
 def test_floor_keeps_the_cell_at_or_above_it():
-    """Each pattern of `FULL` is shown by exactly `DIRECT_FLOOR` records."""
+    """Each pattern of `FULL` is shown by exactly `DRAW_FLOOR` records."""
     assert digest(_added(DRAW_ARM, FULL)) == digest(_added(DRAW_NOFLOOR_ARM, FULL))
     assert digest(_added(DRAW_ARM, FULL)) == PRE_FLOOR[DRAW_ARM]["full"]
     assert digest(_added(DRAW_ARM, THIN)) != PRE_FLOOR[DRAW_ARM]["thin"]
