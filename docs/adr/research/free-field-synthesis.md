@@ -2,7 +2,7 @@
 status: accepted
 topic: research
 created: 2026-11-25
-updated: 2026-12-30
+updated: 2026-12-31
 ---
 # The `bko-coherent` arm redraws `bko-direct`'s free fields by sequential CART conditioned on the cell, the label and the mapped fields
 
@@ -38,11 +38,12 @@ structure without a joint copy.
    `DirectArm.fill(change=...)` (`bko.evaluate.direct`), as `bko-direct-pram`'s PRAM is. The same
    change follows the draw of every arm of `COHERENT_ARMS` (`bko.evaluate.direct_arms`), each at its
    own spec: `bko-direct-2`, `bko-draw`, `bko-draw-nohier`, `bko-draw-nomap`, `bko-draw-logic`
-   and `bko-draw-nofloor` beside `bko-coherent`. Decisions 2 to 6 hold for each. The fields it
+   and `bko-draw-nofloor` beside `bko-coherent`. Decisions 2 to 7 hold for each. The fields it
    redraws are those no mapping row of the frame reads, whatever the arm's spec, so
    `bko-draw-nomap`, whose draw reads no mapping, redraws the fields `bko-draw` does.
-2. **Trees.** The trees are fit once per fill on the holdout's whole training split, with
-   `bko.baselines.classical.cart`'s settings and predictors. The fixed predictors are `age`,
+2. **Trees.** The trees are fit once per fill on the holdout's whole training split, and once
+   more for each cell Decision 7 redraws apart, with `bko.baselines.classical.cart`'s settings
+   and predictors. The fixed predictors are `age`,
    `sex`, the label and the mapped fields, in frame order. The free fields are visited in frame
    order, and each one's tree adds the free fields visited before it.
 3. **Values.** Each free field of each drawn row takes the value of a training row drawn
@@ -52,12 +53,25 @@ structure without a joint copy.
 4. **Stream.** Every leaf draw reads `numpy.random.default_rng([request.seed, COHERENT_STREAM])`
    with `COHERENT_STREAM` 2, a stream apart from `bko-direct`'s draw at that seed and from PRAM's,
    stream 1 (`bko.evaluate.pram.PRAM_STREAM`). The rows are read in quota order, as the draw
-   returns them.
+   returns them. A cell Decision 7 redraws apart reads its own stream.
 5. **Outcome.** Each row's candidates line's `perturb` is `changed` when a free field differs
    from its draw, else `unchanged`.
-6. **Trace.** `trace` re-draws the fill, re-runs the change at the fill's seed, refuses unless the
-   changed rows equal the stored ones, and names each free field's leaf donor as its source.
-   Donor reuse reads the same leaf donors.
+6. **Trace.** `trace` re-draws the fill, re-runs the change at the fill's seed and the arm's
+   redraw floor, refuses unless the changed rows equal the stored ones, and names each free
+   field's leaf donor as its source. Donor reuse reads the same leaf donors.
+7. **Redraw floor.** The change reads the donor floor of its arm's spec (ADR
+   `research/bkb-direct-generation`, Decision 14). `bko.evaluate.coherent.redraw_floor` is
+   `min_donors` where the spec sets no reuse cap, and 1 otherwise, so of the coherent arms
+   `bko-draw`, `bko-draw-nohier`, `bko-draw-nomap` and `bko-draw-logic` carry it, at 20, and
+   `bko-coherent`, `bko-direct-2` and `bko-draw-nofloor` do not. The change first redraws the
+   whole fill as Decisions 2 to 4 say. Then, for each quota cell holding at least one and fewer
+   than 20 training records, it fits the trees on the training split less that cell's records,
+   redraws the cell's rows from `numpy.random.default_rng([request.seed, COHERENT_STREAM,
+   position])`, `position` being the cell's place in the request's quota, and overwrites those
+   rows. So no free field of such a row names a record of its own cell. The count is every
+   training record of the cell, not those showing a drawn pattern. An emptied cell, and a cell
+   of 20 records or more, keeps the first redraw's bytes. A cell that holds every training
+   record is not redrawn apart.
 
 ## Rationale
 
@@ -72,14 +86,32 @@ so the drug fields are drawn given the diagnoses the BKB drew. The repository's 
 rather than a second model. A `Change` keeps the model in `bko.evaluate`, where `bko.baselines`
 may be imported, and leaves the sampler and its digests untouched.
 
+The donor floor spreads a thinned cell's picks over the label group (ADR
+`research/bkb-direct-generation`, Rationale), and a redraw fit on the whole split can still copy a
+free field from a record of the cell. The redraw floor stops that. A free field is copied whatever
+pattern its donor shows, so the redraw floor counts all the cell's training records.
+
+The redraw floor was adopted on a rule fixed before its first reading. On `e25-thin` and on
+`e25-groups-thin` both, the mean over holdouts of the candidate minus the arm with the draw's floor
+alone, on removed-cell recall under the boosting model (scope `flagged-subgroups`, source
+`augmented`), is above twice its standard error, and the same mean under the regression is not
+below -0.01. The rule missed at its first look, on holdouts 0 to 9. One extension to holdouts 0 to
+29 under the same rule, with that outcome final, was fixed before any further data, and the rule
+passed there. So the adoption rests on a second look at a rule that missed on its first, with no
+correction for the two looks, read on development holdouts that the rescored runs also contain.
+Both looks are development readings;
+[E25](../../EVIDENCE.md#e25-core-ablations-of-bko-draw-on-the-diabetes-130-and-synthea-removals)
+holds their figures (Runs, `e25-190` and `e25-191`).
+
 ## Consequences
 
 **Gained**: a free, seeded arm whose contrast with `bko-direct` on the same holdouts reads what a
 conditional draw of the free fields does to the coherence counts, at the cost the variant rule
 reads on removed-cell recall; each free field still names one training donor.
-**Accepted**: a leaf donor may hold the other label, since the trees are fit on every training row;
-donors are per field, so a row is still a mosaic of records, and a field's leaf may hold few
-donors, which donor reuse reads.
+**Accepted**: a leaf donor may hold the other label, since the trees are fit on every training row,
+or in a cell of Decision 7 on every row outside the cell; such a cell's free fields follow the rest
+of the split, not the cell's own records; donors are per field, so a row is still a mosaic of
+records, and a field's leaf may hold few donors, which donor reuse reads.
 **Measured**: on E17's runs `bko-coherent`'s added rows leak more than `bko-direct`'s
 ([E17](../../EVIDENCE.md#e17-coherent-free-fields-on-the-diabetes-130-removal)). Its
 `match-auc-outside` against `bko-direct` reads `leaks_more=true` at both fractions, +0.003145
@@ -93,6 +125,7 @@ so its rows sit nearer training records.
 |------|---------------|------|
 | A joint copy of one record's free fields | Copies every unmapped field of one patient whole, which the match attack reads | 2026-11-25 |
 | Rule-based rejection of an incoherent row | Encodes three rules by hand, keeps no other joint structure, and can starve a thin cell | 2026-11-25 |
+| Trees fit on the whole split for a cell of 1 to 19 records in a floored arm | A redrawn field can copy a record of the cell, which the draw's floor spreads its picks to avoid concentrating on; [E25](../../EVIDENCE.md#e25-core-ablations-of-bko-draw-on-the-diabetes-130-and-synthea-removals)'s `e25-191` counts those values | 2026-12-31 |
 | A `DrawSpec` field holding a callable | Would put the model inside `bko.generate`, which may not import `bko.baselines`, and a callable cannot be logged | 2026-11-25 |
 
 ## Enforcement
@@ -109,6 +142,9 @@ so its rows sit nearer training records.
   the refusals), `tests/test_evaluate_coherent.py` (the arm's params and pinned fill, the mapped
   fields and label equal to `bko-direct`'s, its lines and log lines, the trace's leaf donors and
   its refusal, the attribution class, donor reuse and E17's runs),
+  `tests/test_evaluate_coherent_floor.py` (Decision 7: the arms that carry the redraw floor, the
+  cells redrawn apart, their trees and stream, and no leaf donor from the cell),
+  `tests/test_evaluate_draw_arm.py` (a floored arm's trace over a scored folder),
   `tests/test_evaluate_coherent_pinned.py` (a fill of E6's cell completes at both fractions on
   the pinned data, each coherence rule breaking in at most as many rows as under `bko-direct` at
   the same seed, run with `--releases`), `tests/test_evaluate_draw_ablations.py` (the change over

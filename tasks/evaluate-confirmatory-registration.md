@@ -189,7 +189,8 @@ so `bko-draw` draws `bko-draw-nohier`'s bytes there, both under the donor floor:
 floored draw with no free field redrawn. At 1.0, where the floor changes no pick of an emptied
 cell, it draws `bko-draw-base`'s bytes, so its contrast repeats `bko-draw-base`'s and enters no
 family. At the thin fraction it differs from `bko-draw-base` by the floor, so both contrasts enter:
-the one with `bko-draw-nocoherent` reads the coherent free fields alone, and the one with
+the one with `bko-draw-nocoherent` reads the coherent free fields alone, their redraw floor
+among them, and the one with
 `bko-draw-base` reads them and the floor together.
 
 **How a family's `p_holm` is read.** In two passes:

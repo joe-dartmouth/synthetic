@@ -662,7 +662,10 @@ A line under the floor carries ` min_donors=20` among its ` name=value` tokens, 
 The arms that redraw the free fields are the coherent arms, `COHERENT_ARMS` of
 `bko.evaluate.direct_arms`: `bko-coherent`, `bko-direct-2`, `bko-draw`, `bko-draw-nohier`,
 `bko-draw-nomap`, `bko-draw-logic` and `bko-draw-nofloor`. Each logs `bko-coherent`'s `perturb`
-lines under its own name, and its candidates lines' `perturb` is `changed` or `unchanged`. A core
+lines under its own name, and its candidates lines' `perturb` is `changed` or `unchanged`. In
+`bko-draw`, `bko-draw-nohier`, `bko-draw-nomap` and `bko-draw-logic`, the free fields of a cell of
+1 to 19 training records are redrawn without its records (ADR
+[`research/free-field-synthesis`](adr/research/free-field-synthesis.md), Decision 7). A core
 ablation refuses, before any draw, what the arm whose spec it draws at refuses:
 `bko-draw-nocoherent` and `bko-draw-nofloor` what `bko-draw` does, `bko-draw-logic` what
 `bko-logic` does, and `bko-draw-kb` what `bko-kb` does.
@@ -3514,7 +3517,8 @@ The commands in [Evaluation](#evaluation), [Generation](#generation) and
 - **Runs whose rows name `scratchpad/`**: their artifacts are where the row says. The latest such
   run of each entry also has a folder whose files are hard links to those artifacts, with write
   permission removed: `e1-3`, `c1-2`, `c1-2-closure`, `g1-13`, `e2-5`, `r1-2`, `e10-37`, `p2-2`,
-  `e24-65`, `e24-66`, `e24-108`, `e24-109`, `e25-78`, `e25-187`, `e25-188` and `e25-189`. A hard link is the same file under a second name, sharing its
+  `e24-65`, `e24-66`, `e24-108`, `e24-109`, `e25-78`, `e25-187`, `e25-188`, `e25-189`,
+  `e25-190` and `e25-191`. A hard link is the same file under a second name, sharing its
   bytes and its mode, so the row's paths, sha256 and commands stay true; `c1-2`'s live check, a
   pytest directory, stays only where its row says. Never write into a linked folder or restore a
   linked file's write permission: a redirect into a writable link empties the register's artifact

@@ -2,7 +2,7 @@
 status: accepted
 topic: research
 created: 2026-11-22
-updated: 2026-12-30
+updated: 2026-12-31
 ---
 # `bko-direct-2` is the candidate of the direct-method study, and E1's candidate stays `bko`
 
@@ -81,14 +81,16 @@ arms' byte equalities, one seed against another at equal requests:
 |---|---|---|
 | `bko-draw-base` | `bko-direct` | everywhere |
 | `bko-draw-kb` | `bko-kb` | everywhere |
-| `bko-draw` | `bko-draw-nofloor` | the floor changes no pick |
-| `bko-draw-nohier` | `bko-coherent` | the floor changes no pick |
+| `bko-draw` | `bko-draw-nofloor` | the floor changes no pick and no cell is redrawn apart |
+| `bko-draw-nohier` | `bko-coherent` | the floor changes no pick and no cell is redrawn apart |
 | `bko-draw-nocoherent` | `bko-hier-w` | unclamped fills where the reduced selection keeps every pair and the floor changes no pick |
-| `bko-draw` | `bko-direct-2` | unclamped fills where the reduced selection keeps every pair and the floor changes no pick |
+| `bko-draw` | `bko-direct-2` | unclamped fills where the reduced selection keeps every pair, the floor changes no pick and no cell is redrawn apart |
 | `bko-draw-nofloor` | `bko-direct-2` | unclamped fills where the reduced selection keeps every pair |
 
-The floor changes a pick only where 1 to 19 of the cell's records show the drawn pattern, so it
-changes none in an emptied cell. `bko-draw-logic` shares `bko-logic`'s concept distribution. Its
+The floor changes a pick only where 1 to 19 of the cell's records show the drawn pattern. In an
+arm that redraws the free fields, it also redraws apart a cell of 1 to 19 training records (ADR
+[`research/free-field-synthesis`](free-field-synthesis.md), Decision 7). It does neither in an
+emptied cell. `bko-draw-logic` shares `bko-logic`'s concept distribution. Its
 drawn concepts equal `bko-logic`'s where the floor changes no pick, and can leave them once it
 changes one, since concept draws and picks read one random stream; its fill also differs where a
 free field is redrawn.

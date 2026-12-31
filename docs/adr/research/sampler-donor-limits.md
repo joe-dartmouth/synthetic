@@ -2,7 +2,7 @@
 status: accepted
 topic: research
 created: 2026-11-25
-updated: 2026-12-30
+updated: 2026-12-31
 ---
 # A donor floor keeps a thin cell's few records from donating a whole fill, and `bko-capped` also skips a donor at a reuse cap per unit
 
@@ -76,8 +76,10 @@ whole, so a limit on exposure has to act on who donates.
    `min_donors` reads the label group's matching records, the cell's among them, as one pool. This
    rests on each label-group pool holding each of the cell's records once; the pick does not check
    it, and a test pins it for every unit. A pick at or above the floor, or with no matching cell
-   record, is made as the unlimited draw makes it. So the floor refuses no pick that draw makes. `bko-capped` and
-   `bko-micro` set a cap and follow Decisions 3 and 5.
+   record, is made as the unlimited draw makes it. So the floor refuses no pick that draw makes. The
+   arms that redraw free fields after the draw apply the floor to that redraw too (ADR
+   `research/free-field-synthesis`, Decision 7). `bko-capped` and `bko-micro` set a cap and follow
+   Decisions 3 and 5.
 9. **Log.** With either limit set, the sampler writes one `limits` line per cell, counting
    `floor_redirects` and `cap_skips`. A floor with no cap ends the line with `cell_picks=`, the
    redirected picks that chose a record of the cell. A redirected pick is logged as a fallback only

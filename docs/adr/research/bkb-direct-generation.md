@@ -2,7 +2,7 @@
 status: accepted
 topic: research
 created: 2026-10-27
-updated: 2026-12-30
+updated: 2026-12-31
 ---
 # Direct generation draws each mapped concept at its fused share and reads fields from matching records
 
@@ -132,7 +132,7 @@ mapping table (ADR `research/no-mapping-ablation`).
     `research/bko-direct-candidate`). `bko-draw` draws at `hierarchy=20.0` with `reduced=True` and
     `min_donors=20`: `reduced` needs `hierarchy`, Decision 13 draws each broad concept given whether
     any of its narrow ones is present, Decision 14 sets the donor floor, and the free fields are
-    then redrawn as `bko-coherent` redraws them. At
+    then redrawn as `bko-coherent` redraws them, under the redraw floor of Decision 14. At
     `presence` pooled, the arms are `bko-donor`
     (`pool` mapped), `bko-pool-random` (`pool` random) and `bko-pool-all` (`pool` all), and at logic
     with `donors=False` the arm is `bko-kb`, which reads no training record: ADR
@@ -141,9 +141,9 @@ mapping table (ADR `research/no-mapping-ablation`).
     floor of Decision 14, `min_donors=20`, but for `bko-draw-nofloor`: `bko-draw-nohier` beside the
     default, `bko-draw-nocoherent` beside `hierarchy=20.0` and `reduced=True`, `bko-draw-nomap`
     beside `mapped=False` and `bko-draw-logic` beside `presence` logic. `bko-draw-nofloor` draws at
-    `hierarchy=20.0` with `reduced=True` alone. `bko-draw-nofloor`, `bko-draw-nohier`,
-    `bko-draw-nomap` and `bko-draw-logic` then redraw the free fields as `bko-coherent` does (ADR
-    `research/bko-direct-candidate`, Core ablations).
+    `hierarchy=20.0` with `reduced=True` alone. `bko-draw-nohier`, `bko-draw-nomap` and
+    `bko-draw-logic` then redraw the free fields as `bko-draw` does, and `bko-draw-nofloor` as
+    `bko-coherent` does (ADR `research/bko-direct-candidate`, Core ablations).
 12. **Conditional `is_a` draws.** Under `hierarchy` or `closed`, each `is_a` pair of drawn
     concepts (`bko.gaps.contradictions.is_a_pairs`), narrow `N` under broad `B`, draws `B` given
     `N`. With `n_c` and `w` as in Decision 1, `p` a source's prior of `N` and `c` its conditional
@@ -238,12 +238,17 @@ mapping table (ADR `research/no-mapping-ablation`).
     - The floor refuses no pick the draw without it makes.
     - A pick whose cell shows the pattern in no record, or in 20 or more, is made as the unfloored
       draw makes it, so an emptied cell's fill is the unfloored one byte for byte.
-    - The coherent change follows the draw and fits its trees on the whole training split, the
-      cell's records included, so a free field it redraws can take a cell record's value.
+    - The coherent change follows the draw. For a cell holding at least one and fewer than 20
+      training records it fits its trees on the split less those records (ADR
+      `research/free-field-synthesis`, Decision 7), so no free field it redraws there copies a
+      record of the cell. A pick counts the cell records that show the unit's pattern; the change
+      counts every training record of the cell.
 
     `bko-draw-nohier`, `bko-draw-nocoherent`, `bko-draw-nomap` and `bko-draw-logic` carry the floor,
     so each still removes its own part. `bko-draw-base` is `bko-direct`'s draw and `bko-draw-kb`
-    copies no record, so neither carries it. `bko-draw-nofloor` is `bko-draw` without it.
+    copies no record, so neither carries it. `bko-draw-nocoherent` redraws no free field, so it
+    carries the floor in its picks alone. `bko-draw-nofloor` is `bko-draw` without it, in the picks
+    and in the redraw.
 
 ## Rationale
 
@@ -295,7 +300,9 @@ rule and `e25-190` under Decision 14's
 Runs); `e25-187` also holds the thinned cells' record counts against the rows asked and the distinct
 `age` values a Synthea fill takes. Both are development readings, with no interval. The choice rests
 on recall, and no privacy reading entered it. A floor with no cap bounds no donor's reuse, and the
-privacy readings of `bko-draw` beside `bko-draw-nofloor` come from E25's thinned runs.
+privacy readings of `bko-draw` beside `bko-draw-nofloor` come from E25's thinned runs. The
+floor on the coherent change has its own rule and readings (ADR `research/free-field-synthesis`,
+Rationale).
 
 The value is read, not tuned: 20 is the count below which a cell is a gap, and the floor applies the
 same count to the cell records that show a unit's pattern. Floor 50 read the same figures as 20 on
@@ -335,7 +342,8 @@ nearest pattern, so its group holds concepts the share did not draw together (De
 its draw over dependent narrow concepts has no run behind it (Decision 13); below the floor,
 `bko-draw` copies from a pool in which a thin cell's records are among the label group's, so what
 they say about their own values reaches its fill through the concept shares, their share of that
-pool and the coherent change (Decision 14); no donor's reuse is bounded.
+pool and, in a cell of 20 training records or more, the coherent change (Decision 14); no donor's
+reuse is bounded.
 
 ## Ruled Out
 

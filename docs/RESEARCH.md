@@ -791,17 +791,19 @@ its core ablations with those names, for a reader of an entry that holds the old
 
 | Name | Part switched off | Development name | Their records at one seed |
 |---|---|---|---|
-| `bko-draw` | none | `bko-direct-2` | Equal where no complement clamps, `bko-draw` drops no pair and the floor changes no pick; `bko-draw` also draws the mappings `bko-direct-2` refuses |
+| `bko-draw` | none | `bko-direct-2` | Equal where no complement clamps, `bko-draw` drops no pair, the floor changes no pick and no cell is redrawn apart; `bko-draw` also draws the mappings `bko-direct-2` refuses |
 | `bko-draw-base` | the hierarchy draw, the coherent free fields and the donor floor | `bko-direct` | Equal |
-| `bko-draw-nohier` | the hierarchy draw | `bko-coherent` | Equal where the floor changes no pick |
+| `bko-draw-nohier` | the hierarchy draw | `bko-coherent` | Equal where the floor changes no pick and no cell is redrawn apart |
 | `bko-draw-nocoherent` | the coherent free fields | `bko-hier-w` | Equal where no complement clamps, `bko-draw-nocoherent` drops no pair and the floor changes no pick; `bko-draw-nocoherent` also draws the mappings `bko-hier-w` refuses |
 | `bko-draw-nofloor` | the donor floor | `bko-direct-2` | Equal where no complement clamps and `bko-draw-nofloor` drops no pair; `bko-draw-nofloor` also draws the mappings `bko-direct-2` refuses |
 | `bko-draw-nomap` | the mapping table | `bko-nomap` | Not equal on a frame with a free field, which `bko-draw-nomap` then redraws, or where the floor changes a pick |
 | `bko-draw-logic` | the data prior on presence | `bko-logic` | Not equal on a frame with a free field, which `bko-draw-logic` then redraws, or where the floor changes a pick |
 | `bko-draw-kb` | the donor records | `bko-kb` | Equal |
 
-The floor changes a pick only where 1 to 19 of the cell's records show the drawn pattern, so it
-changes none in an emptied cell.
+The floor changes a pick only where 1 to 19 of the cell's records show the drawn pattern. In an
+arm that redraws the free fields, it also redraws apart a cell of 1 to 19 training records (ADR
+[`research/free-field-synthesis`](adr/research/free-field-synthesis.md), Decision 7). It does
+neither in an emptied cell.
 
 Of the development arms, `bko-nomap`, `bko-logic` and `bko-kb` are appendix variants. The other four
 are in no tier: `bko-direct-2` is the study's candidate, `bko-direct` is the ablation arm beside it,
@@ -871,11 +873,16 @@ boosting readings in `e24-70` and `e24-71`); unit [`draw-results`](../tasks/draw
 records those folders.
 
 The floor's first rule, which left the cell's records out below the floor, was replaced after review
-and before any rescoring by the one pool of Decision 14. Each rule's pilot was read on holdouts 0
-to 9 of `e25-synthea` and `e25-thin` (`e25-187`, `e25-190`), the second on `e25-groups-thin` too.
+and before any rescoring by the one pool of Decision 14. Each rule's pilot was read on holdouts 0 to
+9 of `e25-synthea` and `e25-thin` (`e25-187`, `e25-190`), the second on `e25-groups-thin` too.
 `draw-results` holds that a change to the arm after its scores are read is a new arm; that rule was
 set aside once, for the floor, on the user's decision that `bko-draw` is changed in place. The
-candidate rule keeps the words fixed before its first run, so on a thinned cell condition 2, against
+floor's second part, which redraws a small cell's free fields without the cell's records, was
+adopted on a second look at its rule, with no correction for the two looks: the rule missed on
+holdouts 0 to 9 and passed on holdouts 0 to 29 of `e25-thin` and `e25-groups-thin`, development
+holdouts that the rescored runs also contain (`e25-190`, `e25-191`; ADR
+[`research/free-field-synthesis`](adr/research/free-field-synthesis.md), Rationale). The candidate
+rule keeps the words fixed before its first run, so on a thinned cell condition 2, against
 `bko-coherent`, reads the hierarchy draw and the floor together.
 
 The rule that can make `bko-draw` the confirmatory candidate
@@ -1145,8 +1152,9 @@ complement would clamp (ADR
 [`research/bkb-direct-generation`](adr/research/bkb-direct-generation.md), Decision 13), under a
 donor floor: a unit whose cell holds fewer than 20 records showing the drawn pattern is copied from
 the label group's records that show it, the cell's among them (Decision 14;
-[Disclosure](#disclosure)). It draws on the confirmatory frames, which `bko-direct-2` refuses. The
-added draw improves no target measure, so the variant inclusion rule does not read it.
+[Disclosure](#disclosure)), and the free fields of the rows of a cell of 1 to 19 training records
+are redrawn without the cell's records. It draws on the confirmatory frames, which `bko-direct-2`
+refuses. The added draw improves no target measure, so the variant inclusion rule does not read it.
 [E24](EVIDENCE.md#e24-reduced-hierarchy-draw-on-the-diabetes-130-and-uci-removals)'s Configuration
 holds the rule that reads it and the runs, and is a development reading too.
 
