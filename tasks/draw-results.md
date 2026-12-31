@@ -31,8 +31,9 @@ frame before this run.
   `e24-auto-empty`, `e25-groups-empty`, `e25-empty` and `e25-supported-empty`, and every other run,
   `e24-uci` among them, from the folders scored at the donor floor's code (E24's and E25's
   Configurations). A 1.0 run is taken from its recorded folder on the premise that each of its gap
-  `quota-rule` lines asks the emptied cell alone with `count=0`, and once a redraw at the merged
-  code finds every fill equal; E24's Configuration holds the count and its command. `e24-uci` asks a
+  `quota-rule` lines asks the emptied cell alone with `count=0`, and the redraw at tag
+  `run/floor-check-4` found every floored arm's fill of those runs equal to its recorded sha256
+  (`e24-110`, `e25-193`); E24's Configuration holds the count and its command. `e24-uci` asks a
   small cell too, so it is rescored. `trace` and `privacy` refuse a folder whose `arm` line names
   another spec than the arm's, so a recorded folder is read with the code of its own
   `versions commit=` line. The queues and the two steps of the candidate rule run in this order:
