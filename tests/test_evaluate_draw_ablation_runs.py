@@ -31,6 +31,10 @@ THINNED: Final = (
 """The thinned runs hold `bko-draw-nofloor` too, whose cell keeps records under the floor."""
 SUPPORTED: Final = ("none", "real", "bko-direct", "bko-draw", "bko-draw-kb")
 """Only the `diabetes-supported` runs hold `bko-draw-kb`, which refuses a free field."""
+SUPPORTED_THINNED: Final = (
+    *("none", "real", "bko-direct", "bko-draw", "bko-draw-nofloor", "bko-draw-kb"),
+)
+"""The thinned `diabetes-supported` run holds `bko-draw-nofloor` too, after `bko-draw`."""
 
 MEN_60S: Final = ("6-7", "male", 1)
 
@@ -40,7 +44,10 @@ RUN_LITERALS: Final = [
     ("thin", Dataset.DIABETES, MEN_60S, 0.985, THINNED, 1269, 0.0902),
     ("empty", Dataset.DIABETES, MEN_60S, 1.0, CORE, 1269, 0.0902),
     ("synthea", Dataset.SYNTHEA, (">=65", "female", 1), 0.9, THINNED, 20, 0.5),
-    ("supported-thin", Dataset.DIABETES_SUPPORTED, MEN_60S, 0.985, SUPPORTED, 1269, 0.0902),
+    (
+        *("supported-thin", Dataset.DIABETES_SUPPORTED, MEN_60S, 0.985),
+        *(SUPPORTED_THINNED, 1269, 0.0902),
+    ),
     ("supported-empty", Dataset.DIABETES_SUPPORTED, MEN_60S, 1.0, SUPPORTED, 1269, 0.0902),
 ]
 """Each E25 run: its dataset, removed cell and fraction, arms, fill target and cutoff."""
@@ -80,19 +87,26 @@ def test_ablation_runs_hold_their_literals(name, dataset, cell, fraction, arms, 
     assert experiment.criteria == ()
 
 
-def test_only_the_three_thinned_runs_hold_nofloor():
-    """An emptied cell holds no record for the floor to redirect, and `diabetes-supported` none."""
-    thinned = {
-        f"e25-{name}{letter}"
-        for name in ("groups-thin", "thin", "synthea")
-        for letter in ("", *LETTERS)
+def test_only_the_four_thinned_runs_hold_nofloor():
+    """An emptied cell holds no record for the floor to redirect; every thinned E25 run does."""
+    after = {
+        "groups-thin": "bko-draw-nocoherent",
+        "thin": "bko-draw-nocoherent",
+        "synthea": "bko-draw-nocoherent",
+        "supported-thin": "bko-draw",
     }
-    assert {
-        key for key, run in RUNS.items() if "bko-draw-nofloor" in run.experiment.arms
-    } == thinned
-    for key in thinned:
+    thinned = {
+        f"e25-{name}{letter}": arm for name, arm in after.items() for letter in ("", *LETTERS)
+    }
+    holding = {key for key, run in RUNS.items() if "bko-draw-nofloor" in run.experiment.arms}
+    assert holding == set(thinned)
+    leaving = {name for name, _, _, fraction, *_ in RUN_LITERALS if fraction < 1}
+    assert leaving == set(after), "each E25 run whose removal leaves records"
+    for key, arm in thinned.items():
         arms = RUNS[key].experiment.arms
-        assert arms[arms.index("bko-draw-nocoherent") + 1] == "bko-draw-nofloor"
+        assert arms[arms.index(arm) + 1] == "bko-draw-nofloor"
+    supported = RUNS["e25-supported-thin"].experiment.arms
+    assert supported[supported.index("bko-draw-nofloor") + 1] == "bko-draw-kb"
 
 
 @pytest.mark.parametrize(("name", "base"), list(BASES.items()))

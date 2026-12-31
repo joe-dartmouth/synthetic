@@ -40,7 +40,8 @@ E24_ARMS: Final[tuple[str, ...]] = ("none", REAL_ARM, DIRECT_ARM, DRAW_ARM)
 
 E24_GROUPS_ARMS: Final[tuple[str, ...]] = ("none", REAL_ARM, DIRECT_ARM, COHERENT_ARM, DRAW_ARM)
 """The arms of E24's `diabetes-groups` runs: `bko-coherent` too, which is `bko-draw` without its
-hierarchy draw, for the candidate rule's second condition (`docs/EVIDENCE.md`, E24)."""
+hierarchy draw and its donor floor, for the candidate rule's second condition
+(`docs/EVIDENCE.md`, E24)."""
 
 E25_ARMS: Final[tuple[str, ...]] = (
     "none",
@@ -54,8 +55,8 @@ E25_ARMS: Final[tuple[str, ...]] = (
     DRAW_LOGIC_ARM,
 )
 """The arms of E25's emptied `diabetes-groups` and Diabetes runs: every core ablation but
-`bko-draw-kb`, which runs on `diabetes-supported` alone, and `bko-draw-nofloor`, which runs where
-the removal leaves records in its cell."""
+`bko-draw-kb`, which runs on `diabetes-supported` alone, and `bko-draw-nofloor`, which runs
+wherever the removal leaves records in its cell."""
 
 E25_THINNED_ARMS: Final[tuple[str, ...]] = (
     "none",
@@ -73,8 +74,19 @@ E25_THINNED_ARMS: Final[tuple[str, ...]] = (
 `diabetes-groups`, Diabetes and Synthea runs, whose removed cell keeps records under the floor."""
 
 E25_SUPPORTED_ARMS: Final[tuple[str, ...]] = ("none", REAL_ARM, DIRECT_ARM, DRAW_ARM, DRAW_KB_ARM)
-"""The arms of E25's `diabetes-supported` runs: a frame with no free field, which `bko-draw-kb`
-needs, and the one `bko-kb` has a reading on (ADR `research/bko-direct-candidate`)."""
+"""The arms of E25's emptied `diabetes-supported` run: a frame with no free field, which
+`bko-draw-kb` needs, and the one `bko-kb` has a reading on (ADR `research/bko-direct-candidate`)."""
+
+E25_SUPPORTED_THINNED_ARMS: Final[tuple[str, ...]] = (
+    "none",
+    REAL_ARM,
+    DIRECT_ARM,
+    DRAW_ARM,
+    DRAW_NOFLOOR_ARM,
+    DRAW_KB_ARM,
+)
+"""`E25_SUPPORTED_ARMS` with `bko-draw-nofloor` after `bko-draw`: the arms of E25's thinned
+`diabetes-supported` run."""
 
 UCI_CELL: Final = ("<55", "male", 1)
 """`e24-uci`'s removed cell: men under 55 with heart disease."""
@@ -127,7 +139,7 @@ E25: Final[Mapping[str, tuple[Experiment, Settings, Dataset]]] = MappingProxyTyp
         "empty": (_drawn(E23_EMPTY, E25_ARMS), E6_SETTINGS, Dataset.DIABETES),
         "synthea": (_drawn(E23_SYNTHEA, E25_THINNED_ARMS), SETTINGS, Dataset.SYNTHEA),
         "supported-thin": (
-            _drawn(E23_THIN, E25_SUPPORTED_ARMS),
+            _drawn(E23_THIN, E25_SUPPORTED_THINNED_ARMS),
             E6_SETTINGS,
             Dataset.DIABETES_SUPPORTED,
         ),

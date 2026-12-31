@@ -4,9 +4,11 @@ A recorded run folder is re-read under its `RUNS` entry, its arms' specs and its
 rows, so a unit that adds runs, arms or a frame may change none of them (`tasks/direct-index.md`,
 What every unit relies on). `ADDED` holds the run keys each later unit adds, in landing order, and
 `ADDED_DIGESTS` one digest per unit; a unit that adds runs appends its keys and their digest, and
-edits no earlier value. `DRAW_ARMS` and `DRAW_FIELDS` hold the arms and spec fields at the later
-base commit that has `bko-draw`, and `DRAW_ARMS_DIGEST` their digest with `bko-draw` at its donor
-floor.
+edits no earlier value but for the one family changed in place, `bko-draw` and its ablations:
+`ADDED_DIGESTS`' E25 value and `DRAW_ARMS_DIGEST` hold the donor floor and `bko-draw-nofloor`, and
+`UNFLOORED_E25_DIGEST` and `UNFLOORED_ARMS_DIGEST` hold the same code read with the floor at 1 and
+that arm left out, the digests their units landed. `DRAW_ARMS` and `DRAW_FIELDS` hold the arms and
+spec fields at the later base commit that has `bko-draw`.
 """
 
 from __future__ import annotations
@@ -19,7 +21,7 @@ from types import FunctionType
 from typing import Final
 
 from bko.evaluate.direct import WRAPPERS
-from bko.evaluate.direct_arms import COHERENT_ARMS, DIRECT_ARMS
+from bko.evaluate.direct_arms import COHERENT_ARMS, DIRECT_ARMS, DRAW_FLOOR, DRAW_NOFLOOR_ARM
 from bko.evaluate.named_runs import RUNS
 from bko.ontology.frames import DIABETES_FIELD_ROWS, DIABETES_FRAME, DIABETES_INDICATORS
 from bko.ontology.icd9 import LAB_MAPPINGS
@@ -45,10 +47,15 @@ ADDED: Final[tuple[frozenset[str], ...]] = (
 
 ADDED_DIGESTS: Final[tuple[str, ...]] = (
     "53c5afc94db3103c22bf083355a828c50cf4cee812e488d2df422dbc79e5b1e0",
-    "6af51bd557c7a617d27cb82e6bb1f1fe1982d57dc9cf640da2cf4e81fc9e6411",
+    "82d2047d3c971165ed8e97ed3a5db47288e255f57383b1862e6a49203c654e90",
 )
 """`_runs_digest` of each `ADDED` layer, taken when its unit lands; E25's holds `bko-draw-nofloor`
-in its three thinned runs, `e25-groups-thin`, `e25-thin` and `e25-synthea`, and their slices."""
+in its four thinned runs, `e25-groups-thin`, `e25-thin`, `e25-synthea` and `e25-supported-thin`,
+and their slices."""
+
+UNFLOORED_E25_DIGEST: Final = "ce318575e734c6872eb3d149ee538a5c020420be4b35d1d47c3d38eba6e9fde5"
+"""`_runs_digest` of `ADDED`'s E25 layer with `bko-draw-nofloor` left out of every run's arms: the
+layer's digest at `f319050fe`, where E25 landed."""
 
 LATER: Final[frozenset[str]] = frozenset[str]().union(*ADDED)
 """Every key of `RUNS` the base commit lacks."""
@@ -84,14 +91,26 @@ DRAW_ARMS_DIGEST: Final = "6ca72ca69674145a9739af6b39e39afade198c055e29f715ef224
 """`_arms_digest` of `DRAW_ARMS` over `DRAW_FIELDS`: the code at `6912d4a00` but for `bko-draw`'s
 `min_donors`, which is its donor floor, `bko.evaluate.direct_arms.DRAW_FLOOR`."""
 
+UNFLOORED_ARMS_DIGEST: Final = "3da42717ba6c08f6962eabf4a4280edb7925b2a55982e6ae3d603382acc5676a"
+"""`_arms_digest` of `DRAW_ARMS` over `DRAW_FIELDS` with each floor of `DRAW_FLOOR` read as 1: the
+digest of the code at `6912d4a00`."""
+
 DIABETES_DIGEST: Final = "224b48cbddc1e3771ec1d0392515dcc7ac5e75cafed980b5ade05d74db27cf9c"
 """The sha256 of `_plain` of the `diabetes` frame, its indicators, its field rows and its lab rows
 at the base commit."""
 
 
-def _runs_digest(keys: Iterable[str]) -> str:
-    """The sha256 of `<key>\\t<repr(NamedRun)>\\n` over `keys`, read from `RUNS`."""
-    lines = "".join(f"{key}\t{RUNS[key]!r}\n" for key in keys)
+def _runs_digest(keys: Iterable[str], *, without: str | None = None) -> str:
+    """The sha256 of `<key>\\t<repr(NamedRun)>\\n` over `keys`, read from `RUNS`.
+
+    `without` names an arm left out of each run's arms before its `repr` is taken.
+    """
+    lines = ""
+    for key in keys:
+        run = RUNS[key]
+        arms = tuple(arm for arm in run.experiment.arms if arm != without)
+        run = dataclasses.replace(run, experiment=dataclasses.replace(run.experiment, arms=arms))
+        lines += f"{key}\t{run!r}\n"
     return hashlib.sha256(lines.encode()).hexdigest()
 
 
@@ -107,12 +126,17 @@ def _wrapper(name: str) -> str | None:
     return f"{wrapper.__module__}.{wrapper.__qualname__}"
 
 
-def _arms_digest(names: Iterable[str], fields: Iterable[str]) -> str:
-    """The sha256 of each arm's name, spec at `fields`, coherence and wrapper, one line per arm."""
+def _arms_digest(names: Iterable[str], fields: Iterable[str], *, unfloored: bool = False) -> str:
+    """The sha256 of each arm's name, spec at `fields`, coherence and wrapper, one line per arm.
+
+    `unfloored` reads a `min_donors` of `DRAW_FLOOR` as 1.
+    """
     read = tuple(fields)
     lines = ""
     for name in names:
         values = DIRECT_ARMS[name].values()
+        if unfloored and values["min_donors"] == DRAW_FLOOR:
+            values["min_donors"] = 1
         spec = tuple((field, values[field]) for field in read)
         lines += f"{(name, spec, name in COHERENT_ARMS, _wrapper(name))!r}\n"
     return hashlib.sha256(lines.encode()).hexdigest()
@@ -148,6 +172,17 @@ def test_base_arm_specs_unchanged() -> None:
 
 def test_the_draw_arm_and_every_spec_field_beside_it_are_unchanged() -> None:
     assert _arms_digest(DRAW_ARMS, DRAW_FIELDS) == DRAW_ARMS_DIGEST
+
+
+def test_the_floor_and_nofloor_are_all_that_moved_the_draw_units_digests() -> None:
+    """With the floor read as 1 and `bko-draw-nofloor` left out, each unit's landed digest holds."""
+    assert _arms_digest(DRAW_ARMS, DRAW_FIELDS, unfloored=True) == UNFLOORED_ARMS_DIGEST
+    e25 = [key for key in RUNS if key in ADDED[1]]
+    assert _runs_digest(e25, without=DRAW_NOFLOOR_ARM) == UNFLOORED_E25_DIGEST
+    assert _runs_digest(e25) != UNFLOORED_E25_DIGEST
+    assert DRAW_NOFLOOR_ARM not in DRAW_ARMS
+    floored = [name for name in DRAW_ARMS if DIRECT_ARMS[name].min_donors == DRAW_FLOOR]
+    assert floored == ["bko-draw"], "no arm of the base commit sits at the floor"
 
 
 def test_the_diabetes_frame_and_rows_are_unchanged() -> None:
