@@ -35,6 +35,7 @@ from bko.evaluate.direct_arms import (
     DIRECT_2_ARM,
     DRAW_ARM,
     DRAW_LOGIC_ARM,
+    DRAW_NOFLOOR_ARM,
     DRAW_NOHIER_ARM,
     DRAW_NOMAP_ARM,
     HIER_0_ARM,
@@ -91,6 +92,19 @@ ROWS: Final = (row(OUTER, "restecg", 1, 2), row(NARROW, "cp", 1), row(BROAD, "ex
 
 QUOTA: Final[dict[Cell, int]] = {YW1: 300, YM1: 300, OM1: 300, YW0: 300}
 
+
+def _tenfold() -> pd.DataFrame:
+    once = plant("narrow-without-broad").frame
+    data = pd.concat([once] * 10, ignore_index=True)
+    data.index = pd.RangeIndex(1, len(data) + 1, name=once.index.name)
+    return data
+
+
+TENFOLD: Final = _tenfold()
+"""The planted split ten times over, ids from 1: each cell holds 60 records and each pattern a cell
+shows 20 or more, so `bko-draw`'s donor floor redirects no pick, where the planted split's cells of
+6 records lie under it."""
+
 FREE: Final = unmapped(ROWS, frame=UCI_FRAME)
 """The UCI columns `ROWS` leave free: the fields `bko-coherent`'s change redraws."""
 
@@ -143,6 +157,7 @@ def test_the_composite_spec_is_hier_w_at_20_with_the_coherent_change():
         DRAW_NOHIER_ARM,
         DRAW_NOMAP_ARM,
         DRAW_LOGIC_ARM,
+        DRAW_NOFLOOR_ARM,
     )
     assert isinstance(_composite(), CoherentArm)
     assert _composite().inner.name == DIRECT_2_ARM

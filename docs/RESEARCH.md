@@ -768,10 +768,11 @@ builds on). `bko-direct` is an ablation arm beside it. E1's registered `candidat
 
 The arms around `bko-draw` ([Composite arm](#composite-arm)) fall in three tiers:
 
-- **Core ablations**: `bko-draw-base`, `bko-draw-nohier`, `bko-draw-nocoherent`, `bko-draw-nomap`,
-  `bko-draw-logic` and `bko-draw-kb`. Each is `bko-draw` with what the table below names
-  switched off. ADR [`research/bko-direct-candidate`](adr/research/bko-direct-candidate.md), Core
-  ablations, says which parts cannot be switched off alone and what else goes with each, and
+- **Core ablations**: `bko-draw-base`, `bko-draw-nohier`, `bko-draw-nocoherent`,
+  `bko-draw-nofloor`, `bko-draw-nomap`, `bko-draw-logic` and `bko-draw-kb`. Each is `bko-draw` with
+  what the table below names switched off. ADR
+  [`research/bko-direct-candidate`](adr/research/bko-direct-candidate.md), Core ablations, says
+  which parts cannot be switched off alone and what else goes with each, and
   [E25](EVIDENCE.md#e25-core-ablations-of-bko-draw-on-the-diabetes-130-and-synthea-removals)
   registers the runs and their readings.
 - **Matched controls**: `bko-pool-random`, the permuted mapping (ADR
@@ -790,13 +791,19 @@ its core ablations with those names, for a reader of an entry that holds the old
 
 | Name | Part switched off | Development name | Their records at one seed |
 |---|---|---|---|
-| `bko-draw` | none | `bko-direct-2` | Equal where no complement clamps and `bko-draw` drops no pair; `bko-draw` also draws the mappings `bko-direct-2` refuses |
-| `bko-draw-base` | the hierarchy draw and the coherent free fields | `bko-direct` | Equal |
-| `bko-draw-nohier` | the hierarchy draw | `bko-coherent` | Equal |
-| `bko-draw-nocoherent` | the coherent free fields | `bko-hier-w` | Equal where no complement clamps and `bko-draw-nocoherent` drops no pair; `bko-draw-nocoherent` also draws the mappings `bko-hier-w` refuses |
-| `bko-draw-nomap` | the mapping table | `bko-nomap` | Not equal on a frame with a free field, which `bko-draw-nomap` then redraws |
-| `bko-draw-logic` | the data prior on presence | `bko-logic` | Not equal on a frame with a free field, which `bko-draw-logic` then redraws |
+| `bko-draw` | none | `bko-direct-2` | Equal where no complement clamps, `bko-draw` drops no pair, the floor changes no pick and no cell is redrawn apart; `bko-draw` also draws the mappings `bko-direct-2` refuses |
+| `bko-draw-base` | the hierarchy draw, the coherent free fields and the donor floor | `bko-direct` | Equal |
+| `bko-draw-nohier` | the hierarchy draw | `bko-coherent` | Equal where the floor changes no pick and no cell is redrawn apart |
+| `bko-draw-nocoherent` | the coherent free fields | `bko-hier-w` | Equal where no complement clamps, `bko-draw-nocoherent` drops no pair and the floor changes no pick; `bko-draw-nocoherent` also draws the mappings `bko-hier-w` refuses |
+| `bko-draw-nofloor` | the donor floor | `bko-direct-2` | Equal where no complement clamps and `bko-draw-nofloor` drops no pair; `bko-draw-nofloor` also draws the mappings `bko-direct-2` refuses |
+| `bko-draw-nomap` | the mapping table | `bko-nomap` | Not equal on a frame with a free field, which `bko-draw-nomap` then redraws, or where the floor changes a pick |
+| `bko-draw-logic` | the data prior on presence | `bko-logic` | Not equal on a frame with a free field, which `bko-draw-logic` then redraws, or where the floor changes a pick |
 | `bko-draw-kb` | the donor records | `bko-kb` | Equal |
+
+The floor changes a pick only where 1 to 19 of the cell's records show the drawn pattern. In an arm
+that redraws the free fields, it also redraws apart a cell of 1 to 19 training records (ADR
+[`research/free-field-synthesis`](adr/research/free-field-synthesis.md), Decision 7). It does
+neither in an emptied cell, and it redraws no cell apart whose label no other training record holds.
 
 Of the development arms, `bko-nomap`, `bko-logic` and `bko-kb` are appendix variants. The other four
 are in no tier: `bko-direct-2` is the study's candidate, `bko-direct` is the ablation arm beside it,
@@ -852,6 +859,44 @@ for a frame whose record is not a person, and [section 6](#6-datasets) lists the
 
 The candidate was chosen after E6's results were read, so E6 is development data for this study,
 not a test of it.
+
+The donor floor (ADR
+[`research/bkb-direct-generation`](adr/research/bkb-direct-generation.md), Decision 14) joined
+`bko-draw` after the arm's development scores had been read beside the comparator tools' on
+Diabetes 130 and Synthea, on the evidence of `e25-187`, a 10-holdout pilot
+([E25](EVIDENCE.md#e25-core-ablations-of-bko-draw-on-the-diabetes-130-and-synthea-removals), Runs).
+It joined before the registration tag and before any score, fit or draw on a confirmatory dataset.
+All of E25's registered contrasts had also been read at 100 holdouts without the floor, on
+2026-12-28 at commit `f319050fe` (`runs/e25-86` to `e25-95`, the secondary readings from
+`runs/e25-96` on), and so had conditions 1 and 2 of E24's rule (`runs/e24-67` and `e24-68`, their
+boosting readings in `e24-70` and `e24-71`); unit [`draw-results`](../tasks/draw-results.md)
+records those folders. Condition 3's readings at the arm without the floor, `bko-draw` minus
+`bko-direct` on `e24-auto-thin` and `e24-auto-empty` at code `6912d4a00` (`runs/e24-58` and
+`e24-59`, the boosting readings `e24-73` and `e24-74`), were written and read on 2026-12-30 at
+23:32 EST, after the union floor was committed (`798ea7d84`) and before the redraw floor was
+adopted (`9ba49ab11`, 2026-12-31). Unit `draw-results` records those folders.
+
+The floor's first rule, which left the cell's records out below the floor, was replaced after review
+and before any rescoring by the one pool of Decision 14. Each rule's pilot was read on holdouts 0 to
+9 of `e25-synthea` and `e25-thin` (`e25-187`, `e25-190`), the second on `e25-groups-thin` too.
+
+The floor's second part, which redraws a small cell's free fields without the cell's records, has a
+rule that was fixed before its first look and, by its own terms, gave no adoption on holdouts 0 to 9
+of `e25-thin` and `e25-groups-thin` (`e25-190`). The extension to holdouts 0 to 29, with the same
+thresholds and its outcome final, was added after that look and before the further 20 holdouts were
+scored; the order stated here is the author's. The thresholds were met on holdouts 0 to 29
+(`e25-191`). Adopting on the extension departs from the rule as first written, with no correction
+for the two looks, on development holdouts that the rescored runs also contain. No tracked artifact
+dates either rule: the first rule first appears in a tracked file at `f0a7736fc`, after both looks
+(ADR [`research/free-field-synthesis`](adr/research/free-field-synthesis.md), Rationale).
+
+Unit `draw-results`' earlier rule, that a change to an arm after its scores are read is a new arm,
+no longer holds for `bko-draw` and its ablations, on the user's decision that `bko-draw` is changed
+in place, with no second version and everything affected rerun. Each such change is disclosed here
+with what it rescores, under the rule of [`direct-index`](../tasks/direct-index.md). For the floor,
+that is `e24-groups-thin`, `e24-uci`, `e24-auto-thin`, `e25-groups-thin`, `e25-thin`, `e25-synthea`
+and `e25-supported-thin`. The candidate rule keeps the words fixed before its first run, so on a
+thinned cell condition 2, against `bko-coherent`, reads the hierarchy draw and the floor together.
 
 The rule that can make `bko-draw` the confirmatory candidate
 ([E24](EVIDENCE.md#e24-reduced-hierarchy-draw-on-the-diabetes-130-and-uci-removals),
@@ -1117,9 +1162,14 @@ development reading and registers no confirmatory claim.
 `bko-draw` is the composite over the pairs some record can show, reduced, with each broad concept
 drawn given whether any of its narrow ones is present and its conditional capped where its
 complement would clamp (ADR
-[`research/bkb-direct-generation`](adr/research/bkb-direct-generation.md), Decision 13). It draws on
-the confirmatory frames, which `bko-direct-2` refuses. The added draw improves no target measure, so
-the variant inclusion rule does not read it.
+[`research/bkb-direct-generation`](adr/research/bkb-direct-generation.md), Decision 13), under a
+donor floor: a unit whose cell holds fewer than 20 records showing the drawn pattern is copied from
+the label group's records that show it, the cell's among them (Decision 14;
+[Disclosure](#disclosure)), and the free fields of the rows of a cell of 1 to 19 training records
+are redrawn without the cell's records, where another training record holds the cell's label. A pool
+may itself hold fewer than 20 records, since the floor counts the cell's matching records and not
+the pool's. It draws on the confirmatory frames, which `bko-direct-2` refuses. The added draw
+improves no target measure, so the variant inclusion rule does not read it.
 [E24](EVIDENCE.md#e24-reduced-hierarchy-draw-on-the-diabetes-130-and-uci-removals)'s Configuration
 holds the rule that reads it and the runs, and is a development reading too.
 

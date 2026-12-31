@@ -2,7 +2,7 @@
 status: accepted
 topic: research
 created: 2026-11-05
-updated: 2026-12-28
+updated: 2026-12-31
 ---
 # A record's explanation is the stored or re-derivable facts that determine it
 
@@ -84,13 +84,18 @@ is not. A baseline fits a method at a seed. A run folder keeps the call log, the
 
      The branch a part took is read from these fields, not from the log line.
    * `bko-draw`'s core ablations (ADR `research/bko-direct-candidate`, Core ablations):
-     - `bko-draw-base` as `bko-direct`, and `bko-draw-kb` as `bko-kb`;
+     - `bko-draw-base` as `bko-direct`, `bko-draw-kb` as `bko-kb`, and `bko-draw-nofloor` as
+       `bko-draw`;
      - `bko-draw-nocoherent` as `bko-direct`, its broad concepts adding `bko-draw`'s parts;
      - `bko-draw-nohier` as `bko-coherent`;
-     - `bko-draw-nomap` as `bko-coherent`, over a draw at `bko-nomap`'s spec, so its `concepts` and
-       `closed` are empty;
-     - `bko-draw-logic` as `bko-coherent`, over a draw at `bko-logic`'s spec, so its concepts are
-       the closed draw.
+     - `bko-draw-nomap` as `bko-coherent`, over a draw at `bko-nomap`'s spec under `bko-draw`'s
+       donor floor, so its `concepts` and `closed` are empty;
+     - `bko-draw-logic` as `bko-coherent`, over a draw at `bko-logic`'s spec under that floor, so
+       its concepts are the closed draw.
+
+     In `bko-draw`, `bko-draw-nohier`, `bko-draw-nomap` and `bko-draw-logic`, no free field of a row
+     in a cell of 1 to 19 training records that is redrawn apart names a record of that cell as its
+     leaf donor (ADR `research/free-field-synthesis`, Decision 7).
    * `bko-direct-pram` and `bko-direct-perturbed`: the record as its candidate line holds it, the
      facts of the direct draw underneath, and a `perturb` object: the line's `perturb` result
      (decision 6; on a schema-3 line, `perturbed` or `unchanged` by comparison with the draw when

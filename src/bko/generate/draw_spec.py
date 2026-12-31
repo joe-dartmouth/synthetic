@@ -42,8 +42,11 @@ class DrawSpec:
         presence: How each concept's presence is drawn.
         mapped: Whether the draw reads the mapping table; without it there is no concept and
             every column but `age`, `sex` and the label is a free field.
-        min_donors: The fewest cell records showing a unit's drawn pattern that the unit may be
-            copied from; below it the unit reads the label group less the cell's records.
+        min_donors: The count of cell records showing a unit's drawn pattern from which the unit
+            is copied from the cell alone. A cell showing the pattern in fewer reads one pool:
+            the label group's records that show it, the cell's among them, or under a
+            `reuse_cap` the label group's less the cell's. A draw without the mapping table, or
+            by logic, takes it too; a pooled one and one with no donors do not.
         reuse_cap: The most times one record may give one unit's values in a fill attempt; None
             sets no cap.
         tree: Whether each tree field (`bko.generate.tree.tree_fields`) is drawn as one leaf of
@@ -82,11 +85,14 @@ class DrawSpec:
         Raises:
             ValueError: If `presence` is not `Presence.SHARES` and `mapped` is false (pooled
                 reads rows through `pool` alone, so it keeps `mapped` true); if a limit is below
-                1; if `microaggregate` is not an int, a bool or a float among them, or is below
-                2; if `hierarchy` is not a finite non-negative float, or is set beside `closed`;
+                1; if `microaggregate` is not an int, a bool or a float among them, is below
+                2, or is set beside a `min_donors` above 1 with no `reuse_cap`, whose pool an
+                averaged unit does not read;
+                if `hierarchy` is not a finite non-negative float, or is set beside `closed`;
                 if `reduced` is set without `hierarchy`;
                 if `tree` is set beside `hierarchy` or `closed`; if a field of `_VARIANTS` is off
                 its default without the mapping table or at a presence other than shares; if
+                `min_donors` is off its default at presence pooled or without donors; if
                 `pool` is off its default at a presence other than pooled; or if `donors` is
                 false at a presence other than logic.
         """
@@ -100,13 +106,7 @@ class DrawSpec:
             if value is not None and value < 1:
                 msg = f"{name} {value} must be at least 1"
                 raise ValueError(msg)
-        k = self.microaggregate
-        if k is not None and type(k) is not int:
-            msg = f"microaggregate {k!r} must be an int"
-            raise ValueError(msg)
-        if k is not None and k < 2:
-            msg = f"microaggregate {k} must be at least 2"
-            raise ValueError(msg)
+        self._refuse_microaggregate()
         pseudo = self.hierarchy
         if pseudo is not None and (
             type(pseudo) is not float or not math.isfinite(pseudo) or pseudo < 0
@@ -127,11 +127,29 @@ class DrawSpec:
         if changed and (self.presence is not Presence.SHARES or not self.mapped):
             msg = f"{', '.join(changed)} needs the mapping table and presence shares"
             raise ValueError(msg)
+        if self.min_donors != 1 and (self.presence is Presence.POOLED or not self.donors):
+            msg = "min_donors needs presence shares or logic, and donors"
+            raise ValueError(msg)
         if self.pool is not Pool.MAPPED and self.presence is not Presence.POOLED:
             msg = f"pool {self.pool.value} needs presence pooled"
             raise ValueError(msg)
         if not self.donors and self.presence is not Presence.LOGIC:
             msg = "donors false needs presence logic"
+            raise ValueError(msg)
+
+    def _refuse_microaggregate(self) -> None:
+        """Refuse a `microaggregate` as `__post_init__` names it."""
+        k = self.microaggregate
+        if k is None:
+            return
+        if type(k) is not int:
+            msg = f"microaggregate {k!r} must be an int"
+            raise ValueError(msg)
+        if k < 2:
+            msg = f"microaggregate {k} must be at least 2"
+            raise ValueError(msg)
+        if self.min_donors > 1 and self.reuse_cap is None:
+            msg = f"microaggregate {k} beside min_donors {self.min_donors} needs a reuse_cap"
             raise ValueError(msg)
 
     @property
@@ -176,7 +194,6 @@ class DrawSpec:
 
 
 _VARIANTS: Final = (
-    "min_donors",
     "reuse_cap",
     "tree",
     "hierarchy",

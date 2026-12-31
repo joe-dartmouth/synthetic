@@ -2,7 +2,7 @@
 status: accepted
 topic: research
 created: 2026-11-22
-updated: 2026-12-28
+updated: 2026-12-31
 ---
 # `bko-direct-2` is the candidate of the direct-method study, and E1's candidate stays `bko`
 
@@ -48,8 +48,9 @@ confirmatory registration judge.
 
 `bko-direct-2` refuses to draw every confirmatory frame, so no confirmatory run can start with it.
 The arm that would replace it is `bko-draw`: `bko-direct-2` with the hierarchy draw of ADR
-[`research/bkb-direct-generation`](bkb-direct-generation.md), Decision 13. The rule that makes it
-the confirmatory candidate, or leaves the choice to the user, is in
+[`research/bkb-direct-generation`](bkb-direct-generation.md), Decision 13, and the donor floor of
+its Decision 14. The rule that makes it the confirmatory candidate, or leaves the choice to the
+user, is in
 [E24](../../EVIDENCE.md#e24-reduced-hierarchy-draw-on-the-diabetes-130-and-uci-removals)'s
 Configuration. The candidate stays `bko-direct-2` while E24's Result is empty.
 
@@ -60,8 +61,8 @@ that says what is off. ADR [`research/bkb-direct-generation`](bkb-direct-generat
 11, holds each one's draw spec, and
 [RESEARCH section 11](../../RESEARCH.md#ablations-and-comparators) lists them beside the development
 names. The hierarchy draw and the coherent free fields can each be switched off alone, as
-`bko-draw-nohier` and `bko-draw-nocoherent` do, and `bko-draw-base` switches off both. The other
-parts cannot:
+`bko-draw-nohier` and `bko-draw-nocoherent` do, and so can the donor floor, as `bko-draw-nofloor`
+does. `bko-draw-base` switches off all three. The other parts cannot:
 
 | Arm | Part | Why it does not go alone | What the arm does |
 |---|---|---|---|
@@ -70,7 +71,31 @@ parts cannot:
 | `bko-draw-kb` | the donor records | A draw with no donor needs presence from logic, and the coherent free fields are copied from training records (ADR [`research/free-field-synthesis`](free-field-synthesis.md)) | Draws at `bko-kb`'s spec, which refuses a frame with a free field |
 
 So a contrast of `bko-draw` with one of these three reads the named part and the `is_a` draw
-together, and with `bko-draw-kb` the data prior too.
+together, and with `bko-draw-kb` the data prior and the donor floor too, which needs a donor.
+
+`bko-draw-nohier`, `bko-draw-nocoherent`, `bko-draw-nomap` and `bko-draw-logic` carry the floor, so
+a contrast with one of them holds it fixed. `bko-draw-base` and `bko-draw-kb` do not. These are the
+arms' byte equalities, one seed against another at equal requests:
+
+| Arm | Equals | Where |
+|---|---|---|
+| `bko-draw-base` | `bko-direct` | everywhere |
+| `bko-draw-kb` | `bko-kb` | everywhere |
+| `bko-draw` | `bko-draw-nofloor` | the floor changes no pick and no cell is redrawn apart |
+| `bko-draw-nohier` | `bko-coherent` | the floor changes no pick and no cell is redrawn apart |
+| `bko-draw-nocoherent` | `bko-hier-w` | unclamped fills where the reduced selection keeps every pair and the floor changes no pick |
+| `bko-draw` | `bko-direct-2` | unclamped fills where the reduced selection keeps every pair, the floor changes no pick and no cell is redrawn apart |
+| `bko-draw-nofloor` | `bko-direct-2` | unclamped fills where the reduced selection keeps every pair |
+
+The floor changes a pick only where 1 to 19 of the cell's records show the drawn pattern. In an arm
+that redraws the free fields, it also redraws apart a cell of 1 to 19 training records (ADR
+[`research/free-field-synthesis`](free-field-synthesis.md), Decision 7, which names the one
+exception). It does neither in an emptied cell. `bko-draw`'s drawn concepts equal
+`bko-draw-nofloor`'s where the floor redirects no pick, and can leave them once it redirects one,
+since concept draws and picks read one random stream. `bko-draw-logic` shares `bko-logic`'s concept
+distribution. Its drawn concepts equal `bko-logic`'s where the floor changes no pick, and can leave
+them once it changes one, since concept draws and picks read one random stream; its fill also
+differs where a free field is redrawn.
 
 - `bko-direct-2` gets no core ablation of its own.
 - An arm at a development arm's spec and change draws its bytes, since a fill is seeded by its
@@ -83,7 +108,8 @@ together, and with `bko-draw-kb` the data prior too.
   [`research/bkb-direct-generation`](bkb-direct-generation.md), Decision 5), so it does not stop the
   run. [E13](../../EVIDENCE.md#e13-control-arms-on-the-synthea-removal)'s `bko-logic` refused
   holdout 8 of the same removal at a commit whose group pick did not widen; E25's Runs record a
-  draw-only check in which every `bko-draw-logic` fill of that run drew, four of them by widening.
+  draw-only check in which every `bko-draw-logic` fill of that run drew at its spec without the
+  floor, four of them by widening.
 - The ablations do not run on `diabetes-codes-auto-local`, whose role is the cap's reading in E24.
 
 [E25](../../EVIDENCE.md#e25-core-ablations-of-bko-draw-on-the-diabetes-130-and-synthea-removals)'s
@@ -106,14 +132,16 @@ composite becomes the candidate, because that rule cannot read `bko-draw`:
 
 - It asks a variant to improve a target measure. What `bko-draw` adds to `bko-direct-2` is a draw on
   mappings that arm refuses. It has no target to improve, only recall to keep.
-- E23's reading is not `bko-draw`'s. The two arms draw equal bytes on unclamped fills alone, and
-  some of E23's fills clamp
+- E23's reading is not `bko-draw`'s. The two arms draw equal bytes only on unclamped fills where
+  the floor changes no pick. E23's thinned fills are under the floor, and some of them clamp
   ([E24](../../EVIDENCE.md#e24-reduced-hierarchy-draw-on-the-diabetes-130-and-uci-removals), Check
   against E23, holds the counts and the comparison). So the rule reads E24's own runs, on frames
   that hold the added draw.
 - A contrast with `bko-direct` alone could pass on the coherent free fields' gain, which
   [E17](../../EVIDENCE.md#e17-coherent-free-fields-on-the-diabetes-130-removal) already reads. So
-  E24's rule also reads `bko-draw` against `bko-coherent`, the same arm without the hierarchy draw.
+  E24's rule also reads `bko-draw` against `bko-coherent`, which has no hierarchy draw. At full
+  removal that contrast reads the hierarchy draw alone; on a thinned cell `bko-coherent` also lacks
+  the donor floor, so it reads the two together.
 
 ## Consequences
 
@@ -124,7 +152,8 @@ the study's claims rest on runs not yet made.
 **To be disclosed**: `bko-draw` was designed after the confirmatory frames' mappings and training
 counts were read, and before any score on them; its cap was added after
 `diabetes-codes-auto-local`'s counts were read. What had been read of the E24 rule's frames before
-the rule was fixed, scores included, is disclosed in [RESEARCH](../../RESEARCH.md#disclosure).
+the rule was fixed, scores included, is disclosed in [RESEARCH](../../RESEARCH.md#disclosure), and
+so is what had been read before the donor floor joined the arm.
 
 ## Ruled Out
 
@@ -152,7 +181,8 @@ the rule was fixed, scores included, is disclosed in [RESEARCH](../../RESEARCH.m
 - Also pinned by: `tests/test_evaluate_composite.py` (`bko-direct-2`'s spec is `bko-hier-w`'s, its
   wrapper is `bko-coherent`'s, and the E23 runs set `expected-size` run-wide beside `bko-direct`)
 - Also pinned by: `tests/test_evaluate_draw_arm.py` (`bko-draw`'s spec and wrapper, its bytes equal
-  to `bko-direct-2`'s on an unclamped fill and different on a clamped one) and
+  to `bko-direct-2`'s on an unclamped fill the floor leaves alone and different on a clamped one),
+  `tests/test_evaluate_draw_floor.py` (the floored arms' bytes beside the unfloored ones) and
   `tests/test_evaluate_draw_runs.py` (E24's runs)
 - Also pinned by: `tests/test_evaluate_draw_ablations.py` (each core ablation's bytes beside its
   development arm's and `bko-draw`'s, the fields `bko-draw-nomap` redraws, and `bko-draw-kb`'s

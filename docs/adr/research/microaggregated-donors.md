@@ -2,7 +2,7 @@
 status: accepted
 topic: research
 created: 2026-11-26
-updated: 2026-12-03
+updated: 2026-12-31
 ---
 # `bko-micro` averages each numeric field but `age` over three donors of one key class, on `bko-capped`'s floor and cap
 
@@ -43,7 +43,8 @@ a numeric field other than `age`: each loader drops, filters or bands a missing 
    `donors` and joins the fields that need `mapped=True` and `presence` shares off their defaults.
    A value that is not an int, a bool or a float among them, or is below 2 is refused. It is
    logged only off its default, as every spec field is. Set alone, it draws under a floor of 1 and
-   no cap, so only Decision 4's effective floor and the classes act.
+   no cap, so only Decision 4's effective floor and the classes act. It is refused beside a
+   `min_donors` above 1 with no `reuse_cap` (ADR `research/sampler-donor-limits`, Decision 1).
 2. **Arm.** `bko-micro` draws at `min_donors=2`, `reuse_cap=1` and `microaggregate=3`:
    `bko-capped`'s limits, with k = 3 donors per mean.
 3. **Averaged units.** A unit holding a numeric field other than `age` is averaged; every other
@@ -189,6 +190,6 @@ check is E20's Result in `docs/EVIDENCE.md`. **A fill of E6's cell raises at eve
 
 ## Related
 
-- [The `bko-capped` arm reads a pattern with fewer cell donors than a floor from outside the cell and skips a donor at a reuse cap per unit](sampler-donor-limits.md)
+- [Below a donor floor a pick reads the label group's matching records, the cell's included where no reuse cap is set, so a thin cell's few records need not supply every copy, and `bko-capped` also skips a donor at a reuse cap per unit](sampler-donor-limits.md)
 - [Direct generation draws each mapped concept at its fused share and reads fields from matching records](bkb-direct-generation.md)
 - [Membership inference, verbatim matches and NNDR read an arm's added rows against a null arm, outside the removed cell](membership-inference-reading.md)

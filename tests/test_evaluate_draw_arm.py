@@ -1,8 +1,10 @@
 """`bko-draw`: its fallback, its bytes beside `bko-direct-2`'s, its log line and every reader.
 
-The fixture draws read `tests/_contradiction_fixtures.py`'s planted `is_a` pair and the hand cell
-of `tests/test_generate_any_narrow.py`; the reader tests score one toy run per world and read every
-arm of `DIRECT_ARMS` back from it, with no API call and no read of `data/`.
+The fixture draws read `tests/_contradiction_fixtures.py`'s planted `is_a` pair, whose cells of 6
+records lie under the donor floor, `tests/test_evaluate_composite.py`'s `TENFOLD`, whose cells
+lie at or above it, and the hand cell of `tests/test_generate_any_narrow.py`; the reader tests score
+one toy run per world and read every arm of `DIRECT_ARMS` back from it, with no API call and no
+read of `data/`.
 """
 
 from __future__ import annotations
@@ -13,6 +15,7 @@ import io
 import json
 import logging
 import re
+from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
 from fractions import Fraction
 from functools import cache
@@ -23,13 +26,14 @@ import pandas as pd
 import pytest
 
 from bko.baselines.request import Request, Strata
+from bko.datasets.cells import cell_keys
 from bko.datasets.split import split
 from bko.datasets.uci import UCI_FRAME
 from bko.evaluate.__main__ import main
 from bko.evaluate.attribution import CHANGED_CLASS, PERTURBATION_ARMS, Attribution
 from bko.evaluate.coherent import CoherentArm
 from bko.evaluate.context import Context
-from bko.evaluate.data import Dataset, digest, load
+from bko.evaluate.data import Data, Dataset, digest, load
 from bko.evaluate.direct import WRAPPERS, DirectArm
 from bko.evaluate.direct_arms import (
     COHERENT_ARM,
@@ -38,9 +42,12 @@ from bko.evaluate.direct_arms import (
     DIRECT_ARM,
     DIRECT_ARMS,
     DRAW_ARM,
+    DRAW_FLOOR,
     DRAW_KB_ARM,
     DRAW_LOGIC_ARM,
     DRAW_NOCOHERENT_ARM,
+    DRAW_NOFLOOR_ARM,
+    DRAW_NOHIER_ARM,
     DRAW_NOMAP_ARM,
     HIER_0_ARM,
     HIER_CLOSED_ARM,
@@ -59,7 +66,7 @@ from bko.evaluate.run_context import named as named_run
 from bko.evaluate.run_folder import read_folder
 from bko.evaluate.shared import rebuilt
 from bko.evaluate.trace_lines import select
-from bko.gaps.observe import Cell
+from bko.gaps.observe import Cell, cell_key
 from bko.gaps.scope import load_scope
 from bko.generate import absent_sets
 from bko.generate.direct import plan_hierarchy, sample
@@ -89,7 +96,8 @@ from tests._diabetes_fixtures import pin
 from tests._gaps_fixtures import ANGINA, STENOSIS
 from tests._ontology_fixtures import RoutingOpener
 from tests._synthea_frame_fixtures import write_population
-from tests.test_evaluate_composite import ROWS
+from tests.test_evaluate_coherent import _every_unit
+from tests.test_evaluate_composite import ROWS, TENFOLD
 from tests.test_evaluate_direct import SMALL_G2, g2_context, refused_before_any_arm_fits
 from tests.test_evaluate_hierarchy import HIER_RUN, MONDO, PAIRS, _context
 from tests.test_evaluate_trace import _scored
@@ -139,9 +147,11 @@ def _lines(caplog: pytest.LogCaptureFixture, head: str) -> list[str]:
 
 
 def test_the_draw_arms_spec_and_wrapper():
-    assert DIRECT_ARMS[DRAW_ARM] == DrawSpec(hierarchy=20.0, reduced=True)
-    assert DIRECT_ARMS[DRAW_ARM].params() == {"hierarchy": 20.0, "reduced": True}
-    assert DIRECT_ARMS[DRAW_ARM].tokens() == " hierarchy=20.0 reduced=true"
+    assert DIRECT_ARMS[DRAW_ARM] == DrawSpec(hierarchy=20.0, reduced=True, min_donors=20)
+    assert DIRECT_ARMS[DRAW_ARM].params() == {"min_donors": 20, "hierarchy": 20.0, "reduced": True}
+    assert DIRECT_ARMS[DRAW_ARM].tokens() == " min_donors=20 hierarchy=20.0 reduced=true"
+    assert DIRECT_ARMS[DRAW_NOFLOOR_ARM] == DrawSpec(hierarchy=20.0, reduced=True)
+    assert DRAW_NOFLOOR_ARM in COHERENT_ARMS
     assert DRAW_ARM in COHERENT_ARMS
     assert DRAW_ARM in PERTURBATION_ARMS
     assert CHANGED_CLASS[DRAW_ARM] is Attribution.DONOR
@@ -172,8 +182,9 @@ DROPPED_ROWS: Final = (
     ids=["only-pair-dropped", "no-pair"],
 )
 def test_no_pair_draw_is_bko_coherents_bytes(rows, dropped, caplog):
+    """Where the floor redirects no pick; on the planted cells of 6 records it leaves them."""
     caplog.set_level(logging.INFO)
-    found = _added(DRAW_ARM, rows)
+    found = _added(DRAW_ARM, rows, TENFOLD)
     lines = _lines(caplog, "pairs")
     assert len(lines) == len(QUOTA)
     assert all(
@@ -182,16 +193,28 @@ def test_no_pair_draw_is_bko_coherents_bytes(rows, dropped, caplog):
         )
         for line in lines
     )
-    assert digest(found) == digest(_added(COHERENT_ARM, rows))
+    assert digest(found) == digest(_added(COHERENT_ARM, rows, TENFOLD))
+    assert digest(_added(DRAW_ARM, rows)) != digest(_added(COHERENT_ARM, rows))
+    assert digest(_added(DRAW_NOFLOOR_ARM, rows)) == digest(_added(COHERENT_ARM, rows))
+    # With no pair to draw, the hierarchy draw is all `bko-draw-nohier` lacks: the two are one
+    # draw, under the floor on the planted cells and where it redirects no pick.
+    assert digest(_added(DRAW_ARM, rows)) == digest(_added(DRAW_NOHIER_ARM, rows))
+    assert digest(found) == digest(_added(DRAW_NOHIER_ARM, rows, TENFOLD))
 
 
 def test_unclamped_draw_is_bko_direct_2s_bytes(caplog):
+    """Where the floor redirects no pick; on the planted cells of 6 records it leaves them."""
     caplog.set_level(logging.INFO)
     quota = {cell: QUOTA[cell] for cell in (YM1, OM1, YW0)}
+    theirs = _added(DIRECT_2_ARM, ROWS, TENFOLD, quota)
+    assert [line.rpartition(" ")[2] for line in _lines(caplog, "hier")] == ["clamped=0"] * 3
+    assert digest(_added(DRAW_ARM, ROWS, TENFOLD, quota)) == digest(theirs)
+    assert [line.rpartition(" ")[2] for line in _lines(caplog, "pairs")] == ["capped=0"] * 3
+    caplog.clear()
     theirs = _added(DIRECT_2_ARM, ROWS, quota=quota)
     assert [line.rpartition(" ")[2] for line in _lines(caplog, "hier")] == ["clamped=0"] * 3
-    assert digest(_added(DRAW_ARM, ROWS, quota=quota)) == digest(theirs)
-    assert [line.rpartition(" ")[2] for line in _lines(caplog, "pairs")] == ["capped=0"] * 3
+    assert digest(_added(DRAW_ARM, ROWS, quota=quota)) != digest(theirs)
+    assert digest(_added(DRAW_NOFLOOR_ARM, ROWS, quota=quota)) == digest(theirs)
 
 
 @pytest.mark.parametrize(
@@ -421,6 +444,7 @@ WORLD: Final[Mapping[str, str]] = {
     "bko-draw-nomap": "pairs",
     "bko-draw-logic": "pairs",
     "bko-draw-kb": "synthea",
+    "bko-draw-nofloor": "several",
 }
 """The toy world each direct arm is read back in: the `reduced` arms' holds a broad concept over two
 narrow ones, which `bko-direct-2` refuses; `bko-tree` needs a tree field and the arms with no donors
@@ -522,14 +546,46 @@ def test_every_direct_arm_traces(name, folder_of, caplog):
     assert line.endswith(" matches=true")
     pairs = _lines(caplog, "pairs")
     assert all(f"pairs arm={name} holdout=0 fill=gap " in one for one in pairs)
-    assert bool(pairs) == (name in {DRAW_ARM, DRAW_NOCOHERENT_ARM})
+    assert bool(pairs) == (name in {DRAW_ARM, DRAW_NOCOHERENT_ARM, DRAW_NOFLOOR_ARM})
+
+
+@pytest.mark.parametrize(
+    ("name", "unchanged"), [(DRAW_NOMAP_ARM, NOMAP_ARM), (DRAW_LOGIC_ARM, LOGIC_ARM)]
+)
+def test_nomap_and_logic_draw_as_their_arms_less_the_floor_where_it_redirects_no_pick(
+    name, unchanged
+):
+    """The draws `trace` re-draws and reads each record's concept facts from, draw for draw.
+
+    `TENFOLD`'s cells hold 20 or more records of each pattern they show, which no toy run folder's
+    flagged cell does, so the exact reading is of the draws and not of a traced folder.
+    """
+    ours, theirs = (
+        sample(
+            TENFOLD,
+            QUOTA,
+            rows=ROWS,
+            ontologies=ontologies(),
+            name=NAME,
+            seed=0,
+            frame=UCI_FRAME,
+            spec=DIRECT_ARMS[arm],
+            arm=arm,
+        )
+        for arm in (name, unchanged)
+    )
+    assert ours == theirs
+    drawn = {concept for draws in ours.values() for draw in draws for concept in draw.concepts}
+    assert bool(drawn) == (name == DRAW_LOGIC_ARM)
+    assert dataclasses.replace(DIRECT_ARMS[name], min_donors=1) == DIRECT_ARMS[unchanged]
 
 
 def test_trace_of_nomap_and_logic(folder_of, caplog):
-    """Each record's facts are those of the arm that draws at its spec with no change.
+    """Each record's facts are of the kind of the arm that draws at its spec less the floor.
 
-    One holdout's fills share a seed, so `bko-draw-logic`'s draws are `bko-logic`'s, whose facts
-    are its closed draw's, and `bko-draw-nomap`'s are `bko-nomap`'s, which name no concept.
+    `bko-draw-logic`'s facts are its closed draw's, as `bko-logic`'s are, and `bko-draw-nomap`
+    names no concept, as `bko-nomap`. The removed cell keeps 4 records, under the floor, so
+    `bko-draw-logic`'s draws leave `bko-logic`'s at the seed they share.
     """
     folder = folder_of("pairs")
     caplog.set_level(logging.INFO)
@@ -543,7 +599,16 @@ def test_trace_of_nomap_and_logic(folder_of, caplog):
         (line,) = [m for m in caplog.messages if m.startswith(f"trace arm holdout=0 arm={name} ")]
         assert line.endswith(" coherent=true matches=true")
         assert ours
-        assert [one["concepts"] for one in ours] == [one["concepts"] for one in theirs]
+        assert len(ours) == len(theirs)
+        kinds = [
+            {frozenset(fact) for one in read for fact in one["concepts"]} for read in (ours, theirs)
+        ]
+        assert kinds[0] == kinds[1]
+        if name == DRAW_LOGIC_ARM:
+            assert [one["concepts"] for one in ours] != [one["concepts"] for one in theirs]
+        else:
+            assert [one["concepts"] for one in ours] == [[]] * len(ours)
+            assert [one["concepts"] for one in theirs] == [[]] * len(ours)
         assert any(one["perturb"]["result"] == "changed" for one in ours)
         found[name] = [fact for one in ours for fact in one["concepts"]]
     assert found[DRAW_NOMAP_ARM] == []
@@ -581,10 +646,8 @@ def test_every_direct_arms_store_counts_contradictions(name, folder_of):
     assert "narrow-without-broad" in kinds
 
 
-@pytest.mark.parametrize("name", sorted(DIRECT_ARMS))
-def test_every_direct_arms_donors_are_counted(name, folder_of):
-    """An arm with no donors copies no training value, so it alone names none."""
-    folder = folder_of(WORLD[name])
+def _donors(name: str, folder: Path) -> tuple[Counter[int], Data, pd.DataFrame, Request]:
+    """`donor_counts` of `name`'s gap fill of `HOLDOUT`, its data, training split and request."""
     named = named_run("toy", _world_context(WORLD[name]))
     root = folder.parent / "data"
     data = load(named.dataset, root, named)
@@ -610,7 +673,51 @@ def test_every_direct_arms_donors_are_counted(name, folder_of):
         budget=experiment.budget,
         groups=match_groups(data.field_rows, frame=frame),
     )
+    return found, data, train, request
+
+
+@pytest.mark.parametrize("name", sorted(DIRECT_ARMS))
+def test_every_direct_arms_donors_are_counted(name, folder_of):
+    """An arm with no donors copies no training value, so it alone names none."""
+    found, _, _, _ = _donors(name, folder_of(WORLD[name]))
     assert bool(found) == (name not in {KB_ARM, DRAW_KB_ARM})
+
+
+@pytest.mark.parametrize(
+    ("name", "unfloored"), [(DRAW_ARM, DRAW_NOFLOOR_ARM), (DRAW_NOHIER_ARM, COHERENT_ARM)]
+)
+def test_a_floored_arms_trace_names_no_leaf_donor_of_its_thinned_cell(
+    name: str, unfloored: str, folder_of: Callable[[str], Path], caplog: pytest.LogCaptureFixture
+) -> None:
+    """The removed cell keeps 4 records, under the floor, so its rows are redrawn apart.
+
+    `trace` and donor reuse re-run that redraw: each free value's source is a record outside the
+    cell, where the arm with no floor names the cell's own.
+    """
+    folder = folder_of(WORLD[name])
+    found, data, train, request = _donors(name, folder)
+    keys = cell_keys(train, axes=data.frame.cell_axes)
+    held = {
+        cell_key(cell): set(train.index[keys.eq(pd.Series(cell, index=keys.columns)).all(axis=1)])
+        for cell in request.quota
+    }
+    assert all(0 < len(ids) < DRAW_FLOOR for ids in held.values())
+    free = unmapped(data.field_rows, frame=data.frame)
+    caplog.set_level(logging.INFO)
+    caplog.clear()
+    ours, theirs = (
+        [json.loads(line) for line in _traced(arm, folder).splitlines()]
+        for arm in (name, unfloored)
+    )
+    (line,) = [m for m in caplog.messages if m.startswith(f"trace arm holdout=0 arm={name} ")]
+    assert line.endswith(" coherent=true matches=true")
+    assert ours
+    for one in ours:
+        assert not {one["sources"][field] for field in free} & held[one["cell"]]
+        for field in free:
+            assert train.loc[one["sources"][field], field] == one["record"][field]
+    assert any({one["sources"][field] for field in free} & held[one["cell"]] for one in theirs)
+    assert found == _every_unit(ours, match_groups(data.field_rows, frame=data.frame))
 
 
 def test_the_draw_arms_trace_records_each_part(folder_of):

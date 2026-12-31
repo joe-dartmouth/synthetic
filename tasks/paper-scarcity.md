@@ -71,11 +71,12 @@ Include zero external information and measure the amount retained.
   [E14](../docs/EVIDENCE.md#e14-donor-floor-and-reuse-cap-on-the-diabetes-130-removal) and
   [E20](../docs/EVIDENCE.md#e20-microaggregated-count-fields-on-the-diabetes-130-removal), which is
   why the ablations run apart.
-- `bko-draw-nohier` and `bko-draw-nocoherent` each read one part of the method at each level of
-  support. `bko-draw-nomap`, `bko-draw-logic` and `bko-draw-kb` each lose more than the part they
-  name, so the contrast of each reads together all the parts that ADR
-  [`research/bko-direct-candidate`](../docs/adr/research/bko-direct-candidate.md), Core ablations,
-  gives it.
+- `bko-draw-nohier`, `bko-draw-nocoherent` and `bko-draw-nofloor` each read one part of the method
+  at each level of support; at zero support, in a run that flags the emptied cell alone,
+  `bko-draw-nofloor` draws `bko-draw`'s bytes. `bko-draw-nomap`, `bko-draw-logic` and `bko-draw-kb`
+  each lose more than the part they name, so the contrast of each reads together all the parts that
+  ADR [`research/bko-direct-candidate`](../docs/adr/research/bko-direct-candidate.md), Core
+  ablations, gives it.
 - The mapping perturbation reuses the hand rows' permutation
   `bko.ontology.automatic.permuted` (ADR `research/automatic-mapping`, Decision 8).
 - "P3 masks" means P3's registered removals (`bko.evaluate.runs_published.P3`), not its results.

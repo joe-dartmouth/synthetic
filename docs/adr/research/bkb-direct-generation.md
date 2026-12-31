@@ -2,7 +2,7 @@
 status: accepted
 topic: research
 created: 2026-10-27
-updated: 2026-12-28
+updated: 2026-12-31
 ---
 # Direct generation draws each mapped concept at its fused share and reads fields from matching records
 
@@ -129,18 +129,21 @@ mapping table (ADR `research/no-mapping-ablation`).
     `bko-direct` does, and then redraws Decision 6's free fields by sequential CART outside the
     sampler (ADR `research/free-field-synthesis`). `bko-direct-2` draws at `hierarchy=20.0`, as
     `bko-hier-w` does, and then redraws the free fields as `bko-coherent` does (ADR
-    `research/bko-direct-candidate`). `bko-draw` draws at `hierarchy=20.0` with `reduced=True`,
-    which needs `hierarchy`: Decision 13 draws each broad concept given whether any of its narrow
-    ones is present, and the free fields are then redrawn as `bko-coherent` redraws them. At
+    `research/bko-direct-candidate`). `bko-draw` draws at `hierarchy=20.0` with `reduced=True` and
+    `min_donors=20`: `reduced` needs `hierarchy`, Decision 13 draws each broad concept given whether
+    any of its narrow ones is present, Decision 14 sets the donor floor, and the free fields are
+    then redrawn as `bko-coherent` redraws them, under the redraw floor of Decision 14. At
     `presence` pooled, the arms are `bko-donor`
     (`pool` mapped), `bko-pool-random` (`pool` random) and `bko-pool-all` (`pool` all), and at logic
     with `donors=False` the arm is `bko-kb`, which reads no training record: ADR
-    `research/matched-knowledge-controls` fixes all four. The core ablations of `bko-draw` add no
-    spec: `bko-draw-base` and `bko-draw-nohier` draw at the default, `bko-draw-nocoherent` at
-    `bko-draw`'s, `bko-draw-nomap` at `bko-nomap`'s, `bko-draw-logic` at `bko-logic`'s and
-    `bko-draw-kb` at `bko-kb`'s. Of these, `bko-draw-nohier`, `bko-draw-nomap` and `bko-draw-logic`
-    then redraw the free fields as `bko-coherent` does (ADR `research/bko-direct-candidate`, Core
-    ablations).
+    `research/matched-knowledge-controls` fixes all four. Of the core ablations of `bko-draw`,
+    `bko-draw-base` draws at the default spec and `bko-draw-kb` at `bko-kb`'s. The others carry the
+    floor of Decision 14, `min_donors=20`, but for `bko-draw-nofloor`: `bko-draw-nohier` beside the
+    default, `bko-draw-nocoherent` beside `hierarchy=20.0` and `reduced=True`, `bko-draw-nomap`
+    beside `mapped=False` and `bko-draw-logic` beside `presence` logic. `bko-draw-nofloor` draws at
+    `hierarchy=20.0` with `reduced=True` alone. `bko-draw-nohier`, `bko-draw-nomap` and
+    `bko-draw-logic` then redraw the free fields as `bko-draw` does, and `bko-draw-nofloor` as
+    `bko-coherent` does (ADR `research/bko-direct-candidate`, Core ablations).
 12. **Conditional `is_a` draws.** Under `hierarchy` or `closed`, each `is_a` pair of drawn
     concepts (`bko.gaps.contradictions.is_a_pairs`), narrow `N` under broad `B`, draws `B` given
     `N`. With `n_c` and `w` as in Decision 1, `p` a source's prior of `N` and `c` its conditional
@@ -163,9 +166,10 @@ mapping table (ADR `research/no-mapping-ablation`).
     `bko-hier-closed`, which forces each pair's closure, is an ablation and registers no value.
     A spec with `tree` beside `hierarchy` or `closed` is refused: a tree field leaves the concept
     draw, so its pairs would have no conditional to read.
-13. **Reduced pairs, `bko-draw` and `bko-draw-nocoherent`.** At `hierarchy` with `reduced=True` the
-    broad concept `B` is drawn given whether any of its narrow concepts, the set `K`, is present.
-    What follows names `bko-draw`; the draw underneath `bko-draw-nocoherent` is the same.
+13. **Reduced pairs, `bko-draw`, `bko-draw-nocoherent` and `bko-draw-nofloor`.** At `hierarchy`
+    with `reduced=True` the broad concept `B` is drawn given whether any of its narrow concepts,
+    the set `K`, is present. What follows names `bko-draw`; the concept draw of
+    `bko-draw-nocoherent` and of `bko-draw-nofloor` is the same.
     - *Pairs* (`bko.generate.reduced_hierarchy.selected_pairs`). A pair whose two concepts hold on
       disjoint codes of one field, and on nothing else, is dropped, since no record can show both;
       the mapping rows decide it, not the records. The rest are then reduced to their transitive
@@ -210,8 +214,9 @@ mapping table (ADR `research/no-mapping-ablation`).
       concept's is ignored when its inner one is present. Decision 7 spends none there, so on a
       nested frame `bko-draw` is not seed-paired with `bko-direct`.
     - *No pair.* A mapping left with no kept and no nested pair draws each concept at its share, so
-      `bko-draw`'s fill there is `bko-coherent`'s byte for byte, and `bko-draw-nocoherent`'s is
-      `bko-direct`'s.
+      `bko-draw`'s fill there is `bko-draw-nohier`'s byte for byte, `bko-draw-nofloor`'s is
+      `bko-coherent`'s, and `bko-draw-nocoherent`'s is `bko-direct`'s wherever the floor of
+      Decision 14 changes no pick.
     - *Refusals.* Chained or multiple nesting, as `bko-direct` (Decision 2); a mapping whose pairs
       hold a cycle, as where an outer concept is its inner one's descendant; and the set count.
 
@@ -219,6 +224,37 @@ mapping table (ADR `research/no-mapping-ablation`).
     that shape, `score` refuses a frame that names its own axes (ADR
     [`research/generalised-cell-axes`](generalised-cell-axes.md), Decision 9), and no NVD record is
     drawn. No confirmatory frame holds it.
+14. **Donor floor, `bko-draw`.** `bko-draw` draws at `min_donors=DRAW_FLOOR`
+    (`bko.evaluate.direct_arms`), the gap threshold `UNDERREPRESENTED_BELOW` by reference, 20, with
+    no reuse cap. A unit of Decisions 5 and 6, the first axis's field, a field group or a free
+    field, whose cell holds fewer than 20 records showing the drawn pattern is copied by one uniform
+    draw from the label group's matching records, the cell's among them; a widened pick reads its
+    widened pool the same way (ADR `research/sampler-donor-limits`, Decision 8). So:
+    - The concept shares and the rules of presence, the closure and the cell's codes are as without
+      the floor. The drawn concepts of a fill need not be: concept draws and picks read one random
+      stream, and a redirected pick can use a different count of random words than the cell's own
+      pick (a pool of one uses none), so later concept draws can move.
+    - Each label-group pool holds each of the cell's records once, so a cell record weighs in it as
+      any other record does. The pick rests on that premise without checking it.
+    - The floor counts the cell's matching records, not the pool's: the pool may itself hold fewer
+      than 20.
+    - The floor refuses no pick the draw without it makes.
+    - A pick whose cell shows the pattern in no record, or in 20 or more, is made as the unfloored
+      draw makes it. A fill where the floor redirects no pick and no cell is redrawn apart is the
+      unfloored fill byte for byte. An emptied cell beside a cell under the floor need not keep its
+      bytes, since the sampler reads one generator across the quota.
+    - The coherent change follows the draw. For a cell holding at least one and fewer than 20
+      training records it fits its trees on the split less those records (ADR
+      `research/free-field-synthesis`, Decision 7), so no free field it redraws there copies a
+      record of the cell. A cell whose label no other training record holds is not redrawn apart. A
+      pick counts the cell records that show the unit's pattern; the change counts every training
+      record of the cell.
+
+    `bko-draw-nohier`, `bko-draw-nocoherent`, `bko-draw-nomap` and `bko-draw-logic` carry the floor,
+    so each still removes its own part. `bko-draw-base` is `bko-direct`'s draw and `bko-draw-kb`
+    copies no record, so neither carries it. `bko-draw-nocoherent` redraws no free field, so it
+    carries the floor in its picks alone. `bko-draw-nofloor` is `bko-draw` without it, in the picks
+    and in the redraw.
 
 ## Rationale
 
@@ -263,6 +299,21 @@ there the share, which the data states, is kept over the shrunk conditional, whi
 What the draw misses is the data's any-narrow share: `P` follows from the draw's shares, not from
 the records' joint counts.
 
+The floor is there because a thinned cell's few records otherwise donate the whole fill. Two
+10-holdout pilots read removed-cell recall with and without it, `e25-187` under the floor's first
+rule and `e25-190` under Decision 14's
+([E25](../../EVIDENCE.md#e25-core-ablations-of-bko-draw-on-the-diabetes-130-and-synthea-removals),
+Runs); `e25-187` also holds the thinned cells' record counts against the rows asked and the distinct
+`age` values a Synthea fill takes. Both are development readings, with no interval. The choice rests
+on recall, and no privacy reading entered it. A floor with no cap bounds no donor's reuse, and the
+privacy readings of `bko-draw` beside `bko-draw-nofloor` come from E25's thinned runs. The floor on
+the coherent change has its own rule and readings (ADR `research/free-field-synthesis`, Rationale).
+
+The value is read, not tuned: 20 is the count below which a cell is a gap, and the floor applies the
+same count to the cell records that show a unit's pattern. Floor 50 read the same figures as 20 on
+every pilot holdout (`e25-187`), as both piloted cells hold fewer than 20 records, so the pilot does
+not separate the two.
+
 Copying a group's fields from one matching record, instead of drawing each value inside its side,
 keeps every value a training value and every within-group combination one a record holds, so a
 record passes validation by construction and the numeric fallback the unit asked for is the same
@@ -293,7 +344,11 @@ copies of training records, so the arm's privacy and test-copy readings matter; 
 pattern no cell or label-group record shows copies another label's record or the label group's
 nearest pattern, so its group holds concepts the share did not draw together (Decision 5);
 `bko-draw`'s capped conditional is not the shrunk one the data and the pseudo-count give, and
-its draw over dependent narrow concepts has no run behind it (Decision 13).
+its draw over dependent narrow concepts has no run behind it (Decision 13); below the floor,
+`bko-draw` copies from a pool in which a thin cell's records are among the label group's, so what
+they say about their own values reaches its fill through the concept shares, their share of that
+pool and, in a cell of 20 training records or more, the coherent change (Decision 14); no donor's
+reuse is bounded.
 
 ## Ruled Out
 
@@ -320,6 +375,12 @@ its draw over dependent narrow concepts has no run behind it (Decision 13).
 | The `is_a` part joined to the nested inner concept by an OR | The outer concept's marginal is then above its share | 2026-12-27 |
 | Dropping the nested pair | It draws the inner without its outer, as the independent `restecg` concepts do | 2026-12-27 |
 | Testing `ak = a` exactly, after `ak = min(ak, a)` | Stored chances are floats, so two equal chances can differ by rounding in either direction: a residue of about 1e-17 below `a` reads as a narrow concept present without the inner one, and the part is stored capped at an any-narrow chance that is 0 before rounding | 2026-12-28 |
+| A reuse cap in `bko-draw` | A capped pool can run out, which refuses the fill: `bko-capped` refused holdouts of E14, and in the pilot a floor of 2 with a cap of 1 refused every Synthea fill. A cap of 3 refused none of the pilot's fills and its recall stands beside floor 20's in `e25-187`; it keeps a refusal that depends on the fill's size against the pool's | 2026-12-30 |
+| A floor that refuses when no record outside the cell shows the pattern | Fills meet such a pick (`e25-189` counts them), so a floor alone would refuse fills the unfloored draw makes | 2026-12-30 |
+| A floor tuned above 20 | 20 is the gap threshold, read and not tuned; 50 gave equal pilot figures (`e25-187`) | 2026-12-30 |
+| A floor on `age` alone | A thin cell's few records are copied for every unit, so the field groups would still repeat them | 2026-12-30 |
+| `bko-draw` with no donor floor | A thinned cell's few records donate the whole fill (`e25-187`); `bko-draw-nofloor` keeps that draw as an ablation | 2026-12-30 |
+| Below the floor, the label group less the cell's records, and the cell's where that leaves none | It can concentrate copying on fewer donors than the cell holds (ADR `research/sampler-donor-limits`, Rationale) | 2026-12-30 |
 
 ## Enforcement
 
@@ -338,7 +399,11 @@ its draw over dependent narrow concepts has no run behind it (Decision 13).
   `tests/test_generate_any_narrow.py` (the pairs, the part, the cap),
   `tests/test_generate_absent_sets.py` (`P` against planted cases and full enumeration, the nested
   draw, the set count), `tests/test_evaluate_draw_arm.py` (the arm, its log line, its bytes beside
-  `bko-coherent`'s and `bko-direct-2`'s) and, with `--releases`,
+  `bko-coherent`'s and `bko-direct-2`'s, and beside `bko-draw-nohier`'s on a no-pair mapping), for
+  Decision 14 `tests/test_evaluate_draw_floor.py` (the pre-floor bytes pinned as
+  `bko-draw-nofloor`'s, the cells the floor leaves alone, the pool below the floor and its premise,
+  a tree pick among its units, the floored arms' thinned-cell digests, and the capped arms'
+  refusals) and, with `--releases`,
   `tests/test_generate_draw_pinned.py` (every dataset's plan, Rationale's counts among them, and
   which arms of `DIRECT_ARMS` refuse SUPPORT2, PhysioNet 2012, NHAMCS or ACS, with their messages)
 
