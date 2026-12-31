@@ -158,13 +158,13 @@ def test_twin_bytes(arm, twin, caplog):
         ("bko-draw-nocoherent", "bko-hier-w", True),
     ],
 )
-def test_twin_bytes_under_the_floor(arm, twin, floored):
+def test_twin_bytes_under_the_floor(arm: str, twin: str, floored: bool) -> None:
     """On the planted split's cells of 6 records, a floored arm leaves its twin's rows."""
     assert (digest(_added(arm)) != digest(_added(twin))) == floored
     assert (DIRECT_ARMS[arm].min_donors > 1) == floored
 
 
-def test_nofloor_is_bko_draw_where_the_floor_redirects_no_pick():
+def test_nofloor_is_bko_draw_where_the_floor_redirects_no_pick() -> None:
     assert digest(_added(DRAW_NOFLOOR_ARM, train=TENFOLD)) == digest(
         _added(DRAW_ARM, train=TENFOLD)
     )
@@ -181,7 +181,7 @@ def test_the_coherent_change_moves_nothing_on_a_frame_with_no_free_field():
     assert draw != direct
 
 
-def test_nohier_is_bko_directs_bytes_with_no_free_field_and_no_pick_under_the_floor():
+def test_nohier_is_bko_directs_bytes_with_no_free_field_and_no_pick_under_the_floor() -> None:
     """With nothing to redraw and no pick redirected, only the hierarchy draw is left to differ."""
     direct = digest(_kb_added(DIRECT_ARM, train=KB_TWENTYFOLD))
     assert digest(_kb_added(DRAW_NOHIER_ARM, train=KB_TWENTYFOLD)) == direct
@@ -242,7 +242,7 @@ def test_nomaps_change_moves_the_unmapped_fields_alone():
     assert (ours[list(FREE)] != unchanged[list(FREE)]).to_numpy().any()
 
 
-def test_under_the_floor_nomaps_other_columns_are_its_own_draws():
+def test_under_the_floor_nomaps_other_columns_are_its_own_draws() -> None:
     """On the planted split's cells of 6 records they leave `bko-nomap`'s."""
     ours, unchanged = _added(DRAW_NOMAP_ARM), _added(DRAW_NOMAP_ARM, wrapped=False)
     kept = [column for column in unchanged.columns if column not in FREE]

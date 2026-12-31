@@ -371,7 +371,7 @@ def test_microaggregate_without_the_mapping_table_is_refused():
         DrawSpec(microaggregate=3, mapped=False)
 
 
-def test_microaggregate_beside_a_floor_with_no_cap_is_refused():
+def test_microaggregate_beside_a_floor_with_no_cap_is_refused() -> None:
     """An averaged unit forms its pool by the cap's rule, so a floor alone has none for it."""
     says = "^microaggregate 3 beside min_donors 2 needs a reuse_cap$"
     with pytest.raises(ValueError, match=says):

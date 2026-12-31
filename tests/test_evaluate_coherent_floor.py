@@ -40,11 +40,14 @@ from tests.test_evaluate_draw_floor import (
     FULL,
     ROWS_ASKED,
     THIN,
+    THIN_PATTERNS,
     TRAIN,
     _added,
+    _cell,
     _draws,
     _train,
 )
+from tests.test_generate_direct import frame
 
 
 THIN_IDS: Final = set(range(1, 9))
@@ -58,6 +61,19 @@ ALONE: Final = TRAIN.loc[sorted(THIN_IDS)]
 
 SOLE_LABEL: Final = TRAIN.drop(index=range(9, 49))
 """`TRAIN` less `FULL`: `THIN`'s 8 records are every record of label 1, beside 40 of label 0."""
+
+SPARSE_IDS: Final = set(range(89, 95))
+"""`EMPTY`'s records in `TWO_THIN`."""
+
+TWO_THIN: Final = pd.concat(
+    [
+        TRAIN,
+        frame(_cell(EMPTY, THIN_PATTERNS[:6], 88)).set_axis(
+            pd.RangeIndex(89, 95, name="record_id")
+        ),
+    ]
+)
+"""`TRAIN` and 6 records of `EMPTY`: two cells under the floor, each label held outside them."""
 
 
 def _request(quota: dict[Cell, int], seed: int = 0) -> Request:
@@ -98,12 +114,12 @@ def _sampled(name: str, request: Request) -> list[Draw]:
     return [draw for draws in drawn.values() for draw in draws]
 
 
-def _filled(name: str, request: Request) -> pd.DataFrame:
-    """The rows the arm `name` adds to `TRAIN` for `request`, wrapped as `run_direct` wraps it."""
+def _filled(name: str, request: Request, train: pd.DataFrame = TRAIN) -> pd.DataFrame:
+    """The rows the arm `name` adds to `train` for `request`, wrapped as `run_direct` wraps it."""
     inner = DirectArm(
         ROWS, ontologies(), name=name, budget=3, sink=None, dataset=NAME, spec=DIRECT_ARMS[name]
     )
-    return WRAPPERS[name](inner, FREE_FIELDS)(TRAIN, request).added
+    return WRAPPERS[name](inner, FREE_FIELDS)(train, request).added
 
 
 def _coherent_lines(caplog: pytest.LogCaptureFixture) -> list[str]:
@@ -181,6 +197,28 @@ def test_the_arm_redraws_each_row_at_its_own_cell() -> None:
     assert apart[7:] == whole[7:]
     assert apart[:7] != whole[:7]
     assert not _free_donors(apart[:7]) & THIN_IDS
+
+
+def test_two_cells_under_the_floor_are_each_redrawn_without_their_own_records_alone(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """`EMPTY` at 6 records and `THIN` at 8 in one fill: `apart_rows` is the sum of their rows."""
+    caplog.set_level(logging.INFO)
+    request = _request({FULL: 4, THIN: 7, EMPTY: 5}, seed=7)
+    assert list(request.quota) == [EMPTY, THIN, FULL]
+    everyone = set(TWO_THIN.index)
+    assert (TWO_THIN.loc[sorted(SPARSE_IDS), "target"] == 0).all()
+    assert len(everyone) == len(TRAIN) + len(SPARSE_IDS)
+    calls = _Calls(monkeypatch)
+    added = _filled(DRAW_ARM, request, TWO_THIN)
+    assert len(added) == 16
+    assert calls.trains == [everyone, everyone - SPARSE_IDS, everyone - THIN_IDS]
+    assert calls.rows == [16, 5, 7]
+    redraws = [seed for seed in calls.seeds if isinstance(seed, list) and seed[:2] == [7, 2]]
+    assert redraws == [[7, 2], [7, 2, 1], [7, 2, 2]]
+    assert _coherent_lines(caplog) == [
+        "perturb coherent holdout=-1 arm=bko-draw rows=16 redraw_floor=20 apart_rows=12"
+    ]
 
 
 def test_an_arm_at_floor_1_redraws_no_cell_apart(monkeypatch: pytest.MonkeyPatch) -> None:
