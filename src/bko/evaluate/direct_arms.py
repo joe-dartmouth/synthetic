@@ -69,9 +69,11 @@ DIRECT_2_ARM: Final = "bko-direct-2"
 
 DRAW_FLOOR: Final = UNDERREPRESENTED_BELOW
 """`DRAW_ARM`'s donor floor, `DrawSpec.min_donors`: the gap threshold, the count below which a cell
-is a count gap. A unit whose cell holds fewer records showing its drawn pattern is copied from the
-label group's other records, so a thinned cell's fill does not repeat the few records left (ADR
-`research/sampler-donor-limits`)."""
+is a count gap. A unit whose cell holds at least one and fewer records showing its drawn pattern is
+copied from one pool of the cell's records and the label group's others that show it, so a thinned
+cell's fill does not repeat the few records left (ADR `research/sampler-donor-limits`). The floor
+is the draw's: the coherent redraw of a free field can still take a value from a record of the
+cell (`bko.evaluate.coherent`)."""
 
 DRAW_ARM: Final = "bko-draw"
 """As `DIRECT_2_ARM` over the reduced pairs, under the donor floor `DRAW_FLOOR`: each broad

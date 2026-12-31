@@ -110,14 +110,15 @@ class Means:
 
         Records are keyed by the unit's coded values and the truth of each of `clauses` on its
         averaged fields. A record repeated in a pool counts once. The pool is formed as
-        `_pick_limited` forms it, at `floor`: the cell's records, else the label group's, less
-        the cell's when the floor fails. Counts are in k-ths: a primary weighs k when the unit
-        holds a coded field and 1 otherwise, every other donor 1, and a pick is admitted while
-        `used + weight <= cap * k`. A class with fewer than `k` admitted distinct ids counts as
-        empty, so a pool with no class left falls back to `other`, as an empty pool does. The
-        primary is uniform over the remaining classes' records it may lead; `k`-1 others come
-        from its class without replacement. `limits.tally` counts as `_pick_limited` counts, a
-        skip at the primary's weight, and `under` or `classless` counts the fallback's cause.
+        `_pick_limited` forms it under a cap, at `floor`: the cell's records, else the label
+        group's, less the cell's when the floor fails. Counts are in k-ths: a primary weighs k
+        when the unit holds a coded field and 1 otherwise, every other donor 1, and a pick is
+        admitted while `used + weight <= cap * k`. A class with fewer than `k` admitted distinct
+        ids counts as empty, so a pool with no class left falls back to `other`, as an empty
+        pool does. The primary is uniform over the remaining classes' records it may lead; `k`-1
+        others come from its class without replacement. `limits.tally` counts as `_pick_limited`
+        counts, a skip at the primary's weight, and `under` or `classless` counts the fallback's
+        cause.
 
         Returns:
             The primary's id with its record, the averaged fields holding the donors' means
@@ -248,7 +249,7 @@ class _Unit:
     def pools(
         self, own: Sequence[_Source], other: Sequence[_Source]
     ) -> tuple[list[_Source], _Classes, bool]:
-        """`admitted` on the pool `_pick_limited` would form, and whether it fell back."""
+        """`admitted` on the pool `_pick_limited` forms under a cap, and whether it fell back."""
         mine = _distinct(own)
         under = len(mine) < self.means.floor
         barred = {source for source, _ in mine}

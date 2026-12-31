@@ -126,16 +126,16 @@ def sample(  # ruff: ignore[too-many-arguments]  (a draw's inputs beside its log
             concept and picks every column but `age`, `sex` and the label alone, from a cell
             record, else a label-group record. `min_donors` and `reuse_cap` limit who donates
             (ADR `research/sampler-donor-limits`): a unit whose cell holds fewer than
-            `min_donors` records showing the drawn pattern reads the label group less the
-            cell's records, or with no cap the cell's when that leaves none, and a record that
+            `min_donors` records showing the drawn pattern reads the label group's, less the
+            cell's under a cap and the cell's among them with none, and a record that
             has given a unit's values `reuse_cap` times in this call is skipped for that unit.
             The `direct` and `fallback` lines name its presence, after a ` name=value` token
             per other field off its default (`tokens`).
             When either limit is set, a `limits` line per cell follows its `direct` line and
             counts `floor_redirects`, the cell's picks below the floor with at least one
             matching cell record, `cap_skips`, its picks whose first pool held a donor at the
-            cap, and under a floor with no cap `cell_fallbacks`, the redirects that read the
-            cell. At `tree=True`, each tree field leaves the concept draw and the field
+            cap, and under a floor with no cap `cell_picks`, the redirects that chose a record
+            of the cell. At `tree=True`, each tree field leaves the concept draw and the field
             groups: per record, in column order, one uniform places its leaf by cumulative
             share over the leaves of positive share (`bko.generate.tree_draw.TreeDraw`, the
             cell's records against the label group's), and its value is
@@ -158,8 +158,9 @@ def sample(  # ruff: ignore[too-many-arguments]  (a draw's inputs beside its log
 
     Raises:
         SamplingError: If `age` has no cell record and no label-group record in the cell's
-            band, or a tree field no leaf of positive share; under a floor or a cap, if a unit's
-            pool is empty once the records it bars or holds at the cap are left out; at
+            band, or a tree field no leaf of positive share; under a cap, if a unit's pool is
+            empty once the donors at the cap, and below the floor the cell's records, are left
+            out, a floor with no cap refusing no pick the draw without it makes; at
             `microaggregate`, if neither pool holds a class of k donors, naming the dataset, the
             frame, the holdout and the fill. A field group never refuses for want of a matching
             record: it widens (`bko.generate.patterns.widen`).

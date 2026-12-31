@@ -1,4 +1,4 @@
-"""`bko-draw`'s donor floor: the bytes it moves, the cells it leaves alone and its fallback.
+"""`bko-draw`'s donor floor: the bytes it moves, the cells it leaves alone and the pool it reads.
 
 The draws read a planted split of four cells: `THIN` holds 8 records, so every pattern of it is
 shown by fewer than `DRAW_FLOOR`; `FULL` holds 40, each pattern of each field group shown by 20;
@@ -11,7 +11,7 @@ from __future__ import annotations
 import logging
 import re
 from collections import Counter
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from typing import Any, Final
 
 import numpy as np
@@ -39,13 +39,15 @@ from bko.evaluate.direct_arms import (
 from bko.evaluate.named_runs import RUNS
 from bko.evaluate.perturb import unmapped
 from bko.gaps.observe import Cell
+from bko.generate import donors
 from bko.generate.direct import Draw, sample
-from bko.generate.donors import _pick_limited, _Tally
+from bko.generate.donors import _pick_limited, _Source, _Tally
+from bko.generate.draw_spec import DEFAULT_SPEC, DrawSpec
 from bko.generate.errors import SamplingError
 from tests._contradiction_fixtures import NAME, NARROW, YM1, YW0, YW1, ontologies
 from tests._validate_fixtures import planted
 from tests.test_evaluate_composite import ROWS
-from tests.test_generate_direct import frame
+from tests.test_generate_direct import FIELD_MAPPINGS, LABEL_1_TWO_PATTERNS, ONTOLOGIES, frame
 
 
 THIN: Final[Cell] = YW1
@@ -116,11 +118,22 @@ WIDE: Final = _train([(1, 0, 0)] * 5 + [(4, 0, 0)] * 20)
 SOLE: Final = _train([(1, 0, 0)] + [(4, 0, 0)] * 4, [(4, exang, ecg) for _, exang, ecg in HALVES])
 """`THIN` at 5 records, one of them the only record of its label group that shows `NARROW`."""
 
+NINETEEN: Final = [(source, {"x": float(source)}) for source in range(1, 20)]
+"""A cell's 19 records showing a pattern: one fewer than `DRAW_FLOOR`."""
+
+OUTSIDER: Final = (99, {"x": 99.0})
+"""The one record of the label group outside the cell that shows the pattern."""
+
 FLOORED: Final = (DRAW_ARM, DRAW_NOHIER_ARM, DRAW_NOCOHERENT_ARM, DRAW_NOMAP_ARM, DRAW_LOGIC_ARM)
 """The arms that draw under `DRAW_FLOOR`."""
 
+FREE_FIELDS: Final = unmapped(ROWS, frame=UCI_FRAME)
+"""The fields no row of `ROWS` reads, each its own unit."""
 
-def _added(name: str, cell: Cell, train: pd.DataFrame = TRAIN, rows: int = ROWS_ASKED) -> Any:
+
+def _added(
+    name: str, cell: Cell, train: pd.DataFrame = TRAIN, rows: int = ROWS_ASKED
+) -> pd.DataFrame:
     """The rows the arm `name` adds to `cell`, wrapped as `run_direct` wraps it."""
     arm: Any = DirectArm(
         ROWS, ontologies(), name=name, budget=3, sink=None, dataset=NAME, spec=DIRECT_ARMS[name]
@@ -172,15 +185,17 @@ PRE_FLOOR: Final[Mapping[str, Mapping[str, str]]] = {
         "full": "6ae10dfbe0ae6cdb46ee9910b34c16fe190c9b4895a4890f330bc78fcc225944",
     },
 }
-"""Each arm's `digest` of its added rows per cell of `CELLS`, at seed 0, before `bko-draw` and its
-ablations took the donor floor."""
+"""Each arm's `digest` of its added rows per cell of `CELLS`, at seed 0, with its spec's
+`min_donors` at 1; the capped arms' are their own specs'."""
 
 
-def _draws(train: pd.DataFrame, rows: int, name: str = DRAW_ARM) -> tuple[Draw, ...]:
-    """The arm `name`'s `rows` draws of `THIN` at seed 0, before any change to its free fields."""
+def _draws(
+    train: pd.DataFrame, rows: int, name: str = DRAW_ARM, cell: Cell = THIN
+) -> tuple[Draw, ...]:
+    """The arm `name`'s `rows` draws of `cell` at seed 0, before any change to its free fields."""
     return sample(
         train,
-        {THIN: rows},
+        {cell: rows},
         rows=ROWS,
         ontologies=ontologies(),
         name=NAME,
@@ -189,6 +204,21 @@ def _draws(train: pd.DataFrame, rows: int, name: str = DRAW_ARM) -> tuple[Draw, 
         tag=(0, "gap"),
         spec=DIRECT_ARMS[name],
         arm=name,
+    )[cell]
+
+
+def _mapped(train: pd.DataFrame, spec: DrawSpec) -> tuple[Draw, ...]:
+    """200 draws of `THIN` at `spec` under UCI's own mapping rows, whose `cp` and `exang` group."""
+    return sample(
+        train,
+        {THIN: 200},
+        rows=FIELD_MAPPINGS,
+        ontologies=ONTOLOGIES,
+        name=NAME,
+        seed=0,
+        frame=UCI_FRAME,
+        tag=(0, "gap"),
+        spec=spec,
     )[THIN]
 
 
@@ -214,31 +244,116 @@ def test_draw_floor_is_the_gap_threshold():
     assert DIRECT_ARMS[DRAW_NOFLOOR_ARM].min_donors == 1
 
 
-def test_floor_reads_no_cell_record_below_it():
+def test_floor_reads_the_label_group_below_it():
     """The count showing the drawn pattern decides, not the cell's 25 records."""
     cell = set(range(1, 26))
-    draws = _draws(WIDE, 200)
+    shows = set(range(1, 6))
+    outside = {26 + i for i, (cp, _, _) in enumerate(HALVES) if cp == 1}
+    draws = _draws(WIDE, 400)
     narrow = [draw for draw in draws if NARROW in draw.concepts]
     rest = [draw for draw in draws if NARROW not in draw.concepts]
     assert narrow
     assert rest
+    read = Counter(draw.sources["cp"] for draw in narrow)
+    assert set(read) == shows | outside, "5 cell records and 20 outside show `NARROW`"
     for draw in narrow:
-        assert draw.sources["cp"] not in cell
-        assert "cp" in draw.fallback
-    assert {draw.sources["cp"] for draw in rest} <= cell - set(range(1, 6))
+        assert ("cp" in draw.fallback) == (draw.sources["cp"] not in cell)
+    assert {draw.sources["cp"] for draw in rest} <= cell - shows
     assert {draw.sources["age"] for draw in draws} <= cell
-    unfloored = [draw for draw in _draws(WIDE, 200, DRAW_NOFLOOR_ARM) if NARROW in draw.concepts]
+    unfloored = [draw for draw in _draws(WIDE, 400, DRAW_NOFLOOR_ARM) if NARROW in draw.concepts]
     assert unfloored
-    assert {draw.sources["cp"] for draw in unfloored} <= set(range(1, 6))
+    assert {draw.sources["cp"] for draw in unfloored} <= shows
 
 
 @pytest.mark.parametrize("name", FLOORED)
-def test_floor_reads_no_record_of_a_cell_under_it(name):
-    """`THIN` holds 8 records, so no unit of any floored arm is copied from one of them."""
-    draws = _draws(TRAIN, ROWS_ASKED, name)
-    assert all(source > 8 for draw in draws for source in draw.sources.values())
-    unfloored = _draws(TRAIN, ROWS_ASKED, DRAW_NOFLOOR_ARM)
-    assert any(source <= 8 for draw in unfloored for source in draw.sources.values())
+def test_floor_reads_the_cell_and_its_label_group_under_it(name):
+    """`THIN` holds 8 records, so each floored arm's `age` comes from all 48 of its band."""
+    draws = _draws(TRAIN, 400, name)
+    ages = {draw.sources["age"] for draw in draws}
+    assert ages & set(range(1, 9))
+    assert ages - set(range(1, 9))
+    assert ages <= set(range(1, 49))
+    for draw in draws:
+        assert ("age" in draw.fallback) == (draw.sources["age"] > 8)
+    unfloored = _draws(TRAIN, 400, DRAW_NOFLOOR_ARM)
+    assert {draw.sources["age"] for draw in unfloored} <= set(range(1, 9))
+
+
+class _Bounds:
+    """A generator stand-in that keeps each `integers` bound and answers the last place."""
+
+    def __init__(self) -> None:
+        self.bounds: list[int] = []
+
+    def integers(self, high: int) -> int:
+        self.bounds.append(high)
+        return high - 1
+
+
+def _floored(
+    own: Sequence[_Source], other: Sequence[_Source], rng: Any, tally: _Tally | None = None
+) -> tuple[_Source, bool]:
+    """`_pick_limited` at `DRAW_FLOOR` with no cap."""
+    return _pick_limited(
+        THIN, ("x",), own, other, rng, floor=DRAW_FLOOR, cap=None, used=Counter(), tally=tally
+    )
+
+
+def test_one_outside_donor_joins_the_cells_nineteen():
+    """The floor never narrows a pick to fewer donors than the cell holds."""
+    label_group = [*NINETEEN, OUTSIDER]
+    rng = np.random.default_rng(0)
+    tally = _Tally()
+    picks = [_floored(NINETEEN, label_group, rng, tally) for _ in range(2000)]
+    read = Counter(source for (source, _), _ in picks)
+    assert set(read) == set(range(1, 20)) | {99}
+    assert 60 <= read[99] <= 140, "one donor of 20, not every pick"
+    assert all(fell == (source == 99) for (source, _), fell in picks)
+    assert (tally.redirects, tally.cells, tally.skips) == (2000, 2000 - read[99], 0)
+    bounds = _Bounds()
+    assert _floored(NINETEEN, label_group, bounds) == (OUTSIDER, True)
+    assert bounds.bounds == [20], "each cell record weighs once"
+
+
+def test_the_union_is_not_taken_at_or_above_the_floor():
+    twenty = [*NINETEEN, (20, {"x": 20.0})]
+    label_group = [*twenty, OUTSIDER]
+    bounds, tally = _Bounds(), _Tally()
+    assert _floored(twenty, label_group, bounds, tally) == (twenty[-1], False)
+    assert bounds.bounds == [20]
+    assert (tally.redirects, tally.cells) == (0, 0)
+    rng = np.random.default_rng(0)
+    assert {_floored(twenty, label_group, rng)[0][0] for _ in range(500)} == set(range(1, 21))
+
+
+def test_an_emptied_cell_reads_its_label_group_and_two_empty_pools_refuse():
+    tally = _Tally()
+    assert _floored([], [OUTSIDER], _Bounds(), tally) == (OUTSIDER, True)
+    assert (tally.redirects, tally.cells) == (0, 0)
+    says = "<55/female/1 cannot draw x: no matching donor is left at min_donors=20 reuse_cap=None"
+    with pytest.raises(SamplingError, match=f"^{says}$"):
+        _floored([], [], np.random.default_rng(0))
+
+
+def test_every_units_label_group_pool_holds_each_cell_record_once(monkeypatch):
+    """The union's premise, for `age`, each field group, each free field and a widened pick."""
+    seen: list[tuple[tuple[str, ...], list[int], list[int]]] = []
+
+    def spy(cell, fields, own, other, rng, **limits):
+        seen.append((fields, [source for source, _ in own], [source for source, _ in other]))
+        return _pick_limited(cell, fields, own, other, rng, **limits)
+
+    monkeypatch.setattr(donors, "_pick_limited", spy)
+    _draws(TRAIN, 60)
+    _draws(TRAIN, 60, DRAW_NOMAP_ARM)
+    _mapped(frame(LABEL_1_TWO_PATTERNS), DrawSpec(min_donors=DRAW_FLOOR))
+    units = {fields for fields, _, _ in seen}
+    assert {("age",), ("cp",), ("exang",), ("restecg",), ("chol",), ("cp", "exang")} <= units
+    assert any(not own and other for _, own, other in seen), "a widened pick has no cell pool"
+    for fields, own, other in seen:
+        assert len(set(other)) == len(other), fields
+        assert len(set(own)) == len(own), fields
+        assert set(own) <= set(other), fields
 
 
 def test_floor_keeps_the_cell_at_or_above_it():
@@ -260,27 +375,69 @@ def test_emptied_cell_is_nofloors_bytes(name):
         assert ours == digest(_added(DRAW_NOFLOOR_ARM, EMPTY))
 
 
-def test_floor_without_cap_falls_back_to_the_cell(caplog):
-    """Record 1 alone shows `NARROW`, so a draw holding it reads the cell, and is counted."""
+def test_floor_draws_a_pattern_only_the_cell_shows(caplog):
+    """Record 1 alone shows `NARROW`: a draw holding it reads record 1, as with no floor."""
     caplog.set_level(logging.INFO)
     draws = _draws(SOLE, 200)
     narrow = [draw for draw in draws if NARROW in draw.concepts]
     assert narrow
     assert {draw.sources["cp"] for draw in narrow} == {1}
     assert not any("cp" in draw.fallback for draw in narrow)
+    (record,) = [record for record in caplog.records if record.message.startswith("limits ")]
+    assert record.name == "bko.generate.direct"
+    found = re.fullmatch(
+        r"limits holdout=0 fill=gap key=<55/female/1 floor_redirects=(\d+) cap_skips=0"
+        r" cell_picks=(\d+)",
+        record.message,
+    )
+    assert found
+    redirects, cell_picks = int(found[1]), int(found[2])
+    assert not any(draw.widened for draw in draws)
+    units = [("age",), ("cp",), ("exang",), ("restecg",), *((name,) for name in FREE_FIELDS)]
+    assert {name for unit in units for name in unit} == set(draws[0].sources)
+    shown = sum((draw.record["exang"] == 0) + (draw.record["restecg"] == 0) for draw in draws)
+    assert redirects == len(draws) * (len(units) - 2) + shown, "`THIN` shows no other pattern"
+    assert cell_picks == sum(draw.sources[unit[0]] <= 5 for draw in draws for unit in units)
+    assert len(narrow) < cell_picks < redirects
+    assert len(_added(DRAW_ARM, THIN, SOLE, 200)) == 200
+
+
+def test_a_floor_of_1_writes_no_cell_picks(caplog):
+    """Only a floor above 1 with no cap adds the token: a spec that averages alone has no such."""
+    caplog.set_level(logging.INFO)
+    sample(
+        TRAIN,
+        {FULL: ROWS_ASKED},
+        rows=ROWS,
+        ontologies=ontologies(),
+        name=NAME,
+        seed=0,
+        frame=UCI_FRAME,
+        tag=(0, "gap"),
+        spec=DrawSpec(microaggregate=3),
+    )
     (line,) = _limits(caplog)
     assert re.fullmatch(
-        r"limits holdout=0 fill=gap key=<55/female/1 floor_redirects=\d+ cap_skips=0"
-        rf" cell_fallbacks={len(narrow)}",
-        line,
+        r"limits holdout=0 fill=gap key=<55/male/1 floor_redirects=\d+ cap_skips=0", line
     )
-    redirects = int(line.partition("floor_redirects=")[2].split()[0])
-    assert redirects > len(narrow)
-    assert len(_added(DRAW_ARM, THIN, SOLE, 200)) == 200
-    caplog.clear()
-    _draws(TRAIN, ROWS_ASKED)
+
+
+def test_a_widened_pick_under_the_floor_reads_the_nearest_pool(caplog):
+    """The label group is the cell's 10 records, so the floored draw is the unlimited draw."""
+    caplog.set_level(logging.INFO)
+    train = frame(LABEL_1_TWO_PATTERNS)
+    floored = _mapped(train, DrawSpec(min_donors=DRAW_FLOOR))
     (line,) = _limits(caplog)
-    assert line.endswith(" cell_fallbacks=0")
+    near = [draw for draw in floored if draw.widened]
+    assert near
+    assert all(draw.widened == {"cp": "nearest", "exang": "nearest"} for draw in near)
+    assert {draw.sources["cp"] for draw in near} <= set(range(1, 11))
+    assert all({"cp", "exang"} <= draw.fallback for draw in near)
+    found = re.fullmatch(r".* floor_redirects=(\d+) cap_skips=0 cell_picks=(\d+)", line)
+    assert found
+    assert found[1] == found[2], "every redirect reads a cell record: no other record exists"
+    assert int(found[1]) > 0
+    assert floored == _mapped(train, DEFAULT_SPEC)
 
 
 def test_capped_arms_still_refuse_there(caplog):
@@ -299,6 +456,12 @@ def test_capped_arms_still_refuse_there(caplog):
     )
     assert picked == (one[0], False)
     assert (floored.redirects, floored.cells) == (1, 1)
+    barred = [*NINETEEN, OUTSIDER]
+    for _ in range(50):
+        chosen, fell = _pick_limited(
+            THIN, ("x",), NINETEEN, barred, rng, floor=DRAW_FLOOR, cap=3, used=Counter()
+        )
+        assert (chosen, fell) == (OUTSIDER, True), "a cap keeps the cell's records out"
     caplog.set_level(logging.INFO)
     for name in (CAPPED_ARM, MICRO_ARM):
         caplog.clear()

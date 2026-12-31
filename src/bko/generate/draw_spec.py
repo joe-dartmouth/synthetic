@@ -42,11 +42,11 @@ class DrawSpec:
         presence: How each concept's presence is drawn.
         mapped: Whether the draw reads the mapping table; without it there is no concept and
             every column but `age`, `sex` and the label is a free field.
-        min_donors: The fewest cell records showing a unit's drawn pattern that the unit may be
-            copied from; below it the unit reads the label group less the cell's records, or
-            with no `reuse_cap` the cell's when the label group holds no other. A draw without
-            the mapping table, or by logic, takes it too; a pooled one and one with no donors
-            do not.
+        min_donors: The count of cell records showing a unit's drawn pattern from which the unit
+            is copied from the cell alone. A cell showing the pattern in fewer reads one pool:
+            the label group's records that show it, the cell's among them, or under a
+            `reuse_cap` the label group's less the cell's. A draw without the mapping table, or
+            by logic, takes it too; a pooled one and one with no donors do not.
         reuse_cap: The most times one record may give one unit's values in a fill attempt; None
             sets no cap.
         tree: Whether each tree field (`bko.generate.tree.tree_fields`) is drawn as one leaf of

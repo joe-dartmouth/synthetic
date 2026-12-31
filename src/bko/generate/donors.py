@@ -3,9 +3,10 @@
 `label_group` observes a label's training records as the group whose prior a share reads, and
 `_pick` draws a donor record from a cell's matches, else from its label group's (ADRs
 `research/bkb-direct-generation` and `research/data-contradiction-handling`). `_pick_limited`
-draws under a donor floor and a reuse cap, and `_Limits` holds one fill attempt's counts and logs
-each cell's `limits` line (ADR `research/sampler-donor-limits`). `_pick_pooled` draws by the pooled
-rule (ADR `research/matched-knowledge-controls`).
+draws under a donor floor and a reuse cap, a floor with no cap reading the cell's matches and its
+label group's as one pool, and `_Limits` holds one fill attempt's counts and logs each cell's
+`limits` line (ADR `research/sampler-donor-limits`). `_pick_pooled` draws by the pooled rule (ADR
+`research/matched-knowledge-controls`).
 """
 
 from __future__ import annotations
@@ -25,6 +26,7 @@ from bko.generate.errors import SamplingError
 from bko.ontology.schema import FieldMapping
 
 
+# The sampler's logger: a `limits` line keeps the name its `direct` line is logged under.
 logger = logging.getLogger("bko.generate.direct")
 
 type _Source = tuple[int, dict[str, float]]
@@ -104,48 +106,51 @@ def _pick_limited(
 ) -> tuple[_Source, bool]:
     """A record drawn as `_pick` draws, under a donor floor and a reuse cap, and its fallback.
 
-    With at least `floor` records in `own`, the pool is `own` less the donors at `cap` for
-    `fields`; when that is empty, or the floor fails, the pool is `other` less the donors at the
-    cap, and less `own`'s records when the floor fails. With no cap, a floor that fails over an
-    `other` holding no record but `own`'s reads `own`, as `_pick` does, so a floor alone refuses
-    no pick `_pick` makes. One uniform draw picks from the pool, and the pick counts one donation
-    in `used`. `tally`, when given, counts a floor redirect when `own` holds at least one but
-    fewer than `floor` records, a cell fallback when that pick reads `own` after all, and a cap
-    skip when the first pool held a donor at the cap. Counts are kept in `scale`-ths: the pick is
-    one whole donation, weighing `scale`, and a donor is at the cap when `scale` more would pass
+    Under a cap: with at least `floor` records in `own`, the pool is `own` less the donors at
+    `cap` for `fields`; when that is empty, or the floor fails, the pool is `other` less the
+    donors at the cap, and less `own`'s records when the floor fails. With no cap, the pool is
+    `own` at or above the floor and `other` below it, and `other` must hold each of `own`'s
+    records once, as every unit's label-group pool does: below the floor the pick reads the
+    cell's records and the label group's others as one pool, so a floor alone refuses no pick
+    `_pick` makes and holds no fewer donors than either pool. One uniform draw picks from the
+    pool, and the pick counts one donation in `used`, which only a cap reads. `tally`, when
+    given, counts a floor redirect when `own` holds at least one but fewer than `floor` records,
+    a cell pick when a redirect with no cap chose one of `own`'s records, and a cap skip when
+    the first pool held a donor at the cap. Counts are kept in `scale`-ths: the pick is one whole
+    donation, weighing `scale`, and a donor is at the cap when `scale` more would pass
     `cap * scale`.
+
+    Returns:
+        The record, and whether it is read from outside `own`.
 
     Raises:
         SamplingError: If the pool is empty.
     """
     under = len(own) < floor
-    if under:
+    redirected = under and bool(own)
+    first: Sequence[_Source]
+    if cap is not None and under:
         barred = {source for source, _ in own}
         first = [r for r in other if r[0] not in barred]
-        if cap is None and own and not first:
-            if tally is not None:
-                tally.redirects += 1
-                tally.cells += 1
-            return own[int(rng.integers(len(own)))], False
     else:
-        first = list(own)
+        first = other if under else own
     pool = _below_cap(first, fields, cap, used, scale, scale)
-    skipped = len(pool) < len(first)
     fell = under or not pool
+    if tally is not None:
+        tally.redirects += redirected
+        tally.skips += len(pool) < len(first)
     if fell and not under:
         pool = _below_cap(other, fields, cap, used, scale, scale)
-    if tally is not None:
-        if under and own:
-            tally.redirects += 1
-        if skipped:
-            tally.skips += 1
     if not pool:
         msg = f"{cell_key(cell)} cannot draw {'+'.join(fields)}: no matching donor is left at"
         msg += f" min_donors={floor} reuse_cap={cap}"
         raise SamplingError(msg)
     chosen = pool[int(rng.integers(len(pool)))]
     used[fields, chosen[0]] += scale
-    return chosen, fell
+    home = cap is None and redirected and any(chosen[0] == source for source, _ in own)
+    if tally is not None:
+        tally.cells += home
+    return chosen, fell and not home
 
 
 def _below_cap(
@@ -155,9 +160,14 @@ def _below_cap(
     used: _Used,
     weight: int = 1,
     scale: int = 1,
-) -> list[_Source]:
-    """The records of `pool` a pick of `weight` admits: `used + weight <= cap * scale`."""
-    return [r for r in pool if cap is None or used[fields, r[0]] + weight <= cap * scale]
+) -> Sequence[_Source]:
+    """The records of `pool` a pick of `weight` admits: `used + weight <= cap * scale`.
+
+    With no cap it is `pool` itself, not a copy.
+    """
+    if cap is None:
+        return pool
+    return [r for r in pool if used[fields, r[0]] + weight <= cap * scale]
 
 
 @dataclass(slots=True, eq=False)
@@ -167,8 +177,8 @@ class _Tally:
     Attributes:
         redirects: Picks whose cell held at least one but fewer than `floor` matching records.
         skips: Picks whose first pool held a donor at the cap.
-        cells: The redirects that read the cell after all, for want of any other matching record,
-            which only a floor with no cap makes.
+        cells: The redirects whose pick is one of the cell's records, which only a floor with no
+            cap makes.
     """
 
     redirects: int = 0
@@ -199,7 +209,7 @@ class _Limits:
         """Log `cell`'s `limits` line: the tally since the last call, which restarts it at 0.
 
         The line counts `floor_redirects` and `cap_skips`; a floor above 1 with no cap adds
-        `cell_fallbacks`, the tally's `cells`.
+        `cell_picks`, the tally's `cells`.
         """
         tally, self.tally = self.tally, _Tally()
         floored = self.floor > 1 and self.cap is None
@@ -210,7 +220,7 @@ class _Limits:
             cell_key(cell),
             tally.redirects,
             tally.skips,
-            f" cell_fallbacks={tally.cells}" if floored else "",
+            f" cell_picks={tally.cells}" if floored else "",
         )
 
     def pick(
