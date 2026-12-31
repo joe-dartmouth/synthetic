@@ -88,10 +88,10 @@ is not. A baseline fits a method at a seed. A run folder keeps the call log, the
        `bko-draw`;
      - `bko-draw-nocoherent` as `bko-direct`, its broad concepts adding `bko-draw`'s parts;
      - `bko-draw-nohier` as `bko-coherent`;
-     - `bko-draw-nomap` as `bko-coherent`, over a draw at `bko-nomap`'s spec, so its `concepts` and
-       `closed` are empty;
-     - `bko-draw-logic` as `bko-coherent`, over a draw at `bko-logic`'s spec, so its concepts are
-       the closed draw.
+     - `bko-draw-nomap` as `bko-coherent`, over a draw at `bko-nomap`'s spec under `bko-draw`'s
+       donor floor, so its `concepts` and `closed` are empty;
+     - `bko-draw-logic` as `bko-coherent`, over a draw at `bko-logic`'s spec under that floor, so
+       its concepts are the closed draw.
    * `bko-direct-pram` and `bko-direct-perturbed`: the record as its candidate line holds it, the
      facts of the direct draw underneath, and a `perturb` object: the line's `perturb` result
      (decision 6; on a schema-3 line, `perturbed` or `unchanged` by comparison with the draw when

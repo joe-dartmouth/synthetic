@@ -144,6 +144,11 @@ flowchart LR
   `RUNS` entry reads the dataset: a frame no run folder reads changes under its own name.
   `tests/test_unrun_frames.py` fails when a `RUNS` entry reads a dataset a unit edits under
   that exception.
+- **`bko-draw` and its ablations are the one arm family changed in place.** `bko-draw` is the
+  study's flagship arm, so an improvement changes it and not a copy under a new name. Such a change,
+  to their specs and the `RUNS` entries that hold them, lands before the registration tag, is
+  disclosed in RESEARCH's [Disclosure](../docs/RESEARCH.md#disclosure), and leaves every folder it
+  affects rescored or proven byte-equal. Every other arm keeps the rule above and the one below.
 - **A new arm, run or kind of removal leaves every recorded run readable.** Queue tags, merges and
   readings look arms and runs up by name, those of a run in flight included. The unit's pull
   request holds a test that every arm spec and `RUNS` entry of its base commit is present with an

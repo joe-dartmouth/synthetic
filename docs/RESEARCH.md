@@ -770,8 +770,9 @@ The arms around `bko-draw` ([Composite arm](#composite-arm)) fall in three tiers
 
 - **Core ablations**: `bko-draw-base`, `bko-draw-nohier`, `bko-draw-nocoherent`,
   `bko-draw-nofloor`, `bko-draw-nomap`, `bko-draw-logic` and `bko-draw-kb`. Each is `bko-draw` with
-  what the table below names switched off. ADR [`research/bko-direct-candidate`](adr/research/bko-direct-candidate.md), Core
-  ablations, says which parts cannot be switched off alone and what else goes with each, and
+  what the table below names switched off. ADR
+  [`research/bko-direct-candidate`](adr/research/bko-direct-candidate.md), Core ablations, says
+  which parts cannot be switched off alone and what else goes with each, and
   [E25](EVIDENCE.md#e25-core-ablations-of-bko-draw-on-the-diabetes-130-and-synthea-removals)
   registers the runs and their readings.
 - **Matched controls**: `bko-pool-random`, the permuted mapping (ADR
@@ -863,8 +864,18 @@ The donor floor (ADR
 Diabetes 130 and Synthea, on the evidence of `e25-187`, a 10-holdout pilot
 ([E25](EVIDENCE.md#e25-core-ablations-of-bko-draw-on-the-diabetes-130-and-synthea-removals), Runs).
 It joined before the registration tag and before any score, fit or draw on a confirmatory dataset.
-Conditions 1 and 2 of E24's rule had been read at the arm without the floor. The candidate rule
-keeps the words fixed before its first run, so on a thinned cell condition 2, against
+All of E25's registered contrasts had also been read at 100 holdouts without the floor, on
+2026-12-28 at commit `f319050fe` (`runs/e25-86` to `e25-95`, the secondary readings from
+`runs/e25-96` on), and so had conditions 1 and 2 of E24's rule (`runs/e24-67` and `e24-68`, their
+boosting readings in `e24-70` and `e24-71`); unit [`draw-results`](../tasks/draw-results.md)
+records those folders.
+
+The floor's first rule, which left the cell's records out below the floor, was replaced after review
+and before any rescoring by the one pool of Decision 14. Each rule's pilot was read on holdouts 0
+to 9 of `e25-synthea` and `e25-thin` (`e25-187`, `e25-190`), the second on `e25-groups-thin` too.
+`draw-results` holds that a change to the arm after its scores are read is a new arm; that rule was
+set aside once, for the floor, on the user's decision that `bko-draw` is changed in place. The
+candidate rule keeps the words fixed before its first run, so on a thinned cell condition 2, against
 `bko-coherent`, reads the hierarchy draw and the floor together.
 
 The rule that can make `bko-draw` the confirmatory candidate
@@ -1133,9 +1144,9 @@ drawn given whether any of its narrow ones is present and its conditional capped
 complement would clamp (ADR
 [`research/bkb-direct-generation`](adr/research/bkb-direct-generation.md), Decision 13), under a
 donor floor: a unit whose cell holds fewer than 20 records showing the drawn pattern is copied from
-the label group less the cell's records (Decision 14; [Disclosure](#disclosure)). It draws on
-the confirmatory frames, which `bko-direct-2` refuses. The added draw improves no target measure, so
-the variant inclusion rule does not read it.
+the label group's records that show it, the cell's among them (Decision 14;
+[Disclosure](#disclosure)). It draws on the confirmatory frames, which `bko-direct-2` refuses. The
+added draw improves no target measure, so the variant inclusion rule does not read it.
 [E24](EVIDENCE.md#e24-reduced-hierarchy-draw-on-the-diabetes-130-and-uci-removals)'s Configuration
 holds the rule that reads it and the runs, and is a development reading too.
 

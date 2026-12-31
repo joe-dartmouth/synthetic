@@ -517,9 +517,12 @@ the runs `e14-thin` and `e14-empty` hold it. Its `direct` and `fallback` lines r
 cell held fewer matching records than the floor, at least one, and the picks whose first pool
 held a donor at the cap. A fill whose pools run out is refused and retried at a derived seed. A
 spec with a floor and no cap, `bko-draw`'s below, writes the same line, `cap_skips=0`, and ends it
-` cell_fallbacks=%d`: the picks below the floor that read the cell after all, since the label group
-less the cell held no record showing the pattern (ADR
-[`research/sampler-donor-limits`](adr/research/sampler-donor-limits.md)).
+` cell_picks=%d`: the picks counted by `floor_redirects` that chose a record of the cell, which
+such a pick reads in one pool with the label group's others (ADR
+[`research/sampler-donor-limits`](adr/research/sampler-donor-limits.md)). `fallback` lines and
+`fallback_draws=` count a redirected pick only where its record is outside the cell. In a coherent
+arm (below) these counts and lines read the draw before the free fields are redrawn, free-field
+picks whose values the redraw replaces among them.
 
 The microaggregation direct arm `bko-micro` draws as `bko-capped` does, but writes each numeric
 field other than `age` as the mean of three distinct donors that share the unit's coded values
@@ -596,20 +599,20 @@ its own name, and its candidates lines' `perturb` is `changed` or `unchanged`.
 
 The composite direct arm `bko-draw` draws as `bko-direct-2` does over reduced pairs, under a donor
 floor of 20 per unit: a unit whose cell holds fewer records showing the drawn pattern is copied from
-the label group's records less the cell's (ADR
+the label group's records that show it, the cell's among them (ADR
 [`research/bkb-direct-generation`](adr/research/bkb-direct-generation.md), Decision 14). A pair no
 record can show both concepts of is dropped, the rest are reduced to their transitive reduction, and
 each broad concept is drawn given whether any of its narrow ones is present, its conditional capped
 where the complement would clamp (ADR
 [`research/bkb-direct-generation`](adr/research/bkb-direct-generation.md), Decision 13); the E24
 runs hold it. It draws the frames `bko-direct-2` refuses: one with no pair draws
-`bko-draw-nohier`'s bytes, and one with a nested pair keeps the outer concept wherever the inner is drawn. It refuses,
-before any draw, chained or multiple nesting, pairs that hold a cycle and a mapping whose dependent
-narrow concepts need more than `bko.generate.absent_sets.MAX_SETS` sets. Its `direct` and `fallback`
-lines read ` min_donors=20 hierarchy=20.0 reduced=true presence=shares`, its `arm` line's params add
-`"min_donors": 20`, `"hierarchy": 20.0`, `"reduced": true` and `"perturb": "coherent"`, its
-`direct arm=` line ends in `fallback_draws=%d`, it writes the floor's `limits` line per cell, and it
-logs `bko-coherent`'s `perturb` lines under its own name. In place of
+`bko-draw-nohier`'s bytes, and one with a nested pair keeps the outer concept wherever the inner is
+drawn. It refuses, before any draw, chained or multiple nesting, pairs that hold a cycle and a
+mapping whose dependent narrow concepts need more than `bko.generate.absent_sets.MAX_SETS` sets. Its
+`direct` and `fallback` lines read ` min_donors=20 hierarchy=20.0 reduced=true presence=shares`, its
+`arm` line's params add `"min_donors": 20`, `"hierarchy": 20.0`, `"reduced": true` and
+`"perturb": "coherent"`, its `direct arm=` line ends in `fallback_draws=%d`, it writes the floor's
+`limits` line per cell, and it logs `bko-coherent`'s `perturb` lines under its own name. In place of
 the `hier` line the sampler writes one line per asked cell per draw attempt, as that line is
 written, so a retried attempt writes its lines again:
 
@@ -634,13 +637,14 @@ pairs arm=%s holdout=%d fill=%s key=%s kept=%d dropped=%d implied=%d several=%d 
 
 The core ablations of `bko-draw` each draw as it does with the part their name says off, and
 whatever cannot be drawn without it; `bko-draw-base` has the hierarchy draw, the coherent free
-fields and the donor floor off (ADR [`research/bko-direct-candidate`](adr/research/bko-direct-candidate.md), Core
-ablations). The E25 runs hold them. Each logs the lines of the arm whose spec it draws at. The
-`arm`, `direct arm=`, `widened arm=`, `pairs arm=` and `perturb` lines carry its own name. The
-per-cell `direct`, `fallback` and `widen` lines name no arm, so arms that draw at one spec write the
-same ones: `bko-direct` and `bko-draw-base`, and `bko-draw` and `bko-draw-nocoherent`. The
-`limits` lines name no arm either. Position alone attributes them: an attempt's per-cell lines come before its
-arm's `direct arm=` line, and attempts run in parallel are replayed in attempt order.
+fields and the donor floor off (ADR
+[`research/bko-direct-candidate`](adr/research/bko-direct-candidate.md), Core ablations). The E25
+runs hold them. Each logs the lines of the arm whose spec it draws at. The `arm`, `direct arm=`,
+`widened arm=`, `pairs arm=` and `perturb` lines carry its own name. The per-cell `direct`,
+`fallback` and `widen` lines name no arm, so arms that draw at one spec write the same ones:
+`bko-direct` and `bko-draw-base`, and `bko-draw` and `bko-draw-nocoherent`. The `limits` lines name
+no arm either. Position alone attributes them: an attempt's per-cell lines come before its arm's
+`direct arm=` line, and attempts run in parallel are replayed in attempt order.
 
 | Arm | Its `direct`, `fallback`, `direct arm=` and per-cell lines | Its `arm` line's params add |
 |---|---|---|
@@ -657,10 +661,11 @@ A line under the floor carries ` min_donors=20` among its ` name=value` tokens, 
 
 The arms that redraw the free fields are the coherent arms, `COHERENT_ARMS` of
 `bko.evaluate.direct_arms`: `bko-coherent`, `bko-direct-2`, `bko-draw`, `bko-draw-nohier`,
-`bko-draw-nomap`, `bko-draw-logic` and `bko-draw-nofloor`. Each logs `bko-coherent`'s `perturb` lines under its own
-name, and its candidates lines' `perturb` is `changed` or `unchanged`. A core ablation refuses,
-before any draw, what the arm whose spec it draws at refuses: `bko-draw-nocoherent` and
-`bko-draw-nofloor` what `bko-draw` does, `bko-draw-logic` what `bko-logic` does, and `bko-draw-kb` what `bko-kb` does.
+`bko-draw-nomap`, `bko-draw-logic` and `bko-draw-nofloor`. Each logs `bko-coherent`'s `perturb`
+lines under its own name, and its candidates lines' `perturb` is `changed` or `unchanged`. A core
+ablation refuses, before any draw, what the arm whose spec it draws at refuses:
+`bko-draw-nocoherent` and `bko-draw-nofloor` what `bko-draw` does, `bko-draw-logic` what
+`bko-logic` does, and `bko-draw-kb` what `bko-kb` does.
 
 The pooled direct arms `bko-donor`, `bko-pool-random` and `bko-pool-all` draw `bko-nomap`'s
 record with a set of fields drawn by the pooled rule: a unit's donor is a uniform cell record with

@@ -68,8 +68,9 @@ frame before this run.
   Configuration registers, before any other E25 reading. That Configuration holds what is compared
   and what a difference stops. `bko-draw-base` equals `bko-direct` everywhere; `bko-draw-nohier`
   equals `bko-coherent` at 1.0 alone, since it carries the floor.
-- E25's `bko-draw` minus `bko-draw-nofloor` on `e25-groups-thin`, `e25-thin` and `e25-synthea`,
-  inside each run's Holm family and under boosting.
+- E25's `bko-draw` minus `bko-draw-nofloor` on `e25-groups-thin`, `e25-thin`, `e25-synthea` and
+  `e25-supported-thin`, inside each run's Holm family (on `e25-supported-thin`, a family of 2 with
+  the `bko-draw-kb` contrast) and under boosting.
 - The other readings of E25's Configuration, with `truth`, `panel`, `privacy`, `representativeness`
   and `contradictions --rows` recorded as the queue wrote them.
 - The pairing with the comparators' runs, for each run whose `docs/EVIDENCE.md` entry holds a Runs
@@ -99,8 +100,9 @@ frame before this run.
 
 **Out.**
 
-- A change to the arm after the scores of the floor's folders are read. A change then is a new
-  arm.
+- A change to the arm after its scores are read. Such a change is a new arm. The donor floor is
+  the one exception, on the user's decision that `bko-draw` is changed in place
+  ([RESEARCH, Disclosure](../docs/RESEARCH.md#disclosure)).
 
 ## Acceptance
 

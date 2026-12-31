@@ -88,8 +88,10 @@ arms' byte equalities, one seed against another at equal requests:
 | `bko-draw-nofloor` | `bko-direct-2` | unclamped fills where the reduced selection keeps every pair |
 
 The floor changes a pick only where 1 to 19 of the cell's records show the drawn pattern, so it
-changes none in an emptied cell. `bko-draw-logic` draws `bko-logic`'s concepts, and its fill differs
-from `bko-logic`'s where the floor changes a pick or a free field is redrawn.
+changes none in an emptied cell. `bko-draw-logic` shares `bko-logic`'s concept distribution. Its
+drawn concepts equal `bko-logic`'s where the floor changes no pick, and can leave them once it
+changes one, since concept draws and picks read one random stream; its fill also differs where a
+free field is redrawn.
 
 - `bko-direct-2` gets no core ablation of its own.
 - An arm at a development arm's spec and change draws its bytes, since a fill is seeded by its

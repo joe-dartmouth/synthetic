@@ -38,9 +38,9 @@ structure without a joint copy.
    `DirectArm.fill(change=...)` (`bko.evaluate.direct`), as `bko-direct-pram`'s PRAM is. The same
    change follows the draw of every arm of `COHERENT_ARMS` (`bko.evaluate.direct_arms`), each at its
    own spec: `bko-direct-2`, `bko-draw`, `bko-draw-nohier`, `bko-draw-nomap`, `bko-draw-logic`
-   and `bko-draw-nofloor` beside `bko-coherent`. Decisions 2 to 6 hold for each. The fields it redraws are those no mapping
-   row of the frame reads, whatever the arm's spec, so `bko-draw-nomap`, whose draw reads no
-   mapping, redraws the fields `bko-draw` does.
+   and `bko-draw-nofloor` beside `bko-coherent`. Decisions 2 to 6 hold for each. The fields it
+   redraws are those no mapping row of the frame reads, whatever the arm's spec, so
+   `bko-draw-nomap`, whose draw reads no mapping, redraws the fields `bko-draw` does.
 2. **Trees.** The trees are fit once per fill on the holdout's whole training split, with
    `bko.baselines.classical.cart`'s settings and predictors. The fixed predictors are `age`,
    `sex`, the label and the mapped fields, in frame order. The free fields are visited in frame
