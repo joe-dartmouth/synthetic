@@ -75,9 +75,10 @@ whole, so a limit on exposure has to act on who donates.
 8. **Floor with no cap.** A unit whose cell holds fewer records showing the drawn pattern than
    `min_donors` reads the label group's matching records, the cell's among them, as one pool. This
    rests on each label-group pool holding each of the cell's records once; the pick does not check
-   it, and a test pins it for every unit. A pick at or above the floor, or with no matching cell
-   record, is made as the unlimited draw makes it. So the floor refuses no pick that draw makes. The
-   arms that redraw free fields after the draw apply the floor to that redraw too (ADR
+   it. A pick at or above the floor, or with no matching cell record, is made as the unlimited draw
+   makes it. So the floor refuses no pick that draw makes. The floor counts the cell's matching
+   records, not the pool's, and the pool itself may hold fewer than the floor. The arms that redraw
+   free fields after the draw apply the floor to that redraw too (ADR
    `research/free-field-synthesis`, Decision 7). `bko-capped` and `bko-micro` set a cap and follow
    Decisions 3 and 5.
 9. **Log.** With either limit set, the sampler writes one `limits` line per cell, counting
@@ -139,18 +140,24 @@ fill.
   `src/bko/evaluate/runs_direct.py`
 - Pinned by: `tests/test_generate_direct.py` (`DRAW_DIGEST`, `bko-direct`'s draw unchanged),
   `tests/test_evaluate_draw_floor.py` (the floor with no cap: the pool of Decision 8 and its
-  premise, the `limits` line and the capped arms' refusals), `tests/test_generate_micro.py` (the
-  refusal of an averaged spec), `tests/test_generate_capped.py` (`CAPPED_DIGEST`, `bko-capped`'s
-  draw unchanged; the spec's refusals and logging, the cap per unit, the floor, the barred cell
-  donors, exhaustion and determinism), `tests/test_evaluate_capped.py` (the arm's params, its trace and the refusal of a float cap, donor reuse per unit, E14's runs and their
-  reference arm), `tests/test_generate_capped_pinned.py` (a fill of E6's cell completes at
-  both fractions on the pinned data, run with `--releases`)
+  premise, a tree pick among the units, the `limits` line, the floored arms' thinned-cell digests
+  and the capped arms' refusals), `tests/test_generate_micro.py` (the refusal of an averaged spec),
+  `tests/test_generate_capped.py` (`CAPPED_DIGEST`, `bko-capped`'s draw unchanged; the spec's
+  refusals and logging, the cap per unit, the floor, the barred cell donors, exhaustion and
+  determinism), `tests/test_evaluate_capped.py` (the arm's params, its trace and the refusal of a
+  float cap, donor reuse per unit, E14's runs and their reference arm),
+  `tests/test_generate_capped_pinned.py` (a fill of E6's cell completes at both fractions on the
+  pinned data, run with `--releases`)
 
 ## Reversal Conditions
 
 **The match attack's AUC of `bko-capped` does not fall below `bko-direct`'s** on E14's runs; the
 check is E14's Result in `docs/EVIDENCE.md`. **A fill of E6's cell raises at every attempt**; the
-check is E14's `scores.log`.
+check is E14's `scores.log`. **The floor with no cap costs recall**: E25's `bko-draw` minus
+`bko-draw-nofloor` on `recall-hgb` (scope `flagged-subgroups`, source `augmented`, `paired`'s
+unadjusted 0.95 interval) lies wholly below 0 on any of the rescored thinned runs `e25-groups-thin`,
+`e25-thin`, `e25-synthea` or `e25-supported-thin`; the check is E25's Result. The contrast switches
+off the picks' floor and the redraw floor together.
 
 ## Related
 

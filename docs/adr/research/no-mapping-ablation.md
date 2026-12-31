@@ -2,7 +2,7 @@
 status: accepted
 topic: research
 created: 2026-11-24
-updated: 2026-12-30
+updated: 2026-12-31
 ---
 # The no-mapping ablation draws bko-direct's records with an empty mapping table
 
@@ -35,9 +35,9 @@ the table carries.
    `DirectArm` and `redraw` take a `spec`. `bko-direct` and `bko-direct-pram` draw at the default
    spec, `bko-logic` at `presence=logic`, and `bko-nomap` at `mapped=False`.
    `bko-draw-nomap` shares this draw, under `bko-draw`'s donor floor (ADR
-   `research/bkb-direct-generation`, Decisions 11 and 14). The
-   frame's mapping rows, not the arm's spec, say which fields its change then redraws, so a mapped
-   field keeps the value this draw gave it.
+   `research/bkb-direct-generation`, Decisions 11 and 14). The frame's
+   mapping rows, not the arm's spec, say which fields its change then redraws, so a mapped field
+   keeps the value this draw gave it.
 2. **No table.** At `mapped=False` the sampler reads an empty mapping table: no concept, share,
    prior or field group. Every column but `age`, `sex` and the label is a free field, picked
    uniformly from the cell's records, else from the label group's.

@@ -230,19 +230,25 @@ mapping table (ADR `research/no-mapping-ablation`).
     field, whose cell holds fewer than 20 records showing the drawn pattern is copied by one uniform
     draw from the label group's matching records, the cell's among them; a widened pick reads its
     widened pool the same way (ADR `research/sampler-donor-limits`, Decision 8). So:
-    - The concept shares, presence, the closure and the cell's codes are as without the floor. The
-      floor changes who donates.
+    - The concept shares and the rules of presence, the closure and the cell's codes are as without
+      the floor. The drawn concepts of a fill need not be: concept draws and picks read one random
+      stream, and a redirected pick can use a different count of random words than the cell's own
+      pick (a pool of one uses none), so later concept draws can move.
     - Each label-group pool holds each of the cell's records once, so a cell record weighs in it as
-      any other record does. The pick rests on that premise without checking it;
-      `tests/test_evaluate_draw_floor.py` pins it.
+      any other record does. The pick rests on that premise without checking it.
+    - The floor counts the cell's matching records, not the pool's: the pool may itself hold fewer
+      than 20.
     - The floor refuses no pick the draw without it makes.
     - A pick whose cell shows the pattern in no record, or in 20 or more, is made as the unfloored
-      draw makes it, so an emptied cell's fill is the unfloored one byte for byte.
+      draw makes it. A fill where the floor redirects no pick and no cell is redrawn apart is the
+      unfloored fill byte for byte. An emptied cell beside a cell under the floor need not keep its
+      bytes, since the sampler reads one generator across the quota.
     - The coherent change follows the draw. For a cell holding at least one and fewer than 20
       training records it fits its trees on the split less those records (ADR
       `research/free-field-synthesis`, Decision 7), so no free field it redraws there copies a
-      record of the cell. A pick counts the cell records that show the unit's pattern; the change
-      counts every training record of the cell.
+      record of the cell. A cell whose label no other training record holds is not redrawn apart. A
+      pick counts the cell records that show the unit's pattern; the change counts every training
+      record of the cell.
 
     `bko-draw-nohier`, `bko-draw-nocoherent`, `bko-draw-nomap` and `bko-draw-logic` carry the floor,
     so each still removes its own part. `bko-draw-base` is `bko-direct`'s draw and `bko-draw-kb`
@@ -300,9 +306,8 @@ rule and `e25-190` under Decision 14's
 Runs); `e25-187` also holds the thinned cells' record counts against the rows asked and the distinct
 `age` values a Synthea fill takes. Both are development readings, with no interval. The choice rests
 on recall, and no privacy reading entered it. A floor with no cap bounds no donor's reuse, and the
-privacy readings of `bko-draw` beside `bko-draw-nofloor` come from E25's thinned runs. The
-floor on the coherent change has its own rule and readings (ADR `research/free-field-synthesis`,
-Rationale).
+privacy readings of `bko-draw` beside `bko-draw-nofloor` come from E25's thinned runs. The floor on
+the coherent change has its own rule and readings (ADR `research/free-field-synthesis`, Rationale).
 
 The value is read, not tuned: 20 is the count below which a cell is a gap, and the floor applies the
 same count to the cell records that show a unit's pattern. Floor 50 read the same figures as 20 on
@@ -394,9 +399,11 @@ reuse is bounded.
   `tests/test_generate_any_narrow.py` (the pairs, the part, the cap),
   `tests/test_generate_absent_sets.py` (`P` against planted cases and full enumeration, the nested
   draw, the set count), `tests/test_evaluate_draw_arm.py` (the arm, its log line, its bytes beside
-  `bko-coherent`'s and `bko-direct-2`'s), for Decision 14 `tests/test_evaluate_draw_floor.py` (the
-  pre-floor bytes pinned as `bko-draw-nofloor`'s, the cells the floor leaves alone, the pool below
-  the floor and its premise, and the capped arms' refusals) and, with `--releases`,
+  `bko-coherent`'s and `bko-direct-2`'s, and beside `bko-draw-nohier`'s on a no-pair mapping), for
+  Decision 14 `tests/test_evaluate_draw_floor.py` (the pre-floor bytes pinned as
+  `bko-draw-nofloor`'s, the cells the floor leaves alone, the pool below the floor and its premise,
+  a tree pick among its units, the floored arms' thinned-cell digests, and the capped arms'
+  refusals) and, with `--releases`,
   `tests/test_generate_draw_pinned.py` (every dataset's plan, Rationale's counts among them, and
   which arms of `DIRECT_ARMS` refuse SUPPORT2, PhysioNet 2012, NHAMCS or ACS, with their messages)
 

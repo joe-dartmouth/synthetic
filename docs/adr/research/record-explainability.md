@@ -94,8 +94,8 @@ is not. A baseline fits a method at a seed. A run folder keeps the call log, the
        its concepts are the closed draw.
 
      In `bko-draw`, `bko-draw-nohier`, `bko-draw-nomap` and `bko-draw-logic`, no free field of a row
-     in a cell of 1 to 19 training records names a record of that cell as its leaf donor (ADR
-     `research/free-field-synthesis`, Decision 7).
+     in a cell of 1 to 19 training records that is redrawn apart names a record of that cell as its
+     leaf donor (ADR `research/free-field-synthesis`, Decision 7).
    * `bko-direct-pram` and `bko-direct-perturbed`: the record as its candidate line holds it, the
      facts of the direct draw underneath, and a `perturb` object: the line's `perturb` result
      (decision 6; on a schema-3 line, `perturbed` or `unchanged` by comparison with the draw when

@@ -49,8 +49,8 @@ confirmatory registration judge.
 `bko-direct-2` refuses to draw every confirmatory frame, so no confirmatory run can start with it.
 The arm that would replace it is `bko-draw`: `bko-direct-2` with the hierarchy draw of ADR
 [`research/bkb-direct-generation`](bkb-direct-generation.md), Decision 13, and the donor floor of
-its Decision 14. The rule that makes it
-the confirmatory candidate, or leaves the choice to the user, is in
+its Decision 14. The rule that makes it the confirmatory candidate, or leaves the choice to the
+user, is in
 [E24](../../EVIDENCE.md#e24-reduced-hierarchy-draw-on-the-diabetes-130-and-uci-removals)'s
 Configuration. The candidate stays `bko-direct-2` while E24's Result is empty.
 
@@ -87,13 +87,15 @@ arms' byte equalities, one seed against another at equal requests:
 | `bko-draw` | `bko-direct-2` | unclamped fills where the reduced selection keeps every pair, the floor changes no pick and no cell is redrawn apart |
 | `bko-draw-nofloor` | `bko-direct-2` | unclamped fills where the reduced selection keeps every pair |
 
-The floor changes a pick only where 1 to 19 of the cell's records show the drawn pattern. In an
-arm that redraws the free fields, it also redraws apart a cell of 1 to 19 training records (ADR
-[`research/free-field-synthesis`](free-field-synthesis.md), Decision 7). It does neither in an
-emptied cell. `bko-draw-logic` shares `bko-logic`'s concept distribution. Its
-drawn concepts equal `bko-logic`'s where the floor changes no pick, and can leave them once it
-changes one, since concept draws and picks read one random stream; its fill also differs where a
-free field is redrawn.
+The floor changes a pick only where 1 to 19 of the cell's records show the drawn pattern. In an arm
+that redraws the free fields, it also redraws apart a cell of 1 to 19 training records (ADR
+[`research/free-field-synthesis`](free-field-synthesis.md), Decision 7, which names the one
+exception). It does neither in an emptied cell. `bko-draw`'s drawn concepts equal
+`bko-draw-nofloor`'s where the floor redirects no pick, and can leave them once it redirects one,
+since concept draws and picks read one random stream. `bko-draw-logic` shares `bko-logic`'s concept
+distribution. Its drawn concepts equal `bko-logic`'s where the floor changes no pick, and can leave
+them once it changes one, since concept draws and picks read one random stream; its fill also
+differs where a free field is redrawn.
 
 - `bko-direct-2` gets no core ablation of its own.
 - An arm at a development arm's spec and change draws its bytes, since a fill is seeded by its

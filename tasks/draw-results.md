@@ -30,9 +30,12 @@ frame before this run.
   queue plans for them. Each reading takes a 1.0 run from its recorded folders, `e24-groups-empty`,
   `e24-auto-empty`, `e25-groups-empty`, `e25-empty` and `e25-supported-empty`, and every other run,
   `e24-uci` among them, from the folders scored at the donor floor's code (E24's and E25's
-  Configurations). `trace` and `privacy` refuse a folder whose `arm` line names another spec than
-  the arm's, so a recorded folder is read with the code of its own `versions commit=` line. The
-  queues and the two steps of the candidate rule run in this order:
+  Configurations). A 1.0 run is taken from its recorded folder on the premise that each of its gap
+  `quota-rule` lines asks the emptied cell alone with `count=0`, and once a redraw at the merged
+  code finds every fill equal; E24's Configuration holds the count and its command. `e24-uci` asks a
+  small cell too, so it is rescored. `trace` and `privacy` refuse a folder whose `arm` line names
+  another spec than the arm's, so a recorded folder is read with the code of its own
+  `versions commit=` line. The queues and the two steps of the candidate rule run in this order:
   1. `mac-e24`: `e24-groups-thin`, `e24-groups-empty` and `e24-uci`;
   2. step 1: the rule's conditions 1 and 2, the four `diabetes-groups` intervals. One that is not
      wholly above -0.0480 stops the unit;
@@ -81,10 +84,9 @@ frame before this run.
     recorded. A tool's contrast with `bko-direct-2` stands for its contrast with `bko-draw` only
     where every fill is of that kind; on a thinned cell the floor makes the two arms differ;
   - then `paired --against-run` of `bko-draw` and the core arms from the `e25` run, a thinned one
-    from the floor's folders. Holdouts pair
-    only where both runs score `none` alike, and `paired` drops one that does not match with a
-    warning alone, so a reading whose log does not show `excluded=0` with every shared holdout
-    paired is recorded as failed, with no figure;
+    from the floor's folders. Holdouts pair only where both runs score `none` alike, and `paired`
+    drops one that does not match with a warning alone, so a reading whose log does not show
+    `excluded=0` with every shared holdout paired is recorded as failed, with no figure;
   - no comparator is fitted again. `bko-draw-base` draws the bytes of those runs' `bko-direct`. The
     core arms get no TabPFN score: `EXTRA` of `bko.evaluate.panel`, which names the run families
     TabPFN scores, names no E25 run;
@@ -100,8 +102,8 @@ frame before this run.
 
 **Out.**
 
-- A change to the arm after its scores are read. Such a change is a new arm. The donor floor is
-  the one exception, on the user's decision that `bko-draw` is changed in place
+- A change to an arm after its scores are read, which is a new arm. `bko-draw` and its ablations
+  follow [`direct-index.md`](direct-index.md)'s rule instead
   ([RESEARCH, Disclosure](../docs/RESEARCH.md#disclosure)).
 
 ## Acceptance

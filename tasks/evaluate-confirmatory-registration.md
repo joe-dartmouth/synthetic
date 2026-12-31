@@ -68,12 +68,13 @@ readings are fixed before any score exists on the new datasets.
     - `hb-marginals` and `cuts` on ACS and `tabsyn` on NHAMCS, whose limits
       [`confirmatory-arm-limits`](confirmatory-arm-limits.md) holds;
   - ablations the core ablations of
-    [RESEARCH section 11](../docs/RESEARCH.md#ablations-and-comparators), and the paid `bko` on
-    SUPPORT2 and PhysioNet 2012 alone, at both fractions, in a run of its own per dataset and
-    fraction, since the queue refuses a run with a paid arm. The core arms run in a family of their
-    own per dataset, with `none`, `real` and `bko-draw`, so an ablation's refusal cannot stop the
-    candidate's run. One that cannot plan on a frame is left out there. `bko-draw-nofloor` runs at
-    the thin fraction alone, since on an emptied cell its fill is `bko-draw`'s bytes;
+    [RESEARCH section 11](../docs/RESEARCH.md#ablations-and-comparators),
+    and the paid `bko` on SUPPORT2 and PhysioNet 2012 alone, at both fractions, in a run of its own
+    per dataset and fraction, since the queue refuses a run with a paid arm. The core arms run in a
+    family of their own per dataset, with `none`, `real` and `bko-draw`, so an ablation's refusal
+    cannot stop the candidate's run. One that cannot plan on a frame is left out there.
+    `bko-draw-nofloor` runs at the thin fraction alone, since at 1.0, in a run that flags the
+    emptied cell alone, its fill is `bko-draw`'s bytes;
   - the quota rule `expected-size`, named in each Configuration, as E24's and E25's runs draw. E12's
     and E13's draw at `fill-to`;
   - what a run that stops after the tag means. A free run stopped by a cause outside the code
@@ -186,12 +187,15 @@ removed one is reported with its scope named and makes no `above` reading.
 `none` is a comparator; `real` is the oracle and is not. On PhysioNet 2012 and ACS no pair is kept,
 so `bko-draw` draws `bko-draw-nohier`'s bytes there, both under the donor floor: `bko-draw` minus
 `bko-draw-nohier` is 0 by construction and enters no family. `bko-draw-nocoherent` there is the
-floored draw with no free field redrawn. At 1.0, where the floor changes no pick of an emptied
-cell, it draws `bko-draw-base`'s bytes, so its contrast repeats `bko-draw-base`'s and enters no
-family. At the thin fraction it differs from `bko-draw-base` by the floor, so both contrasts enter:
-the one with `bko-draw-nocoherent` reads the coherent free fields alone, their redraw floor
-among them, and the one with
-`bko-draw-base` reads them and the floor together.
+floored draw with no free field redrawn. At 1.0, in a run that flags the emptied cell alone, the
+floor changes no pick, and it draws `bko-draw-base`'s bytes, so its contrast repeats
+`bko-draw-base`'s and enters no family. At the thin fraction the thinned cell keeps 5 to 19 training
+records by construction of the `cell` command's count filter (ADR
+[`research/confirmatory-dataset-selection`](../docs/adr/research/confirmatory-dataset-selection.md)),
+under the floor of 20 both for the matching records a pick reads and for the total the redraw
+counts, so it differs from `bko-draw-base` by the floor and both contrasts enter: the one with
+`bko-draw-nocoherent` reads the coherent free fields alone, their redraw floor among them, and the
+one with `bko-draw-base` reads them and the floor together.
 
 **How a family's `p_holm` is read.** In two passes:
 

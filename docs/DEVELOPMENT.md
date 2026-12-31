@@ -600,21 +600,22 @@ its own name, and its candidates lines' `perturb` is `changed` or `unchanged`.
 The composite direct arm `bko-draw` draws as `bko-direct-2` does over reduced pairs, under a donor
 floor of 20 per unit: a unit whose cell holds fewer records showing the drawn pattern is copied from
 the label group's records that show it, the cell's among them (ADR
-[`research/bkb-direct-generation`](adr/research/bkb-direct-generation.md), Decision 14). A pair no
-record can show both concepts of is dropped, the rest are reduced to their transitive reduction, and
-each broad concept is drawn given whether any of its narrow ones is present, its conditional capped
-where the complement would clamp (ADR
+[`research/bkb-direct-generation`](adr/research/bkb-direct-generation.md), Decision 14). That pool
+may itself hold fewer than 20 records, since the floor counts the cell's matching records and not
+the pool's. A pair no record can show both concepts of is dropped, the rest are reduced to their
+transitive reduction, and each broad concept is drawn given whether any of its narrow ones is
+present, its conditional capped where the complement would clamp (ADR
 [`research/bkb-direct-generation`](adr/research/bkb-direct-generation.md), Decision 13); the E24
-runs hold it. It draws the frames `bko-direct-2` refuses: one with no pair draws
-`bko-draw-nohier`'s bytes, and one with a nested pair keeps the outer concept wherever the inner is
-drawn. It refuses, before any draw, chained or multiple nesting, pairs that hold a cycle and a
-mapping whose dependent narrow concepts need more than `bko.generate.absent_sets.MAX_SETS` sets. Its
-`direct` and `fallback` lines read ` min_donors=20 hierarchy=20.0 reduced=true presence=shares`, its
-`arm` line's params add `"min_donors": 20`, `"hierarchy": 20.0`, `"reduced": true` and
-`"perturb": "coherent"`, its `direct arm=` line ends in `fallback_draws=%d`, it writes the floor's
-`limits` line per cell, and it logs `bko-coherent`'s `perturb` lines under its own name. In place of
-the `hier` line the sampler writes one line per asked cell per draw attempt, as that line is
-written, so a retried attempt writes its lines again:
+runs hold it. It draws the frames `bko-direct-2` refuses: one with no pair draws `bko-draw-nohier`'s
+bytes, and one with a nested pair keeps the outer concept wherever the inner is drawn. It refuses,
+before any draw, chained or multiple nesting, pairs that hold a cycle and a mapping whose dependent
+narrow concepts need more than `bko.generate.absent_sets.MAX_SETS` sets. Its `direct` and `fallback`
+lines read ` min_donors=20 hierarchy=20.0 reduced=true presence=shares`, its `arm` line's params add
+`"min_donors": 20`, `"hierarchy": 20.0`, `"reduced": true` and `"perturb": "coherent"`, its
+`direct arm=` line ends in `fallback_draws=%d`, it writes the floor's `limits` line per cell, and it
+logs `bko-coherent`'s `perturb` lines under its own name. In place of the `hier` line the sampler
+writes one line per asked cell per draw attempt, as that line is written, so a retried attempt
+writes its lines again:
 
 ```
 pairs arm=%s holdout=%d fill=%s key=%s kept=%d dropped=%d implied=%d several=%d nested=%d shared=%d no_pair=%s capped=%d
@@ -663,12 +664,15 @@ The arms that redraw the free fields are the coherent arms, `COHERENT_ARMS` of
 `bko.evaluate.direct_arms`: `bko-coherent`, `bko-direct-2`, `bko-draw`, `bko-draw-nohier`,
 `bko-draw-nomap`, `bko-draw-logic` and `bko-draw-nofloor`. Each logs `bko-coherent`'s `perturb`
 lines under its own name, and its candidates lines' `perturb` is `changed` or `unchanged`. In
-`bko-draw`, `bko-draw-nohier`, `bko-draw-nomap` and `bko-draw-logic`, the free fields of a cell of
-1 to 19 training records are redrawn without its records (ADR
-[`research/free-field-synthesis`](adr/research/free-field-synthesis.md), Decision 7). A core
-ablation refuses, before any draw, what the arm whose spec it draws at refuses:
-`bko-draw-nocoherent` and `bko-draw-nofloor` what `bko-draw` does, `bko-draw-logic` what
-`bko-logic` does, and `bko-draw-kb` what `bko-kb` does.
+`bko-draw`, `bko-draw-nohier`, `bko-draw-nomap` and `bko-draw-logic`, the free fields of a cell of 1
+to 19 training records are redrawn without its records, where another training record holds the
+cell's label (ADR [`research/free-field-synthesis`](adr/research/free-field-synthesis.md), Decision
+7). Their `perturb coherent` line ends ` redraw_floor=%d apart_rows=%d`, with `apart_rows=0` where
+no cell is redrawn apart or the frame has no free field. The `stream=2` of
+`perturb arm=%s fields=%s stream=2` names the first redraw's stream; a cell redrawn apart reads
+`[seed, 2, position + 1]`. A core ablation refuses, before any draw, what the arm whose spec it
+draws at refuses: `bko-draw-nocoherent` and `bko-draw-nofloor` what `bko-draw` does,
+`bko-draw-logic` what `bko-logic` does, and `bko-draw-kb` what `bko-kb` does.
 
 The pooled direct arms `bko-donor`, `bko-pool-random` and `bko-pool-all` draw `bko-nomap`'s
 record with a set of fields drawn by the pooled rule: a unit's donor is a uniform cell record with
@@ -2192,8 +2196,9 @@ ablations `bko-draw-base`, `bko-draw-nohier`, `bko-draw-nocoherent`, `bko-draw-n
 `bko-draw-nomap`, `bko-draw-logic` and `bko-draw-kb`) re-draws at its `arm` line's seed with that
 arm's draw spec and no extra random draw. It refuses a folder whose `arm` line names another spec
 than the arm's, as does `privacy`, which checks the line the same way, so a folder is
-traced with the code of its own `versions commit=` line. The concepts of a record drawn at logic (`bko-logic`, `bko-kb`,
-`bko-draw-logic`, `bko-draw-kb`) are its closed draw, not share priors; a `bko-nomap` or
+traced with the code of its own `versions commit=` line. The concepts of a record drawn at logic
+(`bko-logic`, `bko-kb`, `bko-draw-logic`, `bko-draw-kb`)
+are its closed draw, not share priors; a `bko-nomap` or
 `bko-draw-nomap` record names no concept, nor does a pooled direct arm's; and a `bko-tree` record's
 concepts end in one entry per tree field: its `field`, `leaf`, `concept` and `label`, and `parts`,
 each level's node from the top's child down to the leaf with both counts at the node and its parent,

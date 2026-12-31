@@ -2,7 +2,7 @@
 status: accepted
 topic: research
 created: 2026-11-26
-updated: 2026-12-30
+updated: 2026-12-31
 ---
 # `bko-micro` averages each numeric field but `age` over three donors of one key class, on `bko-capped`'s floor and cap
 
@@ -44,7 +44,7 @@ a numeric field other than `age`: each loader drops, filters or bands a missing 
    A value that is not an int, a bool or a float among them, or is below 2 is refused. It is
    logged only off its default, as every spec field is. Set alone, it draws under a floor of 1 and
    no cap, so only Decision 4's effective floor and the classes act. It is refused beside a
-   `min_donors` above 1 with no `reuse_cap` (ADR `research/sampler-donor-limits`, Decision 8).
+   `min_donors` above 1 with no `reuse_cap` (ADR `research/sampler-donor-limits`, Decision 1).
 2. **Arm.** `bko-micro` draws at `min_donors=2`, `reuse_cap=1` and `microaggregate=3`:
    `bko-capped`'s limits, with k = 3 donors per mean.
 3. **Averaged units.** A unit holding a numeric field other than `age` is averaged; every other
