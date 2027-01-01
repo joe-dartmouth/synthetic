@@ -2,7 +2,7 @@
 status: accepted
 topic: research
 created: 2026-10-15
-updated: 2026-12-28
+updated: 2027-01-01
 ---
 # E1's evaluation: repeated holdouts, one judged classifier, separation judged on paired intervals
 
@@ -283,7 +283,8 @@ whole-split AUC-PR sat near 0.91, which leaves a 10% gain no room.
   [E27](../../EVIDENCE.md#e27-confirmatory-removal-on-acs-pums)) keep this protocol's holdouts,
   intervals, two classifiers and copied-record rule for a removal, and judge no criterion.
   [RESEARCH section 11](../../RESEARCH.md#confirmatory-registration) is the home of their
-  comparators, margin, holdout tiers, family sizes, decision table and rules for a run that stops.
+  comparators, margin, holdout tiers, family sizes, decision table, platform rule and rules for a run
+  that stops.
   What this record fixes:
   - No primary endpoint is registered, so no contrast is a superiority claim.
   - The registration is fixed before any score, fit or draw on a confirmatory dataset, by one

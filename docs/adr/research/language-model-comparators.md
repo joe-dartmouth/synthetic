@@ -333,9 +333,7 @@ frame's column names: its pin and `widened` go. Or a run's own `fits.jsonl` line
 `e12-thin` lands on the other side of `100*s <= 48 h`: the tool's tier changes. Or GReaT's fills
 fall short on most strata at the generation length chosen here: the length is revisited with the
 pilot's dropped counts. Or two fits of one seed under `torch.compile` give different bytes on
-one device: GReaT drops compilation and keeps bf16 and TF32. Or slice `a`'s fits show both
-tools' remaining fits finishing before B4 and B6 are read: B5 is read whole, and its slice-`a`
-readings are not recorded on their own.
+one device: GReaT drops compilation and keeps bf16 and TF32.
 
 ## Related
 
