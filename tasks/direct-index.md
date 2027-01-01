@@ -12,6 +12,7 @@ criterion, a definition or a decision an ADR records edits that document in its 
 1. The comparators: B4 and B6 are complete in [`docs/EVIDENCE.md`](../docs/EVIDENCE.md).
    [`paper-baselines-llm-rest`](paper-baselines-llm-rest.md) is ready and runs the rest of B5, and
    `paper-scarcity-results` reuses its fits.
+   [`draw-tool-privacy-readings`](draw-tool-privacy-readings.md) follows it and blocks no unit.
    [`coherent-draw-platform-bytes`](coherent-draw-platform-bytes.md) is ready and blocks no unit.
 2. The confirmation:
    [`evaluate-confirmatory-results`](evaluate-confirmatory-results.md) is ready and runs what
@@ -101,8 +102,8 @@ whether to wait for it. NeurIPS 2027's call is unpublished as read on 2026-12-26
 is given.
 
 The graph below holds the chain to `paper-manuscript`, from the confirmatory results unit, the
-scarcity registration and the unit that completes B5, with the concept removals and the optional
-`paper-freeze-rerun` beside it.
+scarcity registration and the unit that completes B5, with the concept removals, the optional
+`paper-freeze-rerun` and `draw-tool-privacy-readings` beside it.
 
 | Unit | Status | Depends on | Milestone |
 |---|---|---|---|
@@ -110,6 +111,7 @@ scarcity registration and the unit that completes B5, with the concept removals 
 | [`paper-scarcity-results`](paper-scarcity-results.md) | blocked | paper-scarcity, evaluate-confirmatory-results, paper-baselines-llm-rest | direct-method-research |
 | [`paper-manuscript`](paper-manuscript.md) | blocked | paper-scarcity-results | direct-method-research |
 | [`paper-freeze-rerun`](paper-freeze-rerun.md) | blocked | paper-scarcity-results | direct-method-research |
+| [`draw-tool-privacy-readings`](draw-tool-privacy-readings.md) | blocked | paper-baselines-llm-rest | direct-method-research |
 
 ```mermaid
 flowchart LR
@@ -119,6 +121,7 @@ flowchart LR
     c2 --> c3[concept-confirmatory-registration]
     c3 --> c4[concept-confirmatory-results]
     p3y[paper-baselines-llm-rest] --> p5[paper-scarcity-results]
+    p3y --> p8[draw-tool-privacy-readings]
     p4[paper-scarcity] --> p5[paper-scarcity-results]
     p5[paper-scarcity-results] --> p6[paper-manuscript]
     p5 --> p7[paper-freeze-rerun]

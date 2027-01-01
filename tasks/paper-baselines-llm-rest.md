@@ -3,7 +3,7 @@ id: paper-baselines-llm-rest
 title: Complete B5, pair its runs with E25 and check four papers' training times
 status: ready
 depends_on: --
-blocks: paper-scarcity-results
+blocks: paper-scarcity-results, draw-tool-privacy-readings
 parallel_safe: true
 milestone: direct-method-research
 paid: false
