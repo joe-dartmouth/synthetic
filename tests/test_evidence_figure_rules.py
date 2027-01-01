@@ -45,6 +45,9 @@ GROUP = Group(
 )
 """The fixture's one Result sentence: recall LR, then HGB."""
 
+DETACHED = "a p_holm is printed away from the figure it belongs to, so it is not compared"
+"""The end of the problem a detached `p_holm` gives."""
+
 
 @pytest.fixture
 def root(tmp_path: Path) -> Path:
@@ -63,21 +66,24 @@ def root(tmp_path: Path) -> Path:
     return tmp_path
 
 
-def figures(root: Path) -> list[str]:
-    """Each fixture row's `mean [low, high]`, derived by `paired` directly."""
+def derived_rows(root: Path) -> list[dict[str, str]]:
+    """The fixture reading's CSV rows, derived by `paired` directly."""
     code, out = run([str(root / arg) if arg.startswith("runs/") else arg for arg in READING.argv])
     assert code == 0
+    return list(csv.DictReader(io.StringIO(out)))
+
+
+def figures(root: Path) -> list[str]:
+    """Each fixture row's `mean [low, high]`."""
     return [
         f"{float(row['mean']):+.6f} [{float(row['low']):+.6f}, {float(row['high']):+.6f}]"
-        for row in csv.DictReader(io.StringIO(out))
+        for row in derived_rows(root)
     ]
 
 
 def p_holms(root: Path) -> list[str]:
-    """Each fixture row's Holm-adjusted p at `%.6g`, derived by `paired` directly."""
-    code, out = run([str(root / arg) if arg.startswith("runs/") else arg for arg in READING.argv])
-    assert code == 0
-    return [f"{float(row['p_holm']):.6g}" for row in csv.DictReader(io.StringIO(out))]
+    """Each fixture row's Holm-adjusted p at `%.6g`."""
+    return [f"{float(row['p_holm']):.6g}" for row in derived_rows(root)]
 
 
 def with_p(figure: str, p_holm: str) -> str:
@@ -451,7 +457,11 @@ def test_an_exception_of_the_reader_is_a_problem(
 
 @pytest.mark.parametrize(
     ("text", "error"),
-    [("a,b\n1,2\n", "KeyError"), (csv_rows(("smote", "none", "recall", "x")), "ValueError")],
+    [
+        ("a,b\n1,2\n", "KeyError"),
+        (csv_rows(("smote", "none", "recall", "x")), "ValueError"),
+        (",".join(PAIRED_COLUMNS) + "\nsmote,none,augmented,recall,all,0.95,0.1\n", "TypeError"),
+    ],
 )
 def test_an_unreadable_csv_is_a_problem(
     root: Path, monkeypatch: pytest.MonkeyPatch, text: str, error: str
@@ -493,30 +503,52 @@ def test_a_p_holm_is_compared_beside_a_figure_that_prints_none(root: Path) -> No
     ]
 
 
+def test_a_figure_and_its_p_holm_both_wrong_are_both_reported(root: Path) -> None:
+    recall, hgb = figures(root)
+    recall_p, hgb_p = p_holms(root)
+    flipped = "+" + recall[1:]
+    assert checked(register(with_p(flipped, hgb_p), hgb), root) == [
+        (
+            f"E1 '`smote`: recall LR': smote:none recall reads {spaced(flipped)}, "
+            f"r-2 derives {spaced(recall)}"
+        ),
+        (
+            f"E1 '`smote`: recall LR': smote:none recall reads p_holm={hgb_p}, "
+            f"r-2 derives p_holm={recall_p}"
+        ),
+    ]
+
+
 @pytest.mark.parametrize(
-    ("derived", "printed", "matches"),
+    ("derived", "printed", "differs"),
     [
-        ("0.012345678", "0.0123457", True),
-        ("0.012345678", "0.0123456", False),
-        ("0.012345678", "0.012346", False),
-        ("1.0", "1", True),
-        ("", "0.0123457", False),
+        ("0.012345678", "0.0123457", None),
+        ("0.012345678", "0.0123456", "0.0123457"),
+        ("0.012345678", "0.012346", "0.0123457"),
+        ("1.0", "1", None),
+        ("1.0", "1.0", "1"),
+        ("0.000015", "1.5e-05", None),
+        ("0.000015", "1.5e-06", "1.5e-05"),
+        ("", "0.0123457", "undefined"),
+        ("", "undefined", "undefined"),
+        ("", "nan", "undefined"),
+        ("nan", "undefined", "undefined"),
+        ("nan", "nan", "undefined"),
     ],
 )
-def test_a_p_holm_is_compared_at_six_significant_digits(
-    root: Path, monkeypatch: pytest.MonkeyPatch, derived: str, printed: str, *, matches: bool
+def test_a_p_holm_is_compared_as_text_at_six_significant_digits(
+    root: Path, monkeypatch: pytest.MonkeyPatch, derived: str, printed: str, differs: str | None
 ) -> None:
     text = csv_rows(("smote", "none", "recall", "0.1"), p_holm=derived)
     monkeypatch.setattr(_evidence_figures, "main", fake(text))
     figure = with_p("+0.100000 [+0.100000, +0.100000]", printed)
     group = Group("E1", GROUP.anchor, GROUP.rows[:1])
     found = checked(register(figure, "unread"), root, (group,))
-    wants = "0.0123457" if derived else "undefined"
-    expected = (
+    problem = (
         f"E1 '`smote`: recall LR': smote:none recall reads p_holm={printed}, "
-        f"r-2 derives p_holm={wants}"
+        f"r-2 derives p_holm={differs}"
     )
-    assert found == ([] if matches else [expected])
+    assert found == ([] if differs is None else [problem])
 
 
 def test_a_printed_p_holm_with_no_holm_column_is_reported(
@@ -532,18 +564,134 @@ def test_a_printed_p_holm_with_no_holm_column_is_reported(
     ]
 
 
-@pytest.mark.parametrize("prose", ["`p_holm=0.5` for recall", "`p_holm` 0.5 and 0.25"])
+@pytest.mark.parametrize(
+    "prose",
+    [
+        "`p_holm=0.5` for recall",
+        "`p_holm` 0.5 and 0.25",
+        "`p_holm` .5",
+        "`p_holm` = 0.5",
+        "`p_holm` of 0.5",
+        "`p_holm` is 0.5",
+        "`p_holm` equals 0.9",
+        "**`p_holm`** 0.5",
+        "`p_holm=nan`",
+        "(`p_holm` = `0.9`)",
+        "(`p_holm`: `0.9`)",
+        "(`p_holm` \u2248 0.9)",
+    ],
+)
 def test_a_p_holm_printed_away_from_its_figure_is_reported(root: Path, prose: str) -> None:
     recall, hgb = figures(root)
-    unread = "a p_holm is printed away from the figure it belongs to, so it is not compared"
     assert checked(register(recall, f"{hgb}; {prose}"), root) == [
-        f"E1 '`smote`: recall LR': smote:none recall-hgb: {unread}"
+        f"E1 '`smote`: recall LR': smote:none recall-hgb: {DETACHED}"
     ]
     group = Group("E1", GROUP.anchor, GROUP.rows[:1])
     assert checked(register(recall, f"{hgb}; {prose}"), root, (group,)) == []
+
+
+def test_a_p_holm_outside_parentheses_is_detached(root: Path) -> None:
+    recall, hgb = figures(root)
+    recall_p, _ = p_holms(root)
+    assert checked(register(f"{recall} `p_holm={recall_p}`", hgb), root) == [
+        f"E1 '`smote`: recall LR': smote:none recall: {DETACHED}"
+    ]
+
+
+def test_a_p_holm_between_two_figures_is_detached_from_the_first(root: Path) -> None:
+    recall, hgb = figures(root)
+    recall_p, _ = p_holms(root)
+    prose = "on every paired holdout of the run, each interval unadjusted"
+    assert len(prose) > 40
+    assert checked(register(f"{recall} {prose}, `p_holm` {recall_p}", hgb), root) == [
+        f"E1 '`smote`: recall LR': smote:none recall: {DETACHED}"
+    ]
+
+
+def test_a_p_holm_before_the_first_figure_is_reported(root: Path) -> None:
+    recall, hgb = figures(root)
+    recall_p, _ = p_holms(root)
+    assert checked(register(f"(`p_holm={recall_p}`) {recall}", hgb), root) == [
+        (
+            "E1 '`smote`: recall LR': a p_holm is printed before the first figure, "
+            "so it is not compared"
+        )
+    ]
+
+
+def test_a_detached_p_holm_leaves_the_groups_figures_compared(root: Path) -> None:
+    recall, hgb = figures(root)
+    flipped = "+" + recall[1:]
+    assert counted(register(flipped, f"{hgb}; `p_holm` 0.5"), root) == (
+        [
+            f"E1 '`smote`: recall LR': smote:none recall-hgb: {DETACHED}",
+            (
+                f"E1 '`smote`: recall LR': smote:none recall reads {spaced(flipped)}, "
+                f"r-2 derives {spaced(recall)}"
+            ),
+        ],
+        2,
+    )
+
+
+def test_the_next_groups_p_holm_is_not_detached_from_this_group(root: Path) -> None:
+    recall, hgb = figures(root)
+    _, hgb_p = p_holms(root)
+    groups = (
+        Group("E1", GROUP.anchor, GROUP.rows[:1]),
+        Group("E1", "HGB", GROUP.rows[1:]),
+    )
+    assert counted(register(recall, with_p(hgb, hgb_p)), root, groups) == ([], 2)
 
 
 def test_prose_that_bounds_every_p_holm_is_not_a_printed_value(root: Path) -> None:
     recall, hgb = figures(root)
     prose = "every other `p_holm` above 0.05 (`rg -o 'p_holm=\\S+' runs/r-2/paired.log`)"
     assert checked(register(recall, f"{hgb}; {prose}"), root) == []
+
+
+@pytest.mark.parametrize(
+    "prose",
+    [
+        "every other `p_holm` above 0.05",
+        "`p_holm=\\S+`",
+        "`p_holm` <0.05",
+        "`p_holm` < 0.05",
+        "`p_holm<0.05`",
+        "`p_holm < 0.05`",
+        "`p_holm` > 0.05",
+        "`p_holm>0.05`",
+        "`p_holm`, 5 contrasts",
+        "`p_holm` (5 contrasts)",
+        "adjusted p 0.0236",
+    ],
+)
+def test_prose_that_prints_no_p_holm_value_passes(root: Path, prose: str) -> None:
+    recall, hgb = figures(root)
+    assert checked(register(f"{prose}: {recall}", f"{hgb}; {prose}"), root) == []
+
+
+@pytest.mark.parametrize("expected", [None, 1])
+def test_a_group_with_its_expected_attached_p_holms_passes(
+    root: Path, expected: int | None
+) -> None:
+    recall, hgb = figures(root)
+    _, hgb_p = p_holms(root)
+    group = GROUP._replace(attached=expected)
+    assert checked(register(recall, with_p(hgb, hgb_p)), root, (group,)) == []
+
+
+@pytest.mark.parametrize("expected", [0, 2])
+def test_another_count_of_attached_p_holms_is_reported(root: Path, expected: int) -> None:
+    recall, hgb = figures(root)
+    _, hgb_p = p_holms(root)
+    group = GROUP._replace(attached=expected)
+    assert counted(register(recall, with_p(hgb, hgb_p)), root, (group,)) == (
+        [
+            (
+                "E1 '`smote`: recall LR': 1 listed figure(s) print an attached p_holm, "
+                f"{expected} expected"
+            )
+        ],
+        2,
+    )

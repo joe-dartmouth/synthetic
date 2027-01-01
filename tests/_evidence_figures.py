@@ -6,11 +6,17 @@ the anchor, up to the entry's next listed anchor or the cell's end, are the grou
 order. Each row's reading is re-derived by calling `bko.evaluate.__main__.main` in process with
 the argument list its `Reading` holds, a `runs/` path resolved under the root's `runs/`, and the
 derived mean, low and high are compared with the text at 6 decimals; a blank or NaN value reads as
-`undefined` and never equals a printed figure (ADR `tooling/evidence-hash-check`, Decision 7). A
-Holm-adjusted p printed after a listed figure, as `` (`p_holm=0.0335808`) ``, is compared with the
-derived `p_holm` at `%.6g`, as `paired` logs it; one printed elsewhere before the next figure is a
-problem, since nothing ties it to its contrast. No command quoted in the register is run, and no
-shell is started.
+`undefined` and never equals a printed figure (ADR `tooling/evidence-hash-check`, Decision 7). No
+command quoted in the register is run, and no shell is started.
+
+A Holm-adjusted p printed right after a listed figure, as `` (`p_holm=0.0335808`) ``, is compared
+as text with the derived `p_holm` at `%.6g`, as `paired` logs it; a blank or NaN derived one equals
+no text. A `p_holm` value printed elsewhere, from the anchor to the figure after the last listed one
+or the group's end, is a problem, since nothing ties it to its contrast. Such a value is `p_holm`,
+then any backticks, asterisks and spaces, then at most one of `=`, `:`, `≈`, `is`, `of` and
+`equals`, then a number or `nan`, with or without an opening backtick. Not caught: a bound written
+with `<`, `>` or a word such as `above`, a number after a comma or an opening parenthesis, and a p
+not spelled `p_holm`, such as "adjusted p 0.0236".
 """
 
 from __future__ import annotations
@@ -42,8 +48,8 @@ FIGURE: Final = re.compile(
 )
 """One printed figure: its mean, low and high, then its `p_holm`, None where none is printed."""
 
-DETACHED: Final = re.compile(r"p_holm\W{1,3}\d")
-"""A `p_holm` value in the text between figures, such as `` `p_holm` 0.5 ``."""
+DETACHED: Final = re.compile(r"p_holm[`*\s]*(?:=|:|\u2248|is|of|equals)?\s*`?(?:\.?\d|nan\b)")
+"""A `p_holm` value in the text around figures, such as `` `p_holm` = 0.5 ``."""
 
 RESULT_CELL: Final = re.compile(r"^\| Result \| (.*) \|$", re.MULTILINE)
 """An entry's Result row; the cell runs from its first column bar to its last."""
@@ -95,11 +101,14 @@ class Group(NamedTuple):
             against and measure (the measure or kind as the reading's CSV names it). A listed
             reading gives one row per arm, against and measure, so one scope and one source;
             printed figures after the listed rows are not checked.
+        attached: How many listed figures print a `p_holm` right after them, or None to leave the
+            count unchecked.
     """
 
     entry: str
     anchor: str
     rows: tuple[tuple[Reading, str, str, str], ...]
+    attached: int | None = None
 
 
 def result_cell(text: str, entry: str) -> str | None:
@@ -156,7 +165,7 @@ def derive(
         ]
     try:
         return _parsed(out.getvalue()), []
-    except (KeyError, ValueError) as exc:
+    except (KeyError, TypeError, ValueError) as exc:
         return {}, [f"reading {reading.name}: {reader}'s CSV cannot be read: {exc!r}"]
 
 
@@ -187,6 +196,7 @@ def _parsed(text: str) -> dict[Key, list[Contrast]]:
 
     Raises:
         KeyError: If a column is missing.
+        TypeError: If a row is shorter than the header.
         ValueError: If a value is not a number.
     """
     derived: dict[Key, list[Contrast]] = {}
@@ -278,6 +288,8 @@ def _printed(
             f"{where}: {len(printed)} figure(s) after the anchor, {len(group.rows)} rows listed"
         )
         return []
+    if DETACHED.search(cell, start, printed[0].start()):
+        found.append(f"{where}: a p_holm is printed before the first figure, so it is not compared")
     ends = [*(match.start() for match in printed[1:]), end]
     for match, stop, (_, *contrast) in zip(printed, ends, group.rows, strict=False):
         if DETACHED.search(cell, match.end(), stop):
@@ -285,6 +297,12 @@ def _printed(
                 f"{where}: {_named(Key(*contrast))}: a p_holm is printed away from the figure it "
                 "belongs to, so it is not compared"
             )
+    attached = sum(match.group(4) is not None for match in printed[: len(group.rows)])
+    if group.attached is not None and attached != group.attached:
+        found.append(
+            f"{where}: {attached} listed figure(s) print an attached p_holm, "
+            f"{group.attached} expected"
+        )
     return printed
 
 
@@ -333,7 +351,10 @@ def _unmatched(group: Group, reading: Reading, key: Key, derived: dict[Key, list
 def _compare(
     group: Group, reading: Reading, key: Key, match: re.Match[str], derived: Contrast
 ) -> list[str]:
-    """Each problem with one printed figure and the `p_holm` after it, if one is printed."""
+    """Each problem with one printed figure and the `p_holm` after it, if one is printed.
+
+    An undefined derived `p_holm` equals no printed text, `undefined` included.
+    """
     *values, p_holm = match.groups()
     printed = Figure(*values)
     named = f"{_where(group)}: {_named(key)}"
@@ -342,7 +363,7 @@ def _compare(
         found.append(
             f"{named} reads {' '.join(printed)}, {reading.name} derives {' '.join(derived.figure)}"
         )
-    if p_holm is not None and p_holm != derived.p_holm:
+    if p_holm is not None and (p_holm != derived.p_holm or p_holm == "undefined"):
         found.append(
             f"{named} reads p_holm={p_holm}, {reading.name} derives p_holm={derived.p_holm}"
         )
