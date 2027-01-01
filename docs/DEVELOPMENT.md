@@ -2440,9 +2440,9 @@ than 2 rows, is left out and counted as a blank score is:
   `total` the run's holdouts, or across two files the paired ones;
   and last `paired rows=%d sha256=%s family=%d undefined=%d`, the CSV's rows, its sha256, the
   Holm family's size (`--holm-family`'s or `--holm-size` when given) and the contrasts with no
-  interval, ending ` against=%s`, the second file's run, across two files; `--holm-with` reads a file's run from its
-  log's `paired run=` line and its second file's run from that closing line, which holds the file's
-  sha256.
+  interval, ending ` against=%s`, the second file's run, across two files; `--holm-with` reads a
+  file's run from its log's `paired run=` line and its second file's run from that closing line,
+  which holds the file's sha256.
 - **Exit codes**: 0 the CSV is written; 1 an unexpected error, with its traceback; 2 a usage
   error (no `--pair`, other than one of `--measure`, `--kind` and `--fidelity`, a measure,
   scope or source the scores do not name, a kind `contradictions --rows` does not write, a

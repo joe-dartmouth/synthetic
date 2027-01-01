@@ -37,8 +37,10 @@ The study's claim rests on these runs.
   runs the free runs, refuses a dirty tree and any commit but the one its queue tag started on, and
   does not compare that commit with the registration's.
 - The `bko` ablation at both fractions through `launch`, each run under its registered ceiling, with
-  the estimate in its Runs row first. These are the only paid calls, and each launch waits for the
-  user's word. Each launch request restates the estimate at the prices of its day (ADR
+  the estimate in its Runs row first. These are the only paid calls. Each first launch waits for the
+  user's word, and [RESEARCH section 11](../docs/RESEARCH.md#confirmatory-registration), Runs that
+  stop, says which resumes do and what the Runs row records of that word. Each launch request
+  restates the estimate at the prices of its day (ADR
   [`research/e1-evaluation-protocol`](../docs/adr/research/e1-evaluation-protocol.md), The
   confirmatory registration) and states what the run sends: no whole record, but each numeric
   field's training minimum and maximum, which are single patients' values, with quartiles, counts
@@ -57,10 +59,9 @@ The study's claim rests on these runs.
   and its branch by the registered decision table. The `p_holm` is read in the registration's two
   passes, the second with `--holm-family <name>`, which checks each contrast's run and arms and not
   its measure ([RESEARCH section 11](../docs/RESEARCH.md#confirmatory-registration), Families).
-- The registration's rule for a run that stops (RESEARCH section 11, Runs that stop). Before any
-  resume the queue runner's own log is kept; the queue keeps the failed job's stage logs under
-  `runs/queue/<tag>/kept/`. After a power loss the tag is resumed before anything is read. The entry
-  lists each stop, its cause and each resume, and cites the runner log by sha256.
+- The registration's rule for a run that stops (RESEARCH section 11, Runs that stop): what counts as
+  a cause outside the code, the logs kept and the cause recorded before scores are opened, which
+  stops are resumed and which are final, and when a family may be read.
 - What a refused, unfinished or never-launched run records: its status, the refusal or error line
   quoted, the log's sha256, the holdouts finished and the resumes. A run never launched has no log,
   and the entry says so. The run's contrasts are named as counted at p = 1.

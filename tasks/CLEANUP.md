@@ -51,6 +51,33 @@ links to where its blocker is tracked.
   the log readers still take a log written without them.
   **Trigger:** the next change to the `experiment` line in `src/bko/evaluate/provenance.py`.
 
+## generate
+
+- **`cleanup:generate/resume-refuses-damaged-or-replaying-log`: `launch --resume` cannot continue a
+  paid run whose resume stopped while it replayed, or whose call log a power loss damaged.** A
+  review reproduced the refusals with synthetic logs, and read the missing fsync from the code:
+  - A resume stopped while it replayed leaves two logs, and each is refused. `Resume` in
+    `src/bko/generate/replay.py` refuses the later one with "stopped while it replayed; resume the
+    log with sha256", and `superseded` in `src/bko/evaluate/resumes.py` refuses the earlier one with
+    "resume the last segment's log, not an earlier one".
+  - A log with a hole of NUL bytes mid-file, or with NUL bytes in a last line that ends in a
+    newline, passes `launch`'s guard, which reads the log's two ends alone. `launch` claims the new
+    folder, and `score` then refuses the log as "is not JSON lines". An empty log, or one all NUL
+    bytes, is refused as "is not a schema 2 call log".
+  - `CallLog._write` in `src/bko/generate/log.py` flushes each line and does not fsync it, so a
+    power loss can leave such a log.
+
+  Deferred because a change to the paid path after the registration tag is a new named run's code.
+  The registered outcome for such a run is in
+  [RESEARCH section 11](../docs/RESEARCH.md#confirmatory-registration), Runs that stop.
+  **Blocked on** the confirmatory paid runs, which run at the tag's commit: unit
+  [`evaluate-confirmatory-results`](evaluate-confirmatory-results.md).
+  **What discharges it:** `launch --resume` continues a run whose resume stopped while it replayed,
+  with no paid call sent twice; `launch` refuses a damaged log before it claims a folder; a call
+  log's lines are synced to disk; and a test holds each.
+  **Trigger:** the next change to `src/bko/generate/replay.py`, `src/bko/generate/log.py` or
+  `src/bko/evaluate/resumes.py` after those runs end.
+
 ## tests
 
 - **`cleanup:tests/figure-check-does-not-bind-labels`: the evidence figures check does not bind a
