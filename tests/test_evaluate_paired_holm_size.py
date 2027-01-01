@@ -7,11 +7,13 @@ from __future__ import annotations
 
 import logging
 import math
+from pathlib import Path
 
 import pytest
 
 from bko.evaluate.errors import EvaluationError
 from bko.evaluate.holm import holm, sized_holm
+from bko.evaluate.scores import Measure
 from tests.test_evaluate_compare import write
 from tests.test_evaluate_paired import (
     FOUR,
@@ -29,6 +31,20 @@ from tests.test_evaluate_paired_across import run as run_across
 
 
 CLASS_WEIGHT = "smote:class-weight"
+
+APART: dict[str, list[float | None]] = {
+    "smote": [0.9, 0.91, 0.93, 0.95],
+    "none": [0.4, 0.42, 0.4, 0.43],
+    "class-weight": [0.6, 0.5, 0.62, 0.6],
+}
+"""Each arm's recall by holdout: contrasts far enough apart that no adjusted p reaches the cap."""
+
+
+def apart(tmp_path: Path, **changed: list[float | None]) -> Path:
+    """`APART`'s scores, and the same in AUC-PR, with the arms `changed` names replaced."""
+    values = {**APART, **{arm.replace("_", "-"): given for arm, given in changed.items()}}
+    rows = [*held(FOUR.holdout_seeds), *series(values), *series(values, measure=Measure.AUC_PR)]
+    return write(tmp_path, "scores.csv", rows)
 
 
 def test_holm_size_counts_absent_contrasts_at_one():
@@ -76,7 +92,7 @@ def test_holm_without_size_is_unchanged():
 
 def test_paired_holm_size_option(tmp_path, caplog):
     """The second pass of a family of 5 whose other three contrasts never ran."""
-    path = two_pairs(tmp_path)
+    path = apart(tmp_path)
     a_path, a = invocation(tmp_path, "a", path, "smote:none", caplog)
     assert caplog.messages.count("paired holm-size size=1 defined=1") == 1
     _, b = invocation(
@@ -85,7 +101,8 @@ def test_paired_holm_size_option(tmp_path, caplog):
     )
     ours, theirs = b["p"][0], a["p"][0]
     assert theirs < ours
-    assert b["p_holm"][0] == pytest.approx(min(1.0, max(5 * theirs, 4 * ours)))
+    assert b["p_holm"][0] == pytest.approx(max(5 * theirs, 4 * ours))
+    assert b["p_holm"][0] < 1
     line = "paired holm-size size=5 defined=2"
     assert caplog.messages.count(line) == 1
     [contrast] = paired_lines(caplog)

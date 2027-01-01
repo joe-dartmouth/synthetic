@@ -8,15 +8,17 @@ from __future__ import annotations
 
 import logging
 import math
+from pathlib import Path
 
 import pytest
 
 from bko.evaluate.runs_confirmatory import HOLM
 from tests.test_evaluate_compare import write
 from tests.test_evaluate_paired import FOUR, frame, held, invocation, run, series, two_pairs
-from tests.test_evaluate_paired_across import OURS, THEIRS, scores_file
+from tests.test_evaluate_paired_across import OURS, THEIRS, save, scores_file
 from tests.test_evaluate_paired_across import across as across_argv
 from tests.test_evaluate_paired_across import run as run_across
+from tests.test_evaluate_paired_holm_size import apart
 
 
 pytestmark = pytest.mark.usefixtures("planted")
@@ -56,13 +58,14 @@ def _as_run(path, name: str) -> None:
 
 
 def test_the_size_is_the_familys_and_its_absent_members_are_logged(tmp_path, caplog):
-    path = two_pairs(tmp_path)
+    path = apart(tmp_path)
     a_path, a = invocation(tmp_path, "a", path, NONE, caplog)
     extra = ("--holm-with", str(a_path), *TOY)
     _, b = invocation(tmp_path, "b", path, CLASS_WEIGHT, caplog, *extra)
     ours, theirs = b["p"][0], a["p"][0]
     assert theirs < ours
-    assert b["p_holm"][0] == pytest.approx(min(1.0, max(4 * theirs, 3 * ours)))
+    assert b["p_holm"][0] == pytest.approx(max(4 * theirs, 3 * ours))
+    assert b["p_holm"][0] < 1
     assert caplog.messages.count("paired holm-size size=4 defined=2") == 1
     line = (
         "paired holm-family name=toy size=4 defined=2 "
@@ -83,12 +86,7 @@ def test_a_whole_family_logs_no_absent_member(tmp_path, caplog, monkeypatch):
 @pytest.mark.parametrize("joined", [False, True])
 def test_an_undefined_member_is_logged_and_counts(tmp_path, caplog, joined):
     """One contrast holds a single defined holdout, in the invocation or in a joined file."""
-    values: dict[str, list[float | None]] = {
-        "smote": [0.5, 0.6, 0.55, 0.7],
-        "none": [0.4, None, None, None],
-    }
-    values["class-weight"] = [0.5, 0.5, 0.6, 0.6]
-    path = write(tmp_path, "scores.csv", [*held(FOUR.holdout_seeds), *series(values)])
+    path = apart(tmp_path, none=[0.4, None, None, None])
     if joined:
         a_path, _ = invocation(tmp_path, "a", path, NONE, caplog)
         argv = [*_argv(path, CLASS_WEIGHT), "--holm-with", str(a_path)]
@@ -97,7 +95,9 @@ def test_an_undefined_member_is_logged_and_counts(tmp_path, caplog, joined):
     code, out = run([*argv, *TOY], caplog=caplog)
     assert code == 0
     found = frame(out)
-    assert found["p_holm"][0] == pytest.approx(min(1.0, 4 * found["p"][0]))
+    assert found["p_holm"][0] == pytest.approx(4 * found["p"][0])
+    assert found["p_holm"][0] < 1
+    assert "paired holm-size size=4 defined=1" in caplog.messages
     line = (
         "paired holm-family name=toy size=4 defined=1 "
         "absent=e1:smote:adasyn,e9:smote:none undefined=e1:smote:none"
@@ -162,6 +162,50 @@ def test_a_contrast_across_two_runs_is_no_member(tmp_path, caplog):
     assert _errors(caplog) == [
         "the contrast e1:bko:bko against run b is no member of the Holm family across"
     ]
+
+
+def test_a_joined_contrast_across_two_runs_is_no_member(tmp_path, caplog):
+    """`e1:bko:bko` is a member by its names, and the joined file read it against `b`."""
+    ours = scores_file(tmp_path, "ours.csv", OURS)
+    theirs = scores_file(tmp_path, "theirs.csv", THEIRS)
+    code, out = run_across(across_argv(ours, theirs, "bko:bko"), caplog)
+    assert code == 0
+    first = save(tmp_path, "first", out, caplog)
+    argv = [*_argv(ours, "bko:none"), "--holm-with", str(first), "--holm-family", "across"]
+    assert run_across(argv, caplog) == (2, "")
+    assert _errors(caplog) == [
+        "the contrast e1:bko:bko against run b is no member of the Holm family across"
+    ]
+
+
+def _joined(tmp_path: Path, caplog, name: str, pair: str, measure: str = "recall") -> list[str]:
+    """`--holm-with` a first reading of `pair` in `measure`."""
+    argv = ["paired", str(tmp_path / "scores.csv"), "--pair", pair, "--measure", measure]
+    code, out = run([*argv, "--scope", "all"], caplog=caplog)
+    assert code == 0
+    return ["--holm-with", str(save(tmp_path, name, out, caplog))]
+
+
+def test_a_member_twice_among_the_joined_files_is_refused(tmp_path, caplog):
+    path = apart(tmp_path)
+    files = _joined(tmp_path, caplog, "a", NONE)
+    files += _joined(tmp_path, caplog, "b", NONE, "auc-pr")
+    assert run([*_argv(path, CLASS_WEIGHT), *files, *TOY], caplog=caplog) == (2, "")
+    assert _errors(caplog) == ["the contrast e1:smote:none of the Holm family toy is given twice"]
+
+
+def test_every_joined_file_counts_in_the_family(tmp_path, caplog):
+    path = apart(tmp_path, adasyn=[0.5, 0.61, 0.5, 0.6])
+    files = _joined(tmp_path, caplog, "a", NONE) + _joined(tmp_path, caplog, "b", "smote:adasyn")
+    assert run([*_argv(path, CLASS_WEIGHT), *files, *TOY], caplog=caplog)[0] == 0
+    line = "paired holm-family name=toy size=4 defined=3 absent=e9:smote:none undefined=none"
+    assert line in caplog.messages
+
+
+def test_a_member_read_the_other_way_round_is_refused(tmp_path, caplog):
+    path = apart(tmp_path)
+    assert run([*_argv(path, "none:smote"), *TOY], caplog=caplog) == (2, "")
+    assert _errors(caplog) == ["the contrast e1:none:smote is no member of the Holm family toy"]
 
 
 def test_an_unknown_family_is_refused_with_the_known_names(tmp_path, capsys):

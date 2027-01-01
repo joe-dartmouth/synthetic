@@ -625,6 +625,18 @@ def test_score_logs_each_arm_its_confirmatory_run_leaves_out(tmp_path, caplog, m
             "not-runnable dataset=uci arm=bko-kb reason=a reason",
             "not-runnable dataset=uci arm=bko-tree reason=another",
         ]
+        caplog.clear()
+        data = archive(TEXT)
+        context = Context(
+            open_url=FakeOpener(data),
+            uci=pin(data),
+            runs={"e9": NamedRun(SCORED)},
+            arms=FAST_ARMS,
+        )
+        argv = ["score", "e9", "--data-dir", str(tmp_path)]
+        assert main(argv, context=context, out=io.StringIO()) == 0
+        found = [m for m in caplog.messages if m.startswith("not-runnable ")]
+        assert found == ["not-runnable dataset=uci arm=bko-logic reason=no"]
         monkeypatch.delitem(held, "e1")
         caplog.clear()
         assert score(tmp_path)[0] == 0
