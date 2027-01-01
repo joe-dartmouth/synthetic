@@ -1225,8 +1225,10 @@ arm that cannot run on a dataset is left out there; `NOT_RUNNABLE`
 [`research/confirmatory-dataset-selection`](adr/research/confirmatory-dataset-selection.md),
 Decision 2, picks each dataset's cell, thin fraction and cutoff from training counts. At 1.0 the
 cell is missing, a question of identification. At the thin fraction it is scarce, a question of
-estimation. 1.0 runs first and is read first. The tools outside the lock run at 1.0 alone, so each
-fits once per holdout and dataset. Every run draws at the quota rule `expected-size`.
+estimation. 1.0 runs first and is read first, across the registration: every 1.0 run of E26 and E27
+is queued before any thin run, and no thin run's scores are read until every 1.0 family is read. The
+tools outside the lock run at 1.0 alone, so each fits once per holdout and dataset. Every run draws
+at the quota rule `expected-size`.
 
 **Holdouts.** Seeds 0 to 99 for `bko-draw`, its ablations, the controls, the baselines in the lock,
 ARF and TabPFN. ForestDiffusion, TabSyn, CuTS, GReaT and REaLTabFormer run on seeds 0 to 9, the tier

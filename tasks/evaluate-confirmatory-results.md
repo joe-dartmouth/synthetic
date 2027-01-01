@@ -30,7 +30,8 @@ The study's claim rests on these runs.
 - Every confirmatory run that
   [E26](../docs/EVIDENCE.md#e26-confirmatory-removals-on-support2-physionet-2012-and-nhamcs) and
   [E27](../docs/EVIDENCE.md#e27-confirmatory-removal-on-acs-pums) register, at that tag, in the
-  registered order: 1.0 runs first and is read first.
+  registered order, across the registration: every 1.0 run is queued before any thin run, and no
+  thin run's scores are read until every 1.0 family is read.
 - Before each paid launch and each queue tag's first start, a check of the checkout it starts from:
   `git status --porcelain` prints nothing, and `git rev-parse HEAD` prints the same sha as
   `git rev-parse 'registration/confirmatory^{commit}'`. `launch` checks neither. The queue, which
@@ -38,8 +39,10 @@ The study's claim rests on these runs.
   does not compare that commit with the registration's.
 - The `bko` ablation at both fractions through `launch`, each run under its registered ceiling, with
   the estimate in its Runs row first. These are the only paid calls. Each first launch waits for the
-  user's word, and [RESEARCH section 11](../docs/RESEARCH.md#confirmatory-registration), Runs that
-  stop, says which resumes do and what the Runs row records of that word. Each launch request
+  user's word, which the user gave for the four runs on 2027-01-01, before the tag and before any
+  confirmatory score was read, and
+  [RESEARCH section 11](../docs/RESEARCH.md#confirmatory-registration), Runs that stop, says which
+  resumes do and what the Runs row records of that word. Each launch request
   restates the estimate at the prices of its day (ADR
   [`research/e1-evaluation-protocol`](../docs/adr/research/e1-evaluation-protocol.md), The
   confirmatory registration) and states what the run sends: no whole record, but each numeric
