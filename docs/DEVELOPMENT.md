@@ -1260,8 +1260,8 @@ reading exists), then `queue awake=<what holds it> tag=<tag>` (on macOS the `caf
 that holds the machine awake from recovery to its last job, elsewhere `none`), then `queue start tag=<tag> commit=<sha> jobs=N cpus=N
 gpus=N runner=<pid> resumed=<jobs already complete>`, and `queue done complete=N failed=N
 skipped=N refused=N queued=N stopped=yes|no` last. Hazards: a tag's family stays on one machine and
-commit (ADR [`tooling/run-queue`](adr/tooling/run-queue.md) holds what `merge` asks of slices); a
-job killed with SIGKILL can leave a comparator's
+commit (the `merge` paragraph of [Evaluation](#evaluation) says what slices must share); a job
+killed with SIGKILL can leave a comparator's
 child process running, since those children run in their own sessions, so check for one before a
 resume on a machine with bench arms; on macOS a long queue with `--parallel-attempts` above 1
 needs `kern.posix.sem.max` raised, as the bullet on that flag below says. On SIGTERM, SIGINT or SIGHUP the runner logs
@@ -3821,10 +3821,13 @@ Result, Platform):
 
 - **A coherent arm's fill** (`bko.evaluate.experiment.COHERENT_ARMS`) has other bytes wherever the
   frame has a free field. `privacy` and `trace` re-run the arm's change and compare it with the
-  recorded fill, as `rows` does for a fill it draws. Unit
-  [`coherent-draw-platform-bytes`](../tasks/coherent-draw-platform-bytes.md) looks for the operation.
-- **The regression's scores** can differ on equal fills, so `rows`, which compares every score with
-  the folder's, can refuse a run with no coherent arm too.
+  recorded fill; `rows` and `shared` hold a fill the folder's `fills.jsonl` lacks, which they draw,
+  to its `arm` line. Unit
+  [`coherent-draw-platform-bytes`](../tasks/coherent-draw-platform-bytes.md) looks for the
+  operation.
+- **The regression's scores** can differ on equal fills, so `rows` and `panel`, which fit the
+  folder's models again and compare their scores with the folder's, can refuse a run with no
+  coherent arm too. `shared` does not refuse there: its `scores` line reads `matches_folder=false`.
 
 The platform binds, not the machine: two Linux machines with one `versions` line wrote equal fills
 and scores. `merge`, `paired`, `means`, `truth`, `representativeness` and

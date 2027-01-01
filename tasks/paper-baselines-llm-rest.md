@@ -30,10 +30,11 @@ their fits.
 
 - The slices B5's Runs cell names as fitting or not started: slice `b` of `b5-great-empty` and both
   slices of `b5-great-thin` and `b5-realtabformer-thin`, at the commit that cell gives for the
-  complete slices, each on a Linux machine on aarch64 with an NVIDIA GB10, both slices of a run
-  with one `versions` line (ADR [`tooling/run-queue`](../docs/adr/tooling/run-queue.md)). Each
-  slice holds its run's arms, `bko-direct-2` the candidate and the quota rule `expected-size`
-  run-wide (ADR
+  complete slices, on Linux on aarch64 with an NVIDIA GB10, both slices of a run on one machine
+  (ADR
+  [`research/language-model-comparators`](../docs/adr/research/language-model-comparators.md),
+  Decision 6). Each slice holds its run's arms, `bko-direct-2` the candidate and the quota rule
+  `expected-size` run-wide (ADR
   [`research/tree-ensemble-comparators`](../docs/adr/research/tree-ensemble-comparators.md),
   Decision 6). Each slice is `score` with `--fills` and `--fits`, then `rows`.
 - `merge` of each run's two slices into its whole run, then `panel`, `privacy` and `truth` over
