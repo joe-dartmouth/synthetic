@@ -195,10 +195,10 @@ def _replace(path: Path, text: str) -> None:
     except BaseException:
         Path(name).unlink(missing_ok=True)
         raise
-    _sync(path.parent)
+    sync(path.parent)
 
 
-def _sync(path: Path) -> None:
+def sync(path: Path) -> None:
     """Sync the file or folder `path` to disk."""
     descriptor = os.open(path, os.O_RDONLY)
     try:
@@ -392,7 +392,7 @@ def mark_complete(job: Job, directory: Path) -> None:
     present = [name for name in (*job.outputs, *job.optional) if (directory / name).is_file()]
     files = {name: digest(directory / name) for name in present}
     for path in {directory / name for name in present} | {(directory / n).parent for n in present}:
-        _sync(path)
+        sync(path)
     _replace(directory / COMPLETE, json.dumps({"files": files}, indent=1) + "\n")
 
 
@@ -433,10 +433,10 @@ def commit(job: Job, directory: Path, runs_dir: Path) -> str | None:
         staged, target = directory / job.folder, runs_dir / job.folder
         if staged.exists() and not target.exists():
             staged.rename(target)
-            _sync(runs_dir)
+            sync(runs_dir)
             return None
         if _holds(runs_dir, files.items()):
-            _sync(runs_dir)
+            sync(runs_dir)
             return None
         if not staged.exists() and not target.exists():
             return f"neither the stage's {staged} nor {target} exists"
@@ -454,7 +454,7 @@ def commit(job: Job, directory: Path, runs_dir: Path) -> str | None:
             staged.unlink()
         elif not _holds(runs_dir, [(name, sha)]):
             return f"{target} does not hold the stage's bytes"
-    _sync(runs_dir / job.folder)
+    sync(runs_dir / job.folder)
     return None
 
 
