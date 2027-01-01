@@ -1364,20 +1364,26 @@ exploratory when reported.
 **Expected precision.** Many contrasts are expected to read `inconclusive`. These are the
 half-widths of the 0.95 intervals on removed-cell recall under the regression in the development
 runs, each over 100 holdouts. Of E21's quota rules the rows hold `expected-size`'s contrast with
-CTGAN alone, the rule the confirmatory runs draw under, and they leave out E22's other mappings.
-The contrasts with CTGAN, SMOTE and E13's comparators are read from `compare`'s `criteria.log`, the
-others from `paired`. The Diabetes 130 cell holds 317 test label-1 records per holdout and the
-Synthea cell 13.
+CTGAN alone, the rule the confirmatory runs draw under. Of E22's other mappings they hold
+`diabetes-codes-auto-local` alone, in `bko-draw`'s contrast. The candidate's own rows, `bko-draw`
+minus another arm, are E24's and E25's, drawn at `expected-size` too. The contrasts with CTGAN,
+SMOTE and E13's comparators are read from `compare`'s `criteria.log`, the others from `paired`. The
+Diabetes 130 cell holds 317 test label-1 records per holdout and the Synthea cell 13.
 
 | Development contrast | Half-width | Read from |
 |---|---|---|
-| A variant of `bko-direct` minus `bko-direct`, Diabetes 130 | 0.0054 (`bko-hier-0` at 1.0) to 0.0410 (`bko-coherent` at 0.985) | `runs/e16-32/paired.csv`, `runs/e17-30/paired.csv` |
+| A variant of `bko-direct` minus `bko-direct`, Diabetes 130 | 0.0054 (`bko-hier-0` at 1.0) to 0.0424 (`bko-draw` at 0.985 on `diabetes-groups`) | `runs/e16-32/paired.csv`, `runs/e24-112/paired.csv` |
+| `bko-draw` minus `bko-direct`, `diabetes-groups` | 0.0204 at 1.0, 0.0424 at 0.985 | `runs/e24-68/paired.csv`, `runs/e24-112/paired.csv` |
+| `bko-draw` minus `bko-coherent`, `diabetes-groups` | 0.0171 at 1.0, 0.0215 at 0.985 | `runs/e24-68/paired.csv`, `runs/e24-112/paired.csv` |
+| `bko-draw` minus `bko-direct`, `diabetes-codes-auto-local` | 0.0152 at 1.0, 0.0345 at 0.985 | `runs/e24-59/paired.csv`, `runs/e24-117/paired.csv` |
+| `bko-draw` minus a core ablation, `diabetes` and `diabetes-groups` | 0.0124 (`bko-draw-nohier` at 0.985 on `diabetes`) to 0.0323 (`bko-draw-logic` at 0.985 on `diabetes-groups`) | `runs/e25-200/paired.csv`, `runs/e25-199/paired.csv` |
 | `bko-direct` minus `none`, Diabetes 130 | 0.0257 at 1.0, 0.0392 at 0.985 | `runs/e19-54/paired.csv`, `runs/e19-50/paired.csv` |
 | `bko-direct` minus CTGAN, Diabetes 130 | 0.0480 at 1.0, the margin's own source, and 0.0506 at 0.985 | `runs/e12-33/criteria.log`, `runs/e12-27/criteria.log` |
 | `bko-direct` minus CTGAN at the `expected-size` quota, Diabetes 130 | 0.0443 at 1.0, 0.0501 at 0.985 | `runs/e21-156/criteria.log`, `runs/e21-155/criteria.log` |
 | `bko-direct` minus SMOTE, Diabetes 130 | 0.0257 at 1.0, where SMOTE scores as `none`, and 0.0494 at 0.985 | `runs/e12-33/criteria.log`, `runs/e12-27/criteria.log` |
 | `bko-direct` minus a registered matched control, Diabetes 130 | 0.0185 (`prior-shift` at 1.0) to 0.0390 (`label-bootstrap` at 0.985) | `runs/e12-35/paired.csv`, `runs/e12-29/paired.csv` |
 | `bko-direct-2` minus `bko-direct`, Synthea at 0.9 | 0.0390 | `runs/e23-45/paired.csv` |
+| `bko-draw` minus a core ablation, Synthea at 0.9 | 0.0196 (`bko-draw-nohier`) to 0.1126 (`bko-draw-logic`) | `runs/e25-201/paired.csv` |
 | `bko-direct` minus a registered comparator of E13, Synthea at 0.9 | 0.0528 (`adasyn`) to 0.1338 (`class-weight`) | `runs/e13-5/criteria.log` |
 | `diabetes-supported` | 0.0248 (`bko-direct` minus `label-bootstrap` at 1.0) to 0.1138 (`bko-direct` minus `hb-marginals` at 0.985) | `runs/e19-55/paired.csv`, `runs/e19-51/paired.csv` |
 
@@ -1394,8 +1400,9 @@ What is expected, stated before any run:
   `equivalent`: on Diabetes 130 it is 0.0480 in E12 and 0.0443 at `expected-size` in E21, with 317
   test label-1 records against the confirmatory cells' 64 to 105;
 - most intervals at the thin fraction straddle the margin;
-- the boosting model reads wider on most contrasts. In E12, E16, E17, E19 and E23 on E6's frame its
-  half-widths run from 0.0145 (`bko-hier-0` minus `bko-direct`, `runs/e16-29/paired.csv`) to 0.1162
+- the boosting model reads wider on most contrasts. In E12, E16, E17, E19, E23 and E25 on E6's
+  frame, and in E24 and E25 on `diabetes-groups` and `diabetes-codes-auto-local`, its half-widths
+  run from 0.0145 (`bko-hier-0` minus `bko-direct`, `runs/e16-29/paired.csv`) to 0.1162
   (`bko-direct` minus `prior-shift`, `runs/e12-29/paired.csv`). `equivalent` needs both models, so
   this makes it rarer still;
 - `above` and `below` stay readable where a difference is large beside its half-width, as

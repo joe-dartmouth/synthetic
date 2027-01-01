@@ -14,9 +14,12 @@ criterion, a definition or a decision an ADR records edits that document in its 
    `paper-scarcity-results` reuses its fits.
    [`coherent-draw-platform-bytes`](coherent-draw-platform-bytes.md) is ready and blocks no unit.
 2. The confirmation:
-   [`evaluate-confirmatory-registration`](evaluate-confirmatory-registration.md) is ready and
-   registers the runs of `bko-draw`, the candidate.
-   [`confirmatory-arm-limits`](confirmatory-arm-limits.md) blocks no unit.
+   [`evaluate-confirmatory-results`](evaluate-confirmatory-results.md) is ready and runs what
+   [E26](../docs/EVIDENCE.md#e26-confirmatory-removals-on-support2-physionet-2012-and-nhamcs) and
+   [E27](../docs/EVIDENCE.md#e27-confirmatory-removal-on-acs-pums) register for `bko-draw`, the
+   candidate, at the tag `registration/confirmatory`. [`paper-scarcity`](paper-scarcity.md) is ready
+   and registers the scarcity sweep. [`confirmatory-arm-limits`](confirmatory-arm-limits.md) blocks
+   no unit.
 3. The LoRA comparison: [`slm-lora-results`](slm-lora-results.md) is ready, and its run waits on
    the user's decision recorded in ADR
    [`research/slm-comparison-design`](../docs/adr/research/slm-comparison-design.md) Decision 8.
@@ -45,8 +48,7 @@ Landing-order constraints that are not dependencies:
 
 | Unit | Status | Depends on | Milestone |
 |---|---|---|---|
-| [`evaluate-confirmatory-registration`](evaluate-confirmatory-registration.md) | ready | -- | direct-method-research |
-| [`evaluate-confirmatory-results`](evaluate-confirmatory-results.md) | blocked | evaluate-confirmatory-registration | direct-method-research |
+| [`evaluate-confirmatory-results`](evaluate-confirmatory-results.md) | ready | -- | direct-method-research |
 
 ### Concept removal
 
@@ -55,7 +57,7 @@ Landing-order constraints that are not dependencies:
 | [`concept-similarity-audit`](concept-similarity-audit.md) | ready | -- | direct-method-research |
 | [`concept-removal-arm`](concept-removal-arm.md) | blocked | concept-similarity-audit | direct-method-research |
 | [`concept-removal-results`](concept-removal-results.md) | blocked | concept-removal-arm | direct-method-research |
-| [`concept-confirmatory-registration`](concept-confirmatory-registration.md) | blocked | concept-removal-results, evaluate-confirmatory-registration | direct-method-research |
+| [`concept-confirmatory-registration`](concept-confirmatory-registration.md) | blocked | concept-removal-results | direct-method-research |
 | [`concept-confirmatory-results`](concept-confirmatory-results.md) | blocked | concept-confirmatory-registration | direct-method-research |
 
 ### Follow-ups
@@ -98,31 +100,28 @@ comes before the submission. If the manuscript is ready before that unit lands, 
 whether to wait for it. NeurIPS 2027's call is unpublished as read on 2026-12-26, so no date
 is given.
 
-The graph below holds the chain to `paper-manuscript`, from the confirmatory registration and from
-the unit that completes B5, with the concept removals and the optional `paper-freeze-rerun`
-beside it.
+The graph below holds the chain to `paper-manuscript`, from the confirmatory results unit, the
+scarcity registration and the unit that completes B5, with the concept removals and the optional
+`paper-freeze-rerun` beside it.
 
 | Unit | Status | Depends on | Milestone |
 |---|---|---|---|
-| [`paper-scarcity`](paper-scarcity.md) | blocked | evaluate-confirmatory-registration | direct-method-research |
+| [`paper-scarcity`](paper-scarcity.md) | ready | -- | direct-method-research |
 | [`paper-scarcity-results`](paper-scarcity-results.md) | blocked | paper-scarcity, evaluate-confirmatory-results, paper-baselines-llm-rest | direct-method-research |
 | [`paper-manuscript`](paper-manuscript.md) | blocked | paper-scarcity-results | direct-method-research |
 | [`paper-freeze-rerun`](paper-freeze-rerun.md) | blocked | paper-scarcity-results | direct-method-research |
 
 ```mermaid
 flowchart LR
-    u30[evaluate-confirmatory-registration] --> p4[paper-scarcity]
     u31[evaluate-confirmatory-results] --> p5[paper-scarcity-results]
     c0[concept-similarity-audit] --> c1[concept-removal-arm]
     c1 --> c2[concept-removal-results]
     c2 --> c3[concept-confirmatory-registration]
-    u30 --> c3
     c3 --> c4[concept-confirmatory-results]
     p3y[paper-baselines-llm-rest] --> p5[paper-scarcity-results]
     p4[paper-scarcity] --> p5[paper-scarcity-results]
     p5[paper-scarcity-results] --> p6[paper-manuscript]
     p5 --> p7[paper-freeze-rerun]
-    u30 --> u31[evaluate-confirmatory-results]
     u31 --> u42[evaluate-crc-acs-results]
 ```
 

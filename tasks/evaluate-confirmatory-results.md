@@ -1,8 +1,8 @@
 ---
 id: evaluate-confirmatory-results
 title: Run every confirmatory run at the tag and report every registered contrast
-status: blocked
-depends_on: evaluate-confirmatory-registration
+status: ready
+depends_on: --
 blocks: evaluate-crc-acs-results, paper-scarcity-results
 parallel_safe: true
 milestone: direct-method-research
@@ -22,9 +22,15 @@ The study's claim rests on these runs.
 
 **In.**
 
-- Every confirmatory run unit
-  [`evaluate-confirmatory-registration`](evaluate-confirmatory-registration.md) registers, at its
-  tag, in its registered order: 1.0 runs first and is read first.
+- Before the first run, a check of the tag `registration/confirmatory`.
+  `git ls-remote origin 'refs/tags/registration/confirmatory' 'refs/tags/registration/confirmatory^{}'`
+  prints two lines, which an annotated tag alone does. The first sha is the tag object's and the
+  `^{}` sha the registration pull request's squash commit, both as that pull request's comment
+  records them. No run starts without the tag and the comment.
+- Every confirmatory run that
+  [E26](../docs/EVIDENCE.md#e26-confirmatory-removals-on-support2-physionet-2012-and-nhamcs) and
+  [E27](../docs/EVIDENCE.md#e27-confirmatory-removal-on-acs-pums) register, at that tag, in the
+  registered order: 1.0 runs first and is read first.
 - The `bko` ablation at both fractions through `launch`, each run under its registered ceiling, with
   the estimate in its Runs row first. These are the only paid calls, and each launch waits for the
   user's word. Each launch request states what the run sends: no whole record, but each numeric
@@ -39,7 +45,7 @@ The study's claim rests on these runs.
   [`research/membership-inference-reading`](../docs/adr/research/membership-inference-reading.md)).
 - Every registered contrast reported, null or not, with its family's `p_holm` at the registered size
   and its branch by the registered decision table. The `p_holm` is read in the registration's two
-  passes ([Registered readings](evaluate-confirmatory-registration.md#scope)).
+  passes ([RESEARCH section 11](../docs/RESEARCH.md#confirmatory-registration), Families).
 - The registration's rule for a run that stops. Before any resume the queue runner's log is kept and
   the failed job's stage logs are copied out, since a resume deletes the stage
   (`src/bko/evaluate/queue_runner.py:170-181`). The entry lists each stop, its cause and each
