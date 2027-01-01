@@ -2,7 +2,7 @@
 status: accepted
 topic: research
 created: 2026-12-14
-updated: 2026-12-21
+updated: 2027-01-01
 ---
 # GReaT and REaLTabFormer are comparator arms outside the lock, each asked for a stratum through its own conditioning
 
@@ -216,13 +216,14 @@ the retained rows of its cell removal alone:
    `b5-realtabformer-empty` and `b5-realtabformer-synthea`, with `bko-direct` as their privacy
    reference arm, each with the arms, candidate `bko-direct-2` and quota rule `expected-size` of
    ADR [`research/tree-ensemble-comparators`](tree-ensemble-comparators.md), Decision 6, for the
-   reasons its Rationale gives. `b5-great-thin` runs on the second machine, after CuTS; the
-   other four B5 families run on the third. Each is cut into 2 slices rather than the rule's 5:
+   reasons its Rationale gives. `b5-great-thin` runs on the second machine, after CuTS; the other
+   five B5 families run on the third. Each is cut into 2 slices rather than the rule's 5:
    `<run>a`, holdouts 0 to 4,
    and `<run>b`, holdouts 5 to 9. Slice `a` of `empty` and `synthea` is read first, as an
    interim reading with no verdict, and `thin` and every slice `b` follow; `merge` joins a run's
-   two slices into its whole run, whose readings replace the interim ones. Both slices of a run
-   run on one machine, since `merge` refuses slices whose `versions` lines differ.
+   two slices into its whole run, whose readings replace the interim ones. Both slices of a run run
+   on one machine; ADR [`tooling/run-queue`](../tooling/run-queue.md) holds what `merge` asks of two
+   slices.
 7. **Environments, device and precision.** Each is uv's managed Python 3.12 from a hashed
    `requirements.txt` pinning `torch==2.14.1`. Each fit seeds torch, NumPy and `random`, turns
    deterministic algorithms on and cuDNN's benchmark off, turns TF32 on for matrix products and

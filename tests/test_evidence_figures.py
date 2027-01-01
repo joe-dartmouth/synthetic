@@ -2,17 +2,22 @@
 
 `runs/` is gitignored and present only on the machine that ran each run, so the gate skips this
 and `--evidence` runs it (ADR `tooling/evidence-hash-check`, Decision 7). Each reading calls
-`paired` in process with the argument list below, copied by hand from its entry's Runs row, and
-writes nothing. A `p_holm` printed after a listed figure is compared too, and each E24 and E25
-group states how many of its figures print one. A figure not listed here is not checked.
+`paired` in process with the argument list below and writes nothing. The lists are copied by hand
+from each entry's Runs row, but for B4's and B6's, whose rows describe theirs in prose and name
+the `commands.sh` that holds them, under the gitignored `scratchpad/c4-readings/`. E25's pairings
+with those entries' tools are in its Runs row and in that folder's `commands.sh` and
+`core-pairings.sh`. A `p_holm` printed after a listed figure is compared too, and each B4, B6, E24
+and E25 group states how many of its figures print one. A figure not listed here is not checked.
 """
 
 from __future__ import annotations
 
 from pathlib import Path
+from typing import NamedTuple
 
 import pytest
 
+from bko.evaluate.runs_comparators import COMPARATOR_RUNS, FAMILIES
 from tests._evidence_figures import Group, Reading, check
 
 
@@ -355,33 +360,6 @@ E25_BESIDE = tuple(
 )
 """E25's readings beside: each measure's anchor and its seven readings."""
 
-READINGS = (
-    E13_6,
-    E13_8,
-    E18_89,
-    E18_90,
-    E22_226,
-    E23_35,
-    E23_40,
-    E23_45,
-    E23_36,
-    E23_41,
-    E23_46,
-    E23_37,
-    E23_38,
-    E23_42,
-    E23_43,
-    *E24_RECALL,
-    *E24_BOOSTING,
-    *(reading for _, reading in (*E25_RECALL, *E25_BOOSTING)),
-    *E25_NARROW,
-    *E25_COHERENCE,
-    *E25_DONORS,
-    E25_FLOOR_BOOSTING,
-    *(reading for _, _, readings in E25_BESIDE for _, reading in readings),
-)
-"""Every reading the groups re-derive."""
-
 CONTROL_GROUPS = tuple(
     Group(
         "E13",
@@ -567,6 +545,349 @@ E25_BESIDE_GROUPS = tuple(
 )
 """E25's AUC-PR and Brier contrasts, one Result sentence per measure over its seven runs."""
 
+
+class ToolRun(NamedTuple):
+    """One of B4's and B6's generator runs, with the readings of its merge.
+
+    Attributes:
+        entry: The entry's id, `B4` or `B6`.
+        run: The whole run's name.
+        home: The run's merge folder.
+        tool: The generator's arm.
+        recall: The recall reading's run id.
+        fidelity: The fidelity reading's run id.
+        draw: E25's readings of `bko-draw` against the tool: recall, then boosting recall.
+        core: E25's readings of its ablations against the tool, in the same order.
+    """
+
+    entry: str
+    run: str
+    home: str
+    tool: str
+    recall: str
+    fidelity: str
+    draw: tuple[str, str]
+    core: tuple[str, str]
+
+
+TOOL_RUNS = (
+    ToolRun(
+        "B4",
+        "b4-tabsyn-thin",
+        "b4-6",
+        "tabsyn",
+        "b4-80",
+        "b4-88",
+        ("e25-260", "e25-261"),
+        ("e25-282", "e25-283"),
+    ),
+    ToolRun(
+        "B4",
+        "b4-tabsyn-empty",
+        "b4-12",
+        "tabsyn",
+        "b4-81",
+        "b4-89",
+        ("e25-262", "e25-263"),
+        ("e25-284", "e25-285"),
+    ),
+    ToolRun(
+        "B4",
+        "b4-tabsyn-synthea",
+        "b4-18",
+        "tabsyn",
+        "b4-82",
+        "b4-90",
+        ("e25-264", "e25-265"),
+        ("e25-286", "e25-287"),
+    ),
+    ToolRun(
+        "B4",
+        "b4-cuts-thin",
+        "b4-24",
+        "cuts",
+        "b4-83",
+        "b4-91",
+        ("e25-266", "e25-267"),
+        ("e25-288", "e25-289"),
+    ),
+    ToolRun(
+        "B4",
+        "b4-cuts-empty",
+        "b4-78",
+        "cuts",
+        "b4-84",
+        "b4-92",
+        ("e25-268", "e25-269"),
+        ("e25-290", "e25-291"),
+    ),
+    ToolRun(
+        "B6",
+        "b6-arf-thin",
+        "b6-11",
+        "arf",
+        "b6-63",
+        "b6-69",
+        ("e25-270", "e25-271"),
+        ("e25-292", "e25-293"),
+    ),
+    ToolRun(
+        "B6",
+        "b6-arf-empty",
+        "b6-62",
+        "arf",
+        "b6-64",
+        "b6-70",
+        ("e25-272", "e25-273"),
+        ("e25-294", "e25-295"),
+    ),
+    ToolRun(
+        "B6",
+        "b6-arf-synthea",
+        "b6-33",
+        "arf",
+        "b6-65",
+        "b6-71",
+        ("e25-274", "e25-275"),
+        ("e25-296", "e25-297"),
+    ),
+    ToolRun(
+        "B6",
+        "b6-forest-diffusion-thin",
+        "b6-39",
+        "forest-diffusion",
+        "b6-66",
+        "b6-72",
+        ("e25-276", "e25-277"),
+        ("e25-298", "e25-299"),
+    ),
+    ToolRun(
+        "B6",
+        "b6-forest-diffusion-empty",
+        "b6-45",
+        "forest-diffusion",
+        "b6-67",
+        "b6-73",
+        ("e25-278", "e25-279"),
+        ("e25-300", "e25-301"),
+    ),
+    ToolRun(
+        "B6",
+        "b6-forest-diffusion-synthea",
+        "b6-51",
+        "forest-diffusion",
+        "b6-68",
+        "b6-74",
+        ("e25-280", "e25-281"),
+        ("e25-302", "e25-303"),
+    ),
+)
+"""B4's and B6's generator runs, in the entries' text order."""
+
+TABPFN_HOMES = (
+    ("b4-tabpfn-thin", "b4-41", "b4-85"),
+    ("b4-tabpfn-empty", "b4-52", "b4-86"),
+    ("b4-tabpfn-synthea", "b4-63", "b4-87"),
+)
+"""B4's TabPFN runs: run, home and recall reading."""
+
+TABPFN_PAIRS = (("bko-direct-2", "none"), ("bko-direct-2", "real"), ("bko-direct", "none"))
+"""The pairs each TabPFN reading contrasts, in its pair order."""
+
+
+def tool_pairs(tool: str) -> tuple[tuple[str, str], ...]:
+    """Both direct arms against `tool`: a fidelity reading's pairs, in its pair order."""
+    return (("bko-direct-2", tool), ("bko-direct", tool))
+
+
+def recall_pairs(tool: str) -> tuple[tuple[str, str], ...]:
+    """`tool_pairs`, then the candidate against `none`: a recall reading's pairs, in order."""
+    return (*tool_pairs(tool), ("bko-direct-2", "none"))
+
+
+def paired_reading(
+    name: str, run: str, scores: str, pairs: tuple[tuple[str, str], ...], *rest: str
+) -> Reading:
+    """A `paired` reading of `run`'s `scores` file over `pairs`, `rest` its other arguments."""
+    flags = tuple(part for arm, against in pairs for part in ("--pair", f"{arm}:{against}"))
+    return Reading(name, ("paired", run, scores, *flags, *rest, "--confidence", "0.95"))
+
+
+def recall_flags(*measures: str) -> tuple[str, ...]:
+    """The arguments that read `measures` in the flagged cells of the augmented training set."""
+    named = tuple(part for measure in measures for part in ("--measure", measure))
+    return (*named, "--scope", "flagged-subgroups", "--source", "augmented")
+
+
+COMPARATOR_RECALL = tuple(
+    (
+        row,
+        paired_reading(
+            row.recall,
+            row.run,
+            f"runs/{row.home}/scores.csv",
+            recall_pairs(row.tool),
+            *recall_flags("recall", "recall-hgb"),
+        ),
+    )
+    for row in TOOL_RUNS
+)
+"""B4's and B6's removed-cell recall readings, each after its run."""
+
+COMPARATOR_FIDELITY = tuple(
+    (
+        row,
+        paired_reading(
+            row.fidelity,
+            row.run,
+            f"runs/{row.home}/truth.csv",
+            tool_pairs(row.tool),
+            "--fidelity",
+            "column-shapes",
+            "--fidelity",
+            "column-pair-trends",
+            "--ratio-from",
+            f"runs/{row.home}/scores.csv",
+        ),
+    )
+    for row in TOOL_RUNS
+)
+"""B4's and B6's removed-cell column shape and pair trend readings, each after its run."""
+
+TABPFN_RECALL = tuple(
+    (
+        run,
+        paired_reading(
+            name,
+            run,
+            f"runs/{home}-panel/scores.csv",
+            TABPFN_PAIRS,
+            *recall_flags("recall-tabpfn"),
+        ),
+    )
+    for run, home, name in TABPFN_HOMES
+)
+"""B4's removed-cell recall readings under TabPFN, each after its run's name."""
+
+COMPARATOR_GROUPS = (
+    *(
+        Group(
+            row.entry,
+            f"Recall on `{row.run}` (",
+            tuple(
+                (reading, arm, against, measure)
+                for arm, against in recall_pairs(row.tool)
+                for measure in ("recall", "recall-hgb")
+            ),
+            attached=0,
+        )
+        for row, reading in COMPARATOR_RECALL
+    ),
+    *(
+        Group(
+            row.entry,
+            f"Fidelity on `{row.run}`:",
+            tuple(
+                (reading, arm, against, measure)
+                for arm, against in tool_pairs(row.tool)
+                for measure in ("column-shapes", "column-pair-trends")
+            ),
+            attached=0,
+        )
+        for row, reading in COMPARATOR_FIDELITY
+    ),
+    *(
+        Group(
+            "B4",
+            f"TabPFN recall on `{run}`:",
+            tuple((reading, arm, against, "recall-tabpfn") for arm, against in TABPFN_PAIRS),
+            attached=0,
+        )
+        for run, reading in TABPFN_RECALL
+    ),
+)
+"""B4's and B6's recall and fidelity contrasts and B4's TabPFN contrasts, in text order."""
+
+
+def e25_run(row: ToolRun) -> str:
+    """The E25 run on `row`'s frame, such as `e25-thin` for `b4-tabsyn-thin`."""
+    return f"e25-{row.run.rpartition('-')[2]}"
+
+
+def e25_tool_readings(
+    row: ToolRun, names: tuple[str, str], arms: tuple[str, ...]
+) -> tuple[tuple[Reading, str], ...]:
+    """E25's contrasts of its `arms` with `row`'s tool across the two runs: a reading per model."""
+    ours = e25_run(row)
+    return tuple(
+        (
+            paired_reading(
+                name,
+                ours,
+                f"runs/{dict(E25_FIVE)[ours]}/scores.csv",
+                tuple((arm, row.tool) for arm in arms),
+                "--against-run",
+                row.run,
+                "--against-scores",
+                f"runs/{row.home}/scores.csv",
+                *recall_flags(measure),
+            ),
+            measure,
+        )
+        for name, measure in zip(names, ("recall", "recall-hgb"), strict=True)
+    )
+
+
+E25_TOOLS = tuple(
+    (f"{label} recall on `{row.run}` (", row.tool, arms, e25_tool_readings(row, names, arms))
+    for row in TOOL_RUNS
+    for label, names, arms in (
+        ("Tool", row.draw, ("bko-draw",)),
+        ("Core-arm", row.core, E25_AGAINST[e25_run(row)]),
+    )
+)
+"""E25's pairings with B4's and B6's generator runs: anchor, tool, arms and a reading per model."""
+
+E25_TOOL_GROUPS = tuple(
+    Group(
+        "E25",
+        anchor,
+        tuple((reading, arm, tool, measure) for reading, measure in readings for arm in arms),
+        attached=0,
+    )
+    for anchor, tool, arms, readings in E25_TOOLS
+)
+"""E25's contrasts of `bko-draw`, then of its ablations, with each tool, a sentence per tool run."""
+
+READINGS = (
+    E13_6,
+    E13_8,
+    E18_89,
+    E18_90,
+    E22_226,
+    E23_35,
+    E23_40,
+    E23_45,
+    E23_36,
+    E23_41,
+    E23_46,
+    E23_37,
+    E23_38,
+    E23_42,
+    E23_43,
+    *E24_RECALL,
+    *E24_BOOSTING,
+    *(reading for _, reading in (*E25_RECALL, *E25_BOOSTING)),
+    *E25_NARROW,
+    *E25_COHERENCE,
+    *E25_DONORS,
+    E25_FLOOR_BOOSTING,
+    *(reading for _, _, readings in E25_BESIDE for _, reading in readings),
+    *(reading for _, reading in (*COMPARATOR_RECALL, *COMPARATOR_FIDELITY, *TABPFN_RECALL)),
+    *(reading for *_, readings in E25_TOOLS for reading, _ in readings),
+)
+"""Every reading the groups re-derive."""
+
 GROUPS = (
     *SUMMARY_GROUPS,
     *CONTROL_GROUPS,
@@ -578,8 +899,38 @@ GROUPS = (
     *E25_RECALL_GROUPS,
     *E25_PART_GROUPS,
     *E25_BESIDE_GROUPS,
+    *E25_TOOL_GROUPS,
+    *COMPARATOR_GROUPS,
 )
 """Every registered Result sentence."""
+
+
+def test_every_b4_and_b6_run_has_a_listed_figure() -> None:
+    registered = {name for name in FAMILIES if name.startswith(("b4-", "b6-"))}
+    assert registered <= COMPARATOR_RUNS.keys()
+    assert {row[0].argv[1] for group in COMPARATOR_GROUPS for row in group.rows} == registered
+
+
+def test_every_b4_and_b6_run_has_each_of_its_result_sentences() -> None:
+    expected = [
+        *(
+            (entry, f"{start} on `{row.run}`{end}")
+            for row in TOOL_RUNS
+            for entry, start, end in (
+                (row.entry, "Recall", " ("),
+                (row.entry, "Fidelity", ":"),
+                ("E25", "Tool recall", " ("),
+                ("E25", "Core-arm recall", " ("),
+            )
+        ),
+        *(("B4", f"TabPFN recall on `{home[0]}`:") for home in TABPFN_HOMES),
+    ]
+    listed = [
+        (group.entry, group.anchor)
+        for group in GROUPS
+        if "`b4-" in group.anchor or "`b6-" in group.anchor
+    ]
+    assert sorted(listed) == sorted(expected)
 
 
 def test_every_listed_figure_equals_its_derivation() -> None:

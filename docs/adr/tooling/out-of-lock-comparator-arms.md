@@ -2,7 +2,7 @@
 status: accepted
 topic: tooling
 created: 2026-12-14
-updated: 2026-12-21
+updated: 2027-01-01
 ---
 # Comparator arms outside the lock: one fit per child process, draws on demand, quota in the lock
 
@@ -145,7 +145,10 @@ it needs, so a tool's rows meet the same quota, codebook and shortfall rules as 
 rules stay in gate-tested code. A script that fills the quota itself would hold a second copy of
 those rules, outside the gate. A separate environment per tool keeps the lock unchanged, which
 keeps the `.venv` of a run already in progress valid. A failure is not retried because a retry of
-a multi-day fit costs days and a second fit of the same seed is not a different attempt. The
+a multi-day fit costs days and a second fit of the same seed is not a different attempt.
+`b6-forest-diffusion-empty` is the one exception: two of its fits passed the ceiling while they
+shared the machine, and the user chose to run the family again whole (ADR
+[`research/tree-ensemble-comparators`](../research/tree-ensemble-comparators.md), Decision 7). The
 private event stream exists because upstream training code prints to stdout; a printed line in
 the protocol would be read as an event. `rows` and `shared` cannot refit a CUDA arm to the same
 bytes on another device, and a refit of a fit that takes up to days is not a re-read, so each

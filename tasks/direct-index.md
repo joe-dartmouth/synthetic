@@ -9,12 +9,10 @@ criterion, a definition or a decision an ADR records edits that document in its 
 
 ## Order of work
 
-1. The comparators: [`paper-baselines-results`](paper-baselines-results.md) is ready, with
-   [E19](../docs/EVIDENCE.md#e19-matched-knowledge-controls-on-the-diabetes-130-removal)'s
-   decision recorded, and runs the comparators' registered runs, B5's slice `a` of `empty` and
-   `synthea` alone.
-   [`paper-baselines-llm-rest`](paper-baselines-llm-rest.md) runs the rest of B5 after it,
-   and `paper-scarcity-results` reuses its fits.
+1. The comparators: B4 and B6 are complete in [`docs/EVIDENCE.md`](../docs/EVIDENCE.md).
+   [`paper-baselines-llm-rest`](paper-baselines-llm-rest.md) is ready and runs the rest of B5, and
+   `paper-scarcity-results` reuses its fits.
+   [`coherent-draw-platform-bytes`](coherent-draw-platform-bytes.md) is ready and blocks no unit.
 2. The confirmation:
    [`evaluate-confirmatory-registration`](evaluate-confirmatory-registration.md) is ready and
    registers the runs of `bko-draw`, the candidate.
@@ -66,7 +64,8 @@ Landing-order constraints that are not dependencies:
 |---|---|---|---|
 | [`slm-lora-results`](slm-lora-results.md) | ready | -- | direct-method-research |
 | [`confirmatory-arm-limits`](confirmatory-arm-limits.md) | ready | -- | direct-method-research |
-| [`paper-baselines-llm-rest`](paper-baselines-llm-rest.md) | blocked | paper-baselines-results | direct-method-research |
+| [`paper-baselines-llm-rest`](paper-baselines-llm-rest.md) | ready | -- | direct-method-research |
+| [`coherent-draw-platform-bytes`](coherent-draw-platform-bytes.md) | ready | -- | direct-method-research |
 
 ### Paper readiness
 
@@ -100,14 +99,13 @@ whether to wait for it. NeurIPS 2027's call is unpublished as read on 2026-12-26
 is given.
 
 The graph below holds the chain to `paper-manuscript`, from the confirmatory registration and from
-the comparators' results unit, with the concept removals and the optional `paper-freeze-rerun`
+the unit that completes B5, with the concept removals and the optional `paper-freeze-rerun`
 beside it.
 
 | Unit | Status | Depends on | Milestone |
 |---|---|---|---|
-| [`paper-baselines-results`](paper-baselines-results.md) | ready | -- | direct-method-research |
 | [`paper-scarcity`](paper-scarcity.md) | blocked | evaluate-confirmatory-registration | direct-method-research |
-| [`paper-scarcity-results`](paper-scarcity-results.md) | blocked | paper-scarcity, evaluate-confirmatory-results, paper-baselines-results, paper-baselines-llm-rest | direct-method-research |
+| [`paper-scarcity-results`](paper-scarcity-results.md) | blocked | paper-scarcity, evaluate-confirmatory-results, paper-baselines-llm-rest | direct-method-research |
 | [`paper-manuscript`](paper-manuscript.md) | blocked | paper-scarcity-results | direct-method-research |
 | [`paper-freeze-rerun`](paper-freeze-rerun.md) | blocked | paper-scarcity-results | direct-method-research |
 
@@ -120,9 +118,7 @@ flowchart LR
     c2 --> c3[concept-confirmatory-registration]
     u30 --> c3
     c3 --> c4[concept-confirmatory-results]
-    p3x[paper-baselines-results] --> p3y[paper-baselines-llm-rest]
-    p3x --> p5[paper-scarcity-results]
-    p3y --> p5
+    p3y[paper-baselines-llm-rest] --> p5[paper-scarcity-results]
     p4[paper-scarcity] --> p5[paper-scarcity-results]
     p5[paper-scarcity-results] --> p6[paper-manuscript]
     p5 --> p7[paper-freeze-rerun]

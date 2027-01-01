@@ -2,7 +2,7 @@
 status: accepted
 topic: research
 created: 2026-11-01
-updated: 2026-11-26
+updated: 2027-01-01
 ---
 # A run is read beside another on the test split neither copies, rescored from both runs' own files
 
@@ -113,7 +113,7 @@ name. Reading per pair keeps each pair's split as large as its two runs allow.
 **Gained**: G6's generators read beside `e1-5` on every holdout whose other rows match, at no
 cost, from files already on disk; the plain `--beside` reading stays beside it.
 **Accepted**: each pair's test split differs from the next pair's, so readings of two pairs are
-not on one split; the rescore holds on one machine at the run's data, releases and a commit whose
+not on one split; the rescore holds on one platform at the run's data, releases and a commit whose
 scoring writes the run's bytes, as replay does; a run whose candidates file lacks its kept rows
 cannot be rescored; nor can a run with a shortfall's partial fill, whose lines hold no returned
 attempt, so the file does not mark the rows the run kept; nor, before the dataset is loaded, a
