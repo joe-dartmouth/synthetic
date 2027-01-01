@@ -2,7 +2,7 @@
 status: accepted
 topic: tooling
 created: 2026-12-18
-updated: 2026-12-20
+updated: 2027-01-01
 ---
 # Run queue: a per-machine runner that takes registered run families through their stages
 
@@ -14,7 +14,10 @@ own inputs and outputs. A batch of families across this project's Macs and its C
 a plan written by hand, and a stage killed half way leaves files that a rerun must not mistake for
 finished ones. Two commands refuse an existing output path and a log records the paths it was
 given, so a stage cannot write to a temporary name and rename afterwards. `merge` refuses slices
-whose `versions` lines differ, so a family stays on one machine and one commit.
+whose `data`, `experiment` or `versions` lines differ, but for the keys a slice sets for itself. The
+`versions` line holds the commit, whether the tree is clean, the platform and the library versions,
+and no machine's name. So a family must keep one commit and one platform with one set of versions;
+two machines that write the same line can share it.
 
 ## Decision Drivers
 
@@ -22,7 +25,7 @@ whose `versions` lines differ, so a family stays on one machine and one commit.
   documented command, and nothing about the queue enters a CSV or a fill.
 * **Must resume after a kill**: a finished stage is skipped, a stopped one is repeated, and no
   half-written output stands as a result.
-* **Must keep a family on one machine and one commit.**
+* **Must keep a family on one commit and one `versions` line**, which `merge` checks.
 * **Must not spend money**: a paid run starts with `launch` alone.
 * **Should keep the cores busy**: a job in a single-threaded stretch leaves cores idle.
 
@@ -34,7 +37,9 @@ We will add a queue to `bko.evaluate`, run as `queue run` and `queue status`.
   slice's `score`, `rows` and `panel`, then the family's merge, panel merge and family readings
   (the score merge, the panel merge, `privacy`, `truth`, `representativeness` and
   `contradictions --rows`). The operator names each requested run's first folder id, as the
-  register allocates ids; the queue allocates none. A request is a whole run, never a slice.
+  register allocates ids; the queue allocates none. A request is a whole run, never a slice, so a
+  tag's family runs on the tag's machine. A family split across machines runs outside the queue,
+  each slice by hand or from a script at one commit, on machines whose `versions` lines are equal.
 - **State.** Per-machine state lives under `runs/queue/<tag>/`; `runs/queue/` is not a run folder.
   A job is queued, running, complete, failed, skipped after a failed or refused dependency, or
   refused, and its record says why in a `reason` where its exit code does not.
@@ -67,7 +72,12 @@ The queue lives in `bko.evaluate` because its jobs are that package's commands a
 that package's registry; nothing outside the package reads it. Inverting `wholes_of` keeps the
 registry the one home of what a family is. The operator names each first folder id because the
 register allocates ids, and an id taken from the folders present would reuse one the register
-holds for a run that left no folder.
+holds for a run that left no folder. One machine per family is how the queue meets the `versions`
+rule without comparing machines, since its state and lock are one machine's. It is not `merge`'s
+rule: `b4-cuts-empty` ran by slices on two machines at the user's request of 2026-12-26, and `merge`
+took them
+([B4](../../EVIDENCE.md#b4-modern-synthesis-and-prediction-comparators-on-the-diabetes-130-and-synthea-removals),
+Runs).
 
 Staging outputs as folders makes the commit a rename of a folder or a link of a file. A link fails
 on an existing target. A rename replaces an empty folder, so the runner checks the target is
@@ -84,7 +94,8 @@ Counting recent starts at their declared weight and capping the declared total f
 
 **Gained**: a family runs to its end with one command per machine, resumes after a kill, and
 writes the bytes the hand-run commands write.
-**Accepted**: a family stays on one machine and commit; a job killed with SIGKILL can leave a
+**Accepted**: a family under the queue stays on one machine and commit, so a split one gives up the
+queue's resume, admission and family readings; a job killed with SIGKILL can leave a
 comparator's child process running, since those children run in their own sessions; the readings
 that take operator-chosen arguments are not queued (`paired`, `means`, `compare`, `trace`,
 `syntheval`, `sdnist`, `shared`, `likelihood`, `accuracy`, `attribution` and `widening`).
@@ -93,7 +104,8 @@ that take operator-chosen arguments are not queued (`paired`, `means`, `compare`
 
 | Idea | Why ruled out | When |
 |------|---------------|------|
-| A networked queue | Each machine runs its own queue over its own clone; a family stays on one machine, so nothing needs to cross | 2026-12-18 |
+| A networked queue | Each machine runs its own queue over its own clone; a queued family stays on one machine, so nothing needs to cross | 2026-12-18 |
+| One machine as a rule for every family | `merge` checks the `versions` line, which two machines can share; the user asked to split `b4-cuts-empty` (Rationale) | 2026-12-26 |
 | A Make or shell pipeline | No state to resume from, no dependency on a failed job's output, no admission by load | 2026-12-18 |
 | A `mkstemp` file per output with a marker last | The stores refuse an existing path and a log records the paths it was given, so outputs are staged as folders and the marker precedes the moves | 2026-12-18 |
 | `os.replace` for the moves | It overwrites a file silently; a file move is a link, which refuses an existing target, and the folder rename checks its target is absent first ([Rationale](#rationale)) | 2026-12-18 |

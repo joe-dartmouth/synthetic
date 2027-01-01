@@ -191,11 +191,14 @@ as a classifier** for the run families `bko.evaluate.panel.EXTRA` names, and **n
    `base_model_epochs` 2000 and `finetuning_epochs` 200. `bench/cuts/fit.py` builds the frame as
    a dataset of upstream's `BaseDataset` from `schema.json`, as the built-in ones are built, and
    sets what `CuTS.__init__` sets but for the table look-up. Device `cuda`, draw timeout 3600 s,
-   on E6's Diabetes 130 frame alone. A draw for `b4-cuts-empty`'s removed cell, which the fit saw
-   no row of, may run its rejection sampler past the draw timeout; no pilot measured one. Under
-   `attempts=1` such a draw stops the run with a tool error, its fit's line in the run's
-   `fits.jsonl` holding the error, and the results unit records it. A draw that spends its trials
-   inside the timeout returns what it accepted (Decision 4).
+   on E6's Diabetes 130 frame alone. A draw past the draw timeout stops the run with a tool error
+   under `attempts=1`, its fit's line in the run's `fits.jsonl` holding the error; no draw of the
+   runs of record passed it. A draw that spends its trials inside the timeout returns what it
+   accepted, which may be no row (Decision 4). Upstream's decoder raises on such an empty batch, as
+   it did on holdout 5 of `b4-cuts-empty`'s first attempt, so `fit.py` returns an empty draw there,
+   and that family ran again whole at the fixed commit
+   ([B4](../../EVIDENCE.md#b4-modern-synthesis-and-prediction-comparators-on-the-diabetes-130-and-synthea-removals),
+   Runs).
 3. **CuTS's program is K.** `bko.baselines.cuts_constraints.constraints` writes, into the spec's
    parameters, one row constraint per field a mapping row names, holding it to its codebook or
    plausible range, and one implication per `is_a` pair of mapped concepts in the pinned releases,
@@ -249,8 +252,9 @@ as a classifier** for the run families `bko.evaluate.panel.EXTRA` names, and **n
    reasons its Rationale gives, and each `tabpfn` run the same without the tool.
    `b4-cuts-thin` and slices `a` to `c` of `b4-cuts-empty` run on the second machine, and slices
    `d` and `e` of `b4-cuts-empty` and the `b4-tabsyn-*` and `b4-tabpfn-*` runs on the third. CuTS
-   shares a GPU with no other fit. `b4-cuts-empty`'s slices merge because the two machines write
-   the same `versions` line.
+   shares a GPU with no other fit. The split of `b4-cuts-empty` departs from running a family whole
+   on one machine, at the user's request of 2026-12-26; its slices merge because the two machines
+   write the same `versions` line (ADR [`tooling/run-queue`](../tooling/run-queue.md)).
 8. **Environments and device.** Each is uv's managed Python 3.12 from a hashed
    `requirements.txt` pinning `torch==2.14.1`, whose Linux wheels are CUDA 13 builds. Each fit
    seeds torch, NumPy and `random`, turns deterministic algorithms on and cuDNN's benchmark off,
@@ -278,7 +282,10 @@ classifier would; a family table keeps a GPU-only model and its licence off ever
 does not name it, as `reference.REFERENCE` keeps a run family's reference arm. TF32 changes
 precision, not the method: it keeps every model, epoch and setting, and cut TabSyn's measured fit
 by about a fifth. CuTS runs alone on its GPU because every pair measured slowed a side past 1.3
-times: beside GReaT its fit would take about 42.5 h in place of 9.38 h.
+times: beside GReaT its fit would take about 42.5 h in place of 9.38 h. `b4-cuts-empty` could be
+split because its two machines have the same platform, GPU and `versions` line, and draw equal bytes
+for this project's own arms (B4, Result, Platform). Returning an empty draw changes no setting and
+no drawn row: it hands the runner the shortfall Decision 4 already defines.
 
 ## Consequences
 
@@ -308,6 +315,8 @@ The ReTabSyn row of the comparator set is a record, not a result.
 | CuTS on E3's Synthea frame | The unit runs it on E6, the frame its constraints state | 2026-12-14 |
 | The host's own Python 3.12 for each environment | One rule for every comparator, uv's managed Python (ADR `tooling/out-of-lock-comparator-arms`, Environments) | 2026-12-15 |
 | One shared 7-day fit ceiling, 604,800 s, for every tool | ADR `research/tree-ensemble-comparators`, Ruled Out; TabPFN's one fit takes about 75 s | 2026-12-21 |
+| `b4-cuts-empty` whole on one machine | The user asked for the split on 2026-12-26; slices `d` and `e` ran on the third machine while the second ran the others | 2026-12-26 |
+| Recording `b4-cuts-empty` did-not-finish at holdout 5 | The crash was in decoding an empty batch, a case Decision 4 admits, not the method's limit | 2026-12-25 |
 | CuTS beside another tool on one GPU | Every pair slowed a side past 1.3 times, CuTS 4.53 times beside GReaT (Quiet-machine measurements) | 2026-12-21 |
 | Float32 with TF32 off | TabSyn's whole fit projects to 2.0 h in float32 against 1.56 h under TF32, which is as fixed per seed (Context) | 2026-12-15 |
 

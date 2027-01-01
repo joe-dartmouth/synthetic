@@ -385,8 +385,10 @@ command per method, inside `.venv`:
 - **Reproducibility**: a seed gives the same bytes on one machine with the same lock; CTGAN, TVAE
   and TabDDPM promise no more, so the logged sha256 is the record. The Gaussian copula gives the
   same rows at every seed, since SDV fixes its sampling seed; sequential CART's and the Bayesian
-  network's rows follow the seed alone, as the label bootstrap's do. `row-resample`, `marginals`,
-  `eb-marginals` and `hb-marginals` each read one generator of their own stream at the seed, so
+  network's rows follow the seed alone, as the label bootstrap's do, on one platform: whether
+  sequential CART's rows agree between macOS and Linux is not tested ([Platforms](#platforms)).
+  `row-resample`, `marginals`, `eb-marginals` and `hb-marginals` each read one generator of their
+  own stream at the seed, so
   their rows follow it alone; `eb-marginals`' `kappa` and `hb-marginals`' fits read the training
   split alone, and the fits give the same scales on one machine with the same lock.
 - **Comparators outside the lock**: `arf` and `forest-diffusion` run `bench/<tool>/fit.py` in their
@@ -815,7 +817,8 @@ for it. A fill binds when its sha256 equals its `arm` line's; a fill that differ
 naming another run, data digest or frame, exits 3. `rows` draws only a holdout and arm the file
 holds no line for, so a folder with no `fills.jsonl` draws every fill. A kept partial fill is
 stored at its `arm` line's attempt and row count. A bench arm is never drawn: one with no kept
-fill exits 3, naming the missing fill.
+fill exits 3, naming the missing fill. Run `rows` on the platform that wrote the folder
+([Platforms](#platforms)).
 
 It runs `shared`'s identity checks (`rescore`) and, on each holdout, the strict check 7 (ADR
 [`research/shared-test-split-reading`](adr/research/shared-test-split-reading.md)); a holdout that
@@ -1256,8 +1259,9 @@ Once it holds the lock, the runner logs `queue power=mains tag=<tag>` (or `unche
 reading exists), then `queue awake=<what holds it> tag=<tag>` (on macOS the `caffeinate` command
 that holds the machine awake from recovery to its last job, elsewhere `none`), then `queue start tag=<tag> commit=<sha> jobs=N cpus=N
 gpus=N runner=<pid> resumed=<jobs already complete>`, and `queue done complete=N failed=N
-skipped=N refused=N queued=N stopped=yes|no` last. Hazards: a family stays on one machine and commit, since `merge`
-refuses slices whose `versions` lines differ; a job killed with SIGKILL can leave a comparator's
+skipped=N refused=N queued=N stopped=yes|no` last. Hazards: a tag's family stays on one machine and
+commit (ADR [`tooling/run-queue`](adr/tooling/run-queue.md) holds what `merge` asks of slices); a
+job killed with SIGKILL can leave a comparator's
 child process running, since those children run in their own sessions, so check for one before a
 resume on a machine with bench arms; on macOS a long queue with `--parallel-attempts` above 1
 needs `kern.posix.sem.max` raised, as the bullet on that flag below says. On SIGTERM, SIGINT or SIGHUP the runner logs
@@ -1924,7 +1928,8 @@ direct or perturbation arm it loads the pinned releases of the dataset's mapped 
 does, fetching an absent one into the data root, and re-draws each such arm's gap fill at its `arm`
 line's seed to read each row's donors; a perturbation fill's candidate lines are paired with their
 draws as `trace` pairs them, and the change of a coherent arm's fill (`COHERENT_ARMS`) is
-re-run so each free field donates from its leaf donor. Its `privacy.log` opens with the
+re-run so each free field donates from its leaf donor, which binds the command to the platform that
+drew the fill ([Platforms](#platforms)). Its `privacy.log` opens with the
 `versions commit=` line, then the `runtime` line, then the data's fetch, cohort and `data` lines,
 for a run with a direct or perturbation arm the releases' fetch lines, then
 `privacy run=%s stores=%d holdouts=%d reference=%s cell=%s root=%s`, `root` the runs root read, one
@@ -2197,7 +2202,8 @@ ablations `bko-draw-base`, `bko-draw-nohier`, `bko-draw-nocoherent`, `bko-draw-n
 `bko-draw-nomap`, `bko-draw-logic` and `bko-draw-kb`) re-draws at its `arm` line's seed with that
 arm's draw spec and no extra random draw. It refuses a folder whose `arm` line names another spec
 than the arm's, as does `privacy`, which checks the line the same way, so a folder is traced with
-the code of its own `versions commit=` line. The concepts of a record drawn at logic (`bko-logic`,
+the code of its own `versions commit=` line, and a coherent arm's fill on the platform that drew it
+([Platforms](#platforms)). The concepts of a record drawn at logic (`bko-logic`,
 `bko-kb`, `bko-draw-logic`, `bko-draw-kb`) are its closed draw, not share priors; a `bko-nomap` or
 `bko-draw-nomap` record names no concept, nor does a pooled direct arm's; and a `bko-tree` record's
 concepts end in one entry per tree field: its `field`, `leaf`, `concept` and `label`, and `parts`,
@@ -3519,9 +3525,9 @@ The commands in [Evaluation](#evaluation), [Generation](#generation) and
     mkdir -p runs/<run-id> && test ! -e runs/<run-id>/contradictions.csv && test ! -e runs/<run-id>/contradictions.log && uv run --no-sync python -m bko.evaluate contradictions <run> [--runs-dir DIR] $(printf -- '--rows %s ' runs/<store-id>-rows/rows.jsonl <more>...) > runs/<run-id>/contradictions.csv 2> runs/<run-id>/contradictions.log </dev/null
     mkdir -p runs/<run-id> && test ! -e runs/<run-id>/reproduction.csv && test ! -e runs/<run-id>/reproduction.log && uv run --no-sync python -m bko.ontology reproduce > runs/<run-id>/reproduction.csv 2> runs/<run-id>/reproduction.log </dev/null
 
-- **Runs whose rows name `scratchpad/`**: their artifacts are where the row says. The latest such
-  run of each entry also has a folder whose files are hard links to those artifacts, with write
-  permission removed: `e1-3`, `c1-2`, `c1-2-closure`, `g1-13`, `e2-5`, `r1-2`, `e10-37`, `p2-2`,
+- **Runs whose rows name `scratchpad/`**: their artifacts are where the row says. These also have a
+  folder whose files are hard links to those artifacts, with write permission removed: `e1-3`,
+  `c1-2`, `c1-2-closure`, `g1-13`, `e2-5`, `r1-2`, `e10-37`, `p2-2`,
   `e24-65`, `e24-66`, `e24-108`, `e24-109`, `e25-78`, `e25-187`, `e25-188`, `e25-189`, `e25-190`,
   `e25-191`, `e25-192`, `e25-193`, `e25-194`, `e24-110`, `e24-111`, `e25-142`, `e25-232`, `e24-119`,
   `e24-120`, `e24-121`, `e25-234` and `e25-235`. A hard link is the same file under a second name,
@@ -3530,6 +3536,8 @@ The commands in [Evaluation](#evaluation), [Generation](#generation) and
   restore a linked file's write permission: a redirect into a writable link empties the register's
   artifact before the command runs.
 - **Another machine**: a run shows there only after its folder is copied into that machine's `runs/`.
+  A copied folder is read there by any command that re-draws and rescores nothing; the others keep
+  to the platform that wrote it ([Platforms](#platforms)).
 
 Each file [EVIDENCE.md](EVIDENCE.md) cites by sha256 in a Runs cell is checked by one opt-in
 test (ADR
@@ -3804,6 +3812,23 @@ modules every comparator's script shares ([README](../bench/common/README.md)).
 
 The gate is POSIX-only: macOS and Linux. The checkers shell out to `git`, and the Makefile recipes
 assume a POSIX shell.
+
+**Re-draw and rescore a run on the platform that wrote it**, the `platform` of its log's `versions`
+line. Two differences between macOS on arm64 and Linux on aarch64, at one commit, seed and set of
+versions, make another platform refuse with exit 3
+([EVIDENCE.md, B4](EVIDENCE.md#b4-modern-synthesis-and-prediction-comparators-on-the-diabetes-130-and-synthea-removals),
+Result, Platform):
+
+- **A coherent arm's fill** (`bko.evaluate.experiment.COHERENT_ARMS`) has other bytes wherever the
+  frame has a free field. `privacy` and `trace` re-run the arm's change and compare it with the
+  recorded fill, as `rows` does for a fill it draws. Unit
+  [`coherent-draw-platform-bytes`](../tasks/coherent-draw-platform-bytes.md) looks for the operation.
+- **The regression's scores** can differ on equal fills, so `rows`, which compares every score with
+  the folder's, can refuse a run with no coherent arm too.
+
+The platform binds, not the machine: two Linux machines with one `versions` line wrote equal fills
+and scores. `merge`, `paired`, `means`, `truth`, `representativeness` and
+`contradictions --rows` re-draw and rescore nothing, so they run anywhere.
 
 **Use an SSH remote.** The checkers run `git` with global config blanked, which also drops any
 global credential helper. With an HTTPS remote, `make rebased` cannot authenticate its `ls-remote`

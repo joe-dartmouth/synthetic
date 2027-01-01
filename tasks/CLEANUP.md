@@ -37,6 +37,26 @@ passes close enough to pay it.
 key resolves, that each entry names what discharges it and its trigger, and that a blocked entry
 links to where its blocker is tracked.
 
+## evaluate
+
+- **`cleanup:evaluate/queue-complete-outlives-lost-outputs`: after a power loss the run queue can
+  hold a stage `complete` whose outputs are lost.** In `src/bko/evaluate/queue_state.py`,
+  `mark_complete` hashes a stage's outputs without syncing them to disk, then syncs its own marker,
+  and `commit` renames or links the outputs into `runs/` without syncing the folder. The state file
+  is synced, so `complete` can survive a power loss that the outputs do not, and a resume trusts it.
+  This is a reviewer's reading of the code; it was not reproduced. What was seen is `b4-39-rows`
+  ([B4](../docs/EVIDENCE.md#b4-modern-synthesis-and-prediction-comparators-on-the-diabetes-130-and-synthea-removals),
+  Runs): the machine lost power at 2026-12-28T22:27Z, and the folder holds a 0-byte `scores.csv` and
+  a `scores.log` ending in 1369 NUL bytes, while the queue holds the stage `complete`, exit 0, and
+  did not run it again.
+  Deferred because it is a `src` change with tests, outside the results PR that found it. Nothing
+  blocks it.
+  **What discharges it:** each output and the folder it moves into are synced before the state says
+  `complete`, or a resume checks a complete stage's files against the marker's sha256 and repeats a
+  stage that fails; a test shows that a truncated output is not taken as complete.
+  **Trigger:** the next change to `src/bko/evaluate/queue_state.py`, or the next queue run on a
+  machine that can lose power.
+
 ## tests
 
 - **`cleanup:tests/figure-check-does-not-bind-labels`: the evidence figures check does not bind a
@@ -50,3 +70,19 @@ links to where its blocker is tracked.
   and any verdict word beside it, and a test shows that a swapped label and a wrong verdict fail.
   **Trigger:** the next change to `tests/_evidence_figures.py` or to how a Result sentence prints a
   contrast.
+- **`cleanup:tests/figure-check-reads-paired-only`: the evidence figures check re-derives `paired`
+  readings alone.** `READERS` in `tests/_evidence_figures.py` holds `paired` and no other, so in the
+  Results of
+  [B4](../docs/EVIDENCE.md#b4-modern-synthesis-and-prediction-comparators-on-the-diabetes-130-and-synthea-removals)
+  and
+  [B6](../docs/EVIDENCE.md#b6-tree-ensemble-generators-on-the-diabetes-130-and-synthea-removals) the
+  `privacy` contrasts, B4's rows of `means`, and the short-fill, fit-time and platform counts are
+  not registered, and a wrong one passes. A review matched the contrasts and the means to their
+  logs by hand, so they are right as recorded.
+  Deferred because a second reader is a new abstraction in the checker, and ADR
+  [`tooling/evidence-hash-check`](../docs/adr/tooling/evidence-hash-check.md), Decision 7, says an
+  unlisted figure is not checked. Nothing blocks it.
+  **What discharges it:** the check reads `privacy` and `means` outputs as well, B4's and B6's
+  figures of both are registered, and a test shows that a wrong one fails.
+  **Trigger:** the next entry whose Result prints a `privacy` or `means` figure, or the next change
+  to `READERS`.

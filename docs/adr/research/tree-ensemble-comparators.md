@@ -159,9 +159,11 @@ We will run **`arf` and `forest-diffusion` as comparator arms outside the lock**
    `bko.evaluate.runs_comparators.COMPARATOR_RUNS` registers them (`b6-<tool>-thin`,
    `b6-<tool>-empty` and `b6-<tool>-synthea`, each sliced), with `bko-direct` as their privacy
    reference arm. `b6-forest-diffusion-empty` runs on the third machine and every other family on
-   the second. `b6-forest-diffusion-empty` departs from the ceiling rule: two fits that shared the
-   machine passed the ceiling, and the run of record is a whole rerun at one slice at a time, which
-   its EVIDENCE entry discloses.
+   the second. One run departs from the did-not-finish rule, by the user's choice of 2026-12-24: two
+   fits of `b6-forest-diffusion-empty` that ran at once passed the ceiling, and its run of record is
+   a whole rerun at one slice at a time, at the same commit, seeds and ceiling
+   ([B6](../../EVIDENCE.md#b6-tree-ensemble-generators-on-the-diabetes-130-and-synthea-removals),
+   Runs). A second pass of the ceiling would have been recorded did-not-finish.
 8. **Readings.** Removed-cell recall, the prediction reading, and `truth`'s fidelity measures over
    the removed cell, the correlation-fidelity reading, each read separately, with `privacy`.
 
@@ -179,7 +181,10 @@ compute per run and 10 otherwise, and every contrast reports its own n and inter
 is read at a wider interval rather than cut. A ceiling at twice the quiet-machine projection leaves
 room for the load a fit meets beside other work, 1.44 to 1.73 times by the measurements, and stops a
 fit that has gone wrong within a day or two rather than a week; every registered run is committed,
-so the ceiling bounds a fit, not a budget. The shared arms and quota rule are E23's because
+so the ceiling bounds a fit, not a budget. That room is for other tools' work, not for a second
+ForestDiffusion fit, which wants the same 18.7 of 20 cores; so `b6-forest-diffusion-empty`'s two
+fits at once most likely passed the ceiling for want of cores, and the rerun gives each fit the
+machine its projection assumed. The shared arms and quota rule are E23's because
 `bko-direct-2` is the development candidate and `expected-size` the only rule it has run under:
 every arm of a run is asked the same count per flagged cell, read from the data rather than a
 hand-set target, so each contrast reads the method, and `none`'s, `real`'s and `bko-direct`'s fills
@@ -197,7 +202,9 @@ equal contrast variance the corrected interval's half-width scales with t at n -
 freedom times the square root of 1/n plus the held-out ratio, about 0.25 under the one-in-five
 test split, so 2.262 times the square root of 0.35 against 1.984 times the square root of 0.26,
 about 1.3 times as wide. ForestDiffusion's fit grows with the encoded columns, the label classes
-and `duplicate_K`, and its fit on E6 takes about 4.54 h of the whole machine. The source
+and `duplicate_K`, and its fit on E6 was projected from the pilot at 4.54 h of the whole machine;
+[B6](../../EVIDENCE.md#b6-tree-ensemble-generators-on-the-diabetes-130-and-synthea-removals),
+Result, Fit time, holds the registered fits' seconds, which are longer. The source
 repository of ForestDiffusion carries no licence file of its own, so the wheel's MIT
 `LICENSE.txt` is the licence this project relies on.
 
@@ -214,7 +221,8 @@ repository of ForestDiffusion carries no licence file of its own, so the wheel's
 | One shared 7-day fit ceiling, 604,800 s, for every tool | Seven days lets a stalled fit hold its machine for a week before the run stops; each tool's quiet-machine pilot gives its own ceiling (Rationale) | 2026-12-21 |
 | `bko-direct` the candidate at `fill-to` | `bko-direct-2` is the development candidate, and ADR `research/bko-direct-candidate` rules out a contrast that mixes quota rules | 2026-12-21 |
 | Patching `truncnorm` in `upstream/` | The pinned clone stays the authors' bytes, which `make arf-env` and `fit.py` check; `fit.py` holds the change | 2026-12-22 |
-| Recording `b6-arf-empty` did-not-finish | A crash in a leaf arfpy's own comment says to draw as its value is a bug against the authors' intent, not the method's limit | 2026-12-22 |
+| Recording `b6-arf-empty` did-not-finish | A crash in a leaf arfpy's own comment says to draw as its value is a bug against the authors' intent, not the method's limit; the user chose the point mass and a whole rerun | 2026-12-22 |
+| Recording `b6-forest-diffusion-empty` did-not-finish at its first two fits past the ceiling | The two fits ran at once, each wanting the whole machine (Rationale); the user chose a whole rerun, one slice at a time | 2026-12-24 |
 | Retrying holdout 87 at another seed | Every arm of a holdout shares its seed; another seed would read `arf` on a different draw than the arms it is compared with | 2026-12-22 |
 
 ## Enforcement

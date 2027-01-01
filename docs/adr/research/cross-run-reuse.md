@@ -11,8 +11,9 @@ updated: 2027-01-01
 The comparator runs B4, B5 and B6 hold `none`, `real`, `bko-direct` and `bko-direct-2` on E23's
 frames, holdouts, seeds and quota rule, so those arms' fills can equal E23's byte for byte, and
 `panel` fits each of them again under every model. `bko-direct-2` is a coherent arm: where the frame
-has a free field, its fill is byte-equal only on the platform that drew it (unit
-[`coherent-draw-platform-bytes`](../../../tasks/coherent-draw-platform-bytes.md)). A reading that
+has a free field, its fill is byte-equal only on the platform that drew it
+([B4](../../EVIDENCE.md#b4-modern-synthesis-and-prediction-comparators-on-the-diabetes-130-and-synthea-removals),
+Result, Platform). A reading that
 fits the same inputs again spends its time on bytes it already holds. A reading that copies rows on a
 weaker test than equality writes a CSV that differs from the one a full reading writes, and nothing
 in the copied row shows it.

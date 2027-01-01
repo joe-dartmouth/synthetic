@@ -119,7 +119,6 @@ flowchart LR
     u30 --> c3
     c3 --> c4[concept-confirmatory-results]
     p3y[paper-baselines-llm-rest] --> p5[paper-scarcity-results]
-    c5[coherent-draw-platform-bytes]
     p4[paper-scarcity] --> p5[paper-scarcity-results]
     p5[paper-scarcity-results] --> p6[paper-manuscript]
     p5 --> p7[paper-freeze-rerun]

@@ -791,7 +791,7 @@ A core ablation has a name of its own even where it draws a development arm's re
 development arm keeps its name, its draw and its register entries. This table pairs `bko-draw` and
 its core ablations with those names, for a reader of an entry that holds the older one:
 
-| Name | Part switched off | Development name | Their records at one seed |
+| Name | Part switched off | Development name | Their records at one seed, drawn on one platform |
 |---|---|---|---|
 | `bko-draw` | none | `bko-direct-2` | Equal where no complement clamps, `bko-draw` drops no pair, the floor changes no pick and no cell is redrawn apart; `bko-draw` also draws the mappings `bko-direct-2` refuses |
 | `bko-draw-base` | the hierarchy draw, the coherent free fields and the donor floor | `bko-direct` | Equal |

@@ -2,7 +2,7 @@
 status: accepted
 topic: research
 created: 2026-11-25
-updated: 2026-12-31
+updated: 2027-01-01
 ---
 # The `bko-coherent` arm redraws `bko-direct`'s free fields by sequential CART conditioned on the cell, the label and the mapped fields
 
@@ -92,7 +92,10 @@ The donor floor spreads a thinned cell's picks over the label group (ADR
 `research/bkb-direct-generation`, Rationale), and a redraw fit on the whole split can still copy a
 free field from a record of the cell. The redraw floor stops that in the cells it redraws apart. A
 free field is copied whatever pattern its donor shows, so the redraw floor counts all the cell's
-training records.
+training records. The change's bytes depend on the platform, so a fill is re-run where it was drawn
+([`docs/DEVELOPMENT.md`](../../DEVELOPMENT.md#platforms), Platforms); unit
+[`coherent-draw-platform-bytes`](../../../tasks/coherent-draw-platform-bytes.md) looks for the
+operation.
 
 The redraw floor's rule was fixed before its first look. It adopts if, on `e25-thin` and on
 `e25-groups-thin` both, the mean over holdouts of the candidate minus the arm with the draw's floor
