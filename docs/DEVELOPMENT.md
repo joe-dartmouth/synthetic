@@ -1227,22 +1227,38 @@ the tag's commit or dirties is marked `refused`, so a family stays on one commit
 queued job that no path admits while nothing runs is refused with its cores and GPU slots beside
 the queue's, a guard against a stall.
 
-State is `runs/queue/<tag>/queue.json`, beside the tag's `lock` and `stage/`; none of them is a
-run folder ([Runs](#runs)). A job is `queued`, `running`, `complete`, `failed`, `skipped` (a
-dependency failed or was refused) or `refused`. Its `reason` says why a job is refused, skipped
-or failed where its exit code does not: `stopped`, `missing <outputs>`, `start failed: <error>`,
-`commit failed: <error>`, or the refusal. `queue status` shows a `running` job whose process is
-gone as `failed`, signal `lost`. One runner holds a tag's `flock`, and every job inherits it, so a
-second runner is refused until a live job of a dead runner exits; the refusal marks each recorded
-pid `alive` or `gone`. A resume is the same `queue run` command: a stage with no completion marker
-is repeated and one with a marker finishes its moves, a target holding other bytes marks the job
-`refused` and keeps its stage, so the next resume tries the moves again, and `failed`, `skipped`
-and other `refused` jobs are requeued. The runner logs each requeued job with its prior state,
-exit, signal and reason, and each stage it discards. That line does not say why a command failed: a
-refusal, a tool's error and an I/O error each exit 2, and the message is in the stage's log, which
-the resume deletes. So copy out the failed jobs' stage logs before a resume. For a confirmatory
-run, [`RESEARCH.md` section 11](RESEARCH.md#confirmatory-registration), Runs that stop, says how
-each stop is classified and which ending is the run's record.
+State is `runs/queue/<tag>/queue.json`, beside the tag's `lock`, `stage/` and `kept/`; none of them
+is a run folder ([Runs](#runs)). A job is `queued`, `running`, `complete`, `failed`, `skipped` (a
+dependency failed or was refused) or `refused`. Its `reason` says why a job is refused, skipped or
+failed where its exit code does not: `stopped`, `missing <outputs>`, `start failed: <error>`,
+`commit failed: <error>`, or the refusal. `queue status` shows a `running` job whose process is gone
+as `failed`, signal `lost`. One runner holds a tag's `flock`, and every job inherits it, so a second
+runner is refused until a live job of a dead runner exits; the refusal marks each recorded pid
+`alive` or `gone`. A resume is the same `queue run` command: a stage with no completion marker is
+repeated and one with a marker finishes its moves, a target holding other bytes marks the job
+`refused` and keeps its stage, so the next resume tries the moves again, and `failed`, `skipped` and
+other `refused` jobs are requeued. The runner logs each requeued job with its prior state, exit,
+signal and reason, and each stage it discards. That line does not say why a command failed: a
+refusal, a tool's error and an I/O error each exit 2, and the message is in the stage's log. Before
+the resume removes the stage it moves that log, the job's standard error, and every `.log` in the
+stage into `runs/queue/<tag>/kept/<job>-<n>/`, the job's `/` written `.` and `<n>` the first number
+free, and logs `queue job=%s kept=%s files=%s`, each file as `<path>:<sha256>`. A log that cannot be
+moved stops the resume with the stage in place; an orphan stage, which no record names, goes with
+its logs. Keep the runner's own log: a requeue clears the job's exit, signal and reason from
+`queue.json`, so only that log still holds them. For a confirmatory run, [`RESEARCH.md` section
+11](RESEARCH.md#confirmatory-registration), Runs that stop, says how each stop is classified and
+which ending is the run's record.
+
+A job's outputs, and the folder they move into, are synced to disk before `queue.json` says
+`complete`, and the job's record then holds each output's sha256 under `files`. A resume reads every
+complete job's outputs against them, since a power loss can keep the state and lose the bytes. An
+output that is missing or changed logs the error
+`queue job=%s damaged file=%s expected=%s found=%s`, `found` a sha256 or `missing`; the job's
+outputs move under `kept/` as a failed job's logs do, with `queue job=%s outputs kept=%s`, and the job is requeued. A job that commits a whole
+folder has the whole folder moved, so a reading whose files were linked into it fails its own check
+and runs again too. Any other complete job that read the damaged output is left as it is. An intact
+job logs `queue job=%s outputs checked files=%d` at DEBUG, which the command does not print. A
+complete job whose record holds no sha256 is not checked.
 
 A job is the documented command as an argument list, run in a stage directory under
 `runs/queue/<tag>/stage/` and moved into `runs/` when it ends. Its share of the cores arrives as
@@ -1438,7 +1454,10 @@ killed before its `queue done` line still leaves one:
   `runtime distance_threads=%d block=%d forest_threads=%d processes=%d parallel_attempts=%d` (the
   threads of the distance kernel, its row block, the panel's forest fits, the processes `privacy`
   reads holdouts in and the attempts of a holdout's free arm that run at once; a command uses the
-  defaults of `bko.evaluate.runtime.Runtime` unless given a number, `--help` lists each flag, and `merge` does not compare the line), with `--resume`
+  defaults of `bko.evaluate.runtime.Runtime` unless given a number, `--help` lists each flag, and `merge` does not compare the line), for a
+  confirmatory run one `not-runnable dataset=%s arm=%s reason=%s` line per arm of its family that
+  `NOT_RUNNABLE` leaves out (`bko.evaluate.runs_confirmatory.LEFT_OUT`; a tool outside the lock that
+  cannot run has no run, so no line names it), with `--resume`
   a `resume` line (`log=`, `sha256=`, `answered=`, `dropped=`, `carried_usd=`) before any call,
   and for a resumed ceiling or projection stop a
   `resume ceiling=%.2f inherited=true` line after it for a resume under the raised ceiling its
@@ -1824,8 +1843,8 @@ killed before its `queue done` line still leaves one:
   `e26-support-bko-<fraction>` and `e26-physionet-bko-<fraction>` hold the paid `bko`, unsliced, so
   `launch` starts them and `queue` refuses them. `REFERENCE` is each run's candidate, `bko-draw` or,
   for the appendix runs, `bko-draw-base`. The same module holds `NOT_RUNNABLE`, the arms a dataset
-  cannot run, and `HOLM`, the contrasts of each Holm family, whose length is the size
-  `paired --holm-size` takes; `docs/EVIDENCE.md`, E26 and E27, describes the runs.
+  cannot run, and `HOLM`, the contrasts of each Holm family, which
+  `paired --holm-family` takes by name; `docs/EVIDENCE.md`, E26 and E27, describes the runs.
   `RUNS` holds B6's runs, `b6-<tool>-thin` and
   `b6-<tool>-empty` on E6's frame and `b6-<tool>-synthea` on E3's for each tool `arf` and
   `forest-diffusion` (`bko.evaluate.runs_comparators.COMPARATOR_RUNS`: E23's thin, empty and
@@ -2343,14 +2362,18 @@ Holm's family runs one way: a file's
 family, so an earlier file is read again, into a new folder, with `--holm-with` naming the later
 ones. `--holm-size N` sets the family's size, counting the contrasts absent from it at p = 1, so a
 registered contrast whose run stopped or was refused does not shrink the family; without it the
-size is the count of defined `p` values. The size is the caller's: the command refuses one below
-that count and accepts any other, and its log line names no family, so a registered family's size
-is checked by hand against its length in `HOLM` (`bko.evaluate.runs_confirmatory`). A holdout where
+size is the count of defined `p` values. That size is the caller's: the command refuses one below
+that count and accepts any other it can convert to a float. `--holm-family NAME`, which excludes
+`--holm-size`, reads a registered family of `HOLM` (`bko.evaluate.runs_confirmatory`): its size is
+the family's length, and every contrast given, the `--holm-with` files' included, must be a member
+by its run and two arms, once. So a contrast read across two runs is refused, and so is a member
+read in a second measure, source or scope. The measure itself is not checked: a family read on the
+wrong one passes. A holdout where
 either score is absent or blank is left out and counted; a contrast with fewer than 2 defined
 holdouts is written with empty cells and has no `p`, so it stays out of the Holm family, or counts
-in it at p = 1 under `--holm-size`. It writes no verdict and makes no API call:
+in it at p = 1 under `--holm-family` or `--holm-size`. It writes no verdict and makes no API call:
 
-    mkdir -p runs/<run-id> && test ! -e runs/<run-id>/paired.csv && test ! -e runs/<run-id>/paired.log && uv run --no-sync python -m bko.evaluate paired <run> runs/<scores-id>/scores.csv --pair <arm>:<against> --measure <measure> --scope <scope> [--source <source>] [--confidence <level>] [--holm-with runs/<paired-id>/paired.csv]... [--holm-size N] > runs/<run-id>/paired.csv 2> runs/<run-id>/paired.log </dev/null
+    mkdir -p runs/<run-id> && test ! -e runs/<run-id>/paired.csv && test ! -e runs/<run-id>/paired.log && uv run --no-sync python -m bko.evaluate paired <run> runs/<scores-id>/scores.csv --pair <arm>:<against> --measure <measure> --scope <scope> [--source <source>] [--confidence <level>] [--holm-with runs/<paired-id>/paired.csv]... [--holm-family NAME | --holm-size N] > runs/<run-id>/paired.csv 2> runs/<run-id>/paired.log </dev/null
 
 Across two scores files, `--against-run` names a second run and `--against-scores` its scores
 file: each pair reads `ARM` from the first file and `AGAINST` from the second, so one arm name
@@ -2395,24 +2418,28 @@ than 2 rows, is left out and counted as a blank score is:
   line, `beside`'s counts, and, when a shared holdout does not pair, a warning
   `paired across excluded=%d shared=%d paired=%d: a shared holdout that does not pair is left out of every contrast`;
   one `paired holm-with path=%s sha256=%s run=%s defined=%d` line per `--holm-with` file, ending
-  ` against=%s` for a file read across two files; with `--holm-size`,
-  `paired holm-size size=%d defined=%d`, the size and the defined `p` values, the `--holm-with`
-  files' included; one
+  ` against=%s` for a file read across two files;
+  `paired holm-size size=%d defined=%d`, the family's size and its defined `p` values, the
+  `--holm-with` files' included, the two equal with neither `--holm-family` nor `--holm-size`; with
+  `--holm-family`, `paired holm-family name=%s size=%d defined=%d absent=%s undefined=%s`, the
+  members given in no file and those given with no `p`, each list `run:arm:against` joined by
+  commas, or `none`; one
   `paired arm=%s against=%s source=%s measure=%s scope=%s mean=%.6f low=%.6f high=%.6f holdouts=%d differing=%d undefined=%d p=%.6g p_holm=%.6g family=%d`
   line per defined contrast, or
   `paired skip arm=%s against=%s source=%s measure=%s scope=%s reason=undefined defined=%d total=%d`,
   `total` the run's holdouts, or across two files the paired ones;
   and last `paired rows=%d sha256=%s family=%d undefined=%d`, the CSV's rows, its sha256, the
-  Holm family's size (`--holm-size` when given) and the contrasts with no interval, ending
+  Holm family's size (`--holm-family`'s or `--holm-size` when given) and the contrasts with no interval, ending
   ` against=%s`, the second file's run, across two files; `--holm-with` reads a file's run from its
   log's `paired run=` line and its second file's run from that closing line, which holds the file's
   sha256.
 - **Exit codes**: 0 the CSV is written; 1 an unexpected error, with its traceback; 2 a usage
   error (no `--pair`, other than one of `--measure`, `--kind` and `--fidelity`, a measure,
   scope or source the scores do not name, a kind `contradictions --rows` does not write, a
-  fidelity measure other than the two above, a confidence outside (0, 1), or a `--holm-size`
-  that is not a whole number of at least 1), a `--holm-size` below the count of defined `p`
-  values, a pair naming one
+  fidelity measure other than the two above, a confidence outside (0, 1), a `--holm-size`
+  that is not a whole number of at least 1, a `--holm-family` that `HOLM` does not name, or both
+  flags), a `--holm-size` below the count of defined `p` values or too large to convert to a
+  float, a contrast that is no member of the `--holm-family` or is given twice in it, a pair naming one
   arm twice in one file, a repeated pair, measure, kind or fidelity measure, `--measure`
   without `--scope` or with `--ratio-from` or `--total`, `--kind` with `--scope` or `--source`,
   without `--ratio-from` or with `--total` and one kind, `--fidelity` with `--scope`,
@@ -2563,7 +2590,11 @@ draws and scores nothing, and makes no API call:
   split's prevalence to 4 decimals, and `train_sha256` the training split's digest
   (`bko.datasets.frames.digest`), the one the `contradictions` census logs.
 - **Log lines**: `versions commit=` first, the dataset loader's lines, then
-  `split seed=%d train=%d test=%d fingerprint=%s`, whose fingerprint is the test ids' sha256.
+  `split seed=%d train=%d test=%d fingerprint=%s`, whose fingerprint is the test ids' sha256; then
+  one `cell candidate dataset=%s cell=%s count=%d filter=%s` line per label-1 cell, `filter` `pass`
+  or `fail`; and last, for a dataset the filter does not exclude,
+  `cell dataset=%s cell=%s count=%d thin_fraction=%s cutoff=%s`, the row printed. A cell is its
+  values joined by `/`.
 - **Exit codes**: 0 the row is printed; 1 an unexpected error, with its traceback; 2 a dataset
   that `bko.evaluate.dataset.Dataset` does not name, which argparse refuses, or a dataset no
   label-1 cell of which passes the filter, with nothing on stdout and a message naming each
@@ -3213,7 +3244,8 @@ with `make setup`'s `llm` extra and an Anthropic credential the SDK can resolve:
     records, so they say which mapped concepts that group of patients shows or lacks; in an empty
     run the cell holds no record. Both datasets are open data under no agreement (ADR
     [`research/confirmatory-dataset-selection`](adr/research/confirmatory-dataset-selection.md),
-    Decision 4).
+    Decision 4). ICPSR's terms for SUPPORT2 were not opened; the same ADR holds why, and what
+    reopens the choice.
 
   A run whose settings name a model in `bko.generate.weights.LOCAL_MODELS` sends each call to the
   llama.cpp server on `127.0.0.1` instead (Local models below), so nothing leaves the machine.
@@ -3495,7 +3527,7 @@ gitignored like `data/` and present only on the machine that ran it. `<run-id>` 
 [EVIDENCE.md](EVIDENCE.md), such as `e1-3`; a run that checks or extends another takes that run's
 id and a suffix, such as `e1-3-replay` or `c1-2-closure`. A fill made in the Streamlit app is not a
 run of record; its folder is named `app-<UTC time>-<arm>`. `bko.datasets.run_folders.RUN_ID`
-matches both forms. `runs/queue/<tag>/` holds a run queue's state, lock and stage directories and
+matches both forms. `runs/queue/<tag>/` holds a run queue's state, lock, stage directories and kept logs and
 is not a run folder (ADR [`tooling/run-queue`](adr/tooling/run-queue.md)). Each artifact takes a fixed role name, so
 a reader finds it without knowing the command that wrote it. `bko.app.runs.ROLES` is the list's
 home; this table mirrors it, and `tests/test_run_folders.py` holds the two equal:

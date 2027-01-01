@@ -31,12 +31,21 @@ The study's claim rests on these runs.
   [E26](../docs/EVIDENCE.md#e26-confirmatory-removals-on-support2-physionet-2012-and-nhamcs) and
   [E27](../docs/EVIDENCE.md#e27-confirmatory-removal-on-acs-pums) register, at that tag, in the
   registered order: 1.0 runs first and is read first.
+- Before each paid launch, a check of the checkout it starts from: `git status --porcelain` prints
+  nothing, and `git rev-parse HEAD` prints the same sha as
+  `git rev-parse 'registration/confirmatory^{commit}'`. `launch` checks neither. The queue, which
+  runs the free runs, refuses a dirty tree and any commit but the one its queue tag started on.
 - The `bko` ablation at both fractions through `launch`, each run under its registered ceiling, with
   the estimate in its Runs row first. These are the only paid calls, and each launch waits for the
-  user's word. Each launch request states what the run sends: no whole record, but each numeric
+  user's word. Each launch request restates the estimate at the prices of its day (ADR
+  [`research/e1-evaluation-protocol`](../docs/adr/research/e1-evaluation-protocol.md), The
+  confirmatory registration) and states what the run sends: no whole record, but each numeric
   field's training minimum and maximum, which are single patients' values, with quartiles, counts
-  and concept shares. At the thin fraction it also sends the findings read from the removed cell's 5
-  to 19 kept records; at 1.0 the cell holds none.
+  and concept shares. At the thin fraction it also sends the findings read from the removed cell's
+  19 kept records; at 1.0 the cell holds none. A SUPPORT2 request also states that ICPSR's terms for
+  the dataset were not opened (ADR
+  [`research/confirmatory-dataset-selection`](../docs/adr/research/confirmatory-dataset-selection.md),
+  Decision and Reversal Conditions).
 - `rows`, `panel`, `truth`, `representativeness`, `privacy` and `contradictions --rows` (ADR
   [`research/data-contradiction-handling`](../docs/adr/research/data-contradiction-handling.md),
   Decision 2), `attribution` over a `trace` of `bko-draw`'s fill at holdout 0 of each main run (ADR
@@ -45,11 +54,12 @@ The study's claim rests on these runs.
   [`research/membership-inference-reading`](../docs/adr/research/membership-inference-reading.md)).
 - Every registered contrast reported, null or not, with its family's `p_holm` at the registered size
   and its branch by the registered decision table. The `p_holm` is read in the registration's two
-  passes ([RESEARCH section 11](../docs/RESEARCH.md#confirmatory-registration), Families).
-- The registration's rule for a run that stops. Before any resume the queue runner's log is kept and
-  the failed job's stage logs are copied out, since a resume deletes the stage
-  (`src/bko/evaluate/queue_runner.py:170-181`). The entry lists each stop, its cause and each
-  resume, and cites the runner log by sha256.
+  passes, the second with `--holm-family <name>`, which checks each contrast's run and arms and not
+  its measure ([RESEARCH section 11](../docs/RESEARCH.md#confirmatory-registration), Families).
+- The registration's rule for a run that stops (RESEARCH section 11, Runs that stop). Before any
+  resume the queue runner's own log is kept; the queue keeps the failed job's stage logs under
+  `runs/queue/<tag>/kept/`. After a power loss the tag is resumed before anything is read. The entry
+  lists each stop, its cause and each resume, and cites the runner log by sha256.
 - What a refused, unfinished or never-launched run records: its status, the refusal or error line
   quoted, the log's sha256, the holdouts finished and the resumes. A run never launched has no log,
   and the entry says so. The run's contrasts are named as counted at p = 1.
@@ -66,6 +76,8 @@ The study's claim rests on these runs.
 - Each entry records the sha of the tag object `registration/confirmatory` and its commit, equal to
   those the registration's pull request comment holds. Every `versions` line of every run, resumed
   folders included, reads `commit=` equal to that commit and `dirty=false`.
-- Each family's `paired` log shows the registered size (`paired holm-size size=%d defined=%d`), and
-  the entry names each contrast padded at p = 1 and why.
+- Each family's second-pass `paired` logs hold one same line
+  `paired holm-family name=%s size=%d defined=%d absent=%s undefined=%s`, each was read on the
+  registered measure, and the entry names each contrast padded at p = 1, the line's `absent` and
+  `undefined`, and why.
 - `make check` passes.

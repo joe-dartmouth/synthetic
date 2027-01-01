@@ -39,23 +39,17 @@ links to where its blocker is tracked.
 
 ## evaluate
 
-- **`cleanup:evaluate/queue-complete-outlives-lost-outputs`: after a power loss the run queue can
-  hold a stage `complete` whose outputs are lost.** In `src/bko/evaluate/queue_state.py`,
-  `mark_complete` hashes a stage's outputs without syncing them to disk, then syncs its own marker,
-  and `commit` renames or links the outputs into `runs/` without syncing the folder. The state file
-  is synced, so `complete` can survive a power loss that the outputs do not, and a resume trusts it.
-  This is a reviewer's reading of the code; it was not reproduced. What was seen is `b4-39-rows`
-  ([B4](../docs/EVIDENCE.md#b4-modern-synthesis-and-prediction-comparators-on-the-diabetes-130-and-synthea-removals),
-  Runs): the machine lost power at 2026-12-28T22:27Z, and the folder holds a 0-byte `scores.csv` and
-  a `scores.log` ending in 1369 NUL bytes, while the queue holds the stage `complete`, exit 0, and
-  did not run it again.
-  Deferred because it is a `src` change with tests, outside the results PR that found it. Nothing
-  blocks it.
-  **What discharges it:** each output and the folder it moves into are synced before the state says
-  `complete`, or a resume checks a complete stage's files against the marker's sha256 and repeats a
-  stage that fails; a test shows that a truncated output is not taken as complete.
-  **Trigger:** the next change to `src/bko/evaluate/queue_state.py`, or the next queue run on a
-  machine that can lose power.
+- **`cleanup:evaluate/score-log-omits-attempts-candidate`: `score`'s `experiment` line prints
+  neither `attempts` nor `candidate`.** `experiment_line` in `src/bko/evaluate/provenance.py` names
+  the arms, threshold, budget and ceiling but not these two, and the confirmatory runs vary both:
+  the runs of the tools outside the lock take one attempt, and the appendix runs' candidate is
+  `bko-draw-base` (`src/bko/evaluate/runs_confirmatory.py`). A reader of a log resolves them from the
+  run name and the commit.
+  Deferred because `merge` compares the line between slices and the log readers parse it, so a
+  change needs tests of its own. Nothing blocks it.
+  **What discharges it:** the line names `attempts` and `candidate`, and tests show that `merge` and
+  the log readers still take a log written without them.
+  **Trigger:** the next change to the `experiment` line in `src/bko/evaluate/provenance.py`.
 
 ## tests
 

@@ -2,7 +2,7 @@
 status: accepted
 topic: research
 created: 2026-11-29
-updated: 2026-12-28
+updated: 2027-01-01
 ---
 # One paired reading for any contrast of a run's scores, counts or truth fidelity, or across runs
 
@@ -60,13 +60,17 @@ family.
    `--holm-with` naming the later ones. `--holm-size N` sets the family's size: the k-th smallest
    defined `p` is multiplied by `N - k + 1`, which is Holm's adjustment over a family of N whose
    absent contrasts sit at p = 1. An N below the count of defined `p` values, the `--holm-with`
-   files' included, is refused. The log gives N beside that count, and `family=` is N. Without it
-   the family's size is that count. For a confirmatory family, `HOLM` in
-   `bko.evaluate.runs_confirmatory` is authoritative for the contrasts, and N is their number.
-5. **Undefined holdouts.** A holdout where either score is absent or blank, or a count is blank,
-   is left out of the contrast and counted in `undefined`. A contrast with fewer than 2 defined
-   holdouts has no interval and no p, and is left out of the Holm family, unless `--holm-size` sets
-   the family's size: it then counts at p = 1 (Decision 4).
+   files' included, is refused. The log gives the size beside that count on every invocation, and
+   `family=` is the size. Without a flag the size is that count. `--holm-family NAME`, never given
+   with `--holm-size`, reads a registered family of `HOLM` (`bko.evaluate.runs_confirmatory`; ADR
+   [`research/e1-evaluation-protocol`](e1-evaluation-protocol.md), The confirmatory registration).
+   Its size is the number of contrasts `HOLM` holds for it. Every contrast given, the `--holm-with`
+   files' included, must be a member by its run and two arms, and given once, so one read across two
+   runs is refused. The log names the members that are absent and those with no `p`.
+5. **Undefined holdouts.** A holdout where either score is absent or blank, or a count is blank, is
+   left out of the contrast and counted in `undefined`. A contrast with fewer than 2 defined
+   holdouts has no interval and no p, and is left out of the Holm family, unless `--holm-family` or
+   `--holm-size` sets the family's size: it then counts at p = 1 (Decision 4).
 6. **Counts.** The held-out ratio of a counts contrast comes from a scores file of the same run,
    named by `--ratio-from`. A counts row is written with source `added` and scope `all`. Counts
    are contrasted raw, not as rates, because a variant's target is the count per fill (EVIDENCE
@@ -120,13 +124,13 @@ difference as an arm's.
 **Gained**: every registered contrast outside E1's criteria is one guarded command, with its
 interval equal to `compare`'s where both read it, and a family-wise correction a unit can span
 across scores and counts.
-**Accepted**: a `--holm-with` family is as wide as the files a unit names, so the unit's Runs
-must list every file, and an earlier file is read again to carry the family-wide `p_holm`;
-`--holm-size` is the caller's figure, checked against the defined count alone, so the unit's Runs
-must state it; a
-Holm family may span runs, which widens it; a counts or fidelity reading needs the run's scores
-file as well as its counts or `truth` CSV; and since the ratio applied to counts and to fidelity
-scores is a heuristic, their intervals may be too narrow.
+**Accepted**: a `--holm-with` family is as wide as the files a unit names, so the unit's Runs must
+list every file, and an earlier file is read again to carry the family-wide `p_holm`; `--holm-size`
+is the caller's figure, checked against the defined count alone, so the unit's Runs must state it;
+`--holm-family` checks the run, the arms and repeats but not the measure, so the reader checks that
+each file was read on the registered one; a Holm family may span runs, which widens it; a counts or
+fidelity reading needs the run's scores file as well as its counts or `truth` CSV; and since the
+ratio applied to counts and to fidelity scores is a heuristic, their intervals may be too narrow.
 
 ## Ruled Out
 
@@ -146,12 +150,12 @@ scores is a heuristic, their intervals may be too narrow.
 
 - Owner: `src/bko/evaluate/paired.py`, its counts, truth, ratio and `--holm-with` files read in
   `src/bko/evaluate/paired_inputs.py`, its across form in `src/bko/evaluate/paired_across.py`
-  through `pairable` and `check` of `src/bko/evaluate/beside.py`, Holm's adjustment in
-  `src/bko/evaluate/holm.py`, reusing `corrected_interval`
-  and `held_out_ratio_of` of `src/bko/evaluate/criteria.py` and `TRUTH_COLUMNS` of
-  `src/bko/evaluate/truth.py`
+  through `pairable` and `check` of `src/bko/evaluate/beside.py`, Holm's adjustment and the family's
+  checks in `src/bko/evaluate/holm.py`, reusing `corrected_interval` and `held_out_ratio_of` of
+  `src/bko/evaluate/criteria.py` and `TRUTH_COLUMNS` of `src/bko/evaluate/truth.py`
 - Pinned by: `tests/test_evaluate_paired.py`; `--holm-size` by
-  `tests/test_evaluate_paired_holm_size.py`; the fidelity form by
+  `tests/test_evaluate_paired_holm_size.py`; `--holm-family` by
+  `tests/test_evaluate_paired_holm_family.py`; the fidelity form by
   `tests/test_evaluate_paired_truth.py`; the across form by
   `tests/test_evaluate_paired_across.py`
 

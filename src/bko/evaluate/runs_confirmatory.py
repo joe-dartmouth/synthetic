@@ -227,8 +227,9 @@ PAID_CEILINGS: Final[Mapping[tuple[Dataset, str], float]] = MappingProxyType(
 )
 """Each paid run's spend ceiling in USD: 1.25 times its estimate, to the cent. The estimate is the
 rows `expected-size` asks over the 100 holdouts, times the tokens E6's reruns billed per requested
-row at the same kind of removal, times the model's rates in `bko.generate.spend.PRICES`
-(`docs/EVIDENCE.md`, E26)."""
+row at the same kind of removal, times the registered rates of 0.10 USD input and 0.50 USD output
+per million tokens (`docs/EVIDENCE.md`, E26). A later change of the model's row in
+`bko.generate.spend.PRICES` moves no ceiling (ADR `research/e1-evaluation-protocol`)."""
 
 
 def _runnable(dataset: Dataset, arms: tuple[str, ...]) -> tuple[str, ...]:

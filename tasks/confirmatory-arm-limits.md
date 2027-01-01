@@ -48,7 +48,9 @@ found by reading the code and counting training rows, with no fit.
 - Each of the four is changed under test or its ADR records why it stays.
 - A `--releases` test that fits nothing holds `hb-marginals`' limit on `acs` through a counting
   function split out of `bko.baselines.multilevel_fit`, and one holds `cuts`' limit on `acs`;
-  `tests/test_evaluate_confirmatory_cells_pinned.py` holds `tabsyn`'s on `nhamcs` that way.
+  `tests/test_evaluate_confirmatory_cells_pinned.py` holds `tabsyn`'s on `nhamcs` that way. The
+  `hb-marginals` test also shows that the arm is admitted on `support2`, `physionet2012` and
+  `nhamcs` at both fractions: its largest parameter count there is within `MAX_PARAMETERS`.
 - The digest tests of the changed arms' existing draws pass unchanged.
 - A `tabsyn` change passes `make tabsyn-test` and a `cuts` change `make cuts-test` on a CUDA host,
   since the gate runs neither tool.

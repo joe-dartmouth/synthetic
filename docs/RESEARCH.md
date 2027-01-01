@@ -1023,16 +1023,17 @@ development reading and registers no confirmatory claim.
 
 ### Share-based quota
 
-Every other run that flags cells by the threshold asks each flagged cell for a fixed fill,
-`fill_to` less its training records, the default `fill-to` rule. E21 asks the cell for a count
-read from the cell instead: coverage, the rows at which every concept of fused share at least
-0.02 appears with probability at least 0.95, and its multiples by 2, 4 and 8; the expected size,
-the cell's size were its label odds its band's other sex's; and the larger of the two. On E12's
-arms, splits and seeds, it reads per count how far each arm's added rows sit from the fused
-shares, the cell's share of the training set beside `real`'s, and removed-cell recall against
-the fixed fill. ADR [`research/share-based-quota`](adr/research/share-based-quota.md) holds the design and
-[E21](EVIDENCE.md#e21-share-based-quota-sweep-on-the-diabetes-130-removal) the runs. E21's
-Result selects a supported rule by the ADR's Decision 11. It is a development reading and registers no
+A run that flags cells by the threshold and keeps the default `fill-to` rule asks each flagged cell
+for a fixed fill, `fill_to` less its training records. B4 to B6 and E23 to E27 draw at
+`expected-size` instead, one of the rules E21 compares. E21 asks the cell for a count read from the
+cell: coverage, the rows at which every concept of fused share at least 0.02 appears with
+probability at least 0.95, and its multiples by 2, 4 and 8; the expected size, the cell's size were
+its label odds its band's other sex's; and the larger of the two. On E12's arms, splits and seeds,
+it reads per count how far each arm's added rows sit from the fused shares, the cell's share of the
+training set beside `real`'s, and removed-cell recall against the fixed fill. ADR
+[`research/share-based-quota`](adr/research/share-based-quota.md) holds the design and
+[E21](EVIDENCE.md#e21-share-based-quota-sweep-on-the-diabetes-130-removal) the runs. E21's Result
+selects a supported rule by the ADR's Decision 11. It is a development reading and registers no
 confirmatory claim.
 
 ### Automatic mapping
@@ -1249,8 +1250,13 @@ it is read in; the table describes them.
 Two checks come before a family is read:
 
 - Every `versions` line of its runs' logs, resumed folders included, reads `dirty=false` and
-  `commit=` the commit that `git rev-parse 'registration/confirmatory^{commit}'` prints. No command
-  compares them, so the reader does.
+  `commit=` the commit that `git rev-parse 'registration/confirmatory^{commit}'` prints. No `bko`
+  command compares them, so the reader lists the distinct ones over every folder of the family's
+  runs: each slice's with its `-rows` and `-panel`, the merged folders and any resume's.
+
+      rg -a --no-ignore --no-filename -o 'versions commit=\S+ dirty=\S+' -g '*.log' runs/<run-id> <more>... </dev/null | sort -u
+
+  It must print one line, `versions commit=<that commit> dirty=false`.
 - Each run's `scores.log` flags the removed cell alone, as the count filter leaves it. A run that
   flags another cell is reported with its scope named and makes no `above` reading.
 
@@ -1292,10 +1298,13 @@ A family's `p_holm` ([`holm-1979`][holm-1979]) is read in two passes of `paired`
    the family's contrasts and nothing else, so a boosting or AUC-PR contrast takes an invocation of
    its own.
 2. One invocation per run, with `--holm-with` naming every other first-pass file of the family and
-   `--holm-size` at the size above, writes its `p_holm`.
+   `--holm-family` the family's name in `HOLM`, writes its `p_holm`. It takes the size from `HOLM`,
+   and refuses a contrast that is no member by its run and two arms, and a member given twice. It
+   does not check the measure, so the reader does.
 
-Only the second pass's `p_holm` is cited. Every second-pass log of a family shows the same `defined`
-on its `paired holm-size` line.
+Only the second pass's `p_holm` is cited. Every second-pass log of a family holds the same
+`paired holm-family` line: the family's name, its size, its defined contrasts, and the members that
+count at p = 1, `absent` from every file or `undefined`.
 
 The file each pass reads depends on the measure. `recall`, `recall-hgb`, `auc-pr` and `auc-pr-hgb`
 come from the `scores.csv` that `score` writes, merged over a sliced run's slices. `recall-tabpfn`,
@@ -1348,10 +1357,15 @@ Platforms, holds what differs between platforms, and unit
 
 **Runs that stop.**
 
-- Before any resume, the queue runner's log is kept and every failed job's stage logs are copied
-  out, since a resume deletes the stages. Each stop is classified from those copies and the
-  runner's log as outside the code or as a refusal or fit failure the code raised. The entry lists
-  each stop, its cause and each resume, and cites the runner's log by sha256.
+- Before any resume, the queue runner's own log is kept, since a resume clears each requeued job's
+  exit, signal and reason from the queue's state. The resume itself keeps the job's stage logs,
+  under `runs/queue/<tag>/kept/`. Each stop is classified from those logs and the runner's as
+  outside the code or as a refusal or fit failure the code raised. The entry lists each stop, its
+  cause and each resume, and cites the runner's log by sha256.
+- After a power loss, a tag is resumed before anything is read from its runs. The resume repeats a
+  complete stage whose outputs no longer match the sha256s recorded at its commit. It does not check
+  a complete job whose record holds none, nor repeat an intact stage that read a damaged one's
+  outputs.
 - A free run stopped by a cause outside the code (power, a reboot, a killed process, the semaphore
   limit) is resumed with the identical command until it completes or the code refuses. The queue's
   own `refused` state, which marks a job the queue would not start or commit, is such a cause and no
@@ -1363,19 +1377,22 @@ Platforms, holds what differs between platforms, and unit
   rerun is not read, nor is any merge or reading made from it: the first ending is the run's
   record.
 - A run that does not finish its holdouts gives no contrast. Its contrasts count in their family at
-  p = 1, which is what `--holm-size` computes, so a stopped run cannot shrink its family (ADR
+  p = 1, which is what `--holm-family` computes, so a stopped run cannot shrink its family (ADR
   [`research/paired-contrast-reading`](adr/research/paired-contrast-reading.md), Decision 4).
-- A paid run launches only on the user's word. One its ceiling stops resumes at a higher ceiling
-  only on the user's word, given before anyone opens its scores.
+- A paid run launches only on the user's word. One that its ceiling or its projection stops resumes
+  at a higher ceiling only on the user's word, given before anyone opens its scores. The projection
+  is the spend after `projection_after` holdouts, scaled to every holdout. A stop the API caused, an
+  idle call's included, or a kill by a signal is different: `launch`'s supervisor resumes the run
+  under the ceiling it had, at most `--retries` times, and that is no ceiling change.
 
 **Expected precision.** Many contrasts are expected to read `inconclusive`. These are the
 half-widths of the 0.95 intervals on removed-cell recall under the regression in the development
-runs, each over 100 holdouts unless its row says 10. Of E21's quota rules the rows hold
-`expected-size`'s contrast with CTGAN alone, the rule the confirmatory runs draw under. Of E22's
-other mappings they hold `diabetes-codes-auto-local` alone, in `bko-draw`'s contrast. The
-candidate's own rows, `bko-draw` minus another arm, are E24's and E25's, drawn at `expected-size`
-too. Those against a tool outside the lock pair E25's runs with B4's and B6's, scored on another
-platform
+runs, each over 100 holdouts unless its row says 10. The UCI row alone pools other flagged cells. Of
+E21's quota rules the rows hold `expected-size`'s contrast with CTGAN alone, the rule the
+confirmatory runs draw under. Of E22's other mappings they hold `diabetes-codes-auto-local` alone,
+in `bko-draw`'s contrast. The candidate's own rows, `bko-draw` minus another arm, are E24's and
+E25's, drawn at `expected-size` too. Those against a tool outside the lock pair E25's runs with B4's
+and B6's, scored on another platform
 ([E25](EVIDENCE.md#e25-core-ablations-of-bko-draw-on-the-diabetes-130-and-synthea-removals), Result,
 Comparator pairing); the confirmatory runs hold both arms in one run. The contrasts with CTGAN,
 SMOTE and E13's comparators are read from `compare`'s `criteria.log`, the others from `paired`. The
@@ -1387,6 +1404,7 @@ Diabetes 130 cell holds 317 test label-1 records per holdout and the Synthea cel
 | `bko-draw` minus `bko-direct`, `diabetes-groups` | 0.0204 at 1.0, 0.0424 at 0.985 | `runs/e24-68/paired.csv`, `runs/e24-112/paired.csv` |
 | `bko-draw` minus `bko-coherent`, `diabetes-groups` | 0.0171 at 1.0, 0.0215 at 0.985 | `runs/e24-68/paired.csv`, `runs/e24-112/paired.csv` |
 | `bko-draw` minus `bko-direct`, `diabetes-codes-auto-local` | 0.0152 at 1.0, 0.0345 at 0.985 | `runs/e24-59/paired.csv`, `runs/e24-117/paired.csv` |
+| `bko-draw` minus `bko-direct`, UCI with `(<55, male, 1)` removed, recall pooled over the run's three flagged cells, `(<55, female, 1)`, `(<55, male, 1)` and `(>=55, female, 1)` | 0.0525 | `runs/e24-114/paired.csv` |
 | `bko-draw` minus a core ablation, `diabetes` and `diabetes-groups` | 0.0124 (`bko-draw-nohier` at 0.985 on `diabetes`) to 0.0323 (`bko-draw-logic` at 0.985 on `diabetes-groups`) | `runs/e25-200/paired.csv`, `runs/e25-199/paired.csv` |
 | `bko-draw` minus `arf`, Diabetes 130 | 0.0211 at 1.0, 0.0252 at 0.985 | `runs/e25-272/paired.csv`, `runs/e25-270/paired.csv` |
 | `bko-draw` minus `tabsyn`, `cuts` or `forest-diffusion` over 10 holdouts, Diabetes 130 | 0.0201 (`tabsyn` at 1.0) to 0.0470 (`cuts` at 0.985) | `runs/e25-262/paired.csv`, `runs/e25-266/paired.csv`; between them `e25-260`, `e25-268`, `e25-276` and `e25-278` |
@@ -1399,7 +1417,7 @@ Diabetes 130 cell holds 317 test label-1 records per holdout and the Synthea cel
 | `bko-draw` minus a core ablation, Synthea at 0.9 | 0.0196 (`bko-draw-nohier`) to 0.1126 (`bko-draw-logic`) | `runs/e25-201/paired.csv` |
 | `bko-draw` minus `arf`, Synthea at 0.9 | 0.0696 | `runs/e25-274/paired.csv` |
 | `bko-draw` minus `tabsyn` or `forest-diffusion` over 10 holdouts, Synthea at 0.9 | 0.0825 (`tabsyn`) and 0.1040 (`forest-diffusion`) | `runs/e25-264/paired.csv`, `runs/e25-280/paired.csv` |
-| `bko-direct` minus a registered comparator of E13, Synthea at 0.9 | 0.0528 (`adasyn`) to 0.1338 (`class-weight`) | `runs/e13-5/criteria.log` |
+| `bko-direct` minus a comparator of E13 that this registration holds, Synthea at 0.9 | 0.0528 (`adasyn`) to 0.1338 (`class-weight`) | `runs/e13-5/criteria.log` |
 | `diabetes-supported` | 0.0248 (`bko-direct` minus `label-bootstrap` at 1.0) to 0.1138 (`bko-direct` minus `hb-marginals` at 0.985) | `runs/e19-55/paired.csv`, `runs/e19-51/paired.csv` |
 
 The confirmatory health cells hold 64 to 105 test label-1 records per holdout, fewer than Diabetes

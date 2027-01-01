@@ -283,8 +283,11 @@ whole-split AUC-PR sat near 0.91, which leaves a 10% gain no room.
   [E27](../../EVIDENCE.md#e27-confirmatory-removal-on-acs-pums)) keep this protocol's holdouts,
   intervals, two classifiers and copied-record rule for a removal, and judge no criterion.
   [RESEARCH section 11](../../RESEARCH.md#confirmatory-registration) is the home of their
-  comparators, margin, holdout tiers, family sizes, decision table, platform rule and rules for a run
-  that stops.
+  comparators, margin, holdout tiers, rules for reading a family, decision table, platform rule and
+  rules for a run that stops. `HOLM` (`src/bko/evaluate/runs_confirmatory.py`) is the home of each
+  family's contrasts and so of its size. Section 11's table describes them, and
+  `test_the_registrations_table_gives_each_family_its_size`
+  (`tests/test_evaluate_confirmatory_runs.py`) holds its sizes to `HOLM`.
   What this record fixes:
   - No primary endpoint is registered, so no contrast is a superiority claim.
   - The registration is fixed before any score, fit or draw on a confirmatory dataset, by one
@@ -295,7 +298,13 @@ whole-split AUC-PR sat near 0.91, which leaves a 10% gain no room.
   - Nothing registered changes after the tag. A changed arm, run or value is a new named run.
   - `NOT_RUNNABLE` (`src/bko/evaluate/runs_confirmatory.py`) is the one home of the arms that cannot
     run on a confirmatory dataset, each with its reason. No confirmatory run holds one there.
-  - A paid confirmatory run's ceiling is 1.25 times its estimate.
+  - A paid confirmatory run's ceiling is 1.25 times its estimate before rounding. The four ceilings
+    are registered as USD literals (`PAID_CEILINGS`, `src/bko/evaluate/runs_confirmatory.py`), so a
+    change of the model's `bko.generate.spend.PRICES` row after the tag does not move them.
+    `test_the_registered_rates_are_todays` (`tests/test_evaluate_confirmatory_runs.py`) fails on
+    such a change, and its repair is to delete that test, never to edit a registered rate or a
+    ceiling. Each launch request restates the estimate at the prices of its day, and a ceiling rises
+    only on the user's word, given before anyone opens a score of the run.
 
 ## Rationale
 
@@ -448,8 +457,10 @@ margin instead would call a larger difference a tie because the cells are small.
 public and an unsigned tag can be moved, so the tag alone proves no date; the comment records what
 it named, outside the repository's refs. Counting an unfinished run's contrasts at p = 1 keeps a
 stop from making the family's other claims easier, and resuming a stop the code did not cause runs
-the same seeded command again. A paid run's scores stay closed until the user decides on its
-ceiling, so the decision to spend more cannot follow from what the run shows.
+the same seeded command again. When its ceiling or its projection stops a paid run, its scores stay
+closed until the user decides on a higher ceiling, so the decision to spend more cannot follow from
+what the run shows. A resume the supervisor makes after a stop the API caused keeps the run's
+ceiling, so it needs no such decision.
 
 Running a free arm's attempts at once saves the wall time of its refused attempts and changes
 no fill the run keeps, since the decision still reads every attempt in order and keeps the first
