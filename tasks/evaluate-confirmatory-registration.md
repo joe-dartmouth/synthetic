@@ -241,9 +241,13 @@ Beside them, with no claim:
 **Findings from planning.**
 
 - Decided by the user, each before any score on a confirmatory dataset:
-  - The registration does not wait for [`paper-baselines-results`](paper-baselines-results.md). The
-    endpoint, margin, holdout count and cells read none of B4's, B5's or B6's figures, and neither
-    does the comparator set. ADR
+  - The registration does not wait for the comparators' results,
+    [B4](../docs/EVIDENCE.md#b4-modern-synthesis-and-prediction-comparators-on-the-diabetes-130-and-synthea-removals),
+    [B5](../docs/EVIDENCE.md#b5-language-model-generators-on-the-diabetes-130-and-synthea-removals)
+    and
+    [B6](../docs/EVIDENCE.md#b6-tree-ensemble-generators-on-the-diabetes-130-and-synthea-removals).
+    The endpoint, margin, holdout count and cells read none of their figures, and neither does the
+    comparator set. ADR
     [`research/language-model-comparators`](../docs/adr/research/language-model-comparators.md)'s
     last reversal condition names this registration and is revised with it.
   - The removed-cell rule. Grid order over both labels picks a label-0 cell on every dataset, and

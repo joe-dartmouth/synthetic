@@ -3,12 +3,13 @@
 `runs/` is gitignored and present only on the machine that ran each run, so the gate skips this
 and `--evidence` runs it (ADR `tooling/evidence-hash-check`, Decision 7). Each reading calls
 `paired` in process with the argument list below, copied by hand from its entry's Runs row, and
-writes nothing. A `p_holm` printed after a listed figure is compared too, and each E24 and E25
-group states how many of its figures print one. A figure not listed here is not checked.
+writes nothing. A `p_holm` printed after a listed figure is compared too, and each B4, B6, E24 and
+E25 group states how many of its figures print one. A figure not listed here is not checked.
 """
 
 from __future__ import annotations
 
+from itertools import starmap
 from pathlib import Path
 
 import pytest
@@ -567,6 +568,137 @@ E25_BESIDE_GROUPS = tuple(
 )
 """E25's AUC-PR and Brier contrasts, one Result sentence per measure over its seven runs."""
 
+COMPARATOR_HOMES = (
+    ("B4", "b4-tabsyn-thin", "b4-6", "tabsyn", "b4-80", "b4-88"),
+    ("B4", "b4-tabsyn-empty", "b4-12", "tabsyn", "b4-81", "b4-89"),
+    ("B4", "b4-tabsyn-synthea", "b4-18", "tabsyn", "b4-82", "b4-90"),
+    ("B4", "b4-cuts-thin", "b4-24", "cuts", "b4-83", "b4-91"),
+    ("B4", "b4-cuts-empty", "b4-78", "cuts", "b4-84", "b4-92"),
+    ("B6", "b6-arf-thin", "b6-11", "arf", "b6-63", "b6-69"),
+    ("B6", "b6-arf-empty", "b6-62", "arf", "b6-64", "b6-70"),
+    ("B6", "b6-arf-synthea", "b6-33", "arf", "b6-65", "b6-71"),
+    ("B6", "b6-forest-diffusion-thin", "b6-39", "forest-diffusion", "b6-66", "b6-72"),
+    ("B6", "b6-forest-diffusion-empty", "b6-45", "forest-diffusion", "b6-67", "b6-73"),
+    ("B6", "b6-forest-diffusion-synthea", "b6-51", "forest-diffusion", "b6-68", "b6-74"),
+)
+"""B4's and B6's generator runs: entry, run, home, tool, recall reading and fidelity reading."""
+
+TABPFN_HOMES = (
+    ("b4-tabpfn-thin", "b4-41", "b4-85"),
+    ("b4-tabpfn-empty", "b4-52", "b4-86"),
+    ("b4-tabpfn-synthea", "b4-63", "b4-87"),
+)
+"""B4's TabPFN runs: run, home and recall reading."""
+
+
+def paired_reading(
+    name: str, run: str, scores: str, pairs: tuple[tuple[str, str], ...], *rest: str
+) -> Reading:
+    """A `paired` reading of `run`'s `scores` file over `pairs`, `rest` its other arguments."""
+    flags = tuple(part for arm, against in pairs for part in ("--pair", f"{arm}:{against}"))
+    return Reading(name, ("paired", run, scores, *flags, *rest, "--confidence", "0.95"))
+
+
+def recall_flags(*measures: str) -> tuple[str, ...]:
+    """The arguments that read `measures` in the flagged cells of the augmented training set."""
+    named = tuple(part for measure in measures for part in ("--measure", measure))
+    return (*named, "--scope", "flagged-subgroups", "--source", "augmented")
+
+
+def comparator_recall(run: str, home: str, tool: str, name: str) -> Reading:
+    """Both direct arms against `tool`, and the candidate against `none`, on removed-cell recall."""
+    pairs = (("bko-direct-2", tool), ("bko-direct", tool), ("bko-direct-2", "none"))
+    flags = recall_flags("recall", "recall-hgb")
+    return paired_reading(name, run, f"runs/{home}/scores.csv", pairs, *flags)
+
+
+def comparator_fidelity(run: str, home: str, tool: str, name: str) -> Reading:
+    """Both direct arms against `tool` on the removed cell's column shapes and pair trends."""
+    return paired_reading(
+        name,
+        run,
+        f"runs/{home}/truth.csv",
+        (("bko-direct-2", tool), ("bko-direct", tool)),
+        "--fidelity",
+        "column-shapes",
+        "--fidelity",
+        "column-pair-trends",
+        "--ratio-from",
+        f"runs/{home}/scores.csv",
+    )
+
+
+def tabpfn_recall(run: str, home: str, name: str) -> Reading:
+    """The direct arms against `none`, and the candidate against `real`, under TabPFN."""
+    return paired_reading(
+        name,
+        run,
+        f"runs/{home}-panel/scores.csv",
+        (("bko-direct-2", "none"), ("bko-direct-2", "real"), ("bko-direct", "none")),
+        *recall_flags("recall-tabpfn"),
+    )
+
+
+COMPARATOR_GROUPS = (
+    *(
+        Group(
+            entry,
+            f"Recall on `{run}` (",
+            tuple(
+                (comparator_recall(run, home, tool, recall), arm, against, measure)
+                for arm, against in (
+                    ("bko-direct-2", tool),
+                    ("bko-direct", tool),
+                    ("bko-direct-2", "none"),
+                )
+                for measure in ("recall", "recall-hgb")
+            ),
+            attached=0,
+        )
+        for entry, run, home, tool, recall, _ in COMPARATOR_HOMES
+    ),
+    *(
+        Group(
+            entry,
+            f"Fidelity on `{run}`:",
+            tuple(
+                (comparator_fidelity(run, home, tool, fidelity), arm, tool, measure)
+                for arm in ("bko-direct-2", "bko-direct")
+                for measure in ("column-shapes", "column-pair-trends")
+            ),
+            attached=0,
+        )
+        for entry, run, home, tool, _, fidelity in COMPARATOR_HOMES
+    ),
+    *(
+        Group(
+            "B4",
+            f"TabPFN recall on `{run}`:",
+            tuple(
+                (tabpfn_recall(run, home, name), arm, against, "recall-tabpfn")
+                for arm, against in (
+                    ("bko-direct-2", "none"),
+                    ("bko-direct-2", "real"),
+                    ("bko-direct", "none"),
+                )
+            ),
+            attached=0,
+        )
+        for run, home, name in TABPFN_HOMES
+    ),
+)
+"""B4's and B6's recall and fidelity contrasts and B4's TabPFN contrasts, in text order."""
+
+COMPARATOR_READINGS = (
+    *(comparator_recall(run, home, tool, name) for _, run, home, tool, name, _ in COMPARATOR_HOMES),
+    *(
+        comparator_fidelity(run, home, tool, name)
+        for _, run, home, tool, _, name in COMPARATOR_HOMES
+    ),
+    *starmap(tabpfn_recall, TABPFN_HOMES),
+)
+"""Every reading `COMPARATOR_GROUPS` derives."""
+
 GROUPS = (
     *SUMMARY_GROUPS,
     *CONTROL_GROUPS,
@@ -578,6 +710,7 @@ GROUPS = (
     *E25_RECALL_GROUPS,
     *E25_PART_GROUPS,
     *E25_BESIDE_GROUPS,
+    *COMPARATOR_GROUPS,
 )
 """Every registered Result sentence."""
 
@@ -585,7 +718,7 @@ GROUPS = (
 def test_every_listed_figure_equals_its_derivation() -> None:
     runs = ROOT / "runs"
     assert runs.is_dir(), f"{runs} is absent: the check needs the machine that ran the runs"
-    assert {row[0] for group in GROUPS for row in group.rows} == set(READINGS)
+    assert {row[0] for group in GROUPS for row in group.rows} == {*READINGS, *COMPARATOR_READINGS}
     text = (ROOT / "docs" / "EVIDENCE.md").read_text(encoding="utf-8")
     found, compared = check(text, GROUPS, ROOT)
     assert not found, "Result figures that differ from their derivation:\n" + "\n".join(found)

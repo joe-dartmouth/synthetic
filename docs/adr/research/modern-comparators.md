@@ -2,7 +2,7 @@
 status: accepted
 topic: research
 created: 2026-12-14
-updated: 2026-12-25
+updated: 2027-01-01
 ---
 # TabSyn and CuTS are comparator arms outside the lock, TabPFN a classifier for its run families, and ReTabSyn does not run
 
@@ -246,9 +246,11 @@ as a classifier** for the run families `bko.evaluate.panel.EXTRA` names, and **n
    sliced, with `bko-direct` as their privacy reference arm. Each generator run holds the arms,
    candidate `bko-direct-2` and quota rule `expected-size` of ADR
    [`research/tree-ensemble-comparators`](tree-ensemble-comparators.md), Decision 6, for the
-   reasons its Rationale gives, and each `tabpfn` run the same without the tool. The
-   `b4-cuts-*` runs take the second machine, whose GPU CuTS shares with no other tool; the
-   `b4-tabsyn-*` and `b4-tabpfn-*` runs take the third.
+   reasons its Rationale gives, and each `tabpfn` run the same without the tool.
+   `b4-cuts-thin` and slices `a` to `c` of `b4-cuts-empty` run on the second machine, and slices
+   `d` and `e` of `b4-cuts-empty` and the `b4-tabsyn-*` and `b4-tabpfn-*` runs on the third. CuTS
+   shares a GPU with no other fit. `b4-cuts-empty`'s slices merge because the two machines write
+   the same `versions` line.
 8. **Environments and device.** Each is uv's managed Python 3.12 from a hashed
    `requirements.txt` pinning `torch==2.14.1`, whose Linux wheels are CUDA 13 builds. Each fit
    seeds torch, NumPy and `random`, turns deterministic algorithms on and cuDNN's benchmark off,

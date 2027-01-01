@@ -63,7 +63,9 @@ resident memory of 1,231 MB in the pilot and 1,510 MB in its children. Its `s` o
 empty, so no step count is recorded, and it takes 10 holdouts in 5 slices. Each tool's tier holds
 on all three of its frames, `e12-thin`'s, `e12-empty`'s and `e13-controls`', since the rule
 reads the E6 thin pilot alone; the `e13-controls` pilots show each tool fits and fills on
-Synthea. No frame is recorded unsupported or short for either tool.
+Synthea. No pilot found a frame unsupported or a fill short. ForestDiffusion's registered runs fall
+short on both Diabetes frames
+([B6](../../EVIDENCE.md#b6-tree-ensemble-generators-on-the-diabetes-130-and-synthea-removals)).
 
 **Quiet-machine measurements.** Each comparator's fit ceiling reads the pilots run on 2026-12-21
 on the second machine, Linux on aarch64 with an NVIDIA GB10, with no other project's process on
@@ -156,7 +158,10 @@ We will run **`arf` and `forest-diffusion` as comparator arms outside the lock**
    slices and `forest-diffusion` 10 in 5, on each of its three frames, as
    `bko.evaluate.runs_comparators.COMPARATOR_RUNS` registers them (`b6-<tool>-thin`,
    `b6-<tool>-empty` and `b6-<tool>-synthea`, each sliced), with `bko-direct` as their privacy
-   reference arm. Each family runs on the second machine.
+   reference arm. `b6-forest-diffusion-empty` runs on the third machine and every other family on
+   the second. `b6-forest-diffusion-empty` departs from the ceiling rule: two fits that shared the
+   machine passed the ceiling, and the run of record is a whole rerun at one slice at a time, which
+   its EVIDENCE entry discloses.
 8. **Readings.** Removed-cell recall, the prediction reading, and `truth`'s fidelity measures over
    the removed cell, the correlation-fidelity reading, each read separately, with `privacy`.
 
