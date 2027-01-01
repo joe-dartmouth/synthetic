@@ -16,7 +16,9 @@ The set's graph is [`direct-index.md`](direct-index.md).
 
 ## Why this unit exists
 
-Every `privacy` and `contradictions --rows` reading sets an arm beside its own run's reference arm.
+A `privacy` reading sets an arm beside its own run's reference arm, and a contrast of
+`contradictions --rows` counts (`paired --kind`) reads two arms of one run. Neither reads across
+runs.
 `bko-draw` is in
 [E25](../docs/EVIDENCE.md#e25-core-ablations-of-bko-draw-on-the-diabetes-130-and-synthea-removals)'s
 runs, and each comparator tool is in a run of
@@ -56,14 +58,21 @@ state how they compare without one.
   `664720f02a62c73ad1aecf5a9bfb0c61111ab9affc9035a5b09293faa99b4d79`, on the runner's machine
   (gitignored). It calls `bko.evaluate.paired.read` in process, and
   [`paper-manuscript`](paper-manuscript.md) summarises what it read.
-- The two runs' files do not hold equal bytes for the shared arms. Their true-positive rates differ
-  between machines in the last bit alone, and a check for exact equality would refuse every Diabetes
-  130 pairing the preliminary reading made.
+- The two runs' files do not hold equal bytes for the shared arms. Their true-positive rates were
+  seen to differ in the last bit alone, and a check for exact equality would refuse every Diabetes
+  130 pairing the preliminary reading made. That the cause is rounding that differs by platform is
+  an inference: E25's files were written on another platform than the tools'.
 - B5 holds `privacy` for slice `a` alone and no `contradictions` file.
 - Donor reuse is stored for the direct arms alone, so no tool has a value to read beside
   `bko-draw`'s.
 
 ## Acceptance
 
-- E25 holds the readings with their commands and sha256s.
+- E25 holds the readings with their commands and sha256s, and B5's Runs holds its `contradictions`
+  files with theirs.
+- A test holds the reading across two runs' files, its check of the shared arms included.
+- [`docs/DEVELOPMENT.md`](../docs/DEVELOPMENT.md#evaluation) and `AGENTS.md` hold the reading's
+  command, and ADR
+  [`research/paired-contrast-reading`](../docs/adr/research/paired-contrast-reading.md) is updated
+  if `paired` changes.
 - `make check` passes.

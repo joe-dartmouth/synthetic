@@ -67,16 +67,16 @@ links to where its blocker is tracked.
   - `CallLog._write` in `src/bko/generate/log.py` flushes each line and does not fsync it, so a
     power loss can leave such a log.
 
-  Deferred because a change to the paid path after the registration tag is a new named run's code.
-  The registered outcome for such a run is in
-  [RESEARCH section 11](../docs/RESEARCH.md#confirmatory-registration), Runs that stop.
-  **Blocked on** the confirmatory paid runs, which run at the tag's commit: unit
-  [`evaluate-confirmatory-results`](evaluate-confirmatory-results.md).
+  Deferred because the fix changes the paid path's resume and its log writer, which need their own
+  tests and review, and the registration does not wait for it. The registered outcome for such a run
+  holds meanwhile ([RESEARCH section 11](../docs/RESEARCH.md#confirmatory-registration), Runs that
+  stop). A fix that lands before the tag `registration/confirmatory` edits that clause in the same
+  change; one that lands after it is a new named run's code. Nothing blocks it.
   **What discharges it:** `launch --resume` continues a run whose resume stopped while it replayed,
   with no paid call sent twice; `launch` refuses a damaged log before it claims a folder; a call
   log's lines are synced to disk; and a test holds each.
   **Trigger:** the next change to `src/bko/generate/replay.py`, `src/bko/generate/log.py` or
-  `src/bko/evaluate/resumes.py` after those runs end.
+  `src/bko/evaluate/resumes.py`.
 
 ## tests
 

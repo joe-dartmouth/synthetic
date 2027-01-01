@@ -1359,12 +1359,18 @@ Platforms, holds what differs between platforms, and unit
 **Runs that stop.**
 
 - **A cause outside the code** is one of these: a power loss; a reboot; a process killed by a
-  signal, an operator's stop included; the semaphore limit; a full disk; `launch`'s refusal on
-  battery power; the queue's `refused` state, which marks a job the queue would not start or commit;
-  and, for a paid run, a stop the API caused or a rejected credential or account, as the paid rule
-  below defines them. An error the code raises because of one of these is that cause's. Every other
-  refusal, fit failure or error the code raises is the code's, and so is a stop nobody can classify.
-  A paid run's stop by its ceiling or its projection is neither, and has its own rule below.
+  signal, an operator's stop included; the semaphore limit; a full disk; the queue's `refused`
+  state, which marks a job the queue would not start or commit; and, for a paid run, a stop the API
+  caused or an error for the credential or the account, as the paid rule below defines them. An
+  error the code raises because of one of these is that cause's. Every other refusal, fit failure or
+  error the code raises is the code's, and so is a stop nobody can classify. A paid run's stop by
+  its ceiling or its projection is neither, and has its own rule below.
+- A refusal that starts nothing is no stop of a run, and the command is given again once its cause
+  is removed. `launch` refuses so on battery power. `queue run` refuses so, before any job starts,
+  on battery power, while a live runner or job holds the tag's lock, in a checkout with uncommitted
+  changes or at another commit than the tag's, for other requests, cores, GPU slots or data root
+  than the tag records, and for a plan its planner refuses. A refusal of a stopped paid run's call
+  log is not one of these, and has its own rule below.
 - Before any resume, the queue runner's own log is kept, since a resume clears each requeued job's
   exit, signal and reason from the queue's state. The resume itself keeps the job's stage logs,
   under `runs/queue/<tag>/kept/`. Each stop is classified from those logs and the runner's, or from
@@ -1377,42 +1383,51 @@ Platforms, holds what differs between platforms, and unit
   [`tooling/run-queue`](adr/tooling/run-queue.md), Check on resume). A paid run is outside this
   check, and its files are bound by the sha256s its Runs row records once it completes.
 - A free run stopped by a cause outside the code is resumed with the identical command until it
-  completes or ends by the code, with no cap on the resumes. A job the queue refuses for needing
-  more cores or GPU slots than its tag was started with runs again under a new tag. Any other job
-  that fails or is refused again on such a resume, with no new cause outside the code but the
-  queue's own refusal, has met the code's refusal. A stage marker that cannot be read and a target
-  that holds another writer's bytes end a job so.
+  completes or ends by the code. The resumes have no cap but the rule for repeated kills below. A
+  job the queue refuses for needing more GPU slots than its tag was started with runs again under a
+  new tag. Any other job that fails or is refused again on such a resume, with no new cause outside
+  the code but the queue's own refusal, has met the code's refusal. A stage marker that cannot be
+  read and a target that holds another writer's bytes end a job so.
+- A job of a free run, or a paid run, killed by a signal three times running, with no power loss,
+  reboot or operator's stop among the three, has met the code's refusal, and that is final.
+  `launch`'s supervisor does not count kills, so a resume it makes after the third is not read.
 - A stop that is the code's is final. The run is recorded as it ended, and nothing registered
   changes. Beside the jobs of the power-loss rule, a resume requeues every job of its tag that is
   not complete and has no finished stage, so it can rerun a job that ended by a refusal or a fit
   failure of the code. The rerun of such a job is not read, nor is any merge or reading made from
   it: the first ending is the run's record.
-- A comparator fit that passes its registered time ceiling is recorded did-not-finish, and that is
-  final (ADR [`research/tree-ensemble-comparators`](adr/research/tree-ensemble-comparators.md),
-  Decision 7).
+- A comparator fit that passes its registered time ceiling, or a comparator's draw that passes its
+  draw timeout, is recorded did-not-finish, and that is final (ADR
+  [`research/tree-ensemble-comparators`](adr/research/tree-ensemble-comparators.md), Decision 7).
 - A run that does not finish its holdouts gives no contrast. Its contrasts count in their family at
   p = 1, which is what `--holm-family` computes, so a stopped run cannot shrink its family (ADR
   [`research/paired-contrast-reading`](adr/research/paired-contrast-reading.md), Decision 4).
 - No family is read until each of its runs is complete, has ended finally or, for a paid run, is
-  recorded as not launched.
-- A paid run launches only on the user's word, and E26's Runs row records whether that word came
-  before or after the first confirmatory score was read. A resume that raises its ceiling, or that
-  follows a stop by its ceiling or its projection, needs the user's word again, given before anyone
-  opens its scores. The projection is the spend after `projection_after` holdouts, scaled to every
-  holdout.
+  recorded as not launched. A paid run so recorded when its family is read stays not launched: a
+  later launch of it is a new named run, outside this registration.
+- A paid run launches only on the user's word. A resume that raises its ceiling, or that follows a
+  stop by its ceiling or its projection, needs the user's word again, given before anyone opens its
+  scores. E26's Runs row records, for a launch and for a raised ceiling alike, whether the word came
+  before or after the first confirmatory score was read. A run whose higher ceiling the user
+  declines ends there as unfinished: no contrast, and p = 1 in its family. The projection is the
+  spend after `projection_after` holdouts, scaled to every holdout.
 - A paid run stopped by a cause outside the code is resumed under the ceiling it ran under, without
-  the user's word and with no cap on the resumes. A stop the API caused is an API failure or an idle
-  call that `launch`'s supervisor resumes ([DEVELOPMENT.md](DEVELOPMENT.md#evaluation),
-  Supervision). A rejected credential or account is a 401 or a 403, and the run resumes once it is
-  fixed. Any other API error is the code's. Where the supervisor does not resume the run, or its
-  `--retries` ran out, the operator does, with `launch --resume`. A first launch refused on battery
-  power started nothing, and is given again.
-- A stopped paid run whose last call log is refused by `launch --resume`, or by the `score` it
-  starts, ends there as unfinished: no contrast, and p = 1 in its family. It is never started
-  afresh, which would draw new paid replies. This holds for a log that a power loss damaged and for
-  a resume that stopped while it replayed
-  (`cleanup:generate/resume-refuses-damaged-or-replaying-log`). A refusal on battery power, or for
-  want of a raised ceiling, is no refusal of the log.
+  the user's word. The resumes have no cap but the rule for repeated kills above. A stop the API
+  caused is an API failure or an idle call that `launch`'s supervisor resumes
+  ([DEVELOPMENT.md](DEVELOPMENT.md#evaluation), Supervision). An error the API returns for the
+  credential, the account or its credit, a 401 or a 403 among them, is a cause outside the code too,
+  and the run resumes once it is fixed. Any other API error that the supervisor does not resume is
+  the code's. Where the supervisor does not resume the run, or its `--retries` ran out, the operator
+  does, with `launch --resume`.
+- A stopped paid run whose last call log that holds a call is refused by `launch --resume`, or by
+  the `score` it starts, ends there as unfinished: no contrast, and p = 1 in its family. It is never
+  started afresh, which would draw new paid replies. This holds for a log that a power loss damaged
+  and for a resume that stopped while it replayed
+  (`cleanup:generate/resume-refuses-damaged-or-replaying-log`). A refusal for want of a raised
+  ceiling is no refusal of the log.
+- A paid run stopped before any call was logged drew nothing, and is launched again as a first
+  launch. Where a power loss leaves it in doubt whether a call was logged, the log counts as
+  damaged.
 
 **Expected precision.** Many contrasts are expected to read `inconclusive`. These are the
 half-widths of the 0.95 intervals on removed-cell recall under the regression in the development
