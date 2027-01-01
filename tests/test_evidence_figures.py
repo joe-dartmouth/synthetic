@@ -3,11 +3,11 @@
 `runs/` is gitignored and present only on the machine that ran each run, so the gate skips this
 and `--evidence` runs it (ADR `tooling/evidence-hash-check`, Decision 7). Each reading calls
 `paired` in process with the argument list below and writes nothing. The lists are copied by hand
-from each entry's Runs row, but for B4's and B6's readings and E25's pairings with their tools:
-those come from `commands.sh` and `core-pairings.sh` under the gitignored
-`scratchpad/c4-readings/`, which the Runs rows name. A `p_holm` printed after a listed figure is
-compared too, and each B4, B6, E24 and E25 group states how many of its figures print one. A
-figure not listed here is not checked.
+from each entry's Runs row, but for B4's and B6's, whose rows describe theirs in prose and name
+the `commands.sh` that holds them, under the gitignored `scratchpad/c4-readings/`. E25's pairings
+with those entries' tools are in its Runs row and in that folder's `commands.sh` and
+`core-pairings.sh`. A `p_holm` printed after a listed figure is compared too, and each B4, B6, E24
+and E25 group states how many of its figures print one. A figure not listed here is not checked.
 """
 
 from __future__ import annotations
@@ -909,6 +909,28 @@ def test_every_b4_and_b6_run_has_a_listed_figure() -> None:
     registered = {name for name in FAMILIES if name.startswith(("b4-", "b6-"))}
     assert registered <= COMPARATOR_RUNS.keys()
     assert {row[0].argv[1] for group in COMPARATOR_GROUPS for row in group.rows} == registered
+
+
+def test_every_b4_and_b6_run_has_each_of_its_result_sentences() -> None:
+    expected = [
+        *(
+            (entry, f"{start} on `{row.run}`{end}")
+            for row in TOOL_RUNS
+            for entry, start, end in (
+                (row.entry, "Recall", " ("),
+                (row.entry, "Fidelity", ":"),
+                ("E25", "Tool recall", " ("),
+                ("E25", "Core-arm recall", " ("),
+            )
+        ),
+        *(("B4", f"TabPFN recall on `{home[0]}`:") for home in TABPFN_HOMES),
+    ]
+    listed = [
+        (group.entry, group.anchor)
+        for group in GROUPS
+        if "`b4-" in group.anchor or "`b6-" in group.anchor
+    ]
+    assert sorted(listed) == sorted(expected)
 
 
 def test_every_listed_figure_equals_its_derivation() -> None:
