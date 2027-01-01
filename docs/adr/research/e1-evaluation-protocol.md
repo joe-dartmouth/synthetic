@@ -459,8 +459,8 @@ it named, outside the repository's refs. Counting an unfinished run's contrasts 
 stop from making the family's other claims easier, and resuming a stop the code did not cause runs
 the same seeded command again. When its ceiling or its projection stops a paid run, its scores stay
 closed until the user decides on a higher ceiling, so the decision to spend more cannot follow from
-what the run shows. A resume the supervisor makes after a stop the API caused keeps the run's
-ceiling, so it needs no such decision.
+what the run shows. A resume after any other stop from outside the code, the
+supervisor's or the operator's, keeps the ceiling the run had, so it needs no such decision.
 
 Running a free arm's attempts at once saves the wall time of its refused attempts and changes
 no fill the run keeps, since the decision still reads every attempt in order and keeps the first

@@ -1235,30 +1235,38 @@ failed where its exit code does not: `stopped`, `missing <outputs>`, `start fail
 as `failed`, signal `lost`. One runner holds a tag's `flock`, and every job inherits it, so a second
 runner is refused until a live job of a dead runner exits; the refusal marks each recorded pid
 `alive` or `gone`. A resume is the same `queue run` command: a stage with no completion marker is
-repeated and one with a marker finishes its moves, a target holding other bytes marks the job
-`refused` and keeps its stage, so the next resume tries the moves again, and `failed`, `skipped` and
-other `refused` jobs are requeued. The runner logs each requeued job with its prior state, exit,
-signal and reason, and each stage it discards. That line does not say why a command failed: a
-refusal, a tool's error and an I/O error each exit 2, and the message is in the stage's log. Before
-the resume removes the stage it moves that log, the job's standard error, and every `.log` in the
-stage into `runs/queue/<tag>/kept/<job>-<n>/`, the job's `/` written `.` and `<n>` the first number
-free, and logs `queue job=%s kept=%s files=%s`, each file as `<path>:<sha256>`. A log that cannot be
-moved stops the resume with the stage in place; an orphan stage, which no record names, goes with
-its logs. Keep the runner's own log: a requeue clears the job's exit, signal and reason from
-`queue.json`, so only that log still holds them. For a confirmatory run, [`RESEARCH.md` section
-11](RESEARCH.md#confirmatory-registration), Runs that stop, says how each stop is classified and
-which ending is the run's record.
+repeated and one with a marker and intact files finishes its moves, a target holding another
+writer's bytes marks the job `refused` and keeps its stage, so the next resume tries the moves
+again, and `failed`, `skipped` and other `refused` jobs are requeued. The runner logs each requeued
+job with its prior state, exit, signal and reason, and each stage it discards. That line does not
+say why a command failed: a refusal, a tool's error and an I/O error each exit 2, and the message is
+in the stage's log. Before the resume removes the stage it moves that log, the job's standard error,
+and every `.log` in the stage into `runs/queue/<tag>/kept/<job>-<n>/`, the job's `/` written `.` and
+`<n>` the first number free, and logs `queue job=%s kept=%s files=%s`, each file as
+`<path>:<sha256>`. A log that cannot be moved stops the resume with the stage in place; an orphan
+stage, which no record names, goes with its logs. Keep the runner's own log: a requeue clears the
+job's exit, signal and reason from `queue.json`, so only that log still holds them. For a
+confirmatory run, [`RESEARCH.md` section 11](RESEARCH.md#confirmatory-registration), Runs that stop,
+says how each stop is classified and which ending is the run's record.
 
 A job's outputs, and the folder they move into, are synced to disk before `queue.json` says
-`complete`, and the job's record then holds each output's sha256 under `files`. A resume reads every
-complete job's outputs against them, since a power loss can keep the state and lose the bytes. An
-output that is missing or changed logs the error
-`queue job=%s damaged file=%s expected=%s found=%s`, `found` a sha256 or `missing`; the job's
-outputs move under `kept/` as a failed job's logs do, with `queue job=%s outputs kept=%s`, and the job is requeued. A job that commits a whole
-folder has the whole folder moved, so a reading whose files were linked into it fails its own check
-and runs again too. Any other complete job that read the damaged output is left as it is. An intact
-job logs `queue job=%s outputs checked files=%d` at DEBUG, which the command does not print. A
-complete job whose record holds no sha256 is not checked.
+`complete`, and the job's record then holds each output's sha256 under `files`. A power loss can
+still keep the state or a stage's marker and lose the bytes. So a resume reads every complete job's
+outputs against its record, and every finished stage's files, staged or already moved, against its
+marker. An output that is missing or changed logs the error
+`queue job=%s damaged file=%s expected=%s found=%s`, `found` a sha256 or `missing`. An intact job
+logs `queue job=%s outputs checked files=%d` at DEBUG, which the command does not print.
+
+A damaged job runs again, and so does every job that needs it, directly or through another, each
+once the jobs it needs are complete. Each such dependant that was not already queued logs
+`queue job=%s reruns after=%s`, the second job the damaged one, and its own outputs are not read.
+What each job had in `runs/` first moves into a `kept/<job>-<n>/` of its own, with
+`queue job=%s outputs kept=%s`: the whole folder for a job that commits a folder, other files in it
+included, and its own files for a reading. A reading whose files left inside a moved folder logs no
+such line. A finished stage that is damaged, or whose job follows a damaged one, is discarded with
+its logs kept, and a file another writer put at its target stays there. A finished stage whose
+marker cannot be read stays, and its job ends `failed`, `commit failed: <error>`, unless the job
+follows a damaged one. A complete job whose record holds no sha256 counts as intact.
 
 A job is the documented command as an argument list, run in a stage directory under
 `runs/queue/<tag>/stage/` and moved into `runs/` when it ends. Its share of the cores arrives as
@@ -1450,11 +1458,13 @@ killed before its `queue done` line still leaves one:
   run's own, a resume under `--ceiling` included), and a
   `versions` line (the checkout's commit and whether its tree is dirty, `unknown` when a git
   command cannot start, times out or fails, after a `versions commit unknown:` warning naming the
-  command and why, then Python, the platform, the evaluation stack, the SDK and the ontology parser), then a `runtime` line,
+  command and why, then Python, the platform, the evaluation stack, the SDK and the ontology
+  parser), then a `runtime` line,
   `runtime distance_threads=%d block=%d forest_threads=%d processes=%d parallel_attempts=%d` (the
   threads of the distance kernel, its row block, the panel's forest fits, the processes `privacy`
   reads holdouts in and the attempts of a holdout's free arm that run at once; a command uses the
-  defaults of `bko.evaluate.runtime.Runtime` unless given a number, `--help` lists each flag, and `merge` does not compare the line), for a
+  defaults of `bko.evaluate.runtime.Runtime` unless given a number, `--help` lists each flag, and
+  `merge` does not compare the line), for a
   confirmatory run one `not-runnable dataset=%s arm=%s reason=%s` line per arm of its family that
   `NOT_RUNNABLE` leaves out (`bko.evaluate.runs_confirmatory.LEFT_OUT`; a tool outside the lock that
   cannot run has no run, so no line names it), with `--resume`
@@ -2429,8 +2439,8 @@ than 2 rows, is left out and counted as a blank score is:
   `paired skip arm=%s against=%s source=%s measure=%s scope=%s reason=undefined defined=%d total=%d`,
   `total` the run's holdouts, or across two files the paired ones;
   and last `paired rows=%d sha256=%s family=%d undefined=%d`, the CSV's rows, its sha256, the
-  Holm family's size (`--holm-family`'s or `--holm-size` when given) and the contrasts with no interval, ending
-  ` against=%s`, the second file's run, across two files; `--holm-with` reads a file's run from its
+  Holm family's size (`--holm-family`'s or `--holm-size` when given) and the contrasts with no
+  interval, ending ` against=%s`, the second file's run, across two files; `--holm-with` reads a file's run from its
   log's `paired run=` line and its second file's run from that closing line, which holds the file's
   sha256.
 - **Exit codes**: 0 the CSV is written; 1 an unexpected error, with its traceback; 2 a usage
@@ -2439,8 +2449,8 @@ than 2 rows, is left out and counted as a blank score is:
   fidelity measure other than the two above, a confidence outside (0, 1), a `--holm-size`
   that is not a whole number of at least 1, a `--holm-family` that `HOLM` does not name, or both
   flags), a `--holm-size` below the count of defined `p` values or too large to convert to a
-  float, a contrast that is no member of the `--holm-family` or is given twice in it, a pair naming one
-  arm twice in one file, a repeated pair, measure, kind or fidelity measure, `--measure`
+  float, a contrast that is no member of the `--holm-family` or is given twice in it, a pair naming
+  one arm twice in one file, a repeated pair, measure, kind or fidelity measure, `--measure`
   without `--scope` or with `--ratio-from` or `--total`, `--kind` with `--scope` or `--source`,
   without `--ratio-from` or with `--total` and one kind, `--fidelity` with `--scope`,
   `--source` or `--total` or without `--ratio-from`, a file or `--ratio-from` file whose
@@ -3524,13 +3534,14 @@ Inside `.venv`:
 
 A run of record keeps its artifacts in its own folder, `runs/<run-id>/` at the repository root,
 gitignored like `data/` and present only on the machine that ran it. `<run-id>` is the run's id in
-[EVIDENCE.md](EVIDENCE.md), such as `e1-3`; a run that checks or extends another takes that run's
-id and a suffix, such as `e1-3-replay` or `c1-2-closure`. A fill made in the Streamlit app is not a
-run of record; its folder is named `app-<UTC time>-<arm>`. `bko.datasets.run_folders.RUN_ID`
-matches both forms. `runs/queue/<tag>/` holds a run queue's state, lock, stage directories and kept logs and
-is not a run folder (ADR [`tooling/run-queue`](adr/tooling/run-queue.md)). Each artifact takes a fixed role name, so
-a reader finds it without knowing the command that wrote it. `bko.app.runs.ROLES` is the list's
-home; this table mirrors it, and `tests/test_run_folders.py` holds the two equal:
+[EVIDENCE.md](EVIDENCE.md), such as `e1-3`; a run that checks or extends another takes that run's id
+and a suffix, such as `e1-3-replay` or `c1-2-closure`. A fill made in the Streamlit app is not a run
+of record; its folder is named `app-<UTC time>-<arm>`. `bko.datasets.run_folders.RUN_ID` matches
+both forms. `runs/queue/<tag>/` holds a run queue's state, lock and stage directories and, under
+`kept/`, the logs and outputs of jobs that ran again, and is not a run folder (ADR
+[`tooling/run-queue`](adr/tooling/run-queue.md)). Each artifact takes a fixed role name, so a reader
+finds it without knowing the command that wrote it. `bko.app.runs.ROLES` is the list's home; this
+table mirrors it, and `tests/test_run_folders.py` holds the two equal:
 
 | Role | What writes it |
 |---|---|

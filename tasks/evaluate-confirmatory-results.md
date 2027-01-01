@@ -31,10 +31,11 @@ The study's claim rests on these runs.
   [E26](../docs/EVIDENCE.md#e26-confirmatory-removals-on-support2-physionet-2012-and-nhamcs) and
   [E27](../docs/EVIDENCE.md#e27-confirmatory-removal-on-acs-pums) register, at that tag, in the
   registered order: 1.0 runs first and is read first.
-- Before each paid launch, a check of the checkout it starts from: `git status --porcelain` prints
-  nothing, and `git rev-parse HEAD` prints the same sha as
+- Before each paid launch and each queue tag's first start, a check of the checkout it starts from:
+  `git status --porcelain` prints nothing, and `git rev-parse HEAD` prints the same sha as
   `git rev-parse 'registration/confirmatory^{commit}'`. `launch` checks neither. The queue, which
-  runs the free runs, refuses a dirty tree and any commit but the one its queue tag started on.
+  runs the free runs, refuses a dirty tree and any commit but the one its queue tag started on, and
+  does not compare that commit with the registration's.
 - The `bko` ablation at both fractions through `launch`, each run under its registered ceiling, with
   the estimate in its Runs row first. These are the only paid calls, and each launch waits for the
   user's word. Each launch request restates the estimate at the prices of its day (ADR
