@@ -22,7 +22,8 @@ from bko.core.logs import stamped_handler
 from bko.evaluate.__main__ import main
 from bko.evaluate.context import Context
 from bko.evaluate.criteria import corrected_interval
-from bko.evaluate.paired import PAIRED_COLUMNS, holm, read, two_sided_p
+from bko.evaluate.holm import holm
+from bko.evaluate.paired import PAIRED_COLUMNS, read, two_sided_p
 from bko.evaluate.scores import HELD_OUT_ARM, Measure, Scope, Score, Source
 from tests.test_evaluate_compare import UNJUDGED, compared, scores, write
 

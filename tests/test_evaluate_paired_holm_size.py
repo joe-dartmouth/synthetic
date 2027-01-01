@@ -10,9 +10,22 @@ import math
 
 import pytest
 
+from bko.evaluate.errors import EvaluationError
 from bko.evaluate.holm import holm, sized_holm
-from bko.evaluate.paired import holm as paired_holm
-from tests.test_evaluate_paired import invocation, paired_lines, run, two_pairs
+from tests.test_evaluate_compare import write
+from tests.test_evaluate_paired import (
+    FOUR,
+    frame,
+    held,
+    invocation,
+    paired_lines,
+    run,
+    series,
+    two_pairs,
+)
+from tests.test_evaluate_paired_across import OURS, THEIRS, scores_file
+from tests.test_evaluate_paired_across import across as across_argv
+from tests.test_evaluate_paired_across import run as run_across
 
 
 CLASS_WEIGHT = "smote:class-weight"
@@ -47,8 +60,13 @@ def test_the_log_line_counts_no_nan_as_defined(caplog):
     assert caplog.messages == ["paired holm-size size=3 defined=2"]
 
 
+def test_the_log_line_without_a_size_gives_the_defined_count(caplog):
+    with caplog.at_level(logging.INFO):
+        sized_holm([0.01, math.nan, 0.04], size=None)
+    assert caplog.messages == ["paired holm-size size=2 defined=2"]
+
+
 def test_holm_without_size_is_unchanged():
-    assert paired_holm is holm
     assert holm([0.01, 0.04, 0.03]) == pytest.approx([0.03, 0.06, 0.06])
     assert holm([0.5, 0.6]) == [1.0, 1.0]
     assert holm([]) == []
@@ -60,7 +78,7 @@ def test_paired_holm_size_option(tmp_path, caplog):
     """The second pass of a family of 5 whose other three contrasts never ran."""
     path = two_pairs(tmp_path)
     a_path, a = invocation(tmp_path, "a", path, "smote:none", caplog)
-    assert not any("holm-size" in line for line in caplog.messages)
+    assert caplog.messages.count("paired holm-size size=1 defined=1") == 1
     _, b = invocation(
         *(tmp_path, "b", path, CLASS_WEIGHT, caplog),
         *("--holm-with", str(a_path), "--holm-size", "5"),
@@ -85,7 +103,54 @@ def test_paired_refuses_a_size_below_the_family_with_its_joined_files(tmp_path, 
     assert run([*argv, "--holm-size", "1"], caplog=caplog)[0] == 0
     assert run([*argv, "--holm-with", str(a_path), "--holm-size", "1"], caplog=caplog) == (2, "")
     errors = [r.getMessage() for r in caplog.records if r.levelno >= logging.ERROR]
-    assert errors == ["holm size 1 is below the 2 defined p values of the family"]
+    assert errors == [
+        "--holm-size 1 is below the 2 defined p values, those of the --holm-with files included"
+    ]
+
+
+@pytest.mark.parametrize("values", [[0.01], [0.0], [math.nan]])
+def test_a_size_too_large_to_convert_is_refused(values: list[float]):
+    with pytest.raises(EvaluationError, match="--holm-size is too large"):
+        sized_holm(values, size=10**400)
+
+
+def test_paired_refuses_a_size_too_large_to_convert(tmp_path, caplog):
+    path = two_pairs(tmp_path)
+    argv = ["paired", str(path), "--pair", "smote:none", "--measure", "recall", "--scope", "all"]
+    assert run([*argv, "--holm-size", "1" + "0" * 400], caplog=caplog) == (2, "")
+    assert "Traceback" not in caplog.text
+
+
+def test_an_undefined_contrast_under_a_size_leaves_the_others_at_the_full_size(tmp_path, caplog):
+    """`smote:none` holds one defined holdout, so it has no p and the family still counts it."""
+    values: dict[str, list[float | None]] = {
+        "smote": [0.5, 0.6, 0.55, 0.7],
+        "none": [0.4, None, None, None],
+    }
+    values["class-weight"] = [0.4, 0.45, 0.5, 0.4]
+    path = write(tmp_path, "scores.csv", [*held(FOUR.holdout_seeds), *series(values)])
+    argv = ["paired", str(path), "--pair", "smote:none", "--pair", CLASS_WEIGHT]
+    argv += ["--measure", "recall", "--scope", "all", "--holm-size", "2"]
+    code, out = run(argv, caplog=caplog)
+    assert code == 0
+    found = frame(out)
+    assert math.isnan(found["p_holm"][0])
+    assert found["p_holm"][1] == pytest.approx(2 * found["p"][1])
+    assert found["p_holm"][1] < 1
+    assert "paired holm-size size=2 defined=1" in caplog.messages
+    assert " family=2 undefined=1" in caplog.messages[-1]
+
+
+def test_a_reading_across_two_runs_takes_the_size(tmp_path, caplog):
+    ours = scores_file(tmp_path, "ours.csv", OURS)
+    theirs = scores_file(tmp_path, "theirs.csv", THEIRS)
+    code, out = run_across(across_argv(ours, theirs, "bko:smote", "--holm-size", "3"), caplog)
+    assert code == 0
+    [row] = frame(out).to_dict("records")
+    assert row["p_holm"] == pytest.approx(3 * row["p"])
+    assert row["p_holm"] < 1
+    assert "paired holm-size size=3 defined=1" in caplog.messages
+    assert " family=3 undefined=0 against=b" in caplog.messages[-1]
 
 
 @pytest.mark.parametrize("size", ["0", "-1", "2.5", "many"])

@@ -4,8 +4,8 @@
 corrected resampled t interval as `compare` reads it (`bko.evaluate.criteria.corrected_interval`,
 family 1, at the held-out ratio `held_out_ratio_of` gives), a two-sided p from the same scale, and
 Holm's step-down adjusted p over the invocation's defined contrasts and the `p` values of the
-`paired.csv` files `--holm-with` names, in a family of `--holm-size` when given
-(`bko.evaluate.holm`; ADR `research/paired-contrast-reading`). With `--kind`
+`paired.csv` files `--holm-with` names, in the family `--holm-family` names or of `--holm-size`
+when given (`bko.evaluate.holm`; ADR `research/paired-contrast-reading`). With `--kind`
 it reads a `contradictions --rows` CSV instead, by kind or by the sum of kinds, and with
 `--fidelity` a `truth` CSV by aggregate fidelity measure, each at the held-out ratio of a scores
 file of the same run (`bko.evaluate.paired_inputs`). With `--against-run` and `--against-scores`
@@ -38,7 +38,7 @@ from bko.evaluate.criteria import (
     series_of,
 )
 from bko.evaluate.errors import EvaluationError
-from bko.evaluate.holm import holm, sized_holm  # ruff: ignore[unused-import]  (re-exported)
+from bko.evaluate.holm import Family, add_holm_arguments, family_of, log_family, sized_holm
 from bko.evaluate.named_runs import DEFAULT_RUN
 from bko.evaluate.paired_across import across, add_across_arguments, against_series, is_across
 from bko.evaluate.paired_inputs import (
@@ -63,7 +63,6 @@ from bko.evaluate.paired_inputs import (
 )
 from bko.evaluate.provenance import log_versions
 from bko.evaluate.run_context import named as named_run
-from bko.evaluate.runtime import count
 from bko.evaluate.scores import Measure, Scope, Score, Source, decoded, parse
 
 
@@ -150,7 +149,7 @@ def read(
         holdouts: The run's holdouts.
         ratio: The held-out ratio, n2/n1.
         confidence: The two-sided level of each interval.
-        others: The defined p values of other invocations Holm's family holds.
+        others: The p values of other invocations Holm's family holds; NaN for an undefined one.
         size: The family's size, absent contrasts at p = 1; the defined count when None.
         against_series: The series each pair's second key is read from; `series` when None.
 
@@ -232,7 +231,7 @@ def run_paired(args: argparse.Namespace, context: Context) -> str:
     Raises:
         EvaluationError: As `_mode` and `is_across`, if a run is not named, the file's holdouts
             are not the run's, it lacks a series a pair reads or holds no held-out ratio, or as
-            `joined`, `ratio_from`, `across` and `against_series`.
+            `joined`, `family_of`, `ratio_from`, `across` and `against_series`.
         ScoresFormatError: If the file is not a scores CSV, or with `--kind` a counts CSV
             (`count_series`), or with `--fidelity` a truth CSV (`truth_series`), or as `joined`,
             `ratio_from` and `across`.
@@ -268,29 +267,30 @@ def run_paired(args: argparse.Namespace, context: Context) -> str:
         log_sizes(sizes, args.pairs)
     elif second is not None:
         theirs = against_series(second, scores, pairs)
-    others = joined(
-        args.holm_with, args.run, [(a[0], b[0], *a[1:]) for a, b in pairs], against=args.against_run
-    )
+    family = _family(args, pairs)
     found = read(
         series,
         pairs,
         holdouts=holdouts,
         ratio=ratio,
         confidence=level,
-        others=others,
-        size=args.holm_size,
+        others=list(family.others.values()),
+        size=family.size,
         against_series=theirs,
     )
-    return _written(
-        found, others=len(others), size=args.holm_size, against=args.against_run, level=level
-    )
+    log_family(family, args.run, [(f.arm, f.against, f.p) for f in found])
+    return _written(found, family, against=args.against_run, level=level)
 
 
-def _written(
-    found: Sequence[Paired], *, others: int, size: int | None, against: str | None, level: float
-) -> str:
-    """`found`'s CSV, after logging its lines; `others` counts the joined files' p values."""
-    family = size or sum(f.interval is not None for f in found) + others
+def _family(args: argparse.Namespace, pairs: Sequence[tuple[SeriesKey, SeriesKey]]) -> Family:
+    """Holm's family of `pairs` and the `--holm-with` files' contrasts, as `family_of` checks it."""
+    own = [(a[0], b[0], *a[1:]) for a, b in pairs]
+    return family_of(args, own, joined(args.holm_with, args.run, own, against=args.against_run))
+
+
+def _written(found: Sequence[Paired], held: Family, *, against: str | None, level: float) -> str:
+    """`found`'s CSV, after logging its lines, each with the size of its family `held`."""
+    family = held.size or sum(f.interval is not None for f in found) + held.defined
     for f in found:
         _log(f, family=family)
     out = table(found, confidence=level)
@@ -478,21 +478,5 @@ def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
         default=None,
         help="the intervals' two-sided level; default: the run's",
     )
-    reading.add_argument(
-        "--holm-with",
-        dest="holm_with",
-        type=Path,
-        action="append",
-        default=[],
-        metavar="PAIRED_CSV",
-        help="another reading's paired.csv, of any run, joined to Holm's family; repeatable",
-    )
-    reading.add_argument(
-        "--holm-size",
-        dest="holm_size",
-        type=count,
-        default=None,
-        metavar="N",
-        help="the family's size, its absent contrasts at p = 1; default: the defined ones",
-    )
+    add_holm_arguments(reading)
     add_across_arguments(reading)
