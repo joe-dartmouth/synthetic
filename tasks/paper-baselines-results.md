@@ -55,7 +55,8 @@ the full runs take days to weeks of compute per tool.
   Decision 7, and its siblings).
 - The pairing of each B4 and B6 run with the
   [E25](../docs/EVIDENCE.md#e25-core-ablations-of-bko-draw-on-the-diabetes-130-and-synthea-removals)
-  run of its frame, recorded in that run's entry:
+  run of its frame, recorded in E25's Runs and Result, with a one-line pointer in the comparator
+  entry's Result:
   - each `bko-draw` fill's sha256 in the matching `e25` run is compared with the comparator run's own
     `bko-direct-2` `arm` line. They are expected equal only on an emptied cell's fill where that
     run's `hier` line reads `clamped=0`, and the count that differ is recorded. A tool's contrast

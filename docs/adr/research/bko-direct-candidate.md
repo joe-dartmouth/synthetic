@@ -117,8 +117,8 @@ Configuration holds the runs and the readings. It does not enter the candidate r
 
 ## Rationale
 
-The candidate was chosen after E6's results were read, so E6 cannot test it: section 11 names E6
-development data for this study and classifies every register entry as a development result, an
+The development candidate was chosen after E6's results were read, so E6 cannot test it: section 11
+names E6 development data for this study and classifies every register entry as a development result, an
 ablation, or not read. Keeping E1's `candidate` unchanged leaves its registered criteria and
 verdicts as they were judged. The quota rule is a run's, not an arm's: the composite's runs set
 `expected-size`, the rule E21 supported, so `bko-direct` and `bko-direct-2` are asked the same
@@ -149,6 +149,12 @@ composite becomes the candidate, because that rule cannot read `bko-draw`:
 run; E1's and E6's records untouched.
 **Accepted**: E6, the result that suggested the candidate, counts only as development evidence, so
 the study's claims rest on runs not yet made.
+**Accepted**: two readings count against the part that defines `bko-draw`.
+[E25](../../EVIDENCE.md#e25-core-ablations-of-bko-draw-on-the-diabetes-130-and-synthea-removals)
+reads `bko-draw` minus `bko-draw-nohier` under boosting on `e25-empty` wholly below 0, with the
+regression interval including 0 on all five runs, and
+[E24](../../EVIDENCE.md#e24-reduced-hierarchy-draw-on-the-diabetes-130-and-uci-removals)'s share
+reading has the draw short of its targets on `diabetes-codes-auto-local`.
 **To be disclosed**: `bko-draw` was designed after the confirmatory frames' mappings and training
 counts were read, and before any score on them; its cap was added after
 `diabetes-codes-auto-local`'s counts were read. What had been read of the E24 rule's frames before
@@ -194,8 +200,9 @@ so is what had been read before the donor floor joined the arm.
 ## Reversal Conditions
 
 A named comparator reads `below` on a registered confirmatory primary measure under section 11's
-[control reading rule](../../RESEARCH.md#control-reading-rule), which registers none, so this cannot
-happen until one is registered; or E1's registered `candidate` changes. For the composition: E23
+[control reading rule](../../RESEARCH.md#control-reading-rule), which registers none as
+[E12](../../EVIDENCE.md#e12-control-arms-on-the-diabetes-130-removal) records, so this cannot happen
+until one is registered; or E1's registered `candidate` changes. For the composition: E23
 reads `bko-direct-2`'s removed-cell recall as not non-inferior to `bko-direct`'s, or a part's target
 as lost, on a frame it runs on; or either part's own entry is withdrawn. For the confirmatory
 candidate: one of the six readings of E24's rule is withdrawn, or is superseded by one that does not

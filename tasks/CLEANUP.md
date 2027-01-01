@@ -36,3 +36,17 @@ passes close enough to pay it.
 `tests/test_cleanup_backlog.py` enforces the key form, the topic set, unique keys, that every cited
 key resolves, that each entry names what discharges it and its trigger, and that a blocked entry
 links to where its blocker is tracked.
+
+## tests
+
+- **`cleanup:tests/figure-check-does-not-bind-labels`: the evidence figures check does not bind a
+  figure to its printed arm label or verdict words.** `tests/_evidence_figures.py` matches the
+  figures after an anchor to the group's listed rows by position and reads no other words, so a
+  Result sentence that names the wrong arm beside a figure, or calls an interval wholly above 0
+  that includes it, passes `tests/test_evidence_figures.py --evidence` (read from the code).
+  Deferred because it needs a design for reading the arm and verdict words beside a figure, whose
+  wording differs between entries.
+  **What discharges it:** the check derives, for each listed figure, the arm it is printed against
+  and any verdict word beside it, and a test shows that a swapped label and a wrong verdict fail.
+  **Trigger:** the next change to `tests/_evidence_figures.py` or to how a Result sentence prints a
+  contrast.

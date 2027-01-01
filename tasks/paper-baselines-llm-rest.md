@@ -43,7 +43,8 @@ their fits.
   Runs, Result and Read against over the whole runs, with status `complete`, each fit's training
   time from its `fits.jsonl` line.
 - The pairing of each whole B5 run with the E25 run of its frame, as
-  [`paper-baselines-results`](paper-baselines-results.md) pairs B4 and B6.
+  [`paper-baselines-results`](paper-baselines-results.md) pairs B4 and B6, recorded in E25's Runs
+  and Result, with a one-line pointer in B5's Result.
 
 **Out.**
 

@@ -2,7 +2,7 @@
 status: accepted
 topic: tooling
 created: 2026-12-18
-updated: 2026-12-20
+updated: 2027-01-01
 ---
 # Check EVIDENCE's cited sha256 and listed Result figures under an opt-in flag
 
@@ -59,9 +59,14 @@ its figures are read from those files, and a sign or bound typed wrong there is 
    listed anchor the search runs to the end of the cell. A blank or NaN derived value reads as
    `undefined`, which never equals a printed figure. A Holm-adjusted p printed right after a
    listed figure, as `` (`p_holm=0.0335808`) ``, is compared with the derived `p_holm` at `%.6g`,
-   the format `paired` logs; a listed figure that prints none passes without one. A `p_holm` value
-   printed elsewhere between a listed figure and the next figure, or the end of the search, fails
-   the check, since nothing ties it to its contrast. The file's list is the coverage: a figure
+   the format `paired` logs, as text; a blank or NaN derived p never equals it. A listed figure
+   that prints none passes without one, unless its group states how many of its figures print a p,
+   when another count fails. A `p_holm` value printed any other way, from the anchor to the figure
+   after the last listed one or to the group's end, fails the check, since nothing ties it to its
+   contrast. Such a value is `p_holm`, then any backticks, asterisks and spaces, then at most one
+   of `=`, `:`, `≈`, `is`, `of` and `equals`, then a number or `nan`, in backticks or not. Not
+   caught: a bound written with `<`, `>` or a word such as `above`, a number after a comma or an
+   opening parenthesis, and a p not spelled `p_holm`. The file's list is the coverage: a figure
    outside it, and a printed figure after a group's listed rows, are not checked.
 
 ## Rationale
@@ -83,8 +88,10 @@ would pass while a duplicate copy holds the edit.
 **Gained**: the same flag proves each listed Result figure against what its run folder derives.
 **Accepted**: a label token is not checked, and a run copied to another machine is checked there
 only once its folder is in that machine's `runs/`. The run reads every cited file whole. Only the
-figures `tests/test_evidence_figures.py` lists are checked, and its argument lists are copied by
-hand from the Runs rows, so a row edited without its list drifts from what the check runs.
+figures `tests/test_evidence_figures.py` lists are checked, no check reads the arm or the verdict
+words beside a figure (`cleanup:tests/figure-check-does-not-bind-labels`), and its argument lists
+are copied by hand from the Runs rows, so a row edited without its list drifts from what the check
+runs.
 
 ## Ruled Out
 

@@ -809,7 +809,7 @@ neither in an emptied cell, and it redraws no cell apart whose label no other tr
 
 Of the development arms, `bko-nomap`, `bko-logic` and `bko-kb` are appendix variants. The other four
 are in no tier: `bko-direct-2` is the development candidate, `bko-direct` is the ablation arm beside
-it, and `bko-hier-w` and `bko-coherent` are the candidate's two parts, each run alone.
+it, and `bko-hier-w` and `bko-coherent` are the development candidate's two parts, each run alone.
 
 `bko-direct-2` composes `bko-hier-w` and `bko-coherent` under the
 [variant inclusion rule](#variant-inclusion-rule) and is read against `bko-direct`. The BKO arms
@@ -859,7 +859,7 @@ for a frame whose record is not a person, and [section 6](#6-datasets) lists the
 
 ### Disclosure
 
-The candidate was chosen after E6's results were read, so E6 is development data for this study,
+The development candidate was chosen after E6's results were read, so E6 is development data for this study,
 not a test of it.
 
 The donor floor (ADR [`research/bkb-direct-generation`](adr/research/bkb-direct-generation.md),
@@ -875,7 +875,9 @@ boosting readings in `e24-70` and `e24-71`); E24's and E25's Runs record those f
 `e24-auto-empty` at code `6912d4a00` (`runs/e24-58` and `e24-59`, the boosting readings `e24-73` and
 `e24-74`), were written and read on 2026-12-30 at 23:32 EST, after the union floor was committed
 (`798ea7d84`) and before the redraw floor was adopted (`9ba49ab11`, 2026-12-31). E24's Runs record
-those folders.
+those folders. So `e24-59`, condition 3's deciding reading at 1.0, was read before `e24-112`, the
+deciding reading of conditions 1 and 2 at 0.985 (2026-12-31T23:13Z): a departure from the registered
+order, conditions 1 and 2 first and condition 3 after them.
 
 The floor's first rule, which left the cell's records out below the floor, was replaced after review
 and before any rescoring by the one pool of Decision 14. Each rule's pilot was read on holdouts 0 to
@@ -892,8 +894,8 @@ dates either rule: the first rule first appears in a tracked file at `f0a7736fc`
 (ADR [`research/free-field-synthesis`](adr/research/free-field-synthesis.md), Rationale).
 
 The rule that a change to an arm after its scores are read makes a new arm does not hold for
-`bko-draw` and its ablations, on the user's decision that `bko-draw` is changed
-in place, with no second version and everything affected rerun. Each such change is disclosed here
+`bko-draw` and its ablations, on the user's decision that `bko-draw` is
+changed in place, with no second version and everything affected rerun. Each such change is disclosed here
 with what it rescores, under the rule of [`direct-index`](../tasks/direct-index.md). For the floor,
 that is `e24-groups-thin`, `e24-uci`, `e24-auto-thin`, `e25-groups-thin`, `e25-thin`, `e25-synthea`
 and `e25-supported-thin`. The candidate rule keeps the words fixed before its first run, so on a
