@@ -859,8 +859,8 @@ for a frame whose record is not a person, and [section 6](#6-datasets) lists the
 
 ### Disclosure
 
-The development candidate was chosen after E6's results were read, so E6 is development data for this study,
-not a test of it.
+The development candidate was chosen after E6's results were read, so E6 is development data for
+this study, not a test of it.
 
 The donor floor (ADR [`research/bkb-direct-generation`](adr/research/bkb-direct-generation.md),
 Decision 14) joined `bko-draw` after the arm's development scores had been read beside the
@@ -894,12 +894,12 @@ dates either rule: the first rule first appears in a tracked file at `f0a7736fc`
 (ADR [`research/free-field-synthesis`](adr/research/free-field-synthesis.md), Rationale).
 
 The rule that a change to an arm after its scores are read makes a new arm does not hold for
-`bko-draw` and its ablations, on the user's decision that `bko-draw` is
-changed in place, with no second version and everything affected rerun. Each such change is disclosed here
-with what it rescores, under the rule of [`direct-index`](../tasks/direct-index.md). For the floor,
-that is `e24-groups-thin`, `e24-uci`, `e24-auto-thin`, `e25-groups-thin`, `e25-thin`, `e25-synthea`
-and `e25-supported-thin`. The candidate rule keeps the words fixed before its first run, so on a
-thinned cell condition 2, against `bko-coherent`, reads the hierarchy draw and the floor together.
+`bko-draw` and its ablations, on the user's decision that `bko-draw` is changed in place, with no
+second version and everything affected rerun. Each such change is disclosed here with what it
+rescores, under the rule of [`direct-index`](../tasks/direct-index.md). For the floor, that is
+`e24-groups-thin`, `e24-uci`, `e24-auto-thin`, `e25-groups-thin`, `e25-thin`, `e25-synthea` and
+`e25-supported-thin`. The candidate rule keeps the words fixed before its first run, so on a thinned
+cell condition 2, against `bko-coherent`, reads the hierarchy draw and the floor together.
 
 The rule that makes `bko-draw` the confirmatory candidate
 ([E24](EVIDENCE.md#e24-reduced-hierarchy-draw-on-the-diabetes-130-and-uci-removals),

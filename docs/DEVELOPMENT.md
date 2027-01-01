@@ -3551,20 +3551,20 @@ test (Decision 7 of the same ADR):
     uv run --no-sync pytest tests/test_evidence_figures.py --evidence -q -p no:cacheprovider --no-cov </dev/null
 
 The file holds each reading's argument list, copied from its entry's Runs row, and each Result
-sentence's anchor phrase with its figures' contrasts in the order the sentence prints them. The
-test calls `paired` in process on the run folders under `runs/`; a missing folder, a path outside
-`runs/`, a failed reader or a reading with no rows fails it. It compares each `mean [low, high]`
-at 6 decimals with the figures that follow the anchor in the entry's Result cell: up to the next
-listed anchor, or to the cell's end after the last one. A blank derived value never equals a
-printed figure. A Holm-adjusted p is optional, unless the file states how many of a sentence's
-figures print one: print it right after its figure, as `` (`p_holm=0.0335808`) ``, and it is
-compared at `%.6g`. A `p_holm` value printed any other way, from the anchor to the figure after the
-last listed one or to the sentence group's end, fails the test. Such a value is `p_holm`, then any
-backticks, asterisks and spaces, then at most one of `=`, `:`, `≈`, `is`, `of` and `equals`, then a
-number or `nan`, in backticks or not. Not caught: a bound written with `<`, `>` or a word such as
-`above`, a number after a comma or an opening parenthesis, and a p not spelled `p_holm`. A figure
-the file does not list is not checked. Without `--evidence` the gate skips the test; it reads
-`runs/` and writes nothing.
+sentence's anchor phrase with its figures' contrasts in the order the sentence prints them. The test
+calls `paired` in process on the run folders under `runs/`; a missing folder, a path outside
+`runs/`, a failed reader or a reading with no rows fails it. It compares each `mean [low, high]` at
+6 decimals with the figures that follow the anchor in the entry's Result cell: up to the next listed
+anchor, or to the cell's end after the last one. A blank derived value never equals a printed
+figure. A Holm-adjusted p is optional, unless the file states how many of a sentence's figures print
+one: print it right after its figure, as `` (`p_holm=0.0335808`) ``, and it is compared as text at
+`%.6g`; a blank or NaN derived p never equals it. A `p_holm` value printed any other way, from the
+anchor to the figure after the last listed one or to the sentence group's end, fails the test. Such
+a value is `p_holm`, then any backticks, asterisks and spaces, then at most one of `=`, `:`, `≈`,
+`is`, `of` and `equals`, then a number or `nan`, in backticks or not. Not caught, for example: a
+bound written with `<`, `>` or a word such as `above`, a number after a comma or an opening
+parenthesis, and a p not spelled `p_holm`. A figure the file does not list is not checked. Without
+`--evidence` the gate skips the test; it reads `runs/` and writes nothing.
 
 ## App
 

@@ -65,9 +65,9 @@ its figures are read from those files, and a sign or bound typed wrong there is 
    after the last listed one or to the group's end, fails the check, since nothing ties it to its
    contrast. Such a value is `p_holm`, then any backticks, asterisks and spaces, then at most one
    of `=`, `:`, `≈`, `is`, `of` and `equals`, then a number or `nan`, in backticks or not. Not
-   caught: a bound written with `<`, `>` or a word such as `above`, a number after a comma or an
-   opening parenthesis, and a p not spelled `p_holm`. The file's list is the coverage: a figure
-   outside it, and a printed figure after a group's listed rows, are not checked.
+   caught, for example: a bound written with `<`, `>` or a word such as `above`, a number after a
+   comma or an opening parenthesis, and a p not spelled `p_holm`. The file's list is the coverage: a
+   figure outside it, and a printed figure after a group's listed rows, are not checked.
 
 ## Rationale
 

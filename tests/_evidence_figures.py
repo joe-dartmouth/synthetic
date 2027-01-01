@@ -9,14 +9,14 @@ derived mean, low and high are compared with the text at 6 decimals; a blank or 
 `undefined` and never equals a printed figure (ADR `tooling/evidence-hash-check`, Decision 7). No
 command quoted in the register is run, and no shell is started.
 
-A Holm-adjusted p printed right after a listed figure, as `` (`p_holm=0.0335808`) ``, is compared
-as text with the derived `p_holm` at `%.6g`, as `paired` logs it; a blank or NaN derived one equals
-no text. A `p_holm` value printed elsewhere, from the anchor to the figure after the last listed one
-or the group's end, is a problem, since nothing ties it to its contrast. Such a value is `p_holm`,
-then any backticks, asterisks and spaces, then at most one of `=`, `:`, `≈`, `is`, `of` and
-`equals`, then a number or `nan`, with or without an opening backtick. Not caught: a bound written
-with `<`, `>` or a word such as `above`, a number after a comma or an opening parenthesis, and a p
-not spelled `p_holm`, such as "adjusted p 0.0236".
+A Holm-adjusted p printed right after a listed figure, as `` (`p_holm=0.0335808`) ``, is compared as
+text with the derived `p_holm` at `%.6g`, as `paired` logs it; a blank or NaN derived one equals no
+text. A `p_holm` value printed elsewhere, from the anchor to the figure after the last listed one or
+the group's end, is a problem, since nothing ties it to its contrast. Such a value is `p_holm`, then
+any backticks, asterisks and spaces, then at most one of `=`, `:`, `≈`, `is`, `of` and `equals`,
+then a number or `nan`, with or without an opening backtick. Not caught, for example: a bound
+written with `<`, `>` or a word such as `above`, a number after a comma or an opening parenthesis,
+and a p not spelled `p_holm`, such as "adjusted p 0.0236".
 """
 
 from __future__ import annotations

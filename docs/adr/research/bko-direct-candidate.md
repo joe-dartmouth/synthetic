@@ -118,13 +118,14 @@ Configuration holds the runs and the readings. It does not enter the candidate r
 ## Rationale
 
 The development candidate was chosen after E6's results were read, so E6 cannot test it: section 11
-names E6 development data for this study and classifies every register entry as a development result, an
-ablation, or not read. Keeping E1's `candidate` unchanged leaves its registered criteria and
-verdicts as they were judged. The quota rule is a run's, not an arm's: the composite's runs set
-`expected-size`, the rule E21 supported, so `bko-direct` and `bko-direct-2` are asked the same
-count per flagged cell and a contrast between them reads the composition, not a quota difference.
-Writing the study as its own section, with readings rather than criteria, keeps section 4 the only home of a criterion. Fixing the two rules in the plan before any
-control unit lands means a control's result cannot shape how it is read.
+names E6 development data for this study and classifies every register entry as a development
+result, an ablation, or not read. Keeping E1's `candidate` unchanged leaves its registered criteria
+and verdicts as they were judged. The quota rule is a run's, not an arm's: the composite's runs set
+`expected-size`, the rule E21 supported, so `bko-direct` and `bko-direct-2` are asked the same count
+per flagged cell and a contrast between them reads the composition, not a quota difference. Writing
+the study as its own section, with readings rather than criteria, keeps section 4 the only home of a
+criterion. Fixing the two rules in the plan before any control unit lands means a control's result
+cannot shape how it is read.
 
 E24's rule stands beside the
 [variant inclusion rule](../../RESEARCH.md#variant-inclusion-rule), which is otherwise the one way a

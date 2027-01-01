@@ -681,6 +681,13 @@ def test_a_group_with_its_expected_attached_p_holms_passes(
     assert checked(register(recall, with_p(hgb, hgb_p)), root, (group,)) == []
 
 
+def test_an_unlisted_figures_p_holm_is_not_counted_as_attached(root: Path) -> None:
+    recall, hgb = figures(root)
+    _, hgb_p = p_holms(root)
+    group = GROUP._replace(rows=GROUP.rows[:1], attached=0)
+    assert checked(register(recall, with_p(hgb, hgb_p)), root, (group,)) == []
+
+
 @pytest.mark.parametrize("expected", [0, 2])
 def test_another_count_of_attached_p_holms_is_reported(root: Path, expected: int) -> None:
     recall, hgb = figures(root)
