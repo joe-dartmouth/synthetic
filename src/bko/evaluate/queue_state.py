@@ -3,9 +3,11 @@
 A tag lives in `<runs>/queue/<tag>/`: `queue.json` holds the requests, the commit, the cores and
 GPU slots, the data root, and each job's record, and is replaced atomically on every transition;
 `lock` is the file one runner holds an `flock` on and passes to every job, so a live job of a dead
-runner still holds it; `stage/` holds each running job's stage directory. A finished stage
-records each output's sha256 in `.complete` before its outputs move into the runs root, so a
-resume finishes a move a crash cut short and refuses a target that holds other bytes (ADR
+runner still holds it; `stage/` holds each running job's stage directory, and `kept/` what a
+requeued job left (`queue_kept`). A finished stage records each output's sha256 in `.complete`
+before its outputs move into the runs root, so a resume finishes a move a crash cut short and
+refuses a target that holds other bytes; the outputs and the folder they move into are synced
+before the state says complete, and the job's record then holds each sha256 (ADR
 `tooling/run-queue`). A state or marker that cannot be read is an `EvaluationError` naming its
 file.
 """
@@ -21,7 +23,7 @@ import os
 import re
 import subprocess  # ruff: ignore[suspicious-subprocess-import]
 import tempfile
-from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Sequence
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Final, Literal
@@ -79,6 +81,7 @@ class Record:
         log: Its standard error: in its stage while it runs, under the runs root once complete.
         directory: Its stage directory while it has one.
         reason: Why it is refused, skipped or failed when its exit code does not say, or None.
+        files: Each output's path relative to the runs root and its sha256, once complete.
     """
 
     stage: str
@@ -92,12 +95,14 @@ class Record:
     log: str | None = None
     directory: str | None = None
     reason: str | None = None
+    files: dict[str, str] = field(default_factory=dict)
 
     def requeue(self) -> None:
         """Clear everything but the job's identity, and queue it."""
         self.state = "queued"
         self.pid = self.started = self.exit = self.signal = self.log = self.directory = None
         self.reason = None
+        self.files = {}
 
 
 @dataclass(slots=True)
@@ -190,11 +195,16 @@ def _replace(path: Path, text: str) -> None:
     except BaseException:
         Path(name).unlink(missing_ok=True)
         raise
-    folder = os.open(path.parent, os.O_RDONLY)
+    _sync(path.parent)
+
+
+def _sync(path: Path) -> None:
+    """Sync the file or folder `path` to disk."""
+    descriptor = os.open(path, os.O_RDONLY)
     try:
-        os.fsync(folder)
+        os.fsync(descriptor)
     finally:
-        os.close(folder)
+        os.close(descriptor)
 
 
 def checked(
@@ -378,15 +388,31 @@ def missing(job: Job, directory: Path) -> list[str]:
 
 
 def mark_complete(job: Job, directory: Path) -> None:
-    """Write the stage's `COMPLETE`: each present output's path relative to it and its sha256."""
+    """Sync each present output, then write `COMPLETE`: its path in the stage and its sha256."""
     present = [name for name in (*job.outputs, *job.optional) if (directory / name).is_file()]
     files = {name: digest(directory / name) for name in present}
+    for path in {directory / name for name in present} | {(directory / n).parent for n in present}:
+        _sync(path)
     _replace(directory / COMPLETE, json.dumps({"files": files}, indent=1) + "\n")
 
 
 def finished(directory: Path) -> bool:
     """Whether the stage `directory` holds `COMPLETE`."""
     return (directory / COMPLETE).is_file()
+
+
+def recorded(directory: Path) -> dict[str, str]:
+    """Each output the stage `directory`'s `COMPLETE` names, with its sha256.
+
+    Raises:
+        EvaluationError: If it cannot be read, naming it.
+    """
+    marker = directory / COMPLETE
+    try:
+        return dict(json.loads(marker.read_text(encoding="utf-8"))["files"])
+    except (ValueError, TypeError, KeyError) as exc:
+        msg = f"{marker} cannot be read as a completion marker: {exc!r}"
+        raise EvaluationError(msg) from None
 
 
 def commit(job: Job, directory: Path, runs_dir: Path) -> str | None:
@@ -396,23 +422,21 @@ def commit(job: Job, directory: Path, runs_dir: Path) -> str | None:
     holds every recorded sha256 counts as moved. The check precedes the rename, so an empty
     folder another writer makes between the two is replaced. `files` links each staged file into
     the existing folder, which refuses an existing target for real, then unlinks the staged name;
-    an existing target counts as linked when it holds the recorded sha256.
+    an existing target counts as linked when it holds the recorded sha256. The folder the outputs
+    moved into is synced before it returns None.
 
     Raises:
-        EvaluationError: If the stage's `COMPLETE` cannot be read, naming it.
+        EvaluationError: As `recorded`.
     """
-    marker = directory / COMPLETE
-    try:
-        files: Mapping[str, str] = json.loads(marker.read_text(encoding="utf-8"))["files"]
-    except (ValueError, TypeError, KeyError) as exc:
-        msg = f"{marker} cannot be read as a completion marker: {exc!r}"
-        raise EvaluationError(msg) from None
+    files = recorded(directory)
     if job.commit == "folder":
         staged, target = directory / job.folder, runs_dir / job.folder
         if staged.exists() and not target.exists():
             staged.rename(target)
+            _sync(runs_dir)
             return None
         if _holds(runs_dir, files.items()):
+            _sync(runs_dir)
             return None
         if not staged.exists() and not target.exists():
             return f"neither the stage's {staged} nor {target} exists"
@@ -430,6 +454,7 @@ def commit(job: Job, directory: Path, runs_dir: Path) -> str | None:
             staged.unlink()
         elif not _holds(runs_dir, [(name, sha)]):
             return f"{target} does not hold the stage's bytes"
+    _sync(runs_dir / job.folder)
     return None
 
 

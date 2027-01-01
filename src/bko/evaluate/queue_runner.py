@@ -7,9 +7,11 @@ program (`queue_admission.PROGRAM`) and its argument list, never a shell, run in
 session in a stage directory with the lock's descriptor; before each start the checkout must
 still be clean at the tag's commit, or the job is refused. When its leader exits, the job's
 process group is killed; on exit 0 with every output present its stage is marked, committed into
-the runs root, recorded complete and removed. A failed or refused job's dependants are skipped,
-and each record says why in `reason` where its exit code does not. SIGTERM, SIGINT or SIGHUP
-stops the running jobs' process groups through `queue_stop` (ADR `tooling/run-queue`).
+the runs root, recorded complete and removed. A resume checks each complete job's outputs and
+runs a damaged one again, keeping what it left (`queue_kept`). A failed or refused job's
+dependants are skipped, and each record says why in `reason` where its exit code does not.
+SIGTERM, SIGINT or SIGHUP stops the running jobs' process groups through `queue_stop` (ADR
+`tooling/run-queue`).
 """
 
 from __future__ import annotations
@@ -27,6 +29,7 @@ from bko.core.child import THREADS, child_environment
 from bko.evaluate.errors import EvaluationError
 from bko.evaluate.queue_admission import Admission, Machine, admitted
 from bko.evaluate.queue_jobs import Job
+from bko.evaluate.queue_kept import damaged, keep_logs, move_aside
 from bko.evaluate.queue_state import (
     STATE,
     Planner,
@@ -40,6 +43,7 @@ from bko.evaluate.queue_state import (
     mark_complete,
     missing,
     planned,
+    recorded,
     save,
     started_of,
     tag_directory,
@@ -157,14 +161,25 @@ class _Runner:
             raise
 
     def recover(self) -> None:
-        """Finish each marked stage's commit, discard each unmarked one, and requeue the rest."""
+        """Finish each marked stage's commit, discard each unmarked one, and requeue the rest.
+
+        A complete job is left alone unless an output is damaged. A `folder` job's folder then
+        moves aside whole, so each job that linked a file into it, later in the plan, fails its
+        own check, or is discarded when its stage was bound for that folder.
+        """
         marked: list[tuple[Job, Record, Path]] = []
+        gone: set[str] = set()
         for job in self.jobs:
             record = self.state.jobs[job.id]
             if record.state == "complete":
-                continue
+                if not damaged(job, record.files, self.runs_dir):
+                    continue
+                move_aside(job, record.files, self.runs_dir, self.directory)
+                if job.commit == "folder":
+                    gone.add(job.folder)
             stage = Path(record.directory) if record.directory is not None else None
-            if stage is not None and stage.is_dir() and finished(stage):
+            lost = job.commit == "files" and job.folder in gone
+            if stage is not None and stage.is_dir() and finished(stage) and not lost:
                 marked.append((job, record, stage))
                 continue
             if record.state != "queued":
@@ -177,6 +192,7 @@ class _Runner:
                     record.reason,
                 )
             if stage is not None:
+                keep_logs(job, stage, self.directory)
                 logger.info("queue job=%s discarded directory=%s", job.id, stage)
                 _remove(stage)
             record.requeue()
@@ -396,6 +412,7 @@ class _Runner:
         """
         try:
             refused = commit(job, stage, self.runs_dir)
+            files = recorded(stage)
         except (OSError, EvaluationError) as exc:
             self._fail(job, record, f"commit failed: {exc}", seconds)
             return
@@ -407,6 +424,7 @@ class _Runner:
             str(self.runs_dir / job.stderr),
             None,
         )
+        record.files = files
         self._save(job.id)
         _remove(stage)
         if seconds is None:
