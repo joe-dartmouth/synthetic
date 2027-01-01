@@ -35,6 +35,56 @@ coauthors.
 
 - What TMLR asks of a submission, and the rule for reconsidering the venue, are in the board's
   [Paper readiness](direct-index.md#paper-readiness) section.
+- **What the development readings support.** They are development data, unadjusted, and the
+  confirmatory runs decide what the paper states. Each reading below is in
+  [E25](../docs/EVIDENCE.md#e25-core-ablations-of-bko-draw-on-the-diabetes-130-and-synthea-removals),
+  Result, unless another entry is named.
+  - `bko-draw` reads inside the range of the modern generators on removed-cell recall, and is not
+    the best of them (Comparator pairing). On Diabetes 130 it lies above CuTS and ForestDiffusion
+    under both models and above ARF under boosting, and its interval against ARF under the
+    regression includes 0. TabSyn's mean is above `bko-draw`'s on every pairing, and one of those
+    intervals lies wholly below 0. On Synthea ARF lies above it under the regression. So the
+    readings support a claim of comparable utility and do not support one of superiority over
+    modern generators.
+  - The ontology parts show no measurable gain in recall. The contrasts of `bko-draw` with
+    `bko-draw-nohier` and `bko-draw-nomap` include 0 under the regression on every run, and
+    `bko-draw-kb`, which copies no record, lies far below. The donor records, the coherent fields
+    and the donor floor carry the recall. The manuscript reports this as a negative result. What
+    the knowledge supports is each record's attribution, gap detection and the arm's reach across
+    frames, none of which is a prediction claim.
+  - A generator given no knowledge refills an emptied cell to about `real`'s recall
+    ([B4](../docs/EVIDENCE.md#b4-modern-synthesis-and-prediction-comparators-on-the-diabetes-130-and-synthea-removals)
+    and Comparator pairing, TabSyn at 1.0). So the removal experiments do not show that knowledge
+    is needed to fill a gap, and the manuscript does not say they do.
+  - Synthea separates the arms poorly. Its removed cell is small, recall there rises with the
+    fill's size, and arms read above `real`. The manuscript says so wherever it plots Synthea.
+  - ForestDiffusion's fills fell short on both Diabetes frames
+    ([B6](../docs/EVIDENCE.md#b6-tree-ensemble-generators-on-the-diabetes-130-and-synthea-removals),
+    Short fills), so its contrasts there read a smaller fill against a full one.
+  - `bko-draw` fits no model, and every comparator generator does. The fit times are each run's
+    `fits.jsonl`, and [`paper-baselines-llm-rest`](paper-baselines-llm-rest.md) holds the check of
+    them against the tools' papers. Fit cost beside utility is a reading the paper can state.
+  - GReaT's and REaLTabFormer's readings are incomplete until
+    [B5](../docs/EVIDENCE.md#b5-language-model-generators-on-the-diabetes-130-and-synthea-removals)
+    holds every slice.
+- **Arms recorded not runnable are limits of this repository's code on a frame, not of a tool.**
+  `NOT_RUNNABLE` (`src/bko/evaluate/runs_confirmatory.py`) holds each reason, and
+  [`confirmatory-arm-limits`](confirmatory-arm-limits.md) the four a change could lift. TabSyn on
+  NHAMCS stops at this repository's `bench/tabsyn/fit.py`, whose selection split cannot leave every
+  diagnosis code in the training rows. CuTS on ACS stops at the constraint program, where every
+  `is_a` pair joins two codes of one single-valued field. The manuscript states each as that, and
+  never as the tool failing on the data.
+- **What the confirmatory runs can show.** The registration
+  ([RESEARCH section 11](../docs/RESEARCH.md#confirmatory-registration)) names no primary endpoint,
+  predicts that many contrasts read `inconclusive`, and lets a `below` stand unadjusted, so a
+  `below` against TabSyn is a likely reading. The claim these runs can carry is that a draw with
+  no fit, whose records are attributable, reaches the utility range of the modern generators, and
+  that the ontology adds attribution at no measured cost in recall. They cannot carry a claim
+  that the ontology improves prediction.
+- **Disclosures the manuscript repeats** are in
+  [RESEARCH section 11](../docs/RESEARCH.md#disclosure): among them, that the donor floor joined
+  `bko-draw` after development scores were read against the comparator tools, and that the slow
+  tools run at the 10-holdout tier.
 
 ## Acceptance
 
