@@ -1378,16 +1378,16 @@ Platforms, holds what differs between platforms, and unit
   run's scores. The row also lists each resume and cites the runner's log by sha256.
 - After a power loss, a tag is resumed before anything is read from its runs. The resume runs again
   each complete job whose outputs no longer match the sha256s recorded at its commit, and every job
-  that needs it, directly or through another. A finished stage whose files are lost, or that follows
-  a damaged job, is discarded and its job requeued (ADR
+  that needs it, directly or through another. A finished stage whose files or marker are lost, or
+  that follows a damaged job, is discarded and its job requeued (ADR
   [`tooling/run-queue`](adr/tooling/run-queue.md), Check on resume). A paid run is outside this
   check, and its files are bound by the sha256s its Runs row records once it completes.
 - A free run stopped by a cause outside the code is resumed with the identical command until it
   completes or ends by the code. The resumes have no cap but the rule for repeated kills below. A
   job the queue refuses for needing more GPU slots than its tag was started with runs again under a
   new tag. Any other job that fails or is refused again on such a resume, with no new cause outside
-  the code but the queue's own refusal, has met the code's refusal. A stage marker that cannot be
-  read and a target that holds another writer's bytes end a job so.
+  the code but the queue's own refusal, has met the code's refusal. A target that holds another
+  writer's bytes ends a job so.
 - A job of a free run, or a paid run, killed by a signal three times running, with no power loss,
   reboot or operator's stop among the three, has met the code's refusal, and that is final.
   `launch`'s supervisor does not count kills, so a resume it makes after the third is not read.

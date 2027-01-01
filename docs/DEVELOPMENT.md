@@ -1265,8 +1265,10 @@ What each job had in `runs/` first moves into a `kept/<job>-<n>/` of its own, wi
 included, and its own files for a reading. A reading whose files left inside a moved folder logs no
 such line. A finished stage that is damaged, or whose job follows a damaged one, is discarded with
 its logs kept, and a file another writer put at its target stays there. A finished stage whose
-marker cannot be read stays, and its job ends `failed`, `commit failed: <error>`, unless the job
-follows a damaged one. A complete job whose record holds no sha256 counts as intact.
+marker's bytes are lost, so that they name no files, is damaged too, and logs the error
+`queue job=%s damaged marker: %s`, the second value the read's own error. A marker the system
+refuses to read stops the resume, since its bytes may be whole. A complete job whose record holds
+no sha256 counts as intact.
 
 A job is the documented command as an argument list, run in a stage directory under
 `runs/queue/<tag>/stage/` and moved into `runs/` when it ends. Its share of the cores arrives as

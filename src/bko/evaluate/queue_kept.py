@@ -2,9 +2,10 @@
 
 A resume compares each complete job's outputs under the runs root with the sha256 its record holds,
 and a marked stage's files with its marker's (`damaged`), since the state or the marker can outlive
-a power loss that the bytes do not. A damaged job runs again with every job that needs it, directly
-or through another, whose inputs are then rebuilt (`requeued`). Before a job runs again its logs
-(`keep_logs`) and what it committed (`move_aside`) move into
+a power loss that the bytes do not. A marked stage whose marker itself was lost is damaged too. A
+damaged job runs again with every job that needs it, directly or through another, whose inputs are
+then rebuilt (`requeued`). Before a job runs again its logs (`keep_logs`) and what it committed
+(`move_aside`) move into
 `<runs>/queue/<tag>/kept/<job>-<n>/`, `n` the first number free and the job's `/` written `.`, so
 the cause of a stop is still readable and no earlier attempt's files are replaced (ADR
 `tooling/run-queue`).
@@ -151,9 +152,9 @@ def requeued(
     """Requeue what a resume must run; return each marked stage whose commit it can finish.
 
     A complete job whose outputs hold, and a marked stage whose files do, are left alone. A
-    damaged one is requeued, and so is every job that needs it, directly or through another:
-    what each committed moves aside, and its stage is discarded with its logs kept. Any other job
-    that is not complete is requeued too.
+    damaged one, or a stage whose marker's bytes are lost, is requeued, and so is every job that
+    needs it, directly or through another: what each committed moves aside, and its stage is
+    discarded with its logs kept. Any other job that is not complete is requeued too.
 
     Args:
         jobs: The tag's jobs in plan order, each after the jobs it needs.
@@ -162,7 +163,7 @@ def requeued(
         directory: The tag's directory.
 
     Raises:
-        OSError: If an output cannot be read, or an output or log moved.
+        OSError: If an output or marker cannot be read, or an output or log moved.
     """
     marked: list[tuple[Job, Record, Path]] = []
     after: dict[str, str] = {}
@@ -176,8 +177,8 @@ def requeued(
             if record.state != "queued":
                 logger.info("queue job=%s reruns after=%s", job.id, cause)
         elif record.state == "complete" or staged is not None:
-            files = record.files if staged is None else _marker(staged)
-            if not damaged(job, files, runs_dir, staged):
+            files = record.files if staged is None else _marker(job, staged)
+            if files is not None and not damaged(job, files, runs_dir, staged):
                 if staged is not None:
                     marked.append((job, record, staged))
                 continue
@@ -201,9 +202,16 @@ def requeued(
     return marked
 
 
-def _marker(stage: Path) -> dict[str, str]:
-    """The files `stage`'s marker records; none when it cannot be read, which its commit reports."""
+def _marker(job: Job, stage: Path) -> dict[str, str] | None:
+    """The files `stage`'s marker records; None, logged as an error, when its bytes hold none.
+
+    Raises:
+        OSError: If the system refuses to read it, since its bytes may be whole.
+    """
     try:
         return recorded(stage)
-    except EvaluationError:
-        return {}
+    except EvaluationError as exc:
+        logger.error(  # ruff: ignore[error-instead-of-exception]
+            "queue job=%s damaged marker: %s", job.id, exc
+        )
+        return None

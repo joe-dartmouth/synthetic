@@ -63,7 +63,8 @@ We will add a queue to `bko.evaluate`, run as `queue run` and `queue status`.
   writer's bytes. The outputs and the folder they move into are synced to disk before the state says
   complete, and the job's record then holds each output's sha256.
 - **Check on resume.** A resume reads each complete job's outputs against those sha256s, and each
-  finished stage's files against its marker. A job with a missing or changed output is damaged. It
+  finished stage's files against its marker. A job with a missing or changed output is damaged, and
+  so is a finished stage whose marker's bytes are lost. It
   runs again with every job that needs it, directly or through another, in the order of their needs.
   What each of them committed first moves under `kept/`: the whole folder for a job that commits a
   folder, its own files for a reading. A finished stage that is damaged, or whose job follows a

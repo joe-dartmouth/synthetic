@@ -228,11 +228,14 @@ SHAPE: Final[dict[str, Shape]] = {
     "rows": ("s-rows", "folder", ("score",), ("s/score.csv",)),
     "panel": ("s-panel", "folder", ("rows",), ("s/score.csv", "s-rows/rows.csv")),
     "truth": ("s", "files", ("rows",), ("s/score.csv", "s-rows/rows.csv")),
-    "merge": ("m", "folder", ("score",), ("s/score.csv",)),
+    "slice": ("t", "folder", (), ()),
+    "merge": ("m", "folder", ("score", "slice"), ("s/score.csv", "t/slice.csv")),
+    "family": ("m", "files", ("rows", "merge"), ("s-rows/rows.csv", "m/merge.csv")),
     "other": ("o", "folder", (), ()),
 }
-"""Each stage's folder, commit, needs and the files it reads, as `queue_jobs` plans an unsliced
-run with a merge: `panel` and `truth` need `rows` alone and read `score`'s folder too."""
+"""Each stage's folder, commit, needs and the files it reads, as `queue_jobs` plans a merged run:
+`panel` and `truth` need `rows` alone and read `score`'s folder too, `merge` needs both slices'
+scores, and `family` needs a `rows` and the merge, whose folder it writes into."""
 
 
 def _shaped(tmp_path: Path) -> list[Job]:
@@ -257,16 +260,21 @@ def _times(tmp_path: Path, name: str) -> list[int]:
 @pytest.mark.parametrize(
     ("damaged", "again"),
     [
-        ("s/score.csv", ("score", "rows", "panel", "truth", "merge")),
-        ("s-rows/rows.csv", ("rows", "panel", "truth")),
+        ("s/score.csv", ("score", "rows", "panel", "truth", "merge", "family")),
+        ("s-rows/rows.csv", ("rows", "panel", "truth", "family")),
         ("s/truth.csv", ("truth",)),
+        ("t/slice.csv", ("slice", "merge", "family")),
+        ("m/merge.csv", ("merge", "family")),
     ],
-    ids=["score", "rows", "reading"],
+    ids=["score", "rows", "reading", "second-slice", "merge"],
 )
 def test_every_job_that_follows_a_damaged_one_runs_again_after_it(
     tmp_path: Path, lines, damaged: str, again: tuple[str, ...]
 ) -> None:
-    """Through `needs`, however far; a job beside or before the damaged one is left alone."""
+    """Through any of `needs`, however far; a job beside or before the damaged one is left alone.
+
+    A reading's files go with the folder they sit in when the job that wrote it runs again too.
+    """
     jobs = _shaped(tmp_path)
     assert _go(tmp_path, jobs) == 0
     runs = tmp_path / "runs"
@@ -285,13 +293,15 @@ def test_every_job_that_follows_a_damaged_one_runs_again_after_it(
         f"queue job=r/{name} reruns after=r/{again[0]}" for name in again[1:]
     ]
     kept = _files(_kept(tmp_path))
+    beside = {"truth": "score", "family": "merge"}
+    went = {name: beside[name] for name in again if beside.get(name) in again}
     for name in again:
-        at = "score" if (again[0], name) == ("score", "truth") else name
+        at = went.get(name, name)
         path = f"r.{at}-1/{SHAPE[name][0]}/{name}.csv"
         was_damaged = f"{SHAPE[name][0]}/{name}.csv" == damaged
         assert (kept[path] == b"") is was_damaged, path
     moved = [m for m in lines.messages if " outputs kept=" in m]
-    assert len(moved) == len(again) - ("truth" in again and again[0] == "score")
+    assert len(moved) == len(again) - len(went)
     assert all(record.state == "complete" for record in state(runs).jobs.values())
 
 
@@ -303,7 +313,7 @@ def test_a_failed_rerun_skips_every_job_that_follows(tmp_path: Path, lines) -> N
     broken = [job("r/score", "s", ["exit", "3"], outputs=["s/score.csv"]), *jobs[1:]]
     assert _go(tmp_path, broken) == 2
     assert [record.state for record in state(tmp_path / "runs").jobs.values()] == [
-        *("failed", "skipped", "skipped", "skipped", "skipped", "complete")
+        *("failed", "skipped", "skipped", "skipped", "complete", "skipped", "skipped", "complete")
     ]
 
 
@@ -475,8 +485,7 @@ def _two_files(tmp_path: Path, commit: Literal["folder", "files"]) -> Job:
     return job("a", "f", ops, outputs=["f/a.csv", "f/b.csv", "f/a.log"], commit=commit)
 
 
-@pytest.mark.parametrize("damage", [_truncate, _unlink])
-@pytest.mark.parametrize(
+CUTS: Final = pytest.mark.parametrize(
     ("commit", "moved"),
     [
         ("folder", ()),
@@ -487,6 +496,11 @@ def _two_files(tmp_path: Path, commit: Literal["folder", "files"]) -> Job:
         ("files", ("f/b.csv", "f/a.log")),
     ],
 )
+"""How far a cut commit of `_two_files` had got: nothing, all or some of it moved."""
+
+
+@pytest.mark.parametrize("damage", [_truncate, _unlink])
+@CUTS
 def test_a_marked_stage_whose_bytes_are_lost_is_not_committed(
     tmp_path: Path,
     lines,
@@ -543,17 +557,106 @@ def test_an_intact_marked_stage_is_committed_beside_an_unrelated_damaged_job(
     assert len(_times(tmp_path, "other")) == 4, "a commit finished on a resume is checked later"
 
 
-def test_a_marked_stage_whose_marker_cannot_be_read_stays_and_fails(tmp_path: Path, lines) -> None:
-    """Nothing says which bytes it held, so its commit reports the marker and nothing is removed."""
+@CUTS
+def test_an_intact_marked_stage_is_committed_without_a_rerun(
+    tmp_path: Path, lines, commit: Literal["folder", "files"], moved: tuple[str, ...]
+) -> None:
+    item = _two_files(tmp_path, commit)
+    assert _go(tmp_path, [item]) == 0
+    recorded = state(tmp_path / "runs").jobs["a"].files
+    stage = _marked(tmp_path, item, moved=moved)
+    lines.clear()
+    assert _go(tmp_path, [item]) == 0
+    assert _lines(tmp_path / "a") == 1
+    assert "queue job=a state=complete resumed=commit" in lines.messages
+    assert state(tmp_path / "runs").jobs["a"].files == recorded
+    assert not [r for r in lines.records if r.levelno >= logging.WARNING]
+    assert not stage.exists()
+    assert not _kept(tmp_path).exists()
+
+
+def _spoil(stage: Path, *, zeros: bool) -> str:
+    """Leave `stage`'s marker empty, or zeros over its length; return the line a resume logs."""
+    marker = stage / queue_state.COMPLETE
+    marker.write_bytes(b"\0" * len(marker.read_bytes()) if zeros else b"")
+    return f"damaged marker: {marker} cannot be read as a completion marker: JSONDecodeError("
+
+
+@pytest.mark.parametrize("zeros", [False, True], ids=["empty", "zeros"])
+@CUTS
+def test_a_marked_stage_whose_marker_is_lost_runs_again(
+    tmp_path: Path,
+    lines,
+    commit: Literal["folder", "files"],
+    moved: tuple[str, ...],
+    zeros: bool,
+) -> None:
+    """Nothing says which bytes the stage held, so none is committed, and one resume ends it."""
+    item = _two_files(tmp_path, commit)
+    assert _go(tmp_path, [item]) == 0
+    runs = tmp_path / "runs"
+    stage = _marked(tmp_path, item, moved=moved)
+    (stage / "fit.log").write_text("fit\n", encoding="utf-8")
+    line = _spoil(stage, zeros=zeros)
+    lines.clear()
+    assert _go(tmp_path, [item]) == 0
+    assert _lines(tmp_path / "a") == 2
+    errors = [r.getMessage() for r in lines.records if r.levelno == logging.ERROR]
+    assert len(errors) == 1
+    assert errors[0].startswith(f"queue job=a {line}")
+    assert f"queue job=a discarded directory={stage}" in lines.messages
+    assert not stage.exists()
+    record = state(runs).jobs["a"]
+    assert (record.state, record.reason) == ("complete", None)
+    assert set(record.files) == set(item.outputs)
+    went = {"f/a.csv", "f/b.csv", "f/a.log"} if moved == ("f",) else set(moved)
+    kept = {name.partition("/")[2] for name in _files(_kept(tmp_path))} - {"f/a.out"}
+    assert kept == went | {"f/a.log", "fit.log"}, "what had moved, and every log, are kept"
+    assert _go(tmp_path, [item]) == 0
+    assert _lines(tmp_path / "a") == 2
+
+
+def test_every_job_that_follows_a_lost_marker_runs_again(tmp_path: Path, lines) -> None:
+    jobs = _family(tmp_path)
+    assert _go(tmp_path, jobs) == 0
+    _spoil(_marked(tmp_path, jobs[0], moved=["f"]), zeros=False)
+    assert _go(tmp_path, jobs) == 0
+    assert _ran(tmp_path) == (2, 2, 2)
+    assert [m for m in lines.messages if " reruns after=" in m] == [
+        "queue job=r/b reruns after=r/a",
+        "queue job=r/c reruns after=r/a",
+    ]
+
+
+def test_a_lost_marker_leaves_anothers_target_alone(tmp_path: Path, lines) -> None:
+    item = _two_files(tmp_path, "files")
+    assert _go(tmp_path, [item]) == 0
+    runs = tmp_path / "runs"
+    _spoil(_marked(tmp_path, item), zeros=False)
+    (runs / "f" / "a.csv").write_text("theirs\n", encoding="utf-8")
+    assert _go(tmp_path, [item]) == 2
+    assert (runs / "f" / "a.csv").read_text(encoding="utf-8") == "theirs\n"
+    assert state(runs).jobs["a"].state == "refused"
+
+
+def test_a_marker_the_system_refuses_to_read_stops_the_resume(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Its bytes may be whole, so nothing is discarded, and the next resume finishes the commit."""
     item = _two_files(tmp_path, "folder")
     assert _go(tmp_path, [item]) == 0
     stage = _marked(tmp_path, item)
-    (stage / queue_state.COMPLETE).write_text("{", encoding="utf-8")
-    assert _go(tmp_path, [item]) == 2
-    record = state(tmp_path / "runs").jobs["a"]
-    assert record.state == "failed"
-    assert (record.reason or "").startswith(f"commit failed: {stage / queue_state.COMPLETE} cannot")
+    with monkeypatch.context() as patch:
+
+        def refused(directory: Path) -> dict[str, str]:
+            raise PermissionError(13, "Permission denied", str(directory / queue_state.COMPLETE))
+
+        patch.setattr(queue_kept, "recorded", refused)
+        with pytest.raises(PermissionError):
+            _go(tmp_path, [item])
     assert (stage / "f" / "a.csv").is_file()
+    assert state(tmp_path / "runs").jobs["a"].state == "running"
+    assert _go(tmp_path, [item]) == 0
     assert _lines(tmp_path / "a") == 1
 
 
