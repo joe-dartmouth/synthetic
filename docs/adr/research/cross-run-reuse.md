@@ -2,7 +2,7 @@
 status: accepted
 topic: research
 created: 2026-12-18
-updated: 2026-12-21
+updated: 2027-01-01
 ---
 # A panel reading copies an arm's rows from an earlier reading only when every input of the fit is equal
 
@@ -10,10 +10,12 @@ updated: 2026-12-21
 
 The comparator runs B4, B5 and B6 hold `none`, `real`, `bko-direct` and `bko-direct-2` on E23's
 frames, holdouts, seeds and quota rule, so those arms' fills can equal E23's byte for byte, and
-`panel` fits each of them again under every model. A reading that fits the same inputs again spends
-its time on bytes it already holds. A reading that copies rows on a weaker test than equality writes
-a CSV
-that differs from the one a full reading writes, and nothing in the copied row shows it.
+`panel` fits each of them again under every model. `bko-direct-2` is a coherent arm: where the frame
+has a free field, its fill is byte-equal only on the platform that drew it (unit
+[`coherent-draw-platform-bytes`](../../../tasks/coherent-draw-platform-bytes.md)). A reading that
+fits the same inputs again spends its time on bytes it already holds. A reading that copies rows on a
+weaker test than equality writes a CSV that differs from the one a full reading writes, and nothing
+in the copied row shows it.
 
 `privacy` rows are contrasts against a run family's reference arm, which is `real` for E12 and E13
 and `bko-direct` for every comparator family, so two families' rows for one arm are not the same

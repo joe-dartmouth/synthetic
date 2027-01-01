@@ -56,6 +56,8 @@ their fits.
     from its rescored folders (E25, Runs). Holdouts pair only where both runs score `none` alike,
     and `paired` drops one that does not match with a warning alone, so a reading whose log does not
     show `excluded=0` with every shared holdout paired is recorded as failed, with no figure;
+  - the core arms are paired with B4's and B6's generator runs too, which E25 pairs with `bko-draw`
+    alone;
   - no comparator is fitted again. `bko-draw-base` draws the bytes of those runs' `bko-direct`;
   - a run whose scores are not on the machine that reads them is recorded as not paired for that
     reason.
@@ -70,7 +72,8 @@ their fits.
   n and interval, but a run recorded did-not-finish (ADR
   [`research/tree-ensemble-comparators`](../docs/adr/research/tree-ensemble-comparators.md),
   Decision 7), whose entry says so.
-- Each whole B5 run is paired with its frame's E25 run, failed or not paired, with its reason.
+- Each whole B5 run is paired with its frame's E25 run, failed or not paired, with its reason, and so
+  is each B4 and B6 generator run with the core arms.
 - Every fit has its `fits.jsonl` line, and every slice folder its `rows` store, but a slice
   recorded did-not-finish, which has none.
 - `make check` passes.

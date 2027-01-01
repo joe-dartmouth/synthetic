@@ -190,9 +190,12 @@ E22_226 = Reading(
 
 
 def scores_reading(
-    name: str, run: str, folder: str, pairs: tuple[str, ...], measure: str
+    name: str, run: str, folder: str, pairs: tuple[str, ...], measure: str, *across: str
 ) -> Reading:
-    """The contrasts of `bko-draw` with `pairs` on `run` in `measure`, from `folder`'s scores."""
+    """The contrasts of `bko-draw` with `pairs` on `run` in `measure`, from `folder`'s scores.
+
+    `across` holds the arguments that name a second run, whose scores hold `pairs`.
+    """
     return Reading(
         name,
         (
@@ -200,6 +203,7 @@ def scores_reading(
             run,
             f"runs/{folder}/scores.csv",
             *(arg for against in pairs for arg in ("--pair", f"bko-draw:{against}")),
+            *across,
             "--measure",
             measure,
             "--scope",
@@ -699,6 +703,38 @@ COMPARATOR_READINGS = (
 )
 """Every reading `COMPARATOR_GROUPS` derives."""
 
+
+def e25_tool(number: int, run: str, home: str, tool: str, measure: str) -> Reading:
+    """E25's contrast of `bko-draw` with `tool` in `measure`, the tool scored in `run`'s `home`."""
+    ours = f"e25-{run.rpartition('-')[2]}"
+    across = ("--against-run", run, "--against-scores", f"runs/{home}/scores.csv")
+    return scores_reading(f"e25-{number}", ours, dict(E25_FIVE)[ours], (tool,), measure, *across)
+
+
+E25_TOOLS = tuple(
+    (
+        run,
+        tool,
+        (
+            (e25_tool(number, run, home, tool, "recall"), "recall"),
+            (e25_tool(number + 1, run, home, tool, "recall-hgb"), "recall-hgb"),
+        ),
+    )
+    for number, (_, run, home, tool, _, _) in zip(range(260, 282, 2), COMPARATOR_HOMES, strict=True)
+)
+"""E25's pairings with B4's and B6's generator runs: run, tool, and a reading per model."""
+
+E25_TOOL_GROUPS = tuple(
+    Group(
+        "E25",
+        f"Tool recall on `{run}` (",
+        tuple((reading, "bko-draw", tool, measure) for reading, measure in readings),
+        attached=0,
+    )
+    for run, tool, readings in E25_TOOLS
+)
+"""E25's contrasts of `bko-draw` with each tool, one Result sentence per tool run."""
+
 GROUPS = (
     *SUMMARY_GROUPS,
     *CONTROL_GROUPS,
@@ -710,6 +746,7 @@ GROUPS = (
     *E25_RECALL_GROUPS,
     *E25_PART_GROUPS,
     *E25_BESIDE_GROUPS,
+    *E25_TOOL_GROUPS,
     *COMPARATOR_GROUPS,
 )
 """Every registered Result sentence."""
@@ -718,7 +755,11 @@ GROUPS = (
 def test_every_listed_figure_equals_its_derivation() -> None:
     runs = ROOT / "runs"
     assert runs.is_dir(), f"{runs} is absent: the check needs the machine that ran the runs"
-    assert {row[0] for group in GROUPS for row in group.rows} == {*READINGS, *COMPARATOR_READINGS}
+    assert {row[0] for group in GROUPS for row in group.rows} == {
+        *READINGS,
+        *COMPARATOR_READINGS,
+        *(reading for _, _, readings in E25_TOOLS for reading, _ in readings),
+    }
     text = (ROOT / "docs" / "EVIDENCE.md").read_text(encoding="utf-8")
     found, compared = check(text, GROUPS, ROOT)
     assert not found, "Result figures that differ from their derivation:\n" + "\n".join(found)
