@@ -31,11 +31,12 @@ from bko.evaluate.runs_confirmatory import (
     CONFIRMATORY_CLASSIFIERS,
     CONFIRMATORY_RUNS,
     HOLM,
+    LEFT_OUT,
     NOT_RUNNABLE,
 )
 from bko.gaps.quota import QuotaRule
 from bko.generate.messages import Level, Settings
-from bko.generate.spend import PRICES
+from bko.generate.spend import PRICES, Price
 from bko.ontology.catalog import CATALOG
 from tests._acs_fixtures import acs_archive
 from tests._corpus import REPO_ROOT
@@ -170,6 +171,10 @@ CEILINGS: Final = {
 }
 """Each paid run's spend ceiling, in USD."""
 
+REGISTERED_INPUT: Final = 0.10
+REGISTERED_OUTPUT: Final = 0.50
+"""`claude-haiku-5-5`'s registered rates in USD per million tokens, which the ceilings are at."""
+
 PAID_SETTINGS: Final = Settings(
     model="claude-haiku-5-5", effort="medium", max_tokens=32000, per_call=20, guidance=Level.SUMMARY
 )
@@ -281,14 +286,21 @@ def test_only_the_paid_runs_hold_a_paid_arm_each_at_its_ceiling():
 def test_each_ceiling_is_its_estimate_and_a_quarter(name, tokens_in, tokens_out):
     """The rows `expected-size` asks over 100 holdouts, at the tokens E6's reruns billed per row.
 
-    It fails when the model's rates change, and the estimate is then owed again. A `--releases`
-    test derives `REQUESTED_ROWS` from the training counts.
+    The rates are the registered ones, so a later price edit moves no ceiling here. A
+    `--releases` test derives `REQUESTED_ROWS` from the training counts.
     """
     assert set(REQUESTED_ROWS) == set(CEILINGS)
     rows = REQUESTED_ROWS[name]
-    price = PRICES[RUNS[name].settings.model]
-    estimate = rows * (tokens_in * price.input + tokens_out * price.output) / 1e6
+    estimate = rows * (tokens_in * REGISTERED_INPUT + tokens_out * REGISTERED_OUTPUT) / 1e6
     assert RUNS[name].experiment.spend_ceiling == round(1.25 * estimate, 2)
+
+
+def test_the_registered_rates_are_todays():
+    price: Price = PRICES["claude-haiku-5-5"]
+    assert (price.input, price.output) == (REGISTERED_INPUT, REGISTERED_OUTPUT), (
+        "a price change after the tag `registration/confirmatory` moves no registered ceiling: "
+        "delete this test and edit neither the registered rates nor a ceiling"
+    )
 
 
 def test_the_cells_are_those_the_cell_command_prints():
@@ -371,19 +383,64 @@ def test_the_reasons_of_the_arms_no_plan_refuses():
     }
 
 
+NO_PAIR: Final = "a conditional draw needs an is_a pair among the drawn concepts, and none joins"
+SEVERAL: Final = (
+    "some broad concepts each hold more than one narrow concept; one is drawn given a single "
+    "narrow concept"
+)
+
+
+def _free(field: str) -> str:
+    return f"{field} is a free field, which K gives no value"
+
+
+def test_the_arms_each_run_leaves_out():
+    """A run named here starts by logging each such arm of its own family, slices included."""
+    hier_appendix = ("bko-hier-0", "bko-hier-closed")
+    component = (
+        "a component of 13 concepts, OCCO:11900000 first, is above 12; its assignments are not "
+        "enumerated"
+    )
+    several, none_joins = (dict.fromkeys(hier_appendix, why) for why in (SEVERAL, NO_PAIR))
+    tree = "the field rows of dataset physionet2012 hold no tree field of frame physionet2012"
+    families = {
+        "e26-support-core": {"bko-draw-kb": _free("num.co")},
+        "e26-support-appendix": {**several, "bko-kb": _free("num.co")},
+        "e26-physionet-core": {"bko-draw-kb": _free("ICUType")},
+        "e26-physionet-appendix": {"bko-tree": tree, **none_joins, "bko-kb": _free("ICUType")},
+        "e26-nhamcs-core": {"bko-draw-kb": _free("ETOHAB")},
+        "e26-nhamcs-appendix": {**several, "bko-kb": _free("ETOHAB")},
+        "e27-acs": {"hb-marginals": NOT_RUNNABLE[Dataset.ACS, "hb-marginals"]},
+        "e27-acs-core": {"bko-draw-logic": component, "bko-draw-kb": _free("COW")},
+        "e27-acs-appendix": {**several, "bko-logic": component, "bko-kb": _free("COW")},
+    }
+    expected = {
+        f"{family}-{fraction}{letter}": arms
+        for family, arms in families.items()
+        for fraction in ("empty", "thin")
+        for letter in ("", *LETTERS)
+    }
+    assert {name: dict(arms) for name, arms in LEFT_OUT.items()} == expected
+
+
 OPENING: Final = r"(frame \w+: |\w+:\d+(, \w+:\d+)* )?"
 """What a refusal may open with that its reason leaves out: the frame, or the concepts."""
 
 
 @pytest.mark.parametrize("dataset", list(REFUSED))
 def test_the_not_runnable_direct_arms_are_those_the_plan_refuses(dataset: Dataset):
-    """Each reason is the whole refusal after its `OPENING`.
+    """Each reason is the whole refusal after its `OPENING`, `SEVERAL` less what it adds to read
+    alone.
 
     `REFUSED` is held to `_check_draw`'s own refusals by a `--releases` test.
     """
     unfit = {a: why for (d, a), why in NOT_RUNNABLE.items() if d is dataset and a in DIRECT_ARMS}
     assert set(unfit) == set(REFUSED[dataset])
-    for arm, why in unfit.items():
+    for arm, reason in unfit.items():
+        why = reason
+        if reason == SEVERAL:
+            why = reason.removeprefix("some broad concepts ")
+            why = why.removesuffix(" a single narrow concept")
         assert re.fullmatch(OPENING + re.escape(why), REFUSED[dataset][arm]), arm
 
 

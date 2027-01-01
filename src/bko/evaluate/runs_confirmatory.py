@@ -152,8 +152,11 @@ comparators)."""
 _HIERARCHY_ARMS: Final = (HIER_0_ARM, HIER_W_ARM, HIER_CLOSED_ARM, DIRECT_2_ARM)
 """The arms that draw a broad concept given its one narrow concept."""
 
-_SEVERAL: Final = "each hold more than one narrow concept; one is drawn given"
-"""How the refusal ends that names a frame's broad concepts over several narrow ones."""
+_SEVERAL: Final = (
+    "some broad concepts each hold more than one narrow concept; one is drawn given a single"
+    " narrow concept"
+)
+"""The refusal that names a frame's broad concepts over several narrow ones, in a whole sentence."""
 
 _FREE_FIELDS: Final[Mapping[Dataset, str]] = MappingProxyType(
     {
@@ -208,8 +211,8 @@ NOT_RUNNABLE: Final[Mapping[tuple[Dataset, str], str]] = MappingProxyType(
 )
 """Each arm that cannot run on a confirmatory dataset, with its reason. No confirmatory run holds
 one there. The direct arms are those `bko.evaluate.direct` refuses when it plans them, each reason
-the refusal's own words less the frame or concepts it opens with; the other three are limits
-`tasks/confirmatory-arm-limits.md` holds."""
+the refusal's own words less the frame or concepts it opens with, `_SEVERAL` completed to read
+alone; the other three are limits of the arms' own code."""
 
 PAID_ARM: Final = "bko"
 """The paid ablation: the Messages arm guided by per-subgroup gaps."""
@@ -241,12 +244,16 @@ def _prefix(dataset: Dataset) -> str:
 
 @dataclass(frozen=True, slots=True)
 class _Whole:
-    """One whole run: its name, dataset, experiment and slice count, 0 for an unsliced run."""
+    """One whole run: its name, dataset, experiment and slice count, 0 for an unsliced run.
+
+    `family` holds the arms its family names, those `NOT_RUNNABLE` leaves out included.
+    """
 
     name: str
     dataset: Dataset
     experiment: Experiment
     slices: int
+    family: tuple[str, ...] = ()
 
     def runs(self) -> dict[str, NamedRun]:
         """The whole run at `E6_SETTINGS`, then its holdout slices."""
@@ -294,7 +301,8 @@ def _free(
     for fraction in FRACTIONS:
         held = arms if thin is None or fraction == "empty" else thin
         experiment = _removing(dataset, fraction, candidate=candidate, arms=held)
-        yield _Whole(f"{_prefix(dataset)}{family}-{fraction}", dataset, experiment, E6_SLICES)
+        name = f"{_prefix(dataset)}{family}-{fraction}"
+        yield _Whole(name, dataset, experiment, E6_SLICES, held)
 
 
 def _outside_lock(dataset: Dataset) -> Iterator[_Whole]:
@@ -344,6 +352,24 @@ CONFIRMATORY_RUNS: Final[Mapping[str, NamedRun]] = MappingProxyType(
 E23's run, its quota rule `expected-size`, with its dataset's cell removed. The free runs' ceilings
 are inert; a paid run's is `PAID_CEILINGS`'."""
 
+LEFT_OUT: Final[Mapping[str, Mapping[str, str]]] = MappingProxyType(
+    {
+        name: MappingProxyType(left)
+        for whole in _WHOLES
+        if (
+            left := {
+                arm: NOT_RUNNABLE[whole.dataset, arm]
+                for arm in whole.family
+                if (whole.dataset, arm) in NOT_RUNNABLE
+            }
+        )
+        for name in whole.runs()
+    }
+)
+"""Each confirmatory run, slices included, that leaves out an arm of its family, with each such arm
+and its `NOT_RUNNABLE` reason, which `score` logs. A tool outside the lock that cannot run has no
+run."""
+
 CONFIRMATORY_CLASSIFIERS: Final[Mapping[str, Model]] = MappingProxyType(
     {f"{_prefix(dataset)}-{model}": model for dataset in CELLS for model in CLASSIFIERS}
 )
@@ -363,11 +389,8 @@ HEALTH: Final = tuple(dataset for dataset in CELLS if dataset is not Dataset.ACS
 """The health datasets, whose comparator contrasts share a family at each fraction."""
 
 _NO_PAIR: Final = frozenset({Dataset.PHYSIONET2012, Dataset.ACS})
-"""The datasets on which `bko-draw` keeps no `is_a` pair, so it draws `bko-draw-nohier`'s bytes,
-both under the donor floor, and that contrast is 0. In a whole removal that flags the emptied cell
-alone the floor changes no pick, so `bko-draw-nocoherent` draws `bko-draw-base`'s bytes there and
-its contrast is a repeat. A thinned cell keeps 5 to 19 training records, under the floor, so there
-the two differ by the floor."""
+"""The datasets on which `bko-draw` keeps no `is_a` pair. `docs/RESEARCH.md`, section 11, says which
+core contrasts that leaves out of a family."""
 
 
 def _against(dataset: Dataset, fraction: str) -> tuple[Contrast, ...]:
@@ -424,6 +447,6 @@ HOLM: Final[Mapping[str, tuple[Contrast, ...]]] = MappingProxyType(
     | {f"acs-core-{fraction}": _core(Dataset.ACS, fraction) for fraction in FRACTIONS}
 )
 """The contrasts of each family Holm's correction covers, by family, each the arm minus the arm it
-is read against: on recall, or on `recall-tabpfn` for the family `tabpfn`. A family's length is
-the size `paired --holm-size` takes, whatever finished. The `acs` families are exploratory. A
-contrast no family holds is descriptive (`docs/RESEARCH.md`, section 11)."""
+is read against: on recall, or on `recall-tabpfn` for the family `tabpfn`. `paired --holm-family`
+takes a family by its name: its length is Holm's size, whatever finished. The `acs` families are
+exploratory. A contrast no family holds is descriptive (`docs/RESEARCH.md`, section 11)."""

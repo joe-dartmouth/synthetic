@@ -28,6 +28,7 @@ from bko.evaluate.direct_arms import (
     CAPPED_ARM,
     DIRECT_ARMS,
     DRAW_ARM,
+    DRAW_BASE_ARM,
     DRAW_FLOOR,
     DRAW_LOGIC_ARM,
     DRAW_NOCOHERENT_ARM,
@@ -45,6 +46,7 @@ from bko.generate.donors import _pick_limited, _Source, _Tally
 from bko.generate.draw_spec import DEFAULT_SPEC, DrawSpec
 from bko.generate.errors import SamplingError
 from bko.generate.tree import column_trees
+from bko.ontology.schema import FieldMapping
 from tests._contradiction_fixtures import NAME, NARROW, YM1, YW0, YW1, ontologies
 from tests._validate_fixtures import planted
 from tests.test_evaluate_composite import ROWS
@@ -134,14 +136,19 @@ FREE_FIELDS: Final = unmapped(ROWS, frame=UCI_FRAME)
 
 
 def _added(
-    name: str, cell: Cell, train: pd.DataFrame = TRAIN, rows: int = ROWS_ASKED
+    name: str,
+    cell: Cell,
+    train: pd.DataFrame = TRAIN,
+    rows: int = ROWS_ASKED,
+    *,
+    mapped: Sequence[FieldMapping] = ROWS,
 ) -> pd.DataFrame:
-    """The rows the arm `name` adds to `cell`, wrapped as `run_direct` wraps it."""
+    """The rows the arm `name` adds to `cell` under `mapped`, wrapped as `run_direct` wraps it."""
     arm: Any = DirectArm(
-        ROWS, ontologies(), name=name, budget=3, sink=None, dataset=NAME, spec=DIRECT_ARMS[name]
+        mapped, ontologies(), name=name, budget=3, sink=None, dataset=NAME, spec=DIRECT_ARMS[name]
     )
     if name in WRAPPERS:
-        arm = WRAPPERS[name](arm, unmapped(ROWS, frame=UCI_FRAME))
+        arm = WRAPPERS[name](arm, unmapped(mapped, frame=UCI_FRAME))
     request = Request(quota={cell: rows}, strata=Strata.CELL, seed=0, frame=UCI_FRAME)
     return arm(train, request).added
 
@@ -416,6 +423,24 @@ def test_emptied_cell_is_nofloors_bytes(name: str) -> None:
     assert ours == PRE_FLOOR[name]["empty"]
     if name == DRAW_ARM:
         assert ours == digest(_added(DRAW_NOFLOOR_ARM, EMPTY))
+
+
+def test_nocoherent_is_the_base_draw_where_no_pair_is_kept_and_the_cell_is_emptied() -> None:
+    """The premise of `bko.evaluate.runs_confirmatory._NO_PAIR`.
+
+    With no kept pair the floor is all `bko-draw-nocoherent` adds to `bko-draw-base`, and it
+    changes no pick of an emptied cell. A kept pair, or a thinned cell, parts the two.
+    """
+    unpaired = (ROWS[0], ROWS[2])
+    ours, base = (
+        {
+            (pairs, kind): digest(_added(name, CELLS[kind], mapped=mapped))
+            for pairs, mapped in (("none", unpaired), ("kept", ROWS))
+            for kind in ("empty", "thin")
+        }
+        for name in (DRAW_NOCOHERENT_ARM, DRAW_BASE_ARM)
+    )
+    assert {key for key in ours if ours[key] == base[key]} == {("none", "empty")}
 
 
 def test_floor_draws_a_pattern_only_the_cell_shows(caplog: pytest.LogCaptureFixture) -> None:

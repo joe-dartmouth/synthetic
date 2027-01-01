@@ -1,7 +1,8 @@
 """What the confirmatory datasets' training counts decide, read from the pinned records.
 
-The removed cells are held as `python -m bko.evaluate cell` prints them, then the rows the paid runs
-ask for, and which frames TabSyn can carve its selection split from.
+The removed cells are held as `python -m bko.evaluate cell` prints them, then that each main run
+flags its removed cell alone, the rows the paid runs ask for, and which frames TabSyn can carve its
+selection split from.
 Each test loads a dataset's pinned records, splits them and counts; none fits, draws or scores.
 The file is skipped unless `--releases` is passed, since the gate reads no `data/`; an absent
 snapshot fails it rather than skipping it.
@@ -85,6 +86,28 @@ def test_nhanes_is_excluded_by_the_count_filter(caplog: pytest.LogCaptureFixture
             "below 20 records: <40/female/1 count=10, <40/male/1 count=9"
         )
     ]
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        *("e26-support-empty", "e26-support-thin", "e26-physionet-empty", "e26-physionet-thin"),
+        *("e26-nhamcs-empty", "e26-nhamcs-thin", "e27-acs-empty", "e27-acs-thin"),
+    ],
+)
+def test_the_removed_cell_is_the_only_one_flagged_at_every_seed(name: str):
+    """Whole or thinned, it alone is below the threshold, so each run fills one cell."""
+    named = RUNS[name]
+    experiment = named.experiment
+    assert experiment.removal is not None
+    data = load(named.dataset, default_data_dir(), CONTEXT)
+    axes = data.frame.cell_axes
+    assert len(experiment.holdout_seeds) == 100
+    for holdout in experiment.holdout_seeds:
+        train = prepared(held_split(data, holdout), experiment, axes=axes).ablated.train
+        counts = counts_by_cell(train, axes=axes)
+        flagged = [key for key, n in counts.items() if n < experiment.threshold]
+        assert flagged == [experiment.removal.cell]
 
 
 @pytest.mark.parametrize("name", list(REQUESTED_ROWS))

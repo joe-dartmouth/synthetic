@@ -2,14 +2,15 @@
 
 `cell DATASET` splits the dataset at `SPLIT_SEED`, a run's holdout 0, counts the training split's
 cells and applies the count filter of ADR `research/confirmatory-dataset-selection`: some fraction
-of the removed cell's training records, in thousandths from `FLOOR`, leaves `KEPT_LEAST` to
-`KEPT_MOST` of them, and every other cell holds `UNDERREPRESENTED_BELOW` or more. The filter leaves
-the removed cell the only one below that count, and at every seed: a cell's training count is a
-function of its size where the split is drawn, and a published test split holds the same records at
-every seed (`bko.datasets.split`). Of the label-1 cells that pass, the one with the most training
-records is written, ties in grid order, with its thin fraction, the training prevalence as the
-cutoff and the training split's sha256. It fetches the dataset's pinned archive into the data root
-if absent and writes no output file. It fits, draws and scores nothing, and makes no API call.
+of the removed cell's training records, in thousandths from `LEAST_THOUSANDTHS`, leaves
+`KEPT_LEAST` to `KEPT_MOST` of them, and every other cell holds `UNDERREPRESENTED_BELOW` or more.
+The filter leaves the removed cell the only one below that count, and at every seed: a cell's
+training count is a function of its size where the split is drawn, and a published test split holds
+the same records at every seed (`bko.datasets.split`). Of the label-1 cells that pass, the one with
+the most training records is written, ties in grid order, with its thin fraction, the training
+prevalence as the cutoff and the training split's sha256. It fetches the dataset's pinned archive
+into the data root if absent and writes no output file. It fits, draws and scores nothing, and makes
+no API call.
 """
 
 from __future__ import annotations
@@ -39,7 +40,7 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger("bko.evaluate")
 
-FLOOR: Final = 900
+LEAST_THOUSANDTHS: Final = 900
 """The smallest fraction removed that the filter tries, in thousandths."""
 
 KEPT_LEAST: Final = 5
@@ -60,22 +61,33 @@ class RemovedCell(NamedTuple):
     """The cell chosen, its training count and its thin fraction."""
 
     cell: tuple[str | int, ...]
-    count: int
+    training_count: int
     fraction: float
 
 
 def thin_fraction(count: int) -> Thinning | None:
-    """The smallest thousandth, from `FLOOR`, leaving `KEPT_LEAST` to `KEPT_MOST` of `count`.
+    """The smallest thousandth, from `LEAST_THOUSANDTHS`, leaving a count the filter takes.
 
-    The count left is the one `bko.datasets.ablation.thinned` leaves. None when no fraction
-    below 1 does.
+    The filter takes `KEPT_LEAST` to `KEPT_MOST` of `count`; the count left is the one
+    `bko.datasets.ablation.thinned` leaves. None when no fraction below 1 does.
     """
-    for thousandths in range(FLOOR, 1000):
+    for thousandths in range(LEAST_THOUSANDTHS, 1000):
         fraction = thousandths / 1000
         kept = count - removed_count(fraction, count)
         if KEPT_LEAST <= kept <= KEPT_MOST:
             return Thinning(fraction, kept)
     return None
+
+
+def passing(counts: Mapping[tuple[str | int, ...], int]) -> list[RemovedCell]:
+    """Each label-1 cell of `counts`, in its order, that the count filter passes."""
+    return [
+        RemovedCell(cell, count, thinning.fraction)
+        for cell, count in counts.items()
+        if cell[-1] == 1
+        and (thinning := thin_fraction(count)) is not None
+        and all(n >= UNDERREPRESENTED_BELOW for other, n in counts.items() if other != cell)
+    ]
 
 
 def removed_cell(counts: Mapping[tuple[str | int, ...], int]) -> RemovedCell | None:
@@ -87,20 +99,29 @@ def removed_cell(counts: Mapping[tuple[str | int, ...], int]) -> RemovedCell | N
     Returns:
         The first in grid order of the largest, or None when no label-1 cell passes.
     """
-    passing = [
-        RemovedCell(cell, count, thinning.fraction)
-        for cell, count in counts.items()
-        if cell[-1] == 1
-        and (thinning := thin_fraction(count)) is not None
-        and all(n >= UNDERREPRESENTED_BELOW for other, n in counts.items() if other != cell)
-    ]
-    return max(passing, key=lambda each: each.count) if passing else None
+    passed = passing(counts)
+    return max(passed, key=lambda each: each.training_count) if passed else None
+
+
+def _log_candidates(dataset: Dataset, counts: Mapping[tuple[str | int, ...], int]) -> None:
+    """Log each label-1 cell's training count and whether the count filter passes it."""
+    passed = {each.cell for each in passing(counts)}
+    for cell, count in counts.items():
+        if cell[-1] == 1:
+            logger.info(
+                "cell candidate dataset=%s cell=%s count=%d filter=%s",
+                dataset,
+                "/".join(map(str, cell)),
+                count,
+                "pass" if cell in passed else "fail",
+            )
 
 
 def run_cell(args: argparse.Namespace, context: Context) -> str:
     """The `cell` command over the dataset `args.dataset`.
 
-    Logs the `versions` line, the dataset loader's lines and the `split` line.
+    Logs the `versions` line, the dataset loader's lines, the `split` line, a `cell candidate`
+    line per label-1 cell and, when one passes, the `cell` line of the row printed.
 
     Returns:
         The removed cell as a CSV of one row.
@@ -118,6 +139,7 @@ def run_cell(args: argparse.Namespace, context: Context) -> str:
     log_split(parts)
     axes = data.frame.cell_axes
     counts = counts_by_cell(parts.train, axes=axes)
+    _log_candidates(args.dataset, counts)
     chosen = removed_cell(counts)
     if chosen is None:
         short = [
@@ -134,6 +156,15 @@ def run_cell(args: argparse.Namespace, context: Context) -> str:
             f"dataset {args.dataset} is excluded: no label-1 cell passes the count filter; {cause}"
         )
         raise EvaluationError(msg)
+    fraction, cutoff = f"{chosen.fraction:.3f}", f"{parts.train[LABEL].mean():.4f}"
+    logger.info(
+        "cell dataset=%s cell=%s count=%d thin_fraction=%s cutoff=%s",
+        args.dataset,
+        "/".join(map(str, chosen.cell)),
+        chosen.training_count,
+        fraction,
+        cutoff,
+    )
     out = io.StringIO()
     writer = csv.writer(out, lineterminator="\n")
     writer.writerow(("dataset", *axes.columns, "count", "thin_fraction", "cutoff", "train_sha256"))
@@ -141,9 +172,9 @@ def run_cell(args: argparse.Namespace, context: Context) -> str:
         (
             args.dataset,
             *chosen.cell,
-            chosen.count,
-            f"{chosen.fraction:.3f}",
-            f"{parts.train[LABEL].mean():.4f}",
+            chosen.training_count,
+            fraction,
+            cutoff,
             digest(parts.train),
         )
     )

@@ -612,3 +612,20 @@ def test_stdout_is_restored_after_an_error_exit(monkeypatch, capsys):
     assert sys.stdout is before
     print("after")  # ruff: ignore[print]
     assert capsys.readouterr().out == "after\n"
+
+
+def test_score_logs_each_arm_its_confirmatory_run_leaves_out(tmp_path, caplog, monkeypatch):
+    """Right after the run's first lines; a run that leaves none out logs none."""
+    held = {"e1": {"bko-kb": "a reason", "bko-tree": "another"}, "e9": {"bko-logic": "no"}}
+    monkeypatch.setattr("bko.evaluate.scoring.LEFT_OUT", held)
+    with caplog.at_level(logging.INFO):
+        assert score(tmp_path)[0] == 0
+        found = [m for m in caplog.messages if m.startswith("not-runnable ")]
+        assert found == [
+            "not-runnable dataset=uci arm=bko-kb reason=a reason",
+            "not-runnable dataset=uci arm=bko-tree reason=another",
+        ]
+        monkeypatch.delitem(held, "e1")
+        caplog.clear()
+        assert score(tmp_path)[0] == 0
+    assert not [m for m in caplog.messages if m.startswith("not-runnable ")]

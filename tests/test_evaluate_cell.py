@@ -103,15 +103,38 @@ def test_the_command_loads_its_dataset_from_its_data_root_through_its_context(
     assert passed is context
 
 
-def test_the_command_logs_its_versions_and_its_split(monkeypatch, tmp_path, caplog):
+def test_the_command_logs_its_versions_split_cells_and_result(monkeypatch, tmp_path, caplog):
+    """Each label-1 cell's count and verdict, in grid order, then the row it prints."""
     caplog.set_level(logging.INFO)
-    _, _, records = _run(monkeypatch, tmp_path, PLANTED)
+    planted = {**PLANTED, ("<45", "female", 1): 49}
+    _, text, records = _run(monkeypatch, tmp_path, planted)
     parts = split(records, seed=SPLIT_SEED, axes=TOY.cell_axes)
-    assert [m.partition(" ")[0] for m in caplog.messages] == ["versions", "split"]
+    assert [m.partition(" ")[0] for m in caplog.messages[:2]] == ["versions", "split"]
     assert caplog.messages[1] == (
         f"split seed=0 train={len(parts.train)} test={len(parts.test)} "
         f"fingerprint={parts.fingerprint}"
     )
+    positives = [key for key in GRID if key[2]]
+    assert len(positives) == 6
+    assert caplog.messages[2:] == [
+        *(
+            f"cell candidate dataset=uci cell={'/'.join(map(str, key))} count={planted[key]} "
+            f"filter={'fail' if planted[key] == 49 else 'pass'}"
+            for key in positives
+        ),
+        (
+            "cell dataset=uci cell=45-69/male/1 count=420 thin_fraction=0.953 "
+            f"cutoff={_row(text)['cutoff']}"
+        ),
+    ]
+
+
+def test_an_excluded_dataset_logs_each_rejection_and_no_cell(monkeypatch, tmp_path, caplog):
+    caplog.set_level(logging.INFO)
+    assert _run(monkeypatch, tmp_path, {**PLANTED, ("<45", "female", 0): 19})[:2] == (2, "")
+    cells = [m for m in caplog.messages if m.startswith("cell ")]
+    assert len(cells) == 6
+    assert all(m.startswith("cell candidate ") and m.endswith(" filter=fail") for m in cells)
 
 
 def test_the_command_prints_the_largest_label_1_cell(monkeypatch, tmp_path):
@@ -158,6 +181,19 @@ def test_every_other_cell_needs_20(monkeypatch, tmp_path, caplog, short):
     ]
 
 
+def test_the_exclusion_names_each_cell_below_20_and_no_other(monkeypatch, tmp_path, caplog):
+    first, second, at = ("<45", "female", 0), (">=70", "male", 1), ("<45", "male", 0)
+    counts = {**PLANTED, first: 19, second: 10, at: 20}
+    assert _run(monkeypatch, tmp_path, counts)[:2] == (2, "")
+    errors = [r.getMessage() for r in caplog.records if r.levelno >= logging.ERROR]
+    assert errors == [
+        (
+            "dataset uci is excluded: no label-1 cell passes the count filter; training cells "
+            "below 20 records: <45/female/0 count=19, >=70/male/1 count=10"
+        )
+    ]
+
+
 def test_an_excluded_dataset_with_no_short_cell_names_the_thinning(monkeypatch, tmp_path, caplog):
     """No label-1 cell of 49 or fewer keeps 5 records at a fraction of 0.900 or more."""
     counts = {key: 49 if key[2] else 101 for key in GRID}
@@ -190,7 +226,7 @@ def test_a_count_no_fraction_brings_to_5_to_19_has_none(count):
 def test_a_larger_cell_that_fails_the_filter_is_passed_over():
     chosen = removed_cell({**PLANTED, ("<45", "female", 1): 100_000})
     assert chosen is not None
-    assert (chosen.cell, chosen.count, chosen.fraction) == (LARGEST, 420, 0.953)
+    assert (chosen.cell, chosen.training_count, chosen.fraction) == (LARGEST, 420, 0.953)
 
 
 def test_an_unknown_dataset_is_a_usage_error():
