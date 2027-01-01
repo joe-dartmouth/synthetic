@@ -12,7 +12,8 @@ from pathlib import Path
 import pytest
 
 from bko.evaluate.errors import ScoresFormatError
-from bko.evaluate.paired import holm, read
+from bko.evaluate.holm import holm
+from bko.evaluate.paired import read
 from bko.evaluate.paired_inputs import TRUTH_SCOPE, truth_series
 from tests.test_evaluate_compare import UNJUDGED
 from tests.test_evaluate_paired import FOUR, RATIO, frame, held, run, write

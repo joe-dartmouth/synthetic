@@ -735,6 +735,35 @@ def test_each_run_family_reads_against_its_reference_arm():
         "e25-supported-thin": DIRECT_ARM,
         "e25-supported-empty": DIRECT_ARM,
         **{
+            f"{dataset}{family}-{fraction}": arm
+            for dataset in ("e26-support", "e26-physionet", "e26-nhamcs", "e27-acs")
+            for family, arm in (
+                ("", "bko-draw"),
+                ("-core", "bko-draw"),
+                ("-appendix", "bko-draw-base"),
+            )
+            for fraction in ("empty", "thin")
+        },
+        **{
+            f"{dataset}-{tool}": "bko-draw"
+            for dataset, unfit in (
+                ("e26-support", ""),
+                ("e26-physionet", ""),
+                ("e26-nhamcs", "tabsyn"),
+                ("e27-acs", "cuts"),
+            )
+            for tool in (
+                *("arf", "forest-diffusion", "tabsyn", "cuts"),
+                *("great", "realtabformer", "tabpfn"),
+            )
+            if tool != unfit
+        },
+        **{
+            f"{dataset}-bko-{fraction}": "bko-draw"
+            for dataset in ("e26-support", "e26-physionet")
+            for fraction in ("empty", "thin")
+        },
+        **{
             f"b6-{tool}-{frame}": DIRECT_ARM
             for tool in ("arf", "forest-diffusion")
             for frame in ("thin", "empty", "synthea")

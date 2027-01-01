@@ -39,23 +39,44 @@ links to where its blocker is tracked.
 
 ## evaluate
 
-- **`cleanup:evaluate/queue-complete-outlives-lost-outputs`: after a power loss the run queue can
-  hold a stage `complete` whose outputs are lost.** In `src/bko/evaluate/queue_state.py`,
-  `mark_complete` hashes a stage's outputs without syncing them to disk, then syncs its own marker,
-  and `commit` renames or links the outputs into `runs/` without syncing the folder. The state file
-  is synced, so `complete` can survive a power loss that the outputs do not, and a resume trusts it.
-  This is a reviewer's reading of the code; it was not reproduced. What was seen is `b4-39-rows`
-  ([B4](../docs/EVIDENCE.md#b4-modern-synthesis-and-prediction-comparators-on-the-diabetes-130-and-synthea-removals),
-  Runs): the machine lost power at 2026-12-28T22:27Z, and the folder holds a 0-byte `scores.csv` and
-  a `scores.log` ending in 1369 NUL bytes, while the queue holds the stage `complete`, exit 0, and
-  did not run it again.
-  Deferred because it is a `src` change with tests, outside the results PR that found it. Nothing
-  blocks it.
-  **What discharges it:** each output and the folder it moves into are synced before the state says
-  `complete`, or a resume checks a complete stage's files against the marker's sha256 and repeats a
-  stage that fails; a test shows that a truncated output is not taken as complete.
-  **Trigger:** the next change to `src/bko/evaluate/queue_state.py`, or the next queue run on a
-  machine that can lose power.
+- **`cleanup:evaluate/score-log-omits-attempts-candidate`: `score`'s `experiment` line prints
+  neither `attempts` nor `candidate`.** `experiment_line` in `src/bko/evaluate/provenance.py` names
+  the arms, threshold, budget and ceiling but not these two, and the confirmatory runs vary both:
+  the runs of the tools outside the lock take one attempt, and the appendix runs' candidate is
+  `bko-draw-base` (`src/bko/evaluate/runs_confirmatory.py`). A reader of a log resolves them from the
+  run name and the commit.
+  Deferred because `merge` compares the line between slices and the log readers parse it, so a
+  change needs tests of its own. Nothing blocks it.
+  **What discharges it:** the line names `attempts` and `candidate`, and tests show that `merge` and
+  the log readers still take a log written without them.
+  **Trigger:** the next change to the `experiment` line in `src/bko/evaluate/provenance.py`.
+
+## generate
+
+- **`cleanup:generate/resume-refuses-damaged-or-replaying-log`: `launch --resume` cannot continue a
+  paid run whose resume stopped while it replayed, or whose call log a power loss damaged.** A
+  review reproduced the refusals with synthetic logs, and read the missing fsync from the code:
+  - A resume stopped while it replayed leaves two logs, and each is refused. `Resume` in
+    `src/bko/generate/replay.py` refuses the later one with "stopped while it replayed; resume the
+    log with sha256", and `superseded` in `src/bko/evaluate/resumes.py` refuses the earlier one with
+    "resume the last segment's log, not an earlier one".
+  - A log with a hole of NUL bytes mid-file, or with NUL bytes in a last line that ends in a
+    newline, passes `launch`'s guard, which reads the log's two ends alone. `launch` claims the new
+    folder, and `score` then refuses the log as "is not JSON lines". An empty log, or one all NUL
+    bytes, is refused as "is not a schema 2 call log".
+  - `CallLog._write` in `src/bko/generate/log.py` flushes each line and does not fsync it, so a
+    power loss can leave such a log.
+
+  Deferred because the fix changes the paid path's resume and its log writer, which need their own
+  tests and review, and the registration does not wait for it. The registered outcome for such a run
+  holds meanwhile ([RESEARCH section 11](../docs/RESEARCH.md#confirmatory-registration), Runs that
+  stop). A fix that lands before the tag `registration/confirmatory` edits that clause in the same
+  change; one that lands after it is a new named run's code. Nothing blocks it.
+  **What discharges it:** `launch --resume` continues a run whose resume stopped while it replayed,
+  with no paid call sent twice; `launch` refuses a damaged log before it claims a folder; a call
+  log's lines are synced to disk; and a test holds each.
+  **Trigger:** the next change to `src/bko/generate/replay.py`, `src/bko/generate/log.py` or
+  `src/bko/evaluate/resumes.py`.
 
 ## tests
 

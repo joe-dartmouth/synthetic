@@ -20,6 +20,7 @@ from bko.evaluate.runs_comparators import (
     classifier_runs,
     comparator_runs,
 )
+from bko.evaluate.runs_confirmatory import CONFIRMATORY_CLASSIFIERS
 from bko.gaps.quota import QuotaRule
 from tests.test_base_unchanged import LATER
 
@@ -145,7 +146,9 @@ def test_classifier_runs_cut_each_frame_into_its_slices():
 
 
 def test_every_classifier_family_and_only_they_add_a_model_to_the_panel():
-    assert set(EXTRA) == {f"b4-{model}-{family}" for _, model, *_, family, _ in CLASSIFIER_RUNS}
+    """`tests/test_evaluate_confirmatory_runs.py` holds the confirmatory families' names."""
+    development = {f"b4-{model}-{family}" for _, model, *_, family, _ in CLASSIFIER_RUNS}
+    assert set(EXTRA) == development | set(CONFIRMATORY_CLASSIFIERS)
 
 
 def test_comparator_runs_refuse_an_unknown_frame():

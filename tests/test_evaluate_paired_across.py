@@ -21,8 +21,9 @@ from bko.evaluate.context import Context
 from bko.evaluate.criteria import corrected_interval
 from bko.evaluate.dataset import Dataset
 from bko.evaluate.experiment import Removal
+from bko.evaluate.holm import holm
 from bko.evaluate.named_run import NamedRun
-from bko.evaluate.paired import holm, two_sided_p
+from bko.evaluate.paired import two_sided_p
 from bko.evaluate.scores import HELD_OUT_ARM, Measure, Scope, Score, Source
 from bko.gaps.quota import QuotaRule
 from tests._guided_fixtures import YOUNG_SICK

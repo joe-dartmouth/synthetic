@@ -2,7 +2,7 @@
 id: concept-confirmatory-registration
 title: Register the concept removals on NHAMCS, ACS and NVD and tag the commit
 status: blocked
-depends_on: concept-removal-results, evaluate-confirmatory-registration
+depends_on: concept-removal-results
 blocks: concept-confirmatory-results
 parallel_safe: false
 milestone: direct-method-research
@@ -34,8 +34,8 @@ is [retired](concept-similarity-audit.md#retirement).
 - The rule that makes one verdict of the health cells' contrasts, which the board's retarget rule
   reads.
 - The holdout count, from the development run's interval widths.
-- The comparators: the matched controls, and each comparator that adds rows which
-  [`evaluate-confirmatory-registration`](evaluate-confirmatory-registration.md) registers. One that
+- The comparators: the matched controls, and each comparator that adds rows which the
+  [confirmatory registration](../docs/RESEARCH.md#confirmatory-registration) holds. One that
   emits no row of an unseen concept scores as `none`, and its log says how many rows it emitted, so
   a failed fit is not read as an empty one.
 - The `docs/EVIDENCE.md` Configurations, and RESEARCH section 11 and ADR
@@ -50,8 +50,8 @@ is [retired](concept-similarity-audit.md#retirement).
 
 - NHAMCS and ACS map enough `is_a` pairs to carry the contrast (ADRs `research/nhamcs-frame` and
   `research/acs-frame` hold the counts). SUPPORT2 and PhysioNet 2012 do not.
-- It follows `evaluate-confirmatory-registration` so that no score on NHAMCS or ACS exists before
-  that unit's tag.
+- The tag `registration/confirmatory` precedes every score on NHAMCS and ACS, and this unit's tag
+  follows it.
 - NVD joins only if scoring admits a frame that names its own axes, which ADR
   [`research/generalised-cell-axes`](../docs/adr/research/generalised-cell-axes.md), Decision 9,
   refuses.

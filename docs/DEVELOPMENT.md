@@ -882,12 +882,13 @@ admit. Its scores CSV holds the folder's rows plus each panel model's, suffixed 
 `brier` and `calibration-in-the-large` for every model and scope, suffixed the same way
 (`brier-hgb`), with `auc-roc` for every model where the run's `Experiment.flagged_cell` is set.
 Its `experiment` line logs `models=lr,hgb,rf,et,mlp,nb`. For a run whose whole name
-`bko.evaluate.panel.EXTRA` lists, the `b4-tabpfn-*` runs, `panel` also scores `tabpfn`, its
-measures suffixed `-tabpfn`, in a child process on CUDA, so the run's `panel` runs on the third
-machine; it then needs `--fits runs/<run-id>-panel/fits.jsonl`, a new file, refuses battery power
-and holds the machine awake as `score --fits` does, and writes one fits line per `tabpfn` fit
-(ADR [`research/modern-comparators`](adr/research/modern-comparators.md)). `--fits` is refused,
-exit 2, for a run without such a model, and its absence for one with it:
+`bko.evaluate.panel.EXTRA` lists, the `b4-tabpfn-*`, `e26-*-tabpfn` and `e27-acs-tabpfn` runs,
+`panel` also scores `tabpfn`, its measures suffixed `-tabpfn`, in a child process on CUDA, so the
+run's `panel` runs on the third machine; it then needs `--fits runs/<run-id>-panel/fits.jsonl`, a
+new file, refuses battery power and holds the machine awake as `score --fits` does, and writes one
+fits line per `tabpfn` fit (ADR
+[`research/modern-comparators`](adr/research/modern-comparators.md)). `--fits` is refused, exit 2,
+for a run without such a model, and its absence for one with it:
 
     mkdir runs/<run-id>-panel && test ! -e runs/<run-id>-panel/scores.csv && env VECLIB_MAXIMUM_THREADS=1 OMP_NUM_THREADS=1 uv run --no-sync python -m bko.evaluate panel <run> --folder runs/<run-id> --rows runs/<run-id>-rows/rows.jsonl --fits runs/<run-id>-panel/fits.jsonl [--distance-threads N] [--forest-threads N] > runs/<run-id>-panel/scores.csv 2> runs/<run-id>-panel/scores.log </dev/null
 
@@ -1226,18 +1227,48 @@ the tag's commit or dirties is marked `refused`, so a family stays on one commit
 queued job that no path admits while nothing runs is refused with its cores and GPU slots beside
 the queue's, a guard against a stall.
 
-State is `runs/queue/<tag>/queue.json`, beside the tag's `lock` and `stage/`; none of them is a
-run folder ([Runs](#runs)). A job is `queued`, `running`, `complete`, `failed`, `skipped` (a
-dependency failed or was refused) or `refused`. Its `reason` says why a job is refused, skipped
-or failed where its exit code does not: `stopped`, `missing <outputs>`, `start failed: <error>`,
-`commit failed: <error>`, or the refusal. `queue status` shows a `running` job whose process is
-gone as `failed`, signal `lost`. One runner holds a tag's `flock`, and every job inherits it, so a
-second runner is refused until a live job of a dead runner exits; the refusal marks each recorded
-pid `alive` or `gone`. A resume is the same `queue run` command: a stage with no completion marker
-is repeated and one with a marker finishes its moves, a target holding other bytes marks the job
-`refused` and keeps its stage, so the next resume tries the moves again, and `failed`, `skipped`
-and other `refused` jobs are requeued. The runner logs each requeued job with its prior state,
-exit, signal and reason, and each stage it discards.
+State is `runs/queue/<tag>/queue.json`, beside the tag's `lock`, `stage/` and `kept/`; none of them
+is a run folder ([Runs](#runs)). A job is `queued`, `running`, `complete`, `failed`, `skipped` (a
+dependency failed or was refused) or `refused`. Its `reason` says why a job is refused, skipped or
+failed where its exit code does not: `stopped`, `missing <outputs>`, `start failed: <error>`,
+`commit failed: <error>`, or the refusal. `queue status` shows a `running` job whose process is gone
+as `failed`, signal `lost`. One runner holds a tag's `flock`, and every job inherits it, so a second
+runner is refused until a live job of a dead runner exits; the refusal marks each recorded pid
+`alive` or `gone`. A resume is the same `queue run` command: a stage with no completion marker is
+repeated and one with a marker and intact files finishes its moves, a target holding another
+writer's bytes marks the job `refused` and keeps its stage, so the next resume tries the moves
+again, and `failed`, `skipped` and other `refused` jobs are requeued. The runner logs each requeued
+job with its prior state, exit, signal and reason, and each stage it discards. That line does not
+say why a command failed: a refusal, a tool's error and an I/O error each exit 2, and the message is
+in the stage's log. Before the resume removes the stage it moves that log, the job's standard error,
+and every `.log` in the stage into `runs/queue/<tag>/kept/<job>-<n>/`, the job's `/` written `.` and
+`<n>` the first number free, and logs `queue job=%s kept=%s files=%s`, each file as
+`<path>:<sha256>`. A log that cannot be moved stops the resume with the stage in place; an orphan
+stage, which no record names, goes with its logs. Keep the runner's own log: a requeue clears the
+job's exit, signal and reason from `queue.json`, so only that log still holds them. For a
+confirmatory run, [`RESEARCH.md` section 11](RESEARCH.md#confirmatory-registration), Runs that stop,
+says how each stop is classified and which ending is the run's record.
+
+A job's outputs, and the folder they move into, are synced to disk before `queue.json` says
+`complete`, and the job's record then holds each output's sha256 under `files`. A power loss can
+still keep the state or a stage's marker and lose the bytes. So a resume reads every complete job's
+outputs against its record, and every finished stage's files, staged or already moved, against its
+marker. An output that is missing or changed logs the error
+`queue job=%s damaged file=%s expected=%s found=%s`, `found` a sha256 or `missing`. An intact job
+logs `queue job=%s outputs checked files=%d` at DEBUG, which the command does not print.
+
+A damaged job runs again, and so does every job that needs it, directly or through another, each
+once the jobs it needs are complete. Each such dependant that was not already queued logs
+`queue job=%s reruns after=%s`, the second job the damaged one, and its own outputs are not read.
+What each job had in `runs/` first moves into a `kept/<job>-<n>/` of its own, with
+`queue job=%s outputs kept=%s`: the whole folder for a job that commits a folder, other files in it
+included, and its own files for a reading. A reading whose files left inside a moved folder logs no
+such line. A finished stage that is damaged, or whose job follows a damaged one, is discarded with
+its logs kept, and a file another writer put at its target stays there. A finished stage whose
+marker's bytes are lost, so that they name no files, is damaged too, and logs the error
+`queue job=%s damaged marker: %s`, the second value the read's own error. A marker the system
+refuses to read stops the resume, since its bytes may be whole. A complete job whose record holds
+no sha256 counts as intact.
 
 A job is the documented command as an argument list, run in a stage directory under
 `runs/queue/<tag>/stage/` and moved into `runs/` when it ends. Its share of the cores arrives as
@@ -1429,11 +1460,16 @@ killed before its `queue done` line still leaves one:
   run's own, a resume under `--ceiling` included), and a
   `versions` line (the checkout's commit and whether its tree is dirty, `unknown` when a git
   command cannot start, times out or fails, after a `versions commit unknown:` warning naming the
-  command and why, then Python, the platform, the evaluation stack, the SDK and the ontology parser), then a `runtime` line,
+  command and why, then Python, the platform, the evaluation stack, the SDK and the ontology
+  parser), then a `runtime` line,
   `runtime distance_threads=%d block=%d forest_threads=%d processes=%d parallel_attempts=%d` (the
   threads of the distance kernel, its row block, the panel's forest fits, the processes `privacy`
   reads holdouts in and the attempts of a holdout's free arm that run at once; a command uses the
-  defaults of `bko.evaluate.runtime.Runtime` unless given a number, `--help` lists each flag, and `merge` does not compare the line), with `--resume`
+  defaults of `bko.evaluate.runtime.Runtime` unless given a number, `--help` lists each flag, and
+  `merge` does not compare the line), for a
+  confirmatory run one `not-runnable dataset=%s arm=%s reason=%s` line per arm of its family that
+  `NOT_RUNNABLE` leaves out (`bko.evaluate.runs_confirmatory.LEFT_OUT`; a tool outside the lock that
+  cannot run has no run, so no line names it), with `--resume`
   a `resume` line (`log=`, `sha256=`, `answered=`, `dropped=`, `carried_usd=`) before any call,
   and for a resumed ceiling or projection stop a
   `resume ceiling=%.2f inherited=true` line after it for a resume under the raised ceiling its
@@ -1806,7 +1842,21 @@ killed before its `queue done` line still leaves one:
   `diabetes-supported` (`bko.evaluate.runs_draw`: the core ablations of `bko-draw` beside `none`,
   `real`, `bko-direct` and the candidate `bko-draw`, comparators `bko-direct` and `none`, no
   replica, `quota_rule` `expected-size`, `REFERENCE` `bko-direct`) and their slices `<run>a` to
-  `<run>j`; `docs/EVIDENCE.md`, E25, holds each run's arms.
+  `<run>j`; `docs/EVIDENCE.md`, E25, holds each run's arms. `RUNS` holds the confirmatory runs
+  (`bko.evaluate.runs_confirmatory.CONFIRMATORY_RUNS`: E23's thin and empty runs with each dataset's
+  own cell, fraction and cutoff, `quota_rule` `expected-size`, no replica), `e26-support-*`,
+  `e26-physionet-*` and `e26-nhamcs-*` on `support2`, `physionet2012` and `nhamcs`, and `e27-acs-*`
+  on `acs`. Per dataset, `<fraction>` `empty` or `thin`: `<prefix>-<fraction>`, `bko-draw` beside
+  the comparators in the lock and the matched controls; `<prefix>-<tool>`, one per generator outside
+  the lock, at `attempts` 1 and the cell removed whole; `<prefix>-tabpfn`, which `panel.EXTRA`
+  names; `<prefix>-core-<fraction>`, the core ablations, `bko-draw-nofloor` among them at `thin`
+  alone; and `<prefix>-appendix-<fraction>`, the appendix variants beside `bko-draw-base`. Their
+  slices are `<run>a` onward, by each tool's tier.
+  `e26-support-bko-<fraction>` and `e26-physionet-bko-<fraction>` hold the paid `bko`, unsliced, so
+  `launch` starts them and `queue` refuses them. `REFERENCE` is each run's candidate, `bko-draw` or,
+  for the appendix runs, `bko-draw-base`. The same module holds `NOT_RUNNABLE`, the arms a dataset
+  cannot run, and `HOLM`, the contrasts of each Holm family, which
+  `paired --holm-family` takes by name; `docs/EVIDENCE.md`, E26 and E27, describes the runs.
   `RUNS` holds B6's runs, `b6-<tool>-thin` and
   `b6-<tool>-empty` on E6's frame and `b6-<tool>-synthea` on E3's for each tool `arf` and
   `forest-diffusion` (`bko.evaluate.runs_comparators.COMPARATOR_RUNS`: E23's thin, empty and
@@ -2322,11 +2372,20 @@ the same pair read in one file and across files, or across files against two run
 Holm's family runs one way: a file's
 `p_holm` is family-wide only when its invocation's `--holm-with` named every other file of the
 family, so an earlier file is read again, into a new folder, with `--holm-with` naming the later
-ones. A holdout where either score is absent or
-blank is left out and counted; a contrast with fewer than 2 defined holdouts is written with
-empty cells and stays out of the Holm family. It writes no verdict and makes no API call:
+ones. `--holm-size N` sets the family's size, counting the contrasts absent from it at p = 1, so a
+registered contrast whose run stopped or was refused does not shrink the family; without it the
+size is the count of defined `p` values. That size is the caller's: the command refuses one below
+that count and accepts any other it can convert to a float. `--holm-family NAME`, which excludes
+`--holm-size`, reads a registered family of `HOLM` (`bko.evaluate.runs_confirmatory`): its size is
+the family's length, and every contrast given, the `--holm-with` files' included, must be a member
+by its run and two arms, once. So a contrast read across two runs is refused, and so is a member
+read in a second measure, source or scope. The measure itself is not checked: a family read on the
+wrong one passes. A holdout where
+either score is absent or blank is left out and counted; a contrast with fewer than 2 defined
+holdouts is written with empty cells and has no `p`, so it stays out of the Holm family, or counts
+in it at p = 1 under `--holm-family` or `--holm-size`. It writes no verdict and makes no API call:
 
-    mkdir -p runs/<run-id> && test ! -e runs/<run-id>/paired.csv && test ! -e runs/<run-id>/paired.log && uv run --no-sync python -m bko.evaluate paired <run> runs/<scores-id>/scores.csv --pair <arm>:<against> --measure <measure> --scope <scope> [--source <source>] [--confidence <level>] [--holm-with runs/<paired-id>/paired.csv]... > runs/<run-id>/paired.csv 2> runs/<run-id>/paired.log </dev/null
+    mkdir -p runs/<run-id> && test ! -e runs/<run-id>/paired.csv && test ! -e runs/<run-id>/paired.log && uv run --no-sync python -m bko.evaluate paired <run> runs/<scores-id>/scores.csv --pair <arm>:<against> --measure <measure> --scope <scope> [--source <source>] [--confidence <level>] [--holm-with runs/<paired-id>/paired.csv]... [--holm-family NAME | --holm-size N] > runs/<run-id>/paired.csv 2> runs/<run-id>/paired.log </dev/null
 
 Across two scores files, `--against-run` names a second run and `--against-scores` its scores
 file: each pair reads `ARM` from the first file and `AGAINST` from the second, so one arm name
@@ -2336,7 +2395,7 @@ cutoff, quota rule and `decontaminate`. A holdout is read when both files hold i
 run keeps them; the held-out ratio is the first file's, and the interval, p and Holm are the
 in-file reading's. Read across itself, a file gives the in-file reading's bytes:
 
-    mkdir -p runs/<run-id> && test ! -e runs/<run-id>/paired.csv && test ! -e runs/<run-id>/paired.log && uv run --no-sync python -m bko.evaluate paired <run> runs/<scores-id>/scores.csv --pair <arm>:<against> --measure <measure> --scope <scope> --against-run <run2> --against-scores runs/<scores-id-2>/scores.csv [--source <source>] [--confidence <level>] [--holm-with runs/<paired-id>/paired.csv]... > runs/<run-id>/paired.csv 2> runs/<run-id>/paired.log </dev/null
+    mkdir -p runs/<run-id> && test ! -e runs/<run-id>/paired.csv && test ! -e runs/<run-id>/paired.log && uv run --no-sync python -m bko.evaluate paired <run> runs/<scores-id>/scores.csv --pair <arm>:<against> --measure <measure> --scope <scope> --against-run <run2> --against-scores runs/<scores-id-2>/scores.csv [--source <source>] [--confidence <level>] [--holm-with runs/<paired-id>/paired.csv]... [--holm-size N] > runs/<run-id>/paired.csv 2> runs/<run-id>/paired.log </dev/null
 
 Over a `contradictions --rows` CSV, `--kind` names a kind of its `kind` column, repeatable, and
 `--ratio-from` the run's scores file, which gives the held-out ratio; `--total` reads the
@@ -2344,7 +2403,7 @@ per-holdout sum of two or more kinds as one series, its measure the kinds joined
 counts row has source `added` and scope `all`, and a blank count, which `contradictions --rows`
 writes for a fill it cannot count, is left out and counted as a blank score is:
 
-    mkdir -p runs/<run-id> && test ! -e runs/<run-id>/paired.csv && test ! -e runs/<run-id>/paired.log && uv run --no-sync python -m bko.evaluate paired <run> runs/<counts-id>/contradictions.csv --pair <arm>:<against> --kind <kind> [--kind <kind>]... [--total] --ratio-from runs/<scores-id>/scores.csv [--confidence <level>] [--holm-with runs/<paired-id>/paired.csv]... > runs/<run-id>/paired.csv 2> runs/<run-id>/paired.log </dev/null
+    mkdir -p runs/<run-id> && test ! -e runs/<run-id>/paired.csv && test ! -e runs/<run-id>/paired.log && uv run --no-sync python -m bko.evaluate paired <run> runs/<counts-id>/contradictions.csv --pair <arm>:<against> --kind <kind> [--kind <kind>]... [--total] --ratio-from runs/<scores-id>/scores.csv [--confidence <level>] [--holm-with runs/<paired-id>/paired.csv]... [--holm-size N] > runs/<run-id>/paired.csv 2> runs/<run-id>/paired.log </dev/null
 
 Over a `truth` CSV, `--fidelity` names `column-shapes` or `column-pair-trends`, repeatable, the
 measures whose rows have an empty `column`, and `--ratio-from` the run's scores file, as for
@@ -2352,7 +2411,7 @@ counts. A fidelity row has source `added` and scope `removed-cell`; a per-column
 `column-shape` row is not read, and a blank value, which `truth` writes for a side of fewer
 than 2 rows, is left out and counted as a blank score is:
 
-    mkdir -p runs/<run-id> && test ! -e runs/<run-id>/paired.csv && test ! -e runs/<run-id>/paired.log && uv run --no-sync python -m bko.evaluate paired <run> runs/<truth-id>/truth.csv --pair <arm>:<against> --fidelity <measure> [--fidelity <measure>]... --ratio-from runs/<scores-id>/scores.csv [--confidence <level>] [--holm-with runs/<paired-id>/paired.csv]... > runs/<run-id>/paired.csv 2> runs/<run-id>/paired.log </dev/null
+    mkdir -p runs/<run-id> && test ! -e runs/<run-id>/paired.csv && test ! -e runs/<run-id>/paired.log && uv run --no-sync python -m bko.evaluate paired <run> runs/<truth-id>/truth.csv --pair <arm>:<against> --fidelity <measure> [--fidelity <measure>]... --ratio-from runs/<scores-id>/scores.csv [--confidence <level>] [--holm-with runs/<paired-id>/paired.csv]... [--holm-size N] > runs/<run-id>/paired.csv 2> runs/<run-id>/paired.log </dev/null
 
 - **What it writes**: the columns
   `arm,against,source,measure,scope,confidence,mean,low,high,holdouts,differing,undefined,p,p_holm`,
@@ -2371,20 +2430,29 @@ than 2 rows, is left out and counted as a blank score is:
   line, `beside`'s counts, and, when a shared holdout does not pair, a warning
   `paired across excluded=%d shared=%d paired=%d: a shared holdout that does not pair is left out of every contrast`;
   one `paired holm-with path=%s sha256=%s run=%s defined=%d` line per `--holm-with` file, ending
-  ` against=%s` for a file read across two files; one
+  ` against=%s` for a file read across two files;
+  `paired holm-size size=%d defined=%d`, the family's size and its defined `p` values, the
+  `--holm-with` files' included, the two equal with neither `--holm-family` nor `--holm-size`; with
+  `--holm-family`, `paired holm-family name=%s size=%d defined=%d absent=%s undefined=%s`, the
+  members given in no file and those given with no `p`, each list `run:arm:against` joined by
+  commas, or `none`; one
   `paired arm=%s against=%s source=%s measure=%s scope=%s mean=%.6f low=%.6f high=%.6f holdouts=%d differing=%d undefined=%d p=%.6g p_holm=%.6g family=%d`
   line per defined contrast, or
   `paired skip arm=%s against=%s source=%s measure=%s scope=%s reason=undefined defined=%d total=%d`,
   `total` the run's holdouts, or across two files the paired ones;
   and last `paired rows=%d sha256=%s family=%d undefined=%d`, the CSV's rows, its sha256, the
-  Holm family's size and the contrasts with no interval, ending ` against=%s`, the second file's
-  run, across two files; `--holm-with` reads a file's run from its log's `paired run=` line and
-  its second file's run from that closing line, which holds the file's sha256.
+  Holm family's size (`--holm-family`'s or `--holm-size` when given) and the contrasts with no
+  interval, ending ` against=%s`, the second file's run, across two files; `--holm-with` reads a
+  file's run from its log's `paired run=` line and its second file's run from that closing line,
+  which holds the file's sha256.
 - **Exit codes**: 0 the CSV is written; 1 an unexpected error, with its traceback; 2 a usage
   error (no `--pair`, other than one of `--measure`, `--kind` and `--fidelity`, a measure,
   scope or source the scores do not name, a kind `contradictions --rows` does not write, a
-  fidelity measure other than the two above, or a confidence outside (0, 1)), a pair naming one
-  arm twice in one file, a repeated pair, measure, kind or fidelity measure, `--measure`
+  fidelity measure other than the two above, a confidence outside (0, 1), a `--holm-size`
+  that is not a whole number of at least 1, a `--holm-family` that `HOLM` does not name, or both
+  flags), a `--holm-size` below the count of defined `p` values or too large to convert to a
+  float, a contrast that is no member of the `--holm-family` or is given twice in it, a pair naming
+  one arm twice in one file, a repeated pair, measure, kind or fidelity measure, `--measure`
   without `--scope` or with `--ratio-from` or `--total`, `--kind` with `--scope` or `--source`,
   without `--ratio-from` or with `--total` and one kind, `--fidelity` with `--scope`,
   `--source` or `--total` or without `--ratio-from`, a file or `--ratio-from` file whose
@@ -2514,6 +2582,42 @@ not queued, and makes no API call:
   a `scores.csv` whose sha256 is not its `scores` line's, a fill whose rebuilt or re-drawn rows
   do not hash to its `arm` line's sha256, or a `full` form whose scores differ from the
   folder's.
+
+**`cell`** reads a dataset's removed cell from its training counts alone, before any classifier is
+fit. It loads the dataset, splits it at holdout seed 0 (`bko.datasets.split.SPLIT_SEED`) and
+applies the count filter of ADR
+[`research/confirmatory-dataset-selection`](adr/research/confirmatory-dataset-selection.md),
+Decision 2: a cell passes when some fraction of at least 0.900, in thousandths, leaves 5 to 19 of
+its training records, and every other cell holds at least 20. Of the label-1 cells that pass it
+prints the one with the most training records, ties in grid order (`bko.datasets.cells`). It
+fetches the dataset's pinned archive into `data/` if absent and writes no output file. It fits,
+draws and scores nothing, and makes no API call:
+
+    uv run --no-sync python -m bko.evaluate cell <dataset> [--data-dir DIR] </dev/null
+
+- **What it prints**: one CSV row under `dataset`, the frame's two cell axes, `target`, `count`,
+  `thin_fraction`, `cutoff` and `train_sha256`: for a person frame,
+  `dataset,age_band,sex,target,count,thin_fraction,cutoff,train_sha256`. `count` is the cell's
+  training count, `thin_fraction` the smallest fraction that passes, `cutoff` the training
+  split's prevalence to 4 decimals, and `train_sha256` the training split's digest
+  (`bko.datasets.frames.digest`), the one the `contradictions` census logs.
+- **Log lines**: `versions commit=` first, the dataset loader's lines, then
+  `split seed=%d train=%d test=%d fingerprint=%s`, whose fingerprint is the test ids' sha256; then
+  one `cell candidate dataset=%s cell=%s count=%d filter=%s` line per label-1 cell, `filter` `pass`
+  or `fail`; and last, for a dataset the filter does not exclude,
+  `cell dataset=%s cell=%s count=%d thin_fraction=%s cutoff=%s`, the row printed. A cell is its
+  values joined by `/`.
+- **Exit codes**: 0 the row is printed; 1 an unexpected error, with its traceback; 2 a dataset
+  that `bko.evaluate.dataset.Dataset` does not name, which argparse refuses, or a dataset no
+  label-1 cell of which passes the filter, with nothing on stdout and a message naming each
+  training cell below 20 records or, when there is none, saying that no label-1 cell can be
+  thinned to 5 to 19 records; the dataset loader's errors exit as they do for `score`.
+
+The confirmatory datasets' rows are held by a release test, which reads the pinned archives in
+`data/`. It also derives the rows each paid run requests from the training counts, and holds
+TabSyn's selection check to refusing every NHAMCS training split and no other dataset's:
+
+    uv run --no-sync pytest tests/test_evaluate_confirmatory_cells_pinned.py --releases -q -p no:cacheprovider --no-cov </dev/null
 
 ## BKB fixtures
 
@@ -3144,6 +3248,16 @@ with `make setup`'s `llm` extra and an Anthropic credential the SDK can resolve:
     row's value), and each row's values of those 19 fields with its `row` index; no mapped field,
     `age`, `sex` or label. Each row is one of the holdout's `bko-direct` rows, a mosaic of
     de-identified encounters' values.
+  - SUPPORT2 and PhysioNet 2012 (every named run with a paid arm whose dataset is either): through
+    `bko`, their one paid arm, the same kinds of quantity as UCI's, over each frame's fields
+    ([Data](#data)), and no whole record. Each numeric field's training-split minimum and maximum
+    are single patients' values; the quartiles, the record count and the concept shares describe
+    the reference group. In a thin run the gap findings are read from the removed cell's 19 kept
+    records, so they say which mapped concepts that group of patients shows or lacks; in an empty
+    run the cell holds no record. Both datasets are open data under no agreement (ADR
+    [`research/confirmatory-dataset-selection`](adr/research/confirmatory-dataset-selection.md),
+    Decision 4). ICPSR's terms for SUPPORT2 were not opened; the same ADR holds why, and what
+    reopens the choice.
 
   A run whose settings name a model in `bko.generate.weights.LOCAL_MODELS` sends each call to the
   llama.cpp server on `127.0.0.1` instead (Local models below), so nothing leaves the machine.
@@ -3422,13 +3536,14 @@ Inside `.venv`:
 
 A run of record keeps its artifacts in its own folder, `runs/<run-id>/` at the repository root,
 gitignored like `data/` and present only on the machine that ran it. `<run-id>` is the run's id in
-[EVIDENCE.md](EVIDENCE.md), such as `e1-3`; a run that checks or extends another takes that run's
-id and a suffix, such as `e1-3-replay` or `c1-2-closure`. A fill made in the Streamlit app is not a
-run of record; its folder is named `app-<UTC time>-<arm>`. `bko.datasets.run_folders.RUN_ID`
-matches both forms. `runs/queue/<tag>/` holds a run queue's state, lock and stage directories and
-is not a run folder (ADR [`tooling/run-queue`](adr/tooling/run-queue.md)). Each artifact takes a fixed role name, so
-a reader finds it without knowing the command that wrote it. `bko.app.runs.ROLES` is the list's
-home; this table mirrors it, and `tests/test_run_folders.py` holds the two equal:
+[EVIDENCE.md](EVIDENCE.md), such as `e1-3`; a run that checks or extends another takes that run's id
+and a suffix, such as `e1-3-replay` or `c1-2-closure`. A fill made in the Streamlit app is not a run
+of record; its folder is named `app-<UTC time>-<arm>`. `bko.datasets.run_folders.RUN_ID` matches
+both forms. `runs/queue/<tag>/` holds a run queue's state, lock and stage directories and, under
+`kept/`, the logs and outputs of jobs that ran again, and is not a run folder (ADR
+[`tooling/run-queue`](adr/tooling/run-queue.md)). Each artifact takes a fixed role name, so a reader
+finds it without knowing the command that wrote it. `bko.app.runs.ROLES` is the list's home; this
+table mirrors it, and `tests/test_run_folders.py` holds the two equal:
 
 | Role | What writes it |
 |---|---|
@@ -3530,11 +3645,11 @@ The commands in [Evaluation](#evaluation), [Generation](#generation) and
   `c1-2`, `c1-2-closure`, `g1-13`, `e2-5`, `r1-2`, `e10-37`, `p2-2`,
   `e24-65`, `e24-66`, `e24-108`, `e24-109`, `e25-78`, `e25-187`, `e25-188`, `e25-189`, `e25-190`,
   `e25-191`, `e25-192`, `e25-193`, `e25-194`, `e24-110`, `e24-111`, `e25-142`, `e25-232`, `e24-119`,
-  `e24-120`, `e24-121`, `e25-234` and `e25-235`. A hard link is the same file under a second name,
-  sharing its bytes and its mode, so the row's paths, sha256 and commands stay true; `c1-2`'s live
-  check, a pytest directory, stays only where its row says. Never write into a linked folder or
-  restore a linked file's write permission: a redirect into a writable link empties the register's
-  artifact before the command runs.
+  `e24-120`, `e24-121`, `e25-234`, `e25-235` and `e26-1`. A hard link is the same file under a
+  second name, sharing its bytes and its mode, so the row's paths, sha256 and commands stay true;
+  `c1-2`'s live check, a pytest directory, stays only where its row says. Never write into a linked
+  folder or restore a linked file's write permission: a redirect into a writable link empties the
+  register's artifact before the command runs.
 - **Another machine**: a run shows there only after its folder is copied into that machine's `runs/`.
   A copied folder is read there by any command that re-draws and rescores nothing; the others keep
   to the platform that wrote it ([Platforms](#platforms)).

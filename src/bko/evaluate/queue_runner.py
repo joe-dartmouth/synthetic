@@ -7,16 +7,17 @@ program (`queue_admission.PROGRAM`) and its argument list, never a shell, run in
 session in a stage directory with the lock's descriptor; before each start the checkout must
 still be clean at the tag's commit, or the job is refused. When its leader exits, the job's
 process group is killed; on exit 0 with every output present its stage is marked, committed into
-the runs root, recorded complete and removed. A failed or refused job's dependants are skipped,
-and each record says why in `reason` where its exit code does not. SIGTERM, SIGINT or SIGHUP
-stops the running jobs' process groups through `queue_stop` (ADR `tooling/run-queue`).
+the runs root, recorded complete and removed. A resume checks each complete job's outputs and
+runs a damaged one and every job that follows it again, keeping what they left (`queue_kept`).
+A failed or refused job's dependants are skipped, and each record says why in `reason` where its
+exit code does not. SIGTERM, SIGINT or SIGHUP stops the running jobs' process groups through
+`queue_stop` (ADR `tooling/run-queue`).
 """
 
 from __future__ import annotations
 
 import logging
 import os
-import shutil
 import subprocess  # ruff: ignore[suspicious-subprocess-import]
 import tempfile
 from collections.abc import Sequence
@@ -27,6 +28,7 @@ from bko.core.child import THREADS, child_environment
 from bko.evaluate.errors import EvaluationError
 from bko.evaluate.queue_admission import Admission, Machine, admitted
 from bko.evaluate.queue_jobs import Job
+from bko.evaluate.queue_kept import remove, requeued
 from bko.evaluate.queue_state import (
     STATE,
     Planner,
@@ -35,11 +37,11 @@ from bko.evaluate.queue_state import (
     acquire,
     checked,
     commit,
-    finished,
     load,
     mark_complete,
     missing,
     planned,
+    recorded,
     save,
     started_of,
     tag_directory,
@@ -108,16 +110,6 @@ def run(
         os.close(lock)
 
 
-def _remove(path: Path) -> None:
-    """Remove the directory `path`, logging a failure rather than raising it."""
-    try:
-        shutil.rmtree(path)
-    except FileNotFoundError:
-        return
-    except OSError as exc:
-        logger.warning("queue directory=%s not removed: %s", path, exc)
-
-
 def _seconds(value: float | None) -> str:
     """A duration for a log line, or `none`."""
     return "none" if value is None else f"{value:.1f}"
@@ -157,29 +149,12 @@ class _Runner:
             raise
 
     def recover(self) -> None:
-        """Finish each marked stage's commit, discard each unmarked one, and requeue the rest."""
-        marked: list[tuple[Job, Record, Path]] = []
-        for job in self.jobs:
-            record = self.state.jobs[job.id]
-            if record.state == "complete":
-                continue
-            stage = Path(record.directory) if record.directory is not None else None
-            if stage is not None and stage.is_dir() and finished(stage):
-                marked.append((job, record, stage))
-                continue
-            if record.state != "queued":
-                logger.info(
-                    "queue job=%s requeued from=%s exit=%s signal=%s reason=%s",
-                    job.id,
-                    record.state,
-                    record.exit,
-                    record.signal,
-                    record.reason,
-                )
-            if stage is not None:
-                logger.info("queue job=%s discarded directory=%s", job.id, stage)
-                _remove(stage)
-            record.requeue()
+        """Requeue what must run (`queue_kept.requeued`) and finish each other marked stage.
+
+        Afterwards a complete job's ancestors are all complete, so admission by direct `needs`
+        starts no job while a folder it reads is missing or being rebuilt.
+        """
+        marked = requeued(self.jobs, self.state, self.runs_dir, self.directory)
         for job, record, stage in marked:
             self._commit(job, record, stage, None)
         kept = {
@@ -190,7 +165,7 @@ class _Runner:
         for orphan in (self.directory / "stage").iterdir():
             if orphan.resolve() not in kept:
                 logger.info("queue orphan=%s removed", orphan)
-                _remove(orphan)
+                remove(orphan)
         self.state.runner = os.getpid()
         self._save()
 
@@ -336,7 +311,7 @@ class _Runner:
                 )
         except OSError as exc:
             if stage is not None:
-                _remove(stage)
+                remove(stage)
             self._fail(job, record, f"start failed: {exc}", None)
             return
         self.free_gpus -= job.gpu
@@ -396,6 +371,7 @@ class _Runner:
         """
         try:
             refused = commit(job, stage, self.runs_dir)
+            files = recorded(stage)
         except (OSError, EvaluationError) as exc:
             self._fail(job, record, f"commit failed: {exc}", seconds)
             return
@@ -407,8 +383,9 @@ class _Runner:
             str(self.runs_dir / job.stderr),
             None,
         )
+        record.files, record.reason = files, None
         self._save(job.id)
-        _remove(stage)
+        remove(stage)
         if seconds is None:
             logger.info("queue job=%s state=complete resumed=commit", job.id)
         else:

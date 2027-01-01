@@ -114,6 +114,14 @@ differs where a free field is redrawn.
 
 [E25](../../EVIDENCE.md#e25-core-ablations-of-bko-draw-on-the-diabetes-130-and-synthea-removals)'s
 Configuration holds the runs and the readings. It does not enter the candidate rule.
+On the confirmatory datasets the core ablations run in families of their own
+([E26](../../EVIDENCE.md#e26-confirmatory-removals-on-support2-physionet-2012-and-nhamcs) and
+[E27](../../EVIDENCE.md#e27-confirmatory-removal-on-acs-pums)), less those `NOT_RUNNABLE`
+(`src/bko/evaluate/runs_confirmatory.py`) names. `bko-draw-nofloor` runs there at the thin fraction
+alone, where the core families read the floor as `bko-draw` minus `bko-draw-nofloor`. On PhysioNet
+2012 and ACS PUMS the contrast with `bko-draw-nohier` enters no family, and the one with
+`bko-draw-nocoherent` enters the thin family alone.
+[RESEARCH section 11](../../RESEARCH.md#confirmatory-registration), Families, says why.
 
 ## Rationale
 

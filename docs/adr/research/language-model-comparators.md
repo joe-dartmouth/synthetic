@@ -223,7 +223,9 @@ the retained rows of its cell removal alone:
    interim reading with no verdict, and `thin` and every slice `b` follow; `merge` joins a run's
    two slices into its whole run, whose readings replace the interim ones. Both slices of a run run
    on one machine; ADR [`tooling/run-queue`](../tooling/run-queue.md) holds what `merge` asks of two
-   slices.
+   slices. The confirmatory runs take both tools at the same tier and slices, at full removal alone
+   ([`docs/RESEARCH.md`](../../RESEARCH.md#confirmatory-registration)), and their registration waits
+   for no B5 reading.
 7. **Environments, device and precision.** Each is uv's managed Python 3.12 from a hashed
    `requirements.txt` pinning `torch==2.14.1`. Each fit seeds torch, NumPy and `random`, turns
    deterministic algorithms on and cuDNN's benchmark off, turns TF32 on for matrix products and
@@ -331,9 +333,7 @@ frame's column names: its pin and `widened` go. Or a run's own `fits.jsonl` line
 `e12-thin` lands on the other side of `100*s <= 48 h`: the tool's tier changes. Or GReaT's fills
 fall short on most strata at the generation length chosen here: the length is revisited with the
 pilot's dropped counts. Or two fits of one seed under `torch.compile` give different bytes on
-one device: GReaT drops compilation and keeps bf16 and TF32. Or slice `a`'s fits show both
-tools' remaining fits finishing before the confirmatory registration: B5 is read whole, and its
-slice-`a` readings are not recorded on their own.
+one device: GReaT drops compilation and keeps bf16 and TF32.
 
 ## Related
 

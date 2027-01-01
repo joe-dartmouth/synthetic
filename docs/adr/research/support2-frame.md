@@ -2,7 +2,7 @@
 status: accepted
 topic: research
 created: 2026-11-25
-updated: 2026-12-05
+updated: 2026-12-28
 ---
 # SUPPORT2's frame: in-hospital death as the label, physiology coded at SIRS and SOFA cutoffs
 
@@ -249,10 +249,12 @@ measured value is read at 2 decimals, and the tertile cutoffs are rounded to 2 d
 the file stores values truncated in binary (Decision 3). The frame builder lives in its own
 module beside the loader, which keeps the loader under the 500-line cap. The census reads
 SUPPORT2 through `--dataset support2`, which keeps the default census's three frames and its
-recorded bytes (Ruled Out). The zero rule and the kept-record tertiles change the frame under its
-own name, `support2`, because no `bko.evaluate.named_runs.RUNS` entry reads it, so no scored run
-folder is re-read under the frame's identity checks; the `d1-4` and `d2-4` readings above are of
-the frame before the change.
+recorded bytes (Ruled Out). The zero rule and the kept-record tertiles are part of the frame under
+its own name, `support2`: they precede every `bko.evaluate.named_runs.RUNS` entry that reads it, so
+no scored run folder holds the frame without them. The `d1-4` and `d2-4` readings above are of the
+frame without them. The runs of
+[E26](../../EVIDENCE.md#e26-confirmatory-removals-on-support2-physionet-2012-and-nhamcs) read the
+frame, so any further change to its rows takes a new dataset name.
 
 **The readings at tag `run/d1-15`**, commit `8aafa26`, the frame under the zero rule and the
 kept-record tertiles. The 9,104 records' digest is

@@ -38,6 +38,7 @@ from bko.evaluate.named_runs import NamedRun
 from bko.evaluate.provenance import log_experiment
 from bko.evaluate.rows import creatable
 from bko.evaluate.run import run
+from bko.evaluate.runs_confirmatory import LEFT_OUT
 from bko.evaluate.scores import Score, render
 from bko.gaps.scope import load_scope
 from bko.gaps.shares import nested
@@ -172,6 +173,8 @@ def _score(
     experiment = named.experiment
     guided, direct = _arms(named, context)
     log_experiment(args.run, experiment, context.models, frame=data.frame.name)
+    for arm, reason in LEFT_OUT.get(args.run, {}).items():
+        logger.info("not-runnable dataset=%s arm=%s reason=%s", named.dataset, arm, reason)
     fills = (
         None
         if args.fills is None

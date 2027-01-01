@@ -2,7 +2,7 @@
 status: accepted
 topic: research
 created: 2026-10-15
-updated: 2026-12-18
+updated: 2027-01-01
 ---
 # E1's evaluation: repeated holdouts, one judged classifier, separation judged on paired intervals
 
@@ -278,6 +278,33 @@ whole-split AUC-PR sat near 0.91, which leaves a 10% gain no room.
   configuration's second paid run. Every run's readings
   are fixed before it starts. Every run keeps its Runs row in `docs/EVIDENCE.md`, a failed one
   with its reason; reporting earlier configurations elsewhere is optional.
+- **The confirmatory registration.** The confirmatory runs (`docs/EVIDENCE.md`,
+  [E26](../../EVIDENCE.md#e26-confirmatory-removals-on-support2-physionet-2012-and-nhamcs) and
+  [E27](../../EVIDENCE.md#e27-confirmatory-removal-on-acs-pums)) keep this protocol's holdouts,
+  intervals, two classifiers and copied-record rule for a removal, and judge no criterion.
+  [RESEARCH section 11](../../RESEARCH.md#confirmatory-registration) is the home of their
+  comparators, margin, holdout tiers, rules for reading a family, decision table, platform rule and
+  rules for a run that stops. `HOLM` (`src/bko/evaluate/runs_confirmatory.py`) is the home of each
+  family's contrasts and so of its size. Section 11's table describes them, and
+  `test_the_registrations_table_gives_each_family_its_size`
+  (`tests/test_evaluate_confirmatory_runs.py`) holds its sizes to `HOLM`.
+  What this record fixes:
+  - No primary endpoint is registered, so no contrast is a superiority claim.
+  - The registration is fixed before any score, fit or draw on a confirmatory dataset, by one
+    commit: its pull request's squash commit. The annotated, unsigned tag
+    `registration/confirmatory` names it and is pushed to origin. A comment on the pull request
+    records the tag object's sha, the commit and the output of `git ls-remote`, and the entries
+    repeat the two shas when they are complete.
+  - Nothing registered changes after the tag. A changed arm, run or value is a new named run.
+  - `NOT_RUNNABLE` (`src/bko/evaluate/runs_confirmatory.py`) is the one home of the arms that cannot
+    run on a confirmatory dataset, each with its reason. No confirmatory run holds one there.
+  - A paid confirmatory run's ceiling is 1.25 times its estimate before rounding. The four ceilings
+    are registered as USD literals (`PAID_CEILINGS`, `src/bko/evaluate/runs_confirmatory.py`), so a
+    change of the model's `bko.generate.spend.PRICES` row after the tag does not move them.
+    `test_the_registered_rates_are_todays` (`tests/test_evaluate_confirmatory_runs.py`) fails on
+    such a change, and its repair is to delete that test, never to edit a registered rate or a
+    ceiling. Each launch request restates the estimate at the prices of its day, and a ceiling rises
+    only on the user's word, given before anyone opens a score of the run.
 
 ## Rationale
 
@@ -424,6 +451,18 @@ configuration has several runs, combining them would use every paid draw of its 
 corrected interval's variance factor is 1/J + n2/n1, so more holdouts narrow it little once J is
 large; combining would mainly average out the generated rows' draw-to-draw noise.
 
+The confirmatory runs take 100 holdouts for the same reason: the factor sits near its floor of n2/n1
+there, so a contrast too variable for the margin at 100 holdouts stays so at any count. Widening the
+margin instead would call a larger difference a tie because the cells are small. The repository is
+public and an unsigned tag can be moved, so the tag alone proves no date; the comment records what
+it named, outside the repository's refs. Counting an unfinished run's contrasts at p = 1 keeps a
+stop from making the family's other claims easier, and resuming a stop the code did not cause runs
+the same seeded command again. When its ceiling or its projection stops a paid run, its scores stay
+closed until the user decides on a higher ceiling, so the decision to spend more cannot follow from
+what the run shows. A resume after a cause outside the code, which RESEARCH section 11 defines,
+keeps the ceiling the run had, so it needs no such decision. A paid run whose stopped log cannot be
+resumed ends there, since a fresh start would draw a second set of paid replies.
+
 Running a free arm's attempts at once saves the wall time of its refused attempts and changes
 no fill the run keeps, since the decision still reads every attempt in order and keeps the first
 it would keep alone. A fill's warning lines are a function of the fill alone, so they are the
@@ -467,6 +506,10 @@ per arm and holdout.
 
 | Idea | Why ruled out | When |
 |------|---------------|------|
+| More than 100 confirmatory holdouts | The corrected variance factor is near its floor of n2/n1, so they narrow almost nothing (Rationale) | 2026-12-27 |
+| A recall margin wider than 0.0480 for the confirmatory cells | Fits the margin to the cells' size, and calls a larger difference a tie | 2026-12-27 |
+| Holding the confirmatory registration until B4, B5 and B6 are read | No registered value reads their figures, the comparator set included | 2026-12-24 |
+| Leaving an unfinished run's contrasts out of their family | A smaller family makes every other claim in it easier | 2026-12-27 |
 | A process-wide warnings session, as Python's registry gives | A spawned child's registry starts empty and a fit's `warnings.catch_warnings` clears the parent's, so the warning lines depend on arm order, slicing and resumes | 2026-12-18 |
 | Capturing in-process attempts' warnings as children's are | The parent's registry still drops what a child shows, and live lines are held back until the attempt ends | 2026-12-18 |
 | Sharing fits across holdouts or runs | Holdouts differ in test rows and seed, which every key holds, so no key repeats across them; a memo kept across runs would be a store outside the run folder that no reading checks | 2026-12-18 |
@@ -531,7 +574,8 @@ per arm and holdout.
 ## Enforcement
 
 - Owner: `src/bko/evaluate/`, parallel attempts in `src/bko/evaluate/parallel_attempts.py`, the
-  shared fits in `src/bko/evaluate/fit_memo.py`
+  shared fits in `src/bko/evaluate/fit_memo.py`, the confirmatory registration in
+  `src/bko/evaluate/runs_confirmatory.py`
 - Pinned by: `tests/test_evaluate_criteria.py`, `tests/test_evaluate_experiment.py`,
   `tests/test_evaluate_run.py`, `tests/test_evaluate_classifier.py`,
   `tests/test_evaluate_utility.py`, `tests/test_evaluate_fidelity.py`,
@@ -549,7 +593,9 @@ per arm and holdout.
   attempts stopped, and paid, stored and replaying runners sequential),
   `tests/test_evaluate_fit_memo.py` (shared fits: equal inputs fit once with the
   rows and the log lines and warnings a fit per arm gives, any difference fitting again, and the
-  bench models never shared)
+  bench models never shared),
+  `tests/test_evaluate_confirmatory_runs.py` (every confirmatory run's literals, the not-runnable
+  arms, the Holm families with their sizes and each paid ceiling against its estimate)
 
 ## Reversal Conditions
 
@@ -572,6 +618,11 @@ it**; this record and `E1` change together.
 request then becomes each BKO arm's realised rows per cell, and this record changes before the
 run that judges it.
 
+**A registered confirmatory value changes before the tag is cut**: this record,
+`src/bko/evaluate/runs_confirmatory.py`, RESEARCH section 11 and E26 and E27 change together. A paid
+run's estimate and ceiling are recomputed there whenever its model or that model's `PRICES` row
+changes.
+
 ## Related
 
 - [The UCI evaluation frame](uci-evaluation-frame.md)
@@ -580,4 +631,6 @@ run that judges it.
 - [A dataset gap is an ungrounded BKO statement](bko-formal-gap-definition.md)
 - [Record validation: each field's number, bound and decimals, counted per check](record-validation-design.md)
 - [A paid run's call log answers its rerun](call-log-replay.md)
+- [Confirmatory datasets and their removed cells](confirmatory-dataset-selection.md)
+- [One paired reading for any contrast, with a registered family size](paired-contrast-reading.md)
 - [The Synthea downstream design: a 40-and-over frame, one thinned cell and an in-run reference](synthea-downstream-design.md)

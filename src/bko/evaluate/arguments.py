@@ -13,6 +13,7 @@ from bko.datasets.run_folders import runs_dir_argument
 from bko.evaluate import runtime
 from bko.evaluate.accuracy import add_parser as add_accuracy
 from bko.evaluate.attribution import add_parser as add_attribution
+from bko.evaluate.cell import add_parser as add_cell
 from bko.evaluate.contradictions import add_parser as add_contradictions
 from bko.evaluate.launch import MAX_RETRIES, RETRIES
 from bko.evaluate.means import add_parser as add_means
@@ -189,6 +190,7 @@ def parser(description: str | None) -> argparse.ArgumentParser:
         add_truth,
         add_representativeness,
         add_contradictions,
+        add_cell,
         add_trace,
         add_attribution,
         add_syntheval,

@@ -585,3 +585,36 @@ def test_each_slice_of_a_family_that_scores_a_classifier_outside_the_lock_takes_
     for job in panels:
         assert (job.gpu, f"{job.folder}/fits.jsonl" in job.outputs) == (1, True)
         assert job.argv[job.argv.index("--fits") + 1] == f"{job.folder}/fits.jsonl"
+
+
+@pytest.mark.parametrize(
+    ("name", "folder"),
+    [
+        ("e26-support-empty", "e26-1"),
+        ("e26-support-arf", "e26-1"),
+        ("e27-acs-tabpfn", "e27-1"),
+        ("e13-controls", "e13-1"),
+    ],
+)
+def test_every_job_follows_each_job_whose_folder_it_reads_or_joins(
+    tmp_path: Path, name: str, folder: str
+) -> None:
+    """Through `needs`, so a resume that runs a damaged job again runs each of its readers again.
+
+    A job reads the folders its arguments name under the runs root, and, through a store
+    `<folder>-rows`, the folder the store's header is bound to.
+    """
+    jobs = plan([(name, folder)], cpus=4, runs_dir=tmp_path, data_dir=None)
+    writers = {job.folder: job.id for job in jobs if job.commit == "folder"}
+    closure: dict[str, set[str]] = {}
+    for job in jobs:
+        assert set(job.needs) <= set(closure), "the plan puts a job after the jobs it needs"
+        closure[job.id] = set(job.needs).union(*(closure[need] for need in job.needs))
+        root = f"{tmp_path.absolute()}/"
+        read = {part.removeprefix(root).split("/")[0] for part in job.argv if part.startswith(root)}
+        assert bool(read) == (job.stage != "score")
+        assert read <= set(writers)
+        read |= {part.removesuffix("-rows") for part in read if part.endswith("-rows")}
+        if job.commit == "files":
+            read.add(job.folder)
+        assert {writers[part] for part in read} <= closure[job.id], job.id

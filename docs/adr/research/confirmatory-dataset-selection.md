@@ -2,7 +2,7 @@
 status: accepted
 topic: research
 created: 2026-11-24
-updated: 2026-12-18
+updated: 2026-12-28
 ---
 # Confirmatory datasets are chosen by a fixed rule before any record is loaded, and each choice's terms are quoted from its primary page
 
@@ -11,8 +11,8 @@ updated: 2026-12-18
 The direct-method study ([RESEARCH section 11](../../RESEARCH.md#11-direct-method-study)) reads
 its candidate on new datasets after the development data (UCI Heart Disease, the Synthea
 population, Diabetes 130). A confirmatory dataset chosen after seeing results confirms nothing, so
-the rule that picks the datasets, and the rule that later picks each dataset's removed cell, are
-fixed here before any candidate's records are loaded.
+the rule that picks the datasets is fixed here before any candidate's records are loaded, and the
+rule that picks each dataset's removed cell before anything is fitted, drawn or scored on one.
 
 Each candidate's licence, access and re-identification terms, and the record counts and field
 definitions cited for it, are quoted from the dataset's primary page, read on 2026-11-24; the
@@ -62,35 +62,41 @@ point 4 fixes the value each pin carries.
 6. Terms and documentation that let results be published. A dataset its documentation calls
    unsuitable for publication is excluded.
 
-**2. The removed cell.** Each chosen dataset's removed cell is fixed from its training split
-alone, before any classifier is fit. Of E6's gates (ADR
-[`research/diabetes-subgroup-removal-design`](diabetes-subgroup-removal-design.md)), G1 and G3 to
-G5 read fitted scores (`real` and `none` recall, MDE, the seed sets), so none of them runs before
-registration. G2's count filter runs, on the training split: f is the smallest 3-decimal fraction
-of at least 0.900 that leaves R, the cell's kept training rows, in [5, 19]; every other cell
-holds at least 20 training rows; and the flagged set is the cell alone on every seed. E6's further
-floor of 33 records per cell counts the test split, so it does not apply. Of the cells that pass,
-the removed cell is the first in grid order, the order of `bko.datasets.cells.cell_counts`: age
-band ascending, then female before male, then label 0 before 1. E6's own cell choice reads scores
-and has no tie rule, so this order is this record's. The cutoff the registered run uses is the
-training split's prevalence to 4 decimals; G1's choice of 0.5 reads recall, so it does not apply.
-A dataset on which no cell passes is excluded, and this record is revised before registration.
-Unit `evaluate-confirmatory-registration` records each chosen cell with the sha256 of the
-training split it was read from.
+**2. The removed cell.** Each chosen dataset's removed cell is fixed from its training split alone,
+before any classifier is fit. Of E6's gates (ADR
+[`research/diabetes-subgroup-removal-design`](diabetes-subgroup-removal-design.md)), G1 and G3 to G5
+read fitted scores (`real` and `none` recall, MDE, the seed sets), so none of them runs before
+registration. G2's count filter runs, on the training split: f is the smallest 3-decimal fraction of
+at least 0.900 that leaves R, the cell's kept training rows, in [5, 19]; every other cell holds at
+least 20 training rows; and the flagged set is the cell alone on every seed. E6's further floor of
+33 records per cell counts the test split, so it does not apply. Of the label-1 cells that pass, the
+removed cell is the one with the most training records. Ties go to the first in grid order, the
+order of `bko.datasets.cells.cell_counts`: age band ascending, then female before male. E6's own
+cell choice reads scores and has no tie rule, so this choice is this record's. The cutoff the
+registered run uses is the training split's prevalence to 4 decimals; G1's choice of 0.5 reads
+recall, so it does not apply. A dataset on which no label-1 cell passes is excluded.
+`python -m bko.evaluate cell <dataset>` applies the rule, and
+[E26](../../EVIDENCE.md#e26-confirmatory-removals-on-support2-physionet-2012-and-nhamcs) and
+[E27](../../EVIDENCE.md#e27-confirmatory-removal-on-acs-pums) record each chosen cell with the
+sha256 of the training split it was read from.
 
-**3. The ranking.** The sixteen candidates, best first. The chosen datasets lead, the health
-family in the order Rationale gives, then ACS PUMS. The runners-up meet the rule and follow, each
-below the chosen dataset that holds its slot. The excluded candidates come last, ordered by the
-first condition each fails, and within one condition health before non-health, then
-alphabetically. Each row cites the dataset's registry entry and quotes the licence and access
-lines of the page that entry names.
+NHANES is excluded by this filter. Its cells `(<40, female, 1)` and `(<40, male, 1)` hold 10 and 9
+training records, so whichever cell is removed, another holds fewer than 20.
+
+**3. The ranking.** The sixteen candidates, best first. The datasets the six conditions choose lead,
+the health family in the order Rationale gives, then ACS PUMS. NHANES keeps its rank among them,
+though point 2 then excludes it, and no runner-up takes its place. The runners-up meet the rule and
+follow, each below the chosen dataset that holds its slot. The excluded candidates come last,
+ordered by the first condition each fails, and within one condition health before non-health, then
+alphabetically. Each row cites the dataset's registry entry and quotes the licence and access lines
+of the page that entry names.
 
 | Rank | Dataset | Licence and access, quoted from the primary page | Verdict |
 |---|---|---|---|
 | 1 | SUPPORT2 ([`vanderbilt-2026`](../../literature.md#datasets)) | "Permission is granted to anyone wishing to use the data sets provided here. Please reference the original paper which, for most data sets, is given in our notes linked below, and note “Data obtained from http://hbiostat.org/data courtesy of the Vanderbilt University Department of Biostatistics.”" | Chosen, health |
 | 2 | PhysioNet/CinC Challenge 2012 ([`silva-2012a`](../../literature.md#datasets)) | "Anyone can access the files, as long as they conform to the terms of the specified license." Licence: "Open Data Commons Attribution License v1.0" | Chosen, health |
 | 3 | NHAMCS 2022 ED ([`nhamcs-nd`](../../literature.md#datasets)) | "Please Read Carefully before Using NCHS Public Use Survey Data"; the four terms in point 5 below | Chosen, health |
-| 4 | NHANES August 2021 to August 2023 ([`nhanes-2024`](../../literature.md#datasets); terms [`nchs-nd`](../../literature.md#datasets)) | "Researchers who use NCHS public-use data files can only use the information for statistical analysis or reporting purposes." | Chosen, health |
+| 4 | NHANES August 2021 to August 2023 ([`nhanes-2024`](../../literature.md#datasets); terms [`nchs-nd`](../../literature.md#datasets)) | "Researchers who use NCHS public-use data files can only use the information for statistical analysis or reporting purposes." | Meets the rule; excluded by the count filter of point 2 |
 | 5 | ACS PUMS ([`acs-nd`](../../literature.md#datasets)) | "All of the content, documentation, code and related materials made available to you through the API are subject to these terms. Access to or use of the API or its content constitutes acceptance to this Agreement." | Chosen, exploratory non-health family |
 | 6 | BRFSS 2024 ([`brfss-nd`](../../literature.md#datasets)) | No licence line on the page; "There are 457,670 records for 2024. More information on participation is available in the states conducting surveillance, by year table. The data files are provided in ASCII and SAS Transport formats." | Runner-up: meets the rule; ranked below NHANES |
 | 7 | UCI Census-Income KDD ([`censuskdd-2000`](../../literature.md#datasets)) | "This dataset is licensed under a Creative Commons Attribution 4.0 International (CC BY 4.0) license." | Runner-up, non-health: meets the rule; ranked below ACS PUMS |
@@ -205,8 +211,10 @@ legal advice.
 - **PhysioNet/CinC Challenge 2012.** The page and its licence line hold no re-identification
   clause. Every reading runs.
 
-**6. Families.** SUPPORT2, NHANES, the PhysioNet/CinC Challenge 2012 set and NHAMCS 2022 ED form
-the health multiplicity family. ACS PUMS is its own exploratory family, outside it.
+**6. Families.** SUPPORT2, the PhysioNet/CinC Challenge 2012 set and NHAMCS 2022 ED form the health
+multiplicity family. ACS PUMS is its own exploratory family, outside it.
+[RESEARCH section 11](../../RESEARCH.md#confirmatory-registration) describes each family, and `HOLM`
+in `bko.evaluate.runs_confirmatory` is authoritative for its contrasts.
 
 ## Rationale
 
@@ -221,6 +229,12 @@ The ranking puts the two intensive-care sets first because their outcome is defi
 their physiology maps through cited cutoffs. NHAMCS adds coded diagnoses on a public-use file.
 NHANES is the one candidate whose laboratory values map through cited cutoffs in a general
 population, which is why BRFSS, a telephone survey with no laboratory measures, ranks below it.
+
+No runner-up takes the place NHANES leaves. Of this record's candidates, only the five the six
+conditions choose have a frame and a pinned source; neither runner-up has either. NHANES left on its
+training counts, so naming a replacement after those were read would add a second choice made after
+the data, which the first decision driver exists to prevent.
+
 The 2019 challenge set fails condition 2: its `SepsisLabel` is set per hour, to 1 from six hours
 before a sepsis patient's onset. A per-stay outcome would be a reduction the challenge does not
 define; the 2012 set's outcome is per stay.
@@ -232,31 +246,41 @@ Census-Income KDD also has "occupation code" under "major occupation code" and r
 candidates again under its own rule.
 
 The removed cell keeps G2's count filter because it reads counts alone and is already written.
-G1 and G3 to G5 read fitted scores, and a cell chosen from a score confirms nothing. Grid order
-settles the choice among passing cells because it is fixed before any record is loaded.
+G1 and G3 to G5 read fitted scores, and a cell chosen from a score confirms nothing.
+
+The removed cell is a label-1 cell because the study reads removed-cell recall, which only label-1
+records enter. Grid order over both labels picks a label-0 cell on every dataset, and that reading
+would not measure its removal. Among the label-1 cells that pass, the largest holds the most test
+label-1 records, since the split holds out a fifth of each cell, so its recall moves least per
+record. Both choices read training counts alone.
 
 ## Consequences
 
 **Gained**: the five frame units start from quoted terms, a fixed `agreement` value and a stated
-reading of each re-identification clause. The `bko` arm and every privacy reading run on all five.
-**Accepted**: three figures the frame units need are on no page read: SUPPORT2's in-hospital
+reading of each re-identification clause. The `bko` arm and every privacy reading may run on all
+five. **Accepted**: three figures the frame units need are on no page read: SUPPORT2's in-hospital
 death rate, the NHANES composite's size (bounded above), and one ACS state-year's row count. Each
-frame unit records its figure from the training split before reading any gap. An ACS state-year
-or an NHANES adult frame below 5,000 records is excluded by condition 5, and a dataset on which
-no cell passes the removed-cell filter is excluded by point 2; either way this record is revised
-before registration. The removed cell gives up E6's score-based choice: the first passing cell in
-grid order may resolve its contrasts less well than the cell E6's rule would pick. ICPSR's terms
-for SUPPORT2 stay unread. The NCHS readings rest on the team's reading of the NCHS terms, not on
-a written permission from NCHS.
+frame unit records its figure from the training split before reading any gap. An ACS state-year or
+an NHANES adult frame below 5,000 records is excluded by condition 5, and a dataset on which no
+label-1 cell passes the removed-cell filter is excluded by point 2, as NHANES is. The health family
+therefore holds no general-population dataset. The removed cell gives up E6's score-based choice:
+the largest label-1 cell may resolve its contrasts less well than the cell E6's rule would pick.
+ICPSR's terms for SUPPORT2 stay unread. The NCHS readings rest on the team's reading of the NCHS
+terms, not on a written permission from NCHS. **To be disclosed**: the choice among passing cells
+was changed after the datasets' training counts were read, from the first in grid order over both
+labels to the largest label-1 cell. No score, fit or draw on any of them existed then.
 
 ## Ruled Out
 
 | Idea | Why ruled out | When |
 |------|---------------|------|
-| Choosing the removed cell after scoring | A cell chosen after a score is read confirms nothing; the cell is G2's count filter on the training split, first in grid order | 2026-11-24 |
+| Choosing the removed cell after scoring | A cell chosen after a score is read confirms nothing; the cell is read from G2's count filter on the training split | 2026-11-24 |
+| The first passing cell in grid order, over both labels | It is a label-0 cell on every dataset, whose removal removed-cell recall does not measure (Rationale) | 2026-12-24 |
 | E6's full rule, G1 to G5 and its cell choice | G1 and G3 to G5 read fitted scores; see Rationale | 2026-11-24 |
 | PhysioNet/CinC Challenge 2019 | Fails condition 2: hourly label shifted six hours before onset; no per-stay outcome is defined | 2026-11-24 |
-| BRFSS | Meets the rule; a telephone survey with no laboratory measures, so NHANES holds the general-population slot | 2026-11-24 |
+| BRFSS | Meets the rule; a telephone survey with no laboratory measures, so it ranks below NHANES for the general-population slot | 2026-11-24 |
+| NHANES in the confirmatory set | Fails the count filter of point 2: two label-1 cells hold fewer than 20 training records, so whichever cell is removed, another is too small | 2026-12-24 |
+| Promoting BRFSS to the slot NHANES leaves | It has no frame or pinned source, and the choice would follow a reading of the training counts (Rationale) | 2026-12-28 |
 | UCI Census-Income KDD | Meets the rule; ranked below ACS PUMS for the one non-health family; re-ranked by ADR `research/non-health-dataset-selection` | 2026-11-24 |
 | MEPS | Fails condition 1: use needs a signed agreement the team does not hold, limited to the purpose the data were supplied for | 2026-11-24 |
 | HMDA | Fails condition 3: a loan record, not a person record; re-ranked by ADR `research/non-health-dataset-selection` | 2026-11-24 |
@@ -269,8 +293,13 @@ a written permission from NCHS.
 
 ## Enforcement
 
-- Owner: `docs/RESEARCH.md`
-- Pinned by: nothing -- convention only
+- Owner: `docs/RESEARCH.md`, with the removed-cell rule in `src/bko/evaluate/cell.py` and the chosen
+  cells in `src/bko/evaluate/runs_confirmatory.py`
+- Pinned by: `tests/test_evaluate_cell.py` (the removed-cell rule on planted counts),
+  `tests/test_evaluate_confirmatory_runs.py` (each run's cell, fraction and cutoff) and, with
+  `--releases`, `tests/test_evaluate_confirmatory_cells_pinned.py` (the four cells with their split
+  sha256s, NHANES's exclusion, the rows each paid run requests and TabSyn's selection check on
+  each dataset). The rule of point 1 is held by nothing but convention
 
 ## Reversal Conditions
 

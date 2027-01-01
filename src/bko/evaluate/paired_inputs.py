@@ -362,8 +362,8 @@ def joined(
     own: Collection[tuple[str, ...]],
     *,
     against: str | None = None,
-) -> list[float]:
-    """The defined `p` values of each `--holm-with` file, logged per file.
+) -> dict[tuple[str, ...], float]:
+    """Each contrast of the `--holm-with` files with its `p`, NaN for a blank one, logged per file.
 
     A contrast is named by its run, the run its second file is of (none in one file) and
     `CONTRAST`'s values, so the same pair read in one file and across files, or across files
@@ -384,7 +384,7 @@ def joined(
         OSError: If a file cannot be read.
     """
     seen = {(run, against or "", *contrast) for contrast in own}
-    found: list[float] = []
+    found: dict[tuple[str, ...], float] = {}
     for path in paths:
         raw = path.read_bytes()
         rows = _rows(decoded(raw), str(path))
@@ -407,10 +407,8 @@ def joined(
                 )
                 raise EvaluationError(msg)
             seen.add(contrast)
-            if not fields["p"]:
-                continue
-            found.append(_probability(fields["p"], path))
-            defined += 1
+            found[contrast] = _probability(fields["p"], path) if fields["p"] else math.nan
+            defined += bool(fields["p"])
         logger.info(
             "paired holm-with path=%s sha256=%s run=%s defined=%d%s",
             path,
