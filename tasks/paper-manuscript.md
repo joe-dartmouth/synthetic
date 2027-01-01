@@ -44,8 +44,9 @@ coauthors.
     under both models and above ARF under boosting, and its interval against ARF under the
     regression includes 0. TabSyn's mean is above `bko-draw`'s on every pairing, and at 1.0 under
     boosting that interval lies wholly below 0. On Synthea ARF lies above it under the regression.
-    No contrast with a tool reads `equivalent`. So the readings support no claim of superiority
-    over modern generators, and none of equivalence.
+    No contrast with a tool lies inside the margin under both models, and E25 applies no branch
+    to these pairings. So the readings support no claim of superiority over modern generators,
+    and none of equivalence.
   - The ontology shapes each record, and the readings show no gain in recall from it. The
     mapping turns fields into concepts, the fused shares and the hierarchy set the concept
     pattern a record carries, and that pattern picks the donor records it copies. Under the
@@ -83,9 +84,10 @@ coauthors.
     Short fills), so its contrasts there read a smaller fill against a full one. Every other
     tool's fills, like `bko-draw`'s, are full.
   - `bko-draw` trains no generative network and needs no GPU. Its coherent redraw fits one tree
-    per free field, once per fill, on the training split (ADR `research/free-field-synthesis`),
-    so the manuscript never says it fits no model. Every comparator generator fits a model of
-    the whole table. The fit times are each run's `fits.jsonl`, and
+    per free field, once per fill, on the training split, and once more for each cell it redraws
+    apart (ADR `research/free-field-synthesis`, Decision 2), so the manuscript never says it fits
+    no model. Every out-of-lock tool fits a model of the whole table. The fit times are each
+    run's `fits.jsonl`, and
     [`paper-baselines-llm-rest`](paper-baselines-llm-rest.md) holds the check of them against the
     tools' papers. Fit cost beside utility is a reading the paper can state, once `bko-draw`'s
     own draw time is read beside it.
@@ -108,26 +110,33 @@ coauthors.
     from the stored `privacy.csv` and `contradictions.csv` of the E25, B4, B5 and B6 runs on
     their shared holdouts (`scratchpad/prelim/draw-vs-tools/REPORT.md`, sha256
     `664720f02a62c73ad1aecf5a9bfb0c61111ab9affc9035a5b09293faa99b4d79`). On Diabetes 130 every
-    arm's membership AUC outside the removed cell is near 0.50 and no tool's interval against
-    `bko-draw` excludes 0. On the distance measures `bko-draw`'s rows sit closer to training
-    records than CuTS's and ARF's, and no farther than TabSyn's; GReaT's sit closer than
-    `bko-draw`'s at 1.0, on five holdouts. On Synthea ForestDiffusion copies training rows, and
-    TabSyn and ARF sit closer than `bko-draw` on the median distance. `bko-direct`'s rows sit
-    farther from training records than `bko-draw`'s, as B4's and B6's Privacy readings show for
-    `bko-direct-2`. ADR `research/membership-inference-reading` reads these measures as
+    arm's AUC under the distance attack, outside the removed cell, is near 0.50, and no tool's
+    interval against `bko-draw` excludes 0. Under the field-group match attack `bko-draw` reads
+    the higher side where an interval excludes 0: its true-positive rate at a false-positive
+    rate of 0.01 against TabSyn at both fractions, CuTS at the thin one and ForestDiffusion at
+    1.0, and its AUC against TabSyn at 1.0. On most distance measures `bko-draw`'s rows sit
+    closer to training records than CuTS's and ARF's, and on none farther than TabSyn's; GReaT's
+    sit closer than `bko-draw`'s at 1.0, on five holdouts. On Synthea ForestDiffusion holds far
+    more exact copies of training rows than `bko-draw`, and TabSyn and ARF sit closer than
+    `bko-draw` on the median distance. On Diabetes 130 `bko-direct`'s rows sit farther from
+    training records than `bko-draw`'s, as B4's and B6's Privacy readings show there for
+    `bko-direct-2`; on Synthea most distance measures read the other way. ADR
+    `research/membership-inference-reading` reads these measures as
     descriptive, with no pass or fail. So the manuscript claims no privacy advantage.
   - The same reading, on donor reuse: at the thin fraction one training record gives values to
     far fewer of `bko-draw`'s rows than of `bko-direct`'s, which is the donor floor's effect. No
     tool stores a donor, so no tool is read beside it.
   - The same reading, on contradictions: `bko-draw` breaks the three Diabetes coherence rules
-    about as rarely as `real`, which breaks none, and ARF and CuTS break them far more often;
-    TabSyn's interval against `bko-draw` contains 0. On `narrow-without-broad` the removed `real`
+    about as rarely as `real`, which breaks none. ARF breaks them far more often at both
+    fractions and CuTS at 1.0; CuTS's interval at the thin fraction and TabSyn's at both contain
+    0. On `narrow-without-broad` the removed `real`
     records show the pattern in about 6 of 100, TabSyn and ARF draw it at about that rate, and
     `bko-draw` draws it far less often. So `bko-draw` under-draws a pattern the real records
     hold, and its low count of the ontology's kinds is partly by construction (the author's
     inference): it draws under the ontology that defines them. The manuscript states the
     coherence rules and the ontology's kinds apart.
-  - Neither preliminary reading is cited by the manuscript until a registered reading holds it.
+  - No part of the preliminary reading is cited by the manuscript until a registered reading
+    holds it.
     No command reads a `privacy` or `contradictions` measure across two runs' arms today, and
     [`draw-tool-privacy-readings`](draw-tool-privacy-readings.md) holds that as owed.
   - Planned and not registered: the scarcity sweep ([`paper-scarcity`](paper-scarcity.md)),
