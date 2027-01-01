@@ -419,7 +419,7 @@ mapped frame's set count passes `2**14`**: planning its draw then raises.
 ## Related
 
 - [A dataset becomes a fragment of one prior per mapped concept its records show](dataset-fragment-encoding.md)
-- [`bko-direct-2` is the candidate of the direct-method study, and E1's candidate stays `bko`](bko-direct-candidate.md)
+- [`bko-draw` is the confirmatory candidate of the direct-method study, and E1's candidate stays `bko`](bko-direct-candidate.md)
 - [The diabetes-groups frame adds three ICD-9 group indicators to exercise the hierarchy draw](diabetes-groups-frame.md)
 - [The logic-only ablation draws each component of mapped concepts uniformly from the assignments the ontology allows](logic-only-ablation.md)
 - [Ontology classes become single-state BKB components joined by is_a and exactMatch S-nodes](bko-fragment-encoding.md)

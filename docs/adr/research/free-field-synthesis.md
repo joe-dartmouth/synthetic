@@ -175,7 +175,7 @@ E25 contrast isolates this one.
 ## Related
 
 - [Direct generation draws each mapped concept at its fused share and reads fields from matching records](bkb-direct-generation.md)
-- [`bko-direct-2` is the candidate of the direct-method study, and E1's candidate stays `bko`](bko-direct-candidate.md)
+- [`bko-draw` is the confirmatory candidate of the direct-method study, and E1's candidate stays `bko`](bko-direct-candidate.md)
 - [A perturbation arm rewrites the 19 unmapped Diabetes fields through the Messages API, beside a free PRAM arm, with per-call value quotas and a per-holdout reading of how far each moves the label-1 shapes](identifier-perturbation.md)
 - [Each stage keeps a data contradiction and reports it; only an ablation arm forces the ontology onto the data](data-contradiction-handling.md)
 - [A record's explanation is the stored or re-derivable facts that determine it](record-explainability.md)

@@ -3523,11 +3523,12 @@ The commands in [Evaluation](#evaluation), [Generation](#generation) and
   run of each entry also has a folder whose files are hard links to those artifacts, with write
   permission removed: `e1-3`, `c1-2`, `c1-2-closure`, `g1-13`, `e2-5`, `r1-2`, `e10-37`, `p2-2`,
   `e24-65`, `e24-66`, `e24-108`, `e24-109`, `e25-78`, `e25-187`, `e25-188`, `e25-189`, `e25-190`,
-  `e25-191`, `e25-192`, `e25-193`, `e25-194`, `e24-110` and `e24-111`. A hard link is the same file
-  under a second name, sharing its bytes and its mode, so the row's paths, sha256 and commands stay
-  true; `c1-2`'s live check, a pytest directory, stays only where its row says. Never write into a
-  linked folder or restore a linked file's write permission: a redirect into a writable link empties
-  the register's artifact before the command runs.
+  `e25-191`, `e25-192`, `e25-193`, `e25-194`, `e24-110`, `e24-111`, `e25-142`, `e25-232`, `e24-119`,
+  `e24-120`, `e24-121`, `e25-234` and `e25-235`. A hard link is the same file under a second name,
+  sharing its bytes and its mode, so the row's paths, sha256 and commands stay true; `c1-2`'s live
+  check, a pytest directory, stays only where its row says. Never write into a linked folder or
+  restore a linked file's write permission: a redirect into a writable link empties the register's
+  artifact before the command runs.
 - **Another machine**: a run shows there only after its folder is copied into that machine's `runs/`.
 
 Each file [EVIDENCE.md](EVIDENCE.md) cites by sha256 in a Runs cell is checked by one opt-in
@@ -3550,13 +3551,20 @@ test (Decision 7 of the same ADR):
     uv run --no-sync pytest tests/test_evidence_figures.py --evidence -q -p no:cacheprovider --no-cov </dev/null
 
 The file holds each reading's argument list, copied from its entry's Runs row, and each Result
-sentence's anchor phrase with its figures' contrasts in the order the sentence prints them. The
-test calls `paired` in process on the run folders under `runs/`; a missing folder, a path outside
-`runs/`, a failed reader or a reading with no rows fails it. It compares each `mean [low, high]`
-at 6 decimals with the figures that follow the anchor in the entry's Result cell: up to the next
-listed anchor, or to the cell's end after the last one. A blank derived value never equals a
-printed figure. A figure the file does not list is not checked. Without `--evidence` the gate
-skips the test; it reads `runs/` and writes nothing.
+sentence's anchor phrase with its figures' contrasts in the order the sentence prints them. The test
+calls `paired` in process on the run folders under `runs/`; a missing folder, a path outside
+`runs/`, a failed reader or a reading with no rows fails it. It compares each `mean [low, high]` at
+6 decimals with the figures that follow the anchor in the entry's Result cell: up to the next listed
+anchor, or to the cell's end after the last one. A blank derived value never equals a printed
+figure. A Holm-adjusted p is optional, unless the file states how many of a sentence's figures print
+one: print it right after its figure, as `` (`p_holm=0.0335808`) ``, and it is compared as text at
+`%.6g`; a blank or NaN derived p never equals it. A `p_holm` value printed any other way, from the
+anchor to the figure after the last listed one or to the sentence group's end, fails the test. Such
+a value is `p_holm`, then any backticks, asterisks and spaces, then at most one of `=`, `:`, `≈`,
+`is`, `of` and `equals`, then a number or `nan`, in backticks or not. Not caught, for example: a
+bound written with `<`, `>` or a word such as `above`, a number after a comma or an opening
+parenthesis, and a p not spelled `p_holm`. A figure the file does not list is not checked. Without
+`--evidence` the gate skips the test; it reads `runs/` and writes nothing.
 
 ## App
 

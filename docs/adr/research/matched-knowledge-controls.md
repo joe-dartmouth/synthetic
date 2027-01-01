@@ -315,7 +315,7 @@ the [matched-control reading](../../RESEARCH.md#matched-control-reading).
 
 ## Related
 
-- [`bko-direct-2` is the candidate of the direct-method study, and E1's candidate stays `bko`](bko-direct-candidate.md)
+- [`bko-draw` is the confirmatory candidate of the direct-method study, and E1's candidate stays `bko`](bko-direct-candidate.md)
 - [The no-mapping ablation draws bko-direct's records with an empty mapping table](no-mapping-ablation.md)
 - [The logic-only ablation draws each component of mapped concepts uniformly from the assignments the ontology allows](logic-only-ablation.md)
 - [Direct generation draws each mapped concept at its fused share and reads fields from matching records](bkb-direct-generation.md)

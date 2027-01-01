@@ -158,7 +158,7 @@ that component in the run's `scores.log`.
 
 ## Related
 
-- [`bko-direct-2` is the candidate of the direct-method study, and E1's candidate stays `bko`](bko-direct-candidate.md)
+- [`bko-draw` is the confirmatory candidate of the direct-method study, and E1's candidate stays `bko`](bko-direct-candidate.md)
 - [Direct generation draws each mapped concept at its fused share and reads fields from matching records](bkb-direct-generation.md)
 - [A dataset becomes a fragment of one prior per mapped concept its records show](dataset-fragment-encoding.md)
 - [A frequency-aware gap: a concept credibly under four-fifths of its share in the rest of its label group](frequency-aware-gap-score.md)

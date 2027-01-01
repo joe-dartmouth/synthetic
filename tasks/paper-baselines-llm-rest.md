@@ -42,6 +42,9 @@ their fits.
 - [B5](../docs/EVIDENCE.md#b5-language-model-generators-on-the-diabetes-130-and-synthea-removals)'s
   Runs, Result and Read against over the whole runs, with status `complete`, each fit's training
   time from its `fits.jsonl` line.
+- The pairing of each whole B5 run with the E25 run of its frame, as
+  [`paper-baselines-results`](paper-baselines-results.md) pairs B4 and B6, recorded in E25's Runs
+  and Result, with a one-line pointer in B5's Result.
 
 **Out.**
 
@@ -53,6 +56,7 @@ their fits.
   n and interval, but a run recorded did-not-finish (ADR
   [`research/tree-ensemble-comparators`](../docs/adr/research/tree-ensemble-comparators.md),
   Decision 7), whose entry says so.
+- Each whole B5 run is paired with its frame's E25 run, failed or not paired, with its reason.
 - Every fit has its `fits.jsonl` line, and every slice folder its `rows` store, but a slice
   recorded did-not-finish, which has none.
 - `make check` passes.

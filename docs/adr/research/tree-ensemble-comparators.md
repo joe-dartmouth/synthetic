@@ -2,7 +2,7 @@
 status: accepted
 topic: research
 created: 2026-12-14
-updated: 2026-12-22
+updated: 2027-01-01
 ---
 # ARF and ForestDiffusion are comparator arms outside the lock, at their authors' defaults, on E6 at both fractions and E3
 
@@ -140,8 +140,9 @@ We will run **`arf` and `forest-diffusion` as comparator arms outside the lock**
 6. **Frames.** E6's Diabetes 130 frame at both removal fractions, 0.985 and 1.0, from `e23-thin`
    and `e23-empty`, and E3's Synthea frame at 0.9, from `e23-synthea`, each with its settings,
    dataset and quota rule as those entries hold them. Arms `none`, `real`, `bko-direct`,
-   `bko-direct-2` and the tool; candidate `bko-direct-2`, the study's candidate (ADR
-   [`research/bko-direct-candidate`](bko-direct-candidate.md)); comparators the tool and `none`;
+   `bko-direct-2` and the tool; candidate `bko-direct-2`, the study's development candidate (ADR
+   [`research/bko-direct-candidate`](bko-direct-candidate.md), which names `bko-draw` the
+   confirmatory candidate); comparators the tool and `none`;
    quota rule `expected-size` run-wide; no replica; `attempts=1`.
 7. **Holdouts by tier.** From the pilot's `s` on E6 thin holdout 0: `100*s <= 48 h` gives 100
    holdouts in 10 slices; otherwise 10 holdouts, `holdout_seeds=tuple(range(10))`, in 5 slices. A
@@ -174,13 +175,13 @@ is read at a wider interval rather than cut. A ceiling at twice the quiet-machin
 room for the load a fit meets beside other work, 1.44 to 1.73 times by the measurements, and stops a
 fit that has gone wrong within a day or two rather than a week; every registered run is committed,
 so the ceiling bounds a fit, not a budget. The shared arms and quota rule are E23's because
-`bko-direct-2` is the candidate and `expected-size` the only rule it has run under: every arm of a
-run is asked the same count per flagged cell, read from the data rather than a hand-set target, so
-each contrast reads the method, and `none`'s, `real`'s and `bko-direct`'s fills equal E23's.
-`attempts=1` follows from the contract's no-retry rule and loses no `bko-direct` fill, since
-`bko-direct` never retried in E12, E13 or E21. Prediction and correlation fidelity are read apart
-because a fill can help the classifier while its joint structure in the removed cell is poor, and
-the unit asks for both.
+`bko-direct-2` is the development candidate and `expected-size` the only rule it has run under:
+every arm of a run is asked the same count per flagged cell, read from the data rather than a
+hand-set target, so each contrast reads the method, and `none`'s, `real`'s and `bko-direct`'s fills
+equal E23's. `attempts=1` follows from the contract's no-retry rule and loses no `bko-direct` fill,
+since `bko-direct` never retried in E12, E13 or E21. Prediction and correlation fidelity are read
+apart because a fill can help the classifier while its joint structure in the removed cell is poor,
+and the unit asks for both.
 
 ## Consequences
 
@@ -206,7 +207,7 @@ repository of ForestDiffusion carries no licence file of its own, so the wheel's
 | Cutting ForestDiffusion's `n_t` or `duplicate_K` for time | A cost cut changes the method; a slow fit is measured, not avoided | 2026-12-14 |
 | Asking ForestDiffusion for the cell through `X_covs` | Its covariates are fixed at training, so the cell would become a covariate of our choosing, not the published model | 2026-12-14 |
 | One shared 7-day fit ceiling, 604,800 s, for every tool | Seven days lets a stalled fit hold its machine for a week before the run stops; each tool's quiet-machine pilot gives its own ceiling (Rationale) | 2026-12-21 |
-| `bko-direct` the candidate at `fill-to` | `bko-direct-2` is the study's candidate, and ADR `research/bko-direct-candidate` rules out a contrast that mixes quota rules | 2026-12-21 |
+| `bko-direct` the candidate at `fill-to` | `bko-direct-2` is the development candidate, and ADR `research/bko-direct-candidate` rules out a contrast that mixes quota rules | 2026-12-21 |
 | Patching `truncnorm` in `upstream/` | The pinned clone stays the authors' bytes, which `make arf-env` and `fit.py` check; `fit.py` holds the change | 2026-12-22 |
 | Recording `b6-arf-empty` did-not-finish | A crash in a leaf arfpy's own comment says to draw as its value is a bug against the authors' intent, not the method's limit | 2026-12-22 |
 | Retrying holdout 87 at another seed | Every arm of a holdout shares its seed; another seed would read `arf` on a different draw than the arms it is compared with | 2026-12-22 |
@@ -239,4 +240,4 @@ changes.
 - [Comparator arms outside the lock](../tooling/out-of-lock-comparator-arms.md)
 - [TabDDPM baseline](diffusion-baseline.md)
 - [Baseline augmentation design](baseline-augmentation-design.md)
-- [`bko-direct-2` as the study's candidate](bko-direct-candidate.md)
+- [The direct-method study's candidates](bko-direct-candidate.md)

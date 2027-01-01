@@ -39,13 +39,14 @@ links to where its blocker is tracked.
 
 ## tests
 
-- **`cleanup:tests/figure-check-skips-p-holm`: the evidence figures check compares a printed
-  contrast's mean and interval only.** `_compare` (`tests/_evidence_figures.py`) compares the
-  `Figure` a group parses, its mean, low and high, so a Result that prints a wrong Holm-adjusted p
-  beside a `paired` contrast, such as E22's `p_holm=0.00584607` in its Widening split paragraph,
-  still passes `tests/test_evidence_figures.py --evidence`. Deferred because the check is shared by
-  every registered group, and each group's text prints p differently or not at all, so comparing it
-  needs a per-group parse the PR that found it did not add.
-  **What discharges it:** each group that prints a p beside a contrast has it compared with the
-  `p_holm` column its reading derives, and a test shows a wrong printed p fails.
-  **Trigger:** the next change to `tests/_evidence_figures.py` or a new Result that prints `p_holm`.
+- **`cleanup:tests/figure-check-does-not-bind-labels`: the evidence figures check does not bind a
+  figure to its printed arm label or verdict words.** `tests/_evidence_figures.py` matches the
+  figures after an anchor to the group's listed rows by position and reads no other words, so a
+  Result sentence that names the wrong arm beside a figure, or calls an interval wholly above 0
+  that includes it, passes `tests/test_evidence_figures.py --evidence` (read from the code).
+  Deferred because it needs a design for reading the arm and verdict words beside a figure, whose
+  wording differs between entries.
+  **What discharges it:** the check derives, for each listed figure, the arm it is printed against
+  and any verdict word beside it, and a test shows that a swapped label and a wrong verdict fail.
+  **Trigger:** the next change to `tests/_evidence_figures.py` or to how a Result sentence prints a
+  contrast.

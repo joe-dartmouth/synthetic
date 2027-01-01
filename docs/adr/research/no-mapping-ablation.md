@@ -115,6 +115,6 @@ minus `bko-draw-nomap` at full removal therefore reads the `is_a` draw alone.
 ## Related
 
 - [Direct generation draws each mapped concept at its fused share and reads fields from matching records](bkb-direct-generation.md)
-- [`bko-direct-2` is the candidate of the direct-method study, and E1's candidate stays `bko`](bko-direct-candidate.md)
+- [`bko-draw` is the confirmatory candidate of the direct-method study, and E1's candidate stays `bko`](bko-direct-candidate.md)
 - [The logic-only ablation draws each component of mapped concepts uniformly from the assignments the ontology allows](logic-only-ablation.md)
 - [A record's explanation is the stored or re-derivable facts that determine it](record-explainability.md)

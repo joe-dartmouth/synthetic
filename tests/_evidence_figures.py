@@ -8,6 +8,15 @@ the argument list its `Reading` holds, a `runs/` path resolved under the root's 
 derived mean, low and high are compared with the text at 6 decimals; a blank or NaN value reads as
 `undefined` and never equals a printed figure (ADR `tooling/evidence-hash-check`, Decision 7). No
 command quoted in the register is run, and no shell is started.
+
+A Holm-adjusted p printed right after a listed figure, as `` (`p_holm=0.0335808`) ``, is compared as
+text with the derived `p_holm` at `%.6g`, as `paired` logs it; a blank or NaN derived one equals no
+text. A `p_holm` value printed elsewhere, from the anchor to the figure after the last listed one or
+the group's end, is a problem, since nothing ties it to its contrast. Such a value is `p_holm`, then
+any backticks, asterisks and spaces, then at most one of `=`, `:`, `≈`, `is`, `of` and `equals`,
+then a number or `nan`, with or without an opening backtick. Not caught, for example: a bound
+written with `<`, `>` or a word such as `above`, a number after a comma or an opening parenthesis,
+and a p not spelled `p_holm`, such as "adjusted p 0.0236".
 """
 
 from __future__ import annotations
@@ -34,8 +43,13 @@ if TYPE_CHECKING:
 READERS: Final = frozenset({"paired"})
 """The subcommands a reading may call."""
 
-FIGURE: Final = re.compile(r"([+-]\d+\.\d{6}) \[([+-]\d+\.\d{6}), ([+-]\d+\.\d{6})\]")
-"""One printed figure: its mean, low and high."""
+FIGURE: Final = re.compile(
+    r"([+-]\d+\.\d{6}) \[([+-]\d+\.\d{6}), ([+-]\d+\.\d{6})\](?: \(`p_holm=([^`]+)`)?"
+)
+"""One printed figure: its mean, low and high, then its `p_holm`, None where none is printed."""
+
+DETACHED: Final = re.compile(r"p_holm[`*\s]*(?:=|:|\u2248|is|of|equals)?\s*`?(?:\.?\d|nan\b)")
+"""A `p_holm` value in the text around figures, such as `` `p_holm` = 0.5 ``."""
 
 RESULT_CELL: Final = re.compile(r"^\| Result \| (.*) \|$", re.MULTILINE)
 """An entry's Result row; the cell runs from its first column bar to its last."""
@@ -55,6 +69,13 @@ class Figure(NamedTuple):
     mean: str
     low: str
     high: str
+
+
+class Contrast(NamedTuple):
+    """A derived contrast: its figure, and its `p_holm` at `%.6g` or `undefined`."""
+
+    figure: Figure
+    p_holm: str
 
 
 class Reading(NamedTuple):
@@ -80,11 +101,14 @@ class Group(NamedTuple):
             against and measure (the measure or kind as the reading's CSV names it). A listed
             reading gives one row per arm, against and measure, so one scope and one source;
             printed figures after the listed rows are not checked.
+        attached: How many listed figures print a `p_holm` right after them, or None to leave the
+            count unchecked.
     """
 
     entry: str
     anchor: str
     rows: tuple[tuple[Reading, str, str, str], ...]
+    attached: int | None = None
 
 
 def result_cell(text: str, entry: str) -> str | None:
@@ -98,7 +122,7 @@ def result_cell(text: str, entry: str) -> str | None:
 
 def derive(
     reading: Reading, root: Path, context: Context | None
-) -> tuple[dict[Key, list[Figure]], list[str]]:
+) -> tuple[dict[Key, list[Contrast]], list[str]]:
     """Each contrast `reading` derives, with the problems that stopped it.
 
     The reader runs only if it is in `READERS`, every argument holding `/` is a `runs/` path, and
@@ -141,7 +165,7 @@ def derive(
         ]
     try:
         return _parsed(out.getvalue()), []
-    except (KeyError, ValueError) as exc:
+    except (KeyError, TypeError, ValueError) as exc:
         return {}, [f"reading {reading.name}: {reader}'s CSV cannot be read: {exc!r}"]
 
 
@@ -167,24 +191,25 @@ def _exit_code(
         return 1
 
 
-def _parsed(text: str) -> dict[Key, list[Figure]]:
-    """Each contrast of a paired CSV, its values signed at 6 decimals or `undefined`.
+def _parsed(text: str) -> dict[Key, list[Contrast]]:
+    """Each contrast of a paired CSV, a blank or NaN value `undefined`.
 
     Raises:
         KeyError: If a column is missing.
+        TypeError: If a row is shorter than the header.
         ValueError: If a value is not a number.
     """
-    derived: dict[Key, list[Figure]] = {}
+    derived: dict[Key, list[Contrast]] = {}
     for row in csv.DictReader(io.StringIO(text)):
-        values = [row["mean"], row["low"], row["high"]]
-        figure = Figure(
-            *(
-                "undefined" if v == "" or math.isnan(float(v)) else f"{float(v):+.6f}"
-                for v in values
-            )
-        )
-        derived.setdefault(Key(row["arm"], row["against"], row["measure"]), []).append(figure)
+        figure = Figure(*(_formatted(row[column], "+.6f") for column in ("mean", "low", "high")))
+        contrast = Contrast(figure, _formatted(row["p_holm"], ".6g"))
+        derived.setdefault(Key(row["arm"], row["against"], row["measure"]), []).append(contrast)
     return derived
+
+
+def _formatted(value: str, spec: str) -> str:
+    """A CSV value in the format `spec`, or `undefined` when it is blank or NaN."""
+    return "undefined" if value == "" or math.isnan(float(value)) else format(float(value), spec)
 
 
 def problems(
@@ -211,7 +236,7 @@ def check(
     """
     found: list[str] = []
     compared = 0
-    readings: dict[Reading, dict[Key, list[Figure]]] = {}
+    readings: dict[Reading, dict[Key, list[Contrast]]] = {}
     for group in groups:
         printed = _printed(text, group, groups, found)
         for match, (reading, arm, against, measure) in zip(printed, group.rows, strict=False):
@@ -225,8 +250,7 @@ def check(
                 found.append(_unmatched(group, reading, key, readings[reading]))
                 continue
             compared += 1
-            if problem := _compare(group, reading, key, Figure(*match.groups()), rows[0]):
-                found.append(problem)
+            found.extend(_compare(group, reading, key, match, rows[0]))
     return found, compared
 
 
@@ -264,12 +288,27 @@ def _printed(
             f"{where}: {len(printed)} figure(s) after the anchor, {len(group.rows)} rows listed"
         )
         return []
+    if DETACHED.search(cell, start, printed[0].start()):
+        found.append(f"{where}: a p_holm is printed before the first figure, so it is not compared")
+    ends = [*(match.start() for match in printed[1:]), end]
+    for match, stop, (_, *contrast) in zip(printed, ends, group.rows, strict=False):
+        if DETACHED.search(cell, match.end(), stop):
+            found.append(
+                f"{where}: {_named(Key(*contrast))}: a p_holm is printed away from the figure it "
+                "belongs to, so it is not compared"
+            )
+    attached = sum(match.group(4) is not None for match in printed[: len(group.rows)])
+    if group.attached is not None and attached != group.attached:
+        found.append(
+            f"{where}: {attached} listed figure(s) print an attached p_holm, "
+            f"{group.attached} expected"
+        )
     return printed
 
 
 def _derived(
     reading: Reading, root: Path, context: Context | None, found: list[str]
-) -> dict[Key, list[Figure]]:
+) -> dict[Key, list[Contrast]]:
     """`reading`'s contrasts, or none with the reason added to `found` once."""
     derived, reasons = derive(reading, root, context)
     if not reasons and not derived:
@@ -288,7 +327,7 @@ def _named(key: Key) -> str:
     return f"{key.arm}:{key.against} {key.measure}"
 
 
-def _unmatched(group: Group, reading: Reading, key: Key, derived: dict[Key, list[Figure]]) -> str:
+def _unmatched(group: Group, reading: Reading, key: Key, derived: dict[Key, list[Contrast]]) -> str:
     """The problem with a contrast its reading has no single row for.
 
     A listed reading gives one row per arm, against and measure, so one scope and one source.
@@ -309,11 +348,23 @@ def _unmatched(group: Group, reading: Reading, key: Key, derived: dict[Key, list
     )
 
 
-def _compare(group: Group, reading: Reading, key: Key, printed: Figure, derived: Figure) -> str:
-    """The problem with one printed figure, or "" when it equals its derivation."""
-    if printed == derived:
-        return ""
-    return (
-        f"{_where(group)}: {_named(key)} reads {' '.join(printed)}, "
-        f"{reading.name} derives {' '.join(derived)}"
-    )
+def _compare(
+    group: Group, reading: Reading, key: Key, match: re.Match[str], derived: Contrast
+) -> list[str]:
+    """Each problem with one printed figure and the `p_holm` after it, if one is printed.
+
+    An undefined derived `p_holm` equals no printed text, `undefined` included.
+    """
+    *values, p_holm = match.groups()
+    printed = Figure(*values)
+    named = f"{_where(group)}: {_named(key)}"
+    found = []
+    if printed != derived.figure:
+        found.append(
+            f"{named} reads {' '.join(printed)}, {reading.name} derives {' '.join(derived.figure)}"
+        )
+    if p_holm is not None and (p_holm != derived.p_holm or p_holm == "undefined"):
+        found.append(
+            f"{named} reads p_holm={p_holm}, {reading.name} derives p_holm={derived.p_holm}"
+        )
+    return found

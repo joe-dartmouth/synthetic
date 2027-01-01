@@ -53,6 +53,23 @@ the full runs take days to weeks of compute per tool.
   the pilot's projection (ADR
   [`research/tree-ensemble-comparators`](../docs/adr/research/tree-ensemble-comparators.md),
   Decision 7, and its siblings).
+- The pairing of each B4 and B6 run with the
+  [E25](../docs/EVIDENCE.md#e25-core-ablations-of-bko-draw-on-the-diabetes-130-and-synthea-removals)
+  run of its frame, recorded in E25's Runs and Result, with a one-line pointer in the comparator
+  entry's Result:
+  - each `bko-draw` fill's sha256 in the matching `e25` run is compared with the comparator run's own
+    `bko-direct-2` `arm` line. They are expected equal only on an emptied cell's fill where that
+    run's `hier` line reads `clamped=0`, and the count that differ is recorded. A tool's contrast
+    with `bko-direct-2` stands for its contrast with `bko-draw` only where every fill is of that
+    kind; on a thinned cell the donor floor makes the two arms differ;
+  - then `paired --against-run` of `bko-draw` and the core arms from the `e25` run, a thinned one
+    from its rescored folders (E25, Runs). Holdouts pair only where both runs score `none` alike,
+    and `paired` drops one that does not match with a warning alone, so a reading whose log does not
+    show `excluded=0` with every shared holdout paired is recorded as failed, with no figure;
+  - no comparator is fitted again. `bko-draw-base` draws the bytes of those runs' `bko-direct`. The
+    core arms get no TabPFN score, since `EXTRA` of `bko.evaluate.panel` names no E25 run;
+  - a run whose scores are not on the machine that reads them is recorded as not paired for that
+    reason.
 
 **Out.**
 
@@ -68,4 +85,5 @@ the full runs take days to weeks of compute per tool.
   a Runs row for each of its four slice-`a` runs.
 - Every fit has its `fits.jsonl` line, and every run folder its `rows` store, but a run recorded
   did-not-finish, which has none and whose entry says so.
+- Each B4 and B6 run is paired with its frame's E25 run, failed or not paired, with its reason.
 - `make check` passes.

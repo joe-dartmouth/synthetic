@@ -1,8 +1,8 @@
 ---
 id: evaluate-confirmatory-registration
 title: Register the confirmatory runs, endpoint and contrasts on the new datasets and tag the commit
-status: blocked
-depends_on: draw-results
+status: ready
+depends_on: --
 blocks: evaluate-confirmatory-results, paper-scarcity, concept-confirmatory-registration
 parallel_safe: false
 milestone: direct-method-research
@@ -32,7 +32,9 @@ readings are fixed before any score exists on the new datasets.
   - 100 holdouts, seeds 0 to 99, for `bko-draw`, the controls, the baselines in the lock, ARF and
     TabPFN; holdouts 0 to 9 for ForestDiffusion, TabSyn, CuTS, GReaT and REaLTabFormer, the tiers
     `src/bko/evaluate/runs_comparators.py` holds;
-  - candidate `bko-draw`, once [`draw-results`](draw-results.md)'s candidate rule picks it.
+  - candidate `bko-draw`, which the rule of
+    [E24](../docs/EVIDENCE.md#e24-reduced-hierarchy-draw-on-the-diabetes-130-and-uci-removals)
+    names (ADR [`research/bko-direct-candidate`](../docs/adr/research/bko-direct-candidate.md)).
     `bko-direct-2` refuses every confirmatory frame (ADR
     [`research/bkb-direct-generation`](../docs/adr/research/bkb-direct-generation.md), Rationale).
     ADR [`research/bko-direct-candidate`](../docs/adr/research/bko-direct-candidate.md)'s reversal
