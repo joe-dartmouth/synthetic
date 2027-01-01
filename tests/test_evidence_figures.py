@@ -214,6 +214,7 @@ def e24_recall(
 E24_RUNS = (
     ("e24-groups-thin", "e24-85", ("bko-direct", "bko-coherent")),
     ("e24-groups-empty", "e24-22", ("bko-direct", "bko-coherent")),
+    ("e24-auto-thin", "e24-107", ("bko-direct",)),
     ("e24-auto-empty", "e24-55", ("bko-direct",)),
     ("e24-uci", "e24-96", ("bko-direct",)),
 )
@@ -221,12 +222,16 @@ E24_RUNS = (
 
 E24_RECALL = tuple(
     e24_recall(name, *run)
-    for name, run in zip(("e24-112", "e24-68", "e24-59", "e24-114"), E24_RUNS, strict=True)
+    for name, run in zip(
+        ("e24-112", "e24-68", "e24-117", "e24-59", "e24-114"), E24_RUNS, strict=True
+    )
 )
-"""E24's recall contrasts: the candidate rule's on three runs, and `e24-uci`'s, which is none."""
+"""E24's recall contrasts: the candidate rule's on four runs, and `e24-uci`'s, which is none."""
 E24_BOOSTING = tuple(
     e24_recall(name, *run, "recall-hgb")
-    for name, run in zip(("e24-113", "e24-71", "e24-74", "e24-115"), E24_RUNS, strict=True)
+    for name, run in zip(
+        ("e24-113", "e24-71", "e24-118", "e24-74", "e24-115"), E24_RUNS, strict=True
+    )
 )
 """E24's boosting contrasts, in the runs' order."""
 

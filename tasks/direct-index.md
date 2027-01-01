@@ -1,9 +1,10 @@
 # Direct method: work-unit index
 
-**What this set is.** The units of the direct-method study, whose development candidate is
-`bko-direct-2`, each one pull request. The plan is [`docs/RESEARCH.md`](../docs/RESEARCH.md); a unit that changes a
-criterion, a definition or a decision an ADR records edits that document in its own PR. Each
-unit's `milestone` is `direct-method-research`, the
+**What this set is.** The units of the direct-method study, whose confirmatory candidate is
+`bko-draw` (ADR [`research/bko-direct-candidate`](../docs/adr/research/bko-direct-candidate.md)),
+each one pull request. The plan is [`docs/RESEARCH.md`](../docs/RESEARCH.md); a unit that changes a
+criterion, a definition or a decision an ADR records edits that document in its own PR. Each unit's
+`milestone` is `direct-method-research`, the
 [ROADMAP milestone](../docs/ROADMAP.md#direct-method-research) this set serves.
 
 ## Order of work
@@ -14,12 +15,9 @@ unit's `milestone` is `direct-method-research`, the
    `synthea` alone.
    [`paper-baselines-llm-rest`](paper-baselines-llm-rest.md) runs the rest of B5 after it,
    and `paper-scarcity-results` reuses its fits.
-2. The confirmatory candidate: `bko-direct-2` refuses every confirmatory frame, so `bko-draw` is
-   read for it under the rule of
-   [E24](../docs/EVIDENCE.md#e24-reduced-hierarchy-draw-on-the-diabetes-130-and-uci-removals).
-   [`draw-results`](draw-results.md) is ready and runs E24 and the core ablations of
-   [E25](../docs/EVIDENCE.md#e25-core-ablations-of-bko-draw-on-the-diabetes-130-and-synthea-removals);
-   `evaluate-confirmatory-registration` waits for it.
+2. The confirmation:
+   [`evaluate-confirmatory-registration`](evaluate-confirmatory-registration.md) is ready and
+   registers the runs of `bko-draw`, the candidate.
    [`confirmatory-arm-limits`](confirmatory-arm-limits.md) blocks no unit.
 3. The LoRA comparison: [`slm-lora-results`](slm-lora-results.md) is ready, and its run waits on
    the user's decision recorded in ADR
@@ -49,8 +47,7 @@ Landing-order constraints that are not dependencies:
 
 | Unit | Status | Depends on | Milestone |
 |---|---|---|---|
-| [`draw-results`](draw-results.md) | ready | -- | direct-method-research |
-| [`evaluate-confirmatory-registration`](evaluate-confirmatory-registration.md) | blocked | draw-results | direct-method-research |
+| [`evaluate-confirmatory-registration`](evaluate-confirmatory-registration.md) | ready | -- | direct-method-research |
 | [`evaluate-confirmatory-results`](evaluate-confirmatory-results.md) | blocked | evaluate-confirmatory-registration | direct-method-research |
 
 ### Concept removal
@@ -102,9 +99,9 @@ comes before the submission. If the manuscript is ready before that unit lands, 
 whether to wait for it. NeurIPS 2027's call is unpublished as read on 2026-12-26, so no date
 is given.
 
-The graph below holds the chain to `paper-manuscript`, from the unit that runs `bko-draw` and its
-core ablations and from the comparators' results unit, with the concept removals and the optional
-`paper-freeze-rerun` beside it.
+The graph below holds the chain to `paper-manuscript`, from the confirmatory registration and from
+the comparators' results unit, with the concept removals and the optional `paper-freeze-rerun`
+beside it.
 
 | Unit | Status | Depends on | Milestone |
 |---|---|---|---|
@@ -123,7 +120,6 @@ flowchart LR
     c2 --> c3[concept-confirmatory-registration]
     u30 --> c3
     c3 --> c4[concept-confirmatory-results]
-    d3r[draw-results] --> u30
     p3x[paper-baselines-results] --> p3y[paper-baselines-llm-rest]
     p3x --> p5[paper-scarcity-results]
     p3y --> p5
@@ -148,8 +144,11 @@ flowchart LR
   study's flagship arm, so an improvement changes it and not a copy under a new name. Such a change,
   to their specs and the `RUNS` entries that hold them, lands before the registration tag, is
   disclosed in RESEARCH's [Disclosure](../docs/RESEARCH.md#disclosure), and every folder it affects
-  is rescored or proven byte-equal before the arm's results are recorded (for the donor floor, unit
-  [`draw-results`](draw-results.md)). Every other arm keeps the rule above and the one below.
+  is rescored or proven byte-equal before the arm's results are recorded (for the donor floor, the
+  Runs of [E24](../docs/EVIDENCE.md#e24-reduced-hierarchy-draw-on-the-diabetes-130-and-uci-removals)
+  and
+  [E25](../docs/EVIDENCE.md#e25-core-ablations-of-bko-draw-on-the-diabetes-130-and-synthea-removals)).
+  Every other arm keeps the rule above and the one below.
 - **A new arm, run or kind of removal leaves every recorded run readable.** Queue tags, merges and
   readings look arms and runs up by name, those of a run in flight included. The unit's pull
   request holds a test that every arm spec and `RUNS` entry of its base commit is present with an
