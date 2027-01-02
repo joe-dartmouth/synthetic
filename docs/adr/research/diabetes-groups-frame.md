@@ -2,7 +2,7 @@
 status: accepted
 topic: research
 created: 2026-12-27
-updated: 2026-12-28
+updated: 2027-01-01
 ---
 # The diabetes-groups frame adds three ICD-9 group indicators to exercise the hierarchy draw
 
@@ -10,15 +10,15 @@ updated: 2026-12-28
 
 The arm `bko-draw`, which ADR [`research/bkb-direct-generation`](bkb-direct-generation.md) Decision
 13 fixes, draws a broad concept given whether any of its narrow concepts is present. Below, `s_B` is
-the broad concept's fused share, `P` the chance that any of its narrow concepts is present, each
-drawn independently at its own chance (`1 - prod(1 - marginal)`), and a broad concept's conditional
-the share of the records showing any of its narrow concepts that show it too.
-The draw shrinks the conditional's counts, the cell's and its weighted label group's, toward 1 at
+the broad concept's fused share, `P` the chance that any of its narrow concepts is present, on this
+frame each drawn independently at its own chance (`1 - prod(1 - marginal)`), and a broad concept's
+conditional the share of the records showing any of its narrow concepts that show it too. The draw
+shrinks the conditional's counts, the cell's and its weighted label group's, toward 1 at
 pseudo-count 20. Its complement, the broad concept's chance where no narrow one is present, follows
 from that conditional, `s_B` and `P`. Only where the complement would fall outside 0 to 1 does the
 cap apply: the complement is held at 0 or 1 and the conditional set so that the broad concept keeps
-`s_B`. Where `P` is at least the largest float below 1 (`bko.generate.hierarchy.always_present`),
-no record lacks a narrow concept, so the broad concept is drawn at the conditional and has no
+`s_B`. Where `P` is at least the largest float below 1 (`bko.generate.hierarchy.always_present`), no
+record lacks a narrow concept, so the broad concept is drawn at the conditional and has no
 complement.
 
 The other development frames cannot exercise that draw. In UCI Heart Disease's, which holds one

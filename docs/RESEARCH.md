@@ -812,8 +812,8 @@ that redraws the free fields, it also redraws apart a cell of 1 to 19 training r
 neither in an emptied cell, and it redraws no cell apart whose label no other training record holds.
 An exclusive field is one whose concepts exclude each other by their mapping rows, which the
 exclusive draw draws as one category (ADR
-[`research/bkb-direct-generation`](adr/research/bkb-direct-generation.md), Decision 15). SUPPORT2
-and ACS have one or more; no development frame does.
+[`research/bkb-direct-generation`](adr/research/bkb-direct-generation.md), Decision 15, which names
+the frames that hold one). No development frame does.
 
 Of the development arms, `bko-nomap`, `bko-logic` and `bko-kb` are appendix variants. The other four
 are in no tier: `bko-direct-2` is the development candidate, `bko-direct` is the ablation arm beside
@@ -912,17 +912,20 @@ cell condition 2, against `bko-coherent`, reads the hierarchy draw and the floor
 The exclusive draw (ADR [`research/bkb-direct-generation`](adr/research/bkb-direct-generation.md),
 Decision 15) joined `bko-draw`, `bko-draw-nohier`, `bko-draw-nocoherent` and `bko-draw-nofloor` on
 2027-01-01, on the user's decision to change `bko-draw` in place and leave `bko-direct` and
-`bko-draw-base` as they were. It was chosen from mapping rows and planted records, after
-development scores of the arm had been read, E24's share reading among them, and after the
-confirmatory frames' mapping rows and training counts had been read. It joined before the
-registration tag and before any score on a confirmatory dataset. It rescores nothing: no frame of
-[E24](EVIDENCE.md#e24-reduced-hierarchy-draw-on-the-diabetes-130-and-uci-removals)
-or [E25](EVIDENCE.md#e25-core-ablations-of-bko-draw-on-the-diabetes-130-and-synthea-removals)
-holds a field it changes. So no development run exercises it. Its evidence is planted tests and the
-plan of the real frames' mapping rows, which finds such fields on SUPPORT2 and ACS alone. It reaches
-only a field whose concepts exclude each other. Where concepts are read from several columns, as on
-`diabetes-codes-auto-local` and NHAMCS, the draw can still ask for a set no record shows, and the
-widening then overwrites it.
+`bko-draw-base` as they were. It was chosen from mapping rows and planted records, after development
+scores of the arm had been read, E24's share reading among them, and after the confirmatory frames'
+mapping rows and training counts had been read. It joined before the registration tag and before any
+score on a confirmatory dataset. No run is rescored for it: no frame of
+[E24](EVIDENCE.md#e24-reduced-hierarchy-draw-on-the-diabetes-130-and-uci-removals) or
+[E25](EVIDENCE.md#e25-core-ablations-of-bko-draw-on-the-diabetes-130-and-synthea-removals) holds a
+field it changes, so it leaves their fills unchanged, which the redraws in those entries' Runs check
+fill by fill. No development run exercises it, then, and no development `privacy` reading covers it
+either. The donor floor does not bound what it copies: `min_donors` counts the cell's records alone,
+so a code few records hold, such as a rare occupation code of ACS, can be copied from few donors.
+Its evidence is planted tests and the plan of the real frames' mapping rows, which finds such fields
+on the frames Decision 15 names and on no other. It reaches only a field whose concepts exclude each
+other. Where concepts are read from several columns, as on `diabetes-codes-auto-local` and NHAMCS,
+the draw can still ask for a set no record shows, and the widening then overwrites it.
 
 The rule that makes `bko-draw` the confirmatory candidate
 ([E24](EVIDENCE.md#e24-reduced-hierarchy-draw-on-the-diabetes-130-and-uci-removals),
@@ -1193,11 +1196,10 @@ donor floor: a unit whose cell holds fewer than 20 records showing the drawn pat
 the label group's records that show it, the cell's among them (Decision 14;
 [Disclosure](#disclosure)), and the free fields of the rows of a cell of 1 to 19 training records
 are redrawn without the cell's records, where another training record holds the cell's label. A
-field whose concepts exclude each other is drawn as one category, each concept at its share
-(Decision 15). A donor pool
-may itself hold fewer than 20 records, since the floor counts the cell's matching records and not
-the pool's. It draws on the confirmatory frames, which `bko-direct-2` refuses. The added draw
-improves no target measure, so the variant inclusion rule does not read it.
+donor pool may itself hold fewer than 20 records, since the floor counts the cell's matching records
+and not the pool's. A field whose concepts exclude each other is drawn as one category, each concept
+at its share (Decision 15). `bko-draw` draws on the confirmatory frames, which `bko-direct-2`
+refuses. The added draw improves no target measure, so the variant inclusion rule does not read it.
 [E24](EVIDENCE.md#e24-reduced-hierarchy-draw-on-the-diabetes-130-and-uci-removals)'s Configuration
 holds the rule that reads it and the runs, and is a development reading too.
 

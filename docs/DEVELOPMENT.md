@@ -609,12 +609,12 @@ transitive reduction, and each broad concept is drawn given whether any of its n
 present, its conditional capped where the complement would clamp (ADR
 [`research/bkb-direct-generation`](adr/research/bkb-direct-generation.md), Decision 13). A field
 whose concepts exclude each other by their mapping rows is drawn as one category, each concept at
-its share and none at what the shares leave (the same ADR, Decision 15); SUPPORT2 and ACS hold such
-fields. The E24 runs hold the arm. It draws the frames `bko-direct-2` refuses: one with no pair
-draws `bko-draw-nohier`'s bytes, and one with a nested pair keeps the outer concept wherever the
-inner is drawn. It refuses, before any draw, chained or multiple nesting, pairs that hold a cycle
-and a mapping whose dependent narrow concepts need more than `bko.generate.absent_sets.MAX_SETS`
-sets. Its `direct` and `fallback` lines read
+its share and none at what the shares leave (the same ADR, Decision 15, which names the frames that
+hold such a field). The E24 runs hold the arm. It draws the frames `bko-direct-2` refuses: one with
+no pair draws `bko-draw-nohier`'s bytes, and one with a nested pair keeps the outer concept wherever
+the inner is drawn. It refuses, before any draw, chained or multiple nesting, pairs that hold a
+cycle and a mapping whose dependent narrow concepts need more than
+`bko.generate.absent_sets.MAX_SETS` sets. Its `direct` and `fallback` lines read
 ` min_donors=20 hierarchy=20.0 reduced=true exclusive=true presence=shares`, its `arm` line's params
 add `"min_donors": 20`, `"hierarchy": 20.0`, `"reduced": true`, `"exclusive": true` and
 `"perturb": "coherent"`, its `direct arm=` line ends in `fallback_draws=%d`, it writes the floor's
@@ -632,19 +632,43 @@ pairs arm=%s holdout=%d fill=%s key=%s kept=%d dropped=%d implied=%d several=%d 
   nested counts in both `kept` and `nested`.
 - `several` counts the broad concepts over several narrow ones, `nested` the nested pairs, and
   `shared` the broad concepts two of whose narrow ones share a descendant.
-- `no_pair` is `true` where no pair is kept and none nested, so the cell draws each concept at its
-  share, else `false`.
-- `exclusive` counts the fields drawn as one category, 0 in `bko-draw-noexclusive`.
+- `no_pair` is `true` where no pair is kept and none nested, so no concept is drawn given another,
+  else `false`.
 - `capped` counts the parts whose complement would have clamped, so their conditional was capped.
   `capped=0` does not say that every broad concept kept its fused share: ADR
   [`research/bkb-direct-generation`](adr/research/bkb-direct-generation.md), Decision 13, holds the
   cases where one does not. Whether one kept it is read from the drawn rows, by the share reading of
   [E24](EVIDENCE.md#e24-reduced-hierarchy-draw-on-the-diabetes-130-and-uci-removals).
+- `exclusive` counts the fields drawn as one category, 0 in `bko-draw-noexclusive`. The `exclusive`
+  line below names them.
 - The line ends in ` several_concepts=%s` where `several` is above 0, then ` capped_concepts=%s`
-  where `capped` is, each the broad concepts sorted and comma-separated, then ` left_fields=%s`
-  where a field's concepts exclude each other and are still drawn one by one, since one of them is
-  in a nested pair or is the broad concept of a kept pair: those fields, sorted and
-  comma-separated.
+  where `capped` is, each the broad concepts sorted and comma-separated.
+
+Every arm whose spec sets `exclusive` (`bko-draw`, `bko-draw-nohier`, `bko-draw-nocoherent` and
+`bko-draw-nofloor`) then writes one `exclusive` line per asked cell per draw attempt, after the
+`pairs` line where the arm writes one:
+
+```
+exclusive arm=%s holdout=%d fill=%s key=%s drawn_fields=%s left_fields=%s overlap_fields=%s
+```
+
+- Each list is sorted and comma-separated, and `-` where it is empty. An arm writes the line even
+  where all three are.
+- `drawn_fields` are the fields drawn as one category.
+- `left_fields` are the fields whose concepts exclude each other and are still drawn one by one,
+  since one of them is the broad concept of a kept pair. `bko-draw-nohier` reads no pair, so its
+  list is always empty.
+- `overlap_fields` are the fields two or more concepts each read alone by codes that hold no
+  category, since two of those concepts share a code. UCI's `restecg` is the one such field.
+
+Where the fused shares of a field drawn as one category sum above 1 by more than
+`bko.generate.absent_sets.ROUNDING`, a WARNING follows, one per such field. The draw still divides
+each share by the sum, so the fill is made; the codes of such a field are disjoint, so its shares
+are wrong before that division:
+
+```
+exclusive_sum arm=%s holdout=%d fill=%s key=%s field=%s sum=%s
+```
 
 The core ablations of `bko-draw` each draw as it does with the part their name says off, and
 whatever cannot be drawn without it; `bko-draw-base` has the hierarchy draw, the coherent free
@@ -652,19 +676,19 @@ fields, the donor floor and the exclusive draw off (ADR
 [`research/bko-direct-candidate`](adr/research/bko-direct-candidate.md), Core ablations). The E25
 runs hold them, all but `bko-draw-noexclusive`, which draws `bko-draw`'s bytes on their frames. Each
 logs the lines of the arm whose spec it draws at. The `arm`, `direct arm=`, `widened arm=`,
-`pairs arm=` and `perturb` lines carry its own name. The per-cell `direct`, `fallback` and `widen`
-lines name no arm, so arms that draw at one spec write the same ones: `bko-direct` and
-`bko-draw-base`, and `bko-draw` and `bko-draw-nocoherent`. The `limits` lines name no arm either.
-Position alone attributes them: an attempt's per-cell lines come before its arm's `direct arm=`
-line, and attempts run in parallel are replayed in attempt order.
+`pairs arm=`, `exclusive arm=`, `exclusive_sum arm=` and `perturb` lines carry its own name. The
+per-cell `direct`, `fallback` and `widen` lines name no arm, so arms that draw at one spec write the
+same ones: `bko-direct` and `bko-draw-base`, and `bko-draw` and `bko-draw-nocoherent`. The `limits`
+lines name no arm either. Position alone attributes them: an attempt's per-cell lines come before
+its arm's `direct arm=` line, and attempts run in parallel are replayed in attempt order.
 
 | Arm | Its `direct`, `fallback`, `direct arm=` and per-cell lines | Its `arm` line's params add |
 |---|---|---|
 | `bko-draw-base` | `bko-direct`'s | nothing |
-| `bko-draw-nohier` | `bko-direct`'s under the floor, with ` exclusive=true` | `"min_donors": 20`, `"exclusive": true` and `"perturb": "coherent"` |
-| `bko-draw-nocoherent` | `bko-draw`'s, the `pairs` line among them | `"min_donors": 20`, `"hierarchy": 20.0`, `"reduced": true` and `"exclusive": true` |
+| `bko-draw-nohier` | `bko-direct`'s under the floor, with ` exclusive=true`, and the `exclusive` line | `"min_donors": 20`, `"exclusive": true` and `"perturb": "coherent"` |
+| `bko-draw-nocoherent` | `bko-draw`'s, the `pairs` and `exclusive` lines among them | `"min_donors": 20`, `"hierarchy": 20.0`, `"reduced": true` and `"exclusive": true` |
 | `bko-draw-nofloor` | `bko-draw`'s without `min_donors=20` and the `limits` line | `"hierarchy": 20.0`, `"reduced": true`, `"exclusive": true` and `"perturb": "coherent"` |
-| `bko-draw-noexclusive` | `bko-draw`'s without ` exclusive=true`, its `pairs` line at `exclusive=0` | `"min_donors": 20`, `"hierarchy": 20.0`, `"reduced": true` and `"perturb": "coherent"` |
+| `bko-draw-noexclusive` | `bko-draw`'s without ` exclusive=true` and the `exclusive` line, its `pairs` line at `exclusive=0` | `"min_donors": 20`, `"hierarchy": 20.0`, `"reduced": true` and `"perturb": "coherent"` |
 | `bko-draw-nomap` | `bko-nomap`'s under the floor | `"mapped": false`, `"min_donors": 20` and `"perturb": "coherent"` |
 | `bko-draw-logic` | `bko-logic`'s under the floor | `"presence": "logic"`, `"min_donors": 20` and `"perturb": "coherent"` |
 | `bko-draw-kb` | `bko-kb`'s | `"presence": "logic"` and `"donors": false` |
@@ -2239,21 +2263,23 @@ the union, or the nested inner concept, is always present), `capped`, `inner` an
 `any_share` is 0 where no narrow concept can then be present or `inner` is always present. In an arm
 that sets `exclusive`, each concept of a field drawn as one category adds `exclusive` beside its
 share facts, whether or not it was drawn: the `field`; `placed_by`, the concept whose uniform places
-the category; and `chance`, the chance the concept is drawn at, its share unless the field's shares
-sum above 1. A perturbation arm whose spec draws a tree or at pooled presence is refused, since no
-perturbation arm draws at either and so no scored fill exists to check the trace against. Each of
-their records gets a `perturb` object: `result`, the line's schema-4 `perturb` value (on a schema-3
-line, `perturbed` or `unchanged` by comparison with the draw when the line names a call, `kept` when
-it names none, and PRAM's `changed` or `unchanged`); `fields`, the fields that differ from the draw;
-and `drawn`, the draw's values for them. A coherent arm then re-runs its change at the fill's seed,
-which reads its own stream, is refused unless the changed rows are the lines' records, and names
-each free field's leaf donor in `sources`. The other arm kinds read their facts from the run folder,
-a Messages arm's from its `calls.jsonl`. A baseline is never re-drawn: its one line names its method
-and seed, and for a replica filled partially (`Experiment.partial_replica`) its `arm` line's `short`
-params too, logging a WARNING
-`trace replica-short holdout=%d arm=<arm>-replica cells=%s`, the params as compact sorted JSON. It writes `trace.jsonl`, one sorted-key JSON line per record (one per fill
-for a baseline), which holds source training record ids; keep the file in its run folder. `<run-id>`
-is the folder read, `<run>` the named run, `<h>` the holdout and `<arm>` the arm:
+the category; and `chance`, the chance the concept is drawn at: its share, or its share over the
+field's sum where that is above 1. `chance` is the float of an exact fraction, so where the sum is
+above 1 by rounding alone it can equal the share. A perturbation arm whose spec draws a tree or at
+pooled presence is refused, since no perturbation arm draws at either and so no scored fill exists
+to check the trace against. Each of their records gets a `perturb` object: `result`, the line's
+schema-4 `perturb` value (on a schema-3 line, `perturbed` or `unchanged` by comparison with the draw
+when the line names a call, `kept` when it names none, and PRAM's `changed` or `unchanged`);
+`fields`, the fields that differ from the draw; and `drawn`, the draw's values for them. A coherent
+arm then re-runs its change at the fill's seed, which reads its own stream, is refused unless the
+changed rows are the lines' records, and names each free field's leaf donor in `sources`. The other
+arm kinds read their facts from the run folder, a Messages arm's from its `calls.jsonl`. A baseline
+is never re-drawn: its one line names its method and seed, and for a replica filled partially
+(`Experiment.partial_replica`) its `arm` line's `short` params too, logging a WARNING
+`trace replica-short holdout=%d arm=<arm>-replica cells=%s`, the params as compact sorted JSON. It
+writes `trace.jsonl`, one sorted-key JSON line per record (one per fill for a baseline), which holds
+source training record ids; keep the file in its run folder. `<run-id>` is the folder read, `<run>`
+the named run, `<h>` the holdout and `<arm>` the arm:
 
     mkdir -p runs/<run-id>-trace && test ! -e runs/<run-id>-trace/trace.jsonl && test ! -e runs/<run-id>-trace/trace.log && uv run --no-sync python -m bko.evaluate trace <run> --folder runs/<run-id> --holdout <h> --arm <arm> > runs/<run-id>-trace/trace.jsonl 2> runs/<run-id>-trace/trace.log </dev/null
 
@@ -2269,6 +2295,10 @@ is the folder read, `<run>` the named run, `<h>` the holdout and `<arm>` the arm
   `unperturbed=`. For a Messages arm, the `trace partial` WARNING counts the records left
   `untraced`, names the calls the log lacks (`missing=`) and each reason; and `trace rows=` closes
   with the output's sha256, the record written (`record=`) and the untraced count.
+- **Folders of another spec**: a `bko-draw`, `bko-draw-nohier`, `bko-draw-nocoherent` or
+  `bko-draw-nofloor` folder whose `arm` line names no `exclusive` is refused, here and by `privacy`,
+  and is read with the code of its own tag, such as `run/floor-1`, `run/e24-1` or `run/e25-1`, which
+  its [`EVIDENCE.md`](EVIDENCE.md) entry names.
 - **Exit codes**: 0 the trace is written; 1 an unexpected error, with its traceback; 2 a holdout,
   arm or record the folder does not hold, or a `calls.jsonl` line that is not one the call log
   writes, named by path and line number; 3 a folder that fails its identity checks: a holdout's

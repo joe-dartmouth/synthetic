@@ -36,7 +36,7 @@ Decision 14 and the exclusive draw of its Decision 15, which draws a field whose
 each other as one category. `bko-direct-2` refuses to draw every confirmatory frame, so no
 confirmatory run can start with it. The rule stands on E24's recorded fills, which were drawn before
 the exclusive draw joined the arm: no frame E24 runs on holds a field it changes, so `bko-draw`
-draws those fills' bytes with it or without it.
+draws those fills' bytes with it or without it, which the redraw in E24's Runs checks fill by fill.
 
 **`bko-direct-2` is the development candidate of the direct-method study only**, as
 [`docs/RESEARCH.md` section 11](../../RESEARCH.md#11-direct-method-study) states it, with
@@ -122,8 +122,9 @@ differs where a free field is redrawn.
   floor, four of them by widening.
 - The ablations do not run on `diabetes-codes-auto-local`, whose role is the cap's reading in E24.
 - `bko-draw-noexclusive` is in no run of E24 or E25. Their frames hold no exclusive field, so its
-  contrast there is 0 by construction. SUPPORT2 and ACS are the frames on which it differs (ADR
-  [`research/bkb-direct-generation`](bkb-direct-generation.md), Decision 15).
+  contrast there is 0 by construction. ADR
+  [`research/bkb-direct-generation`](bkb-direct-generation.md), Decision 15, names the frames on
+  which it differs.
 
 [E25](../../EVIDENCE.md#e25-core-ablations-of-bko-draw-on-the-diabetes-130-and-synthea-removals)'s
 Configuration holds the runs and the readings. It does not enter the candidate rule.
