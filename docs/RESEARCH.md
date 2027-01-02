@@ -1226,9 +1226,9 @@ arm that cannot run on a dataset is left out there; `NOT_RUNNABLE`
 Decision 2, picks each dataset's cell, thin fraction and cutoff from training counts. At 1.0 the
 cell is missing, a question of identification. At the thin fraction it is scarce, a question of
 estimation. 1.0 runs first and is read first, across the registration: every 1.0 run of E26 and E27
-is queued before any thin run, and no thin run's scores are read until every 1.0 family is read. The
-tools outside the lock run at 1.0 alone, so each fits once per holdout and dataset. Every run draws
-at the quota rule `expected-size`.
+is queued or launched before any thin run, and no thin run's scores are read until every 1.0 family
+is read. The tools outside the lock run at 1.0 alone, so each fits once per holdout and dataset.
+Every run draws at the quota rule `expected-size`.
 
 **Holdouts.** Seeds 0 to 99 for `bko-draw`, its ablations, the controls, the baselines in the lock,
 ARF and TabPFN. ForestDiffusion, TabSyn, CuTS, GReaT and REaLTabFormer run on seeds 0 to 9, the tier
@@ -1380,19 +1380,37 @@ Platforms, holds what differs between platforms, and unit
   run's scores. The row also lists each resume and cites the runner's log by sha256.
 - After a power loss, a tag is resumed before anything is read from its runs. The resume runs again
   each complete job whose outputs no longer match the sha256s recorded at its commit, and every job
-  that needs it, directly or through another. A finished stage whose files or marker are lost, or
-  that follows a damaged job, is discarded and its job requeued (ADR
+  that needs it, directly or through another. A finished stage whose files or whose marker's bytes
+  are lost, or that follows a damaged job, is discarded and its job requeued (ADR
   [`tooling/run-queue`](adr/tooling/run-queue.md), Check on resume). A paid run is outside this
   check, and its files are bound by the sha256s its Runs row records once it completes.
+- A stage whose marker file is absent counts as unfinished, so outputs its job had already moved
+  stay in `runs/`. The queue then refuses the tag, for a folder it did not complete, or the job, for
+  a target that holds other bytes than the stage's. Where the target is one that the job's own
+  earlier attempt left, neither refusal is the code's: the operator moves the target under the tag's
+  `kept/`, records the move in the run's Runs row, and resumes the tag. A target that nobody can
+  show to be the job's own is another writer's.
+- A tag cannot be resumed when its `queue.json` is missing or cannot be read as a queue state, or
+  when the system refuses, on a resume and again when the command is repeated, to read a marker or
+  an output. That is a cause outside the code. Each run of the tag is first classified from the logs
+  that remain. A run stays as its Runs row then records it where that is ended finally, or complete
+  with files that still match the row's sha256s. Every other run of the tag is run again whole,
+  under a new queue tag and into fresh folder ids, and its old folders are kept and not read.
 - A free run stopped by a cause outside the code is resumed with the identical command until it
   completes or ends by the code. The resumes have no cap but the rule for repeated kills below. A
   job the queue refuses for needing more GPU slots than its tag was started with runs again under a
-  new tag. Any other job that fails or is refused again on such a resume, with no new cause outside
-  the code but the queue's own refusal, has met the code's refusal. A target that holds another
-  writer's bytes ends a job so.
-- A job of a free run, or a paid run, killed by a signal three times running, with no power loss,
-  reboot or operator's stop among the three, has met the code's refusal, and that is final.
-  `launch`'s supervisor does not count kills, so a resume it makes after the third is not read.
+  new tag. A job refused because the checkout had moved or was dirty runs again once the checkout is
+  restored, however often that happens. Any other job that fails or is refused again for the same
+  reason on such a resume, with no new cause outside the code but the queue's own refusal, has met
+  the code's refusal. A target that holds another writer's bytes ends a job so.
+- A job of a free run, or a paid run, stopped three times running by a signal that killed it or a
+  process it started, with no power loss, reboot or operator's stop among the three, has met the
+  code's refusal, and that is final. The three need not kill the same process. A comparator's child,
+  a parallel attempt's child and a pool's worker are such processes, and the error the code raises
+  for one is a kill here. A broken pool's error names no signal, so the system's own log must show
+  the kill; without it nobody can classify the stop. A child that the code itself kills, as at a
+  time limit, is no such kill. `launch`'s supervisor does not count kills, so a resume it makes
+  after the third is not read.
 - A stop that is the code's is final. The run is recorded as it ended, and nothing registered
   changes. Beside the jobs of the power-loss rule, a resume requeues every job of its tag that is
   not complete and has no finished stage, so it can rerun a job that ended by a refusal or a fit
@@ -1409,10 +1427,10 @@ Platforms, holds what differs between platforms, and unit
   later launch of it is a new named run, outside this registration.
 - A paid run launches only on the user's word. A resume that raises its ceiling, or that follows a
   stop by its ceiling or its projection, needs the user's word again, given before anyone opens its
-  scores. E26's Runs row records, for a launch and for a raised ceiling alike, whether the word came
-  before or after the first confirmatory score was read. A run whose higher ceiling the user
-  declines ends there as unfinished: no contrast, and p = 1 in its family. The projection is the
-  spend after `projection_after` holdouts, scaled to every holdout.
+  scores. E26 records the word and whether it came before or after the first confirmatory score was
+  read: its Configuration, Paid runs, for the launches, and its Runs row for a raised ceiling. A run
+  whose higher ceiling the user declines ends there as unfinished: no contrast, and p = 1 in its
+  family. The projection is the spend after `projection_after` holdouts, scaled to every holdout.
 - A paid run stopped by a cause outside the code is resumed under the ceiling it ran under, without
   the user's word. The resumes have no cap but the rule for repeated kills above. A stop the API
   caused is an API failure or an idle call that `launch`'s supervisor resumes

@@ -30,20 +30,24 @@ The study's claim rests on these runs.
 - Every confirmatory run that
   [E26](../docs/EVIDENCE.md#e26-confirmatory-removals-on-support2-physionet-2012-and-nhamcs) and
   [E27](../docs/EVIDENCE.md#e27-confirmatory-removal-on-acs-pums) register, at that tag, in the
-  registered order, across the registration: every 1.0 run is queued before any thin run, and no
-  thin run's scores are read until every 1.0 family is read.
+  registered order, across the registration: every 1.0 run is queued or launched before any thin
+  run, and no thin run's scores are read until every 1.0 family is read.
 - Before each paid launch and each queue tag's first start, a check of the checkout it starts from:
   `git status --porcelain` prints nothing, and `git rev-parse HEAD` prints the same sha as
   `git rev-parse 'registration/confirmatory^{commit}'`. `launch` checks neither. The queue, which
   runs the free runs, refuses a dirty tree and any commit but the one its queue tag started on, and
   does not compare that commit with the registration's.
 - The `bko` ablation at both fractions through `launch`, each run under its registered ceiling, with
-  the estimate in its Runs row first. These are the only paid calls. Each first launch waits for the
-  user's word, which the user gave for the four runs on 2027-01-01, before the tag and before any
-  confirmatory score was read, and
+  the estimate in its Runs row first. These are the only paid calls. The user's word for the
+  launches, and what it covers, is in
+  [E26](../docs/EVIDENCE.md#e26-confirmatory-removals-on-support2-physionet-2012-and-nhamcs)'s
+  Configuration, Paid runs.
   [RESEARCH section 11](../docs/RESEARCH.md#confirmatory-registration), Runs that stop, says which
-  resumes do and what the Runs row records of that word. Each launch request
-  restates the estimate at the prices of its day (ADR
+  resumes need the word again and where it is recorded. A request for a raised ceiling asks for
+  clear headroom above the projection, since a resume that stops again on its projection while it
+  replays cannot be resumed
+  (`cleanup:generate/resume-refuses-damaged-or-replaying-log`). Each launch request restates the
+  estimate at the prices of its day (ADR
   [`research/e1-evaluation-protocol`](../docs/adr/research/e1-evaluation-protocol.md), The
   confirmatory registration) and states what the run sends: no whole record, but each numeric
   field's training minimum and maximum, which are single patients' values, with quartiles, counts

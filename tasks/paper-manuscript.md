@@ -106,23 +106,26 @@ coauthors.
     where CuTS, ForestDiffusion and ARF read lower under boosting (Means and Comparator pairing);
     on `diabetes-groups` its boosting recall reads lower than its regression recall. It makes no
     API call and reads no language model.
-  - Not an advantage, by a preliminary reading: privacy. The reading is unregistered, computed
-    from the stored `privacy.csv` and `contradictions.csv` of the E25, B4, B5 and B6 runs on
-    their shared holdouts (`scratchpad/prelim/draw-vs-tools/REPORT.md`, sha256
-    `664720f02a62c73ad1aecf5a9bfb0c61111ab9affc9035a5b09293faa99b4d79`). On Diabetes 130 every
-    arm's AUC under the distance attack, outside the removed cell, is near 0.50, and no tool's
-    interval against `bko-draw` excludes 0. Under the field-group match attack `bko-draw` reads
-    the higher side where an interval excludes 0: its true-positive rate at a false-positive
-    rate of 0.01 against TabSyn at both fractions, CuTS at the thin one and ForestDiffusion at
-    1.0, and its AUC against TabSyn at 1.0. On most distance measures `bko-draw`'s rows sit
-    closer to training records than CuTS's and ARF's, and on none farther than TabSyn's; GReaT's
-    sit closer than `bko-draw`'s at 1.0, on five holdouts. On Synthea ForestDiffusion holds far
-    more exact copies of training rows than `bko-draw`, and TabSyn and ARF sit closer than
-    `bko-draw` on the median distance. On Diabetes 130 `bko-direct`'s rows sit farther from
-    training records than `bko-draw`'s, as B4's and B6's Privacy readings show there for
-    `bko-direct-2`; on Synthea most distance measures read the other way. ADR
-    `research/membership-inference-reading` reads these measures as
-    descriptive, with no pass or fail. So the manuscript claims no privacy advantage.
+  - Not an advantage, by a preliminary reading: privacy. The reading is unregistered, computed from
+    the stored `privacy.csv` and `contradictions.csv` of the E25, B4, B5 and B6 runs on their shared
+    holdouts (`scratchpad/prelim/draw-vs-tools/REPORT.md`, sha256
+    `664720f02a62c73ad1aecf5a9bfb0c61111ab9affc9035a5b09293faa99b4d79`). On Diabetes 130 every arm's
+    AUC under the distance attack, over all records outside the removed cell, is near 0.50, and no
+    tool's interval against `bko-draw` excludes 0; over the label-1 records outside the cell ARF's
+    does at the thin fraction, with ARF higher. Under the field-group match attack there, over all
+    records outside the removed cell, `bko-draw` reads the higher side wherever an interval on the
+    AUC or on the true-positive rate at a false-positive rate of 0.01 excludes 0: that rate against
+    TabSyn at both fractions, CuTS at the thin one and ForestDiffusion at 1.0, and the AUC against
+    TabSyn at 1.0. Over the label-1 records outside the cell its AUC is also higher than
+    REaLTabFormer's at 1.0, on five holdouts. Inside the removed cell the one interval that excludes
+    0 has ForestDiffusion's AUC higher, at the thin fraction, and so it does on Synthea. On most distance measures `bko-draw`'s rows sit
+    closer to training records than CuTS's and ARF's, and on none farther than TabSyn's; GReaT's sit
+    closer than `bko-draw`'s at 1.0, on five holdouts. On Synthea ForestDiffusion holds far more
+    exact copies of training rows than `bko-draw`, and TabSyn and ARF sit closer than `bko-draw` on
+    the median distance. On Diabetes 130 `bko-direct`'s rows sit farther from training records than
+    `bko-draw`'s, as B4's and B6's Privacy readings show there for `bko-direct-2`; on Synthea most
+    distance measures read the other way. ADR `research/membership-inference-reading` reads these
+    measures as descriptive, with no pass or fail. So the manuscript claims no privacy advantage.
   - The same reading, on donor reuse: at the thin fraction one training record gives values to
     far fewer of `bko-draw`'s rows than of `bko-direct`'s, which is the donor floor's effect. No
     tool stores a donor, so no tool is read beside it.
