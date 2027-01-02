@@ -46,6 +46,7 @@ from bko.evaluate.direct_arms import (
     DRAW_KB_ARM,
     DRAW_LOGIC_ARM,
     DRAW_NOCOHERENT_ARM,
+    DRAW_NOEXCLUSIVE_ARM,
     DRAW_NOFLOOR_ARM,
     DRAW_NOHIER_ARM,
     DRAW_NOMAP_ARM,
@@ -147,10 +148,19 @@ def _lines(caplog: pytest.LogCaptureFixture, head: str) -> list[str]:
 
 
 def test_the_draw_arms_spec_and_wrapper():
-    assert DIRECT_ARMS[DRAW_ARM] == DrawSpec(hierarchy=20.0, reduced=True, min_donors=20)
-    assert DIRECT_ARMS[DRAW_ARM].params() == {"min_donors": 20, "hierarchy": 20.0, "reduced": True}
-    assert DIRECT_ARMS[DRAW_ARM].tokens() == " min_donors=20 hierarchy=20.0 reduced=true"
-    assert DIRECT_ARMS[DRAW_NOFLOOR_ARM] == DrawSpec(hierarchy=20.0, reduced=True)
+    assert DIRECT_ARMS[DRAW_ARM] == DrawSpec(
+        hierarchy=20.0, reduced=True, min_donors=20, exclusive=True
+    )
+    assert DIRECT_ARMS[DRAW_ARM].params() == {
+        "min_donors": 20,
+        "hierarchy": 20.0,
+        "reduced": True,
+        "exclusive": True,
+    }
+    tokens = " min_donors=20 hierarchy=20.0 reduced=true"
+    assert DIRECT_ARMS[DRAW_ARM].tokens() == f"{tokens} exclusive=true"
+    assert DIRECT_ARMS[DRAW_NOEXCLUSIVE_ARM].tokens() == tokens
+    assert DIRECT_ARMS[DRAW_NOFLOOR_ARM] == DrawSpec(hierarchy=20.0, reduced=True, exclusive=True)
     assert DRAW_NOFLOOR_ARM in COHERENT_ARMS
     assert DRAW_ARM in COHERENT_ARMS
     assert DRAW_ARM in PERTURBATION_ARMS
@@ -182,7 +192,11 @@ DROPPED_ROWS: Final = (
     ids=["only-pair-dropped", "no-pair"],
 )
 def test_no_pair_draw_is_bko_coherents_bytes(rows, dropped, caplog):
-    """Where the floor redirects no pick; on the planted cells of 6 records it leaves them."""
+    """Where the floor redirects no pick; on the planted cells of 6 records it leaves them.
+
+    The dropped pair's two concepts exclude each other on `cp`, so there only the arms that draw
+    them apart hold `bko-coherent`'s bytes.
+    """
     caplog.set_level(logging.INFO)
     found = _added(DRAW_ARM, rows, TENFOLD)
     lines = _lines(caplog, "pairs")
@@ -190,12 +204,16 @@ def test_no_pair_draw_is_bko_coherents_bytes(rows, dropped, caplog):
     assert all(
         line.endswith(
             f" kept=0 dropped={dropped} implied=0 several=0 nested=0 shared=0 no_pair=true capped=0"
+            f" exclusive={dropped}"
         )
         for line in lines
     )
-    assert digest(found) == digest(_added(COHERENT_ARM, rows, TENFOLD))
+    theirs = digest(_added(COHERENT_ARM, rows, TENFOLD))
+    assert digest(_added(DRAW_NOEXCLUSIVE_ARM, rows, TENFOLD)) == theirs
+    assert (digest(found) == theirs) == (dropped == 0)
     assert digest(_added(DRAW_ARM, rows)) != digest(_added(COHERENT_ARM, rows))
-    assert digest(_added(DRAW_NOFLOOR_ARM, rows)) == digest(_added(COHERENT_ARM, rows))
+    unfloored = digest(_added(DRAW_NOFLOOR_ARM, rows)) == digest(_added(COHERENT_ARM, rows))
+    assert unfloored == (dropped == 0)
     # With no pair to draw, the hierarchy draw is all `bko-draw-nohier` lacks: the two are one
     # draw, under the floor on the planted cells and where it redirects no pick.
     assert digest(_added(DRAW_ARM, rows)) == digest(_added(DRAW_NOHIER_ARM, rows))
@@ -209,7 +227,8 @@ def test_unclamped_draw_is_bko_direct_2s_bytes(caplog):
     theirs = _added(DIRECT_2_ARM, ROWS, TENFOLD, quota)
     assert [line.rpartition(" ")[2] for line in _lines(caplog, "hier")] == ["clamped=0"] * 3
     assert digest(_added(DRAW_ARM, ROWS, TENFOLD, quota)) == digest(theirs)
-    assert [line.rpartition(" ")[2] for line in _lines(caplog, "pairs")] == ["capped=0"] * 3
+    pairs = [line.split()[-2:] for line in _lines(caplog, "pairs")]
+    assert pairs == [["capped=0", "exclusive=0"]] * 3
     caplog.clear()
     theirs = _added(DIRECT_2_ARM, ROWS, quota=quota)
     assert [line.rpartition(" ")[2] for line in _lines(caplog, "hier")] == ["clamped=0"] * 3
@@ -324,7 +343,7 @@ def test_capped_draw_differs_from_bko_direct_2(caplog):
     assert " clamped=1 " in hier
     ours = _added(DRAW_ARM, ROWS, NARROW_ALONE, {YW1: 200})
     (pairs,) = _lines(caplog, "pairs")
-    assert pairs.endswith(f" capped=1 capped_concepts={BROAD}")
+    assert pairs.endswith(f" capped=1 exclusive=0 capped_concepts={BROAD}")
     assert digest(ours) != digest(theirs)
 
 
@@ -377,7 +396,7 @@ def test_draw_log_line(caplog):
             "INFO",
             (
                 "pairs arm=bko-draw holdout=3 fill=gap key=<55/female/1 kept=2 dropped=0 implied=0"
-                " several=1 nested=0 shared=0 no_pair=false capped=1"
+                " several=1 nested=0 shared=0 no_pair=false capped=1 exclusive=0"
                 " several_concepts=HP:9200009 capped_concepts=HP:9200009"
             ),
         )
@@ -445,6 +464,7 @@ WORLD: Final[Mapping[str, str]] = {
     "bko-draw-logic": "pairs",
     "bko-draw-kb": "synthea",
     "bko-draw-nofloor": "several",
+    "bko-draw-noexclusive": "several",
 }
 """The toy world each direct arm is read back in: the `reduced` arms' holds a broad concept over two
 narrow ones, which `bko-direct-2` refuses; `bko-tree` needs a tree field and the arms with no donors
@@ -546,7 +566,9 @@ def test_every_direct_arm_traces(name, folder_of, caplog):
     assert line.endswith(" matches=true")
     pairs = _lines(caplog, "pairs")
     assert all(f"pairs arm={name} holdout=0 fill=gap " in one for one in pairs)
-    assert bool(pairs) == (name in {DRAW_ARM, DRAW_NOCOHERENT_ARM, DRAW_NOFLOOR_ARM})
+    assert bool(pairs) == (
+        name in {DRAW_ARM, DRAW_NOCOHERENT_ARM, DRAW_NOFLOOR_ARM, DRAW_NOEXCLUSIVE_ARM}
+    )
 
 
 @pytest.mark.parametrize(
@@ -772,6 +794,43 @@ def test_the_draw_arms_trace_records_each_part(folder_of):
             "complement": 0.3658797107346758,
             "clamped": False,
         }
+
+
+SECOND_CP: Final = row("MONDO:9000002", "cp", 2)
+THIRD_CP: Final = row("MONDO:9000003", "cp", 3)
+CP_ROWS: Final = (ANGINA, STENOSIS, SECOND_CP, THIRD_CP)
+"""Three concepts on disjoint codes of `cp` alone, so `bko-draw` draws `cp` as one category."""
+
+
+@pytest.mark.parametrize("name", [DRAW_ARM, DRAW_NOCOHERENT_ARM, DRAW_NOHIER_ARM])
+def test_a_category_traces(name, tmp_path, caplog):
+    """Each concept of `cp` says the draw placed it in one category, at its share."""
+    experiment = dataclasses.replace(SMALL_G2, arms=("none", name), candidate=name, replica_arms=())
+    ctx = dataclasses.replace(
+        g2_context()[0], runs={"toy": NamedRun(experiment)}, field_rows=CP_ROWS
+    )
+    folder, data = tmp_path / "run", ["--data-dir", str(tmp_path / "data")]
+    argv = ["score", "toy", "--candidates", str(folder / "holdout-candidates.jsonl"), *data]
+    _scored(folder, ctx, argv)
+    caplog.set_level(logging.INFO)
+    out = io.StringIO()
+    argv = ["trace", "toy", "--folder", str(folder), "--holdout", "0", "--arm", name, *data]
+    assert main(argv, context=ctx, out=out) == 0
+    (line,) = _lines(caplog, "trace arm")
+    assert line.endswith(" matches=true")
+    records = [json.loads(line) for line in out.getvalue().splitlines()]
+    placed = {one.concept for one in (ANGINA, SECOND_CP, THIRD_CP)}
+    assert records
+    for record in records:
+        facts = {fact["concept"]: fact for fact in record["concepts"]}
+        assert {one for one, fact in facts.items() if "exclusive" in fact} == placed
+        assert sum(facts[one]["present"] for one in placed) <= 1
+        for one in placed:
+            assert facts[one]["exclusive"] == {
+                "field": "cp",
+                "placed_by": ANGINA.concept,
+                "chance": facts[one]["share"],
+            }
 
 
 HEART: Final = "MONDO:9000002"

@@ -28,6 +28,7 @@ from bko.gaps.observe import Cell, cell_key
 from bko.generate.donors import _Source
 from bko.generate.draws import Draw
 from bko.generate.errors import SamplingError
+from bko.generate.exclusive import Category
 from bko.generate.fields import FieldGroup
 from bko.generate.presence import Presence
 from bko.generate.reduced_hierarchy import Part
@@ -50,13 +51,14 @@ type Drawn = tuple[tuple[str, ...], frozenset[str]]
 class Sources:
     """What one cell's draws read: its shares and the records each field may come from.
 
-    `everyone` gives every training record, read only when a field group widens (`widen`).
-    `matched` and `widened` keep `matching`'s and `widen`'s pools per field group and drawn
-    pattern, and `shown` each record's concepts by its id: every concept with a mapping row that
-    applies to it. A `Sources` is read under one plan's mapping rows and built per cell per
-    `sample` call, so nothing it keeps crosses cells or calls. A record's id is its training
-    frame's index label, so the cache needs that index unique: the splits refuse a duplicate
-    index (`bko.datasets.split`).
+    `categories` holds each exclusive group's one draw under each of its concepts
+    (`bko.generate.exclusive`). `everyone` gives every training record, read only when a field group
+    widens (`widen`). `matched` and `widened` keep `matching`'s and `widen`'s pools per field group
+    and drawn pattern, and `shown` each record's concepts by its id: every concept with a mapping
+    row that applies to it. A `Sources` is read under one plan's mapping rows and built per cell per
+    `sample` call, so nothing it keeps crosses cells or calls. A record's id is its training frame's
+    index label, so the cache needs that index unique: the splits refuse a duplicate index
+    (`bko.datasets.split`).
     """
 
     cell: Cell
@@ -67,6 +69,7 @@ class Sources:
     banded: list[_Source]
     trees: Mapping[str, Placed]
     everyone: Callable[[], Sequence[_Source]]
+    categories: Mapping[str, Category] = dataclasses.field(default_factory=dict)
     matched: dict[Drawn, tuple[list[_Source], list[_Source]]] = dataclasses.field(
         default_factory=dict, init=False
     )

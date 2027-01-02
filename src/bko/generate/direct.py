@@ -18,10 +18,12 @@ set's closure is forced into the fields (ADR `research/logic-only-ablation`). At
 (`bko.generate.tree` and `bko.generate.tree_draw`; ADR `research/ancestor-shrunk-shares`). At a
 spec with `hierarchy` or `closed`, each `is_a` pair's broad concept is drawn given its narrow one
 (`bko.generate.hierarchy`), or at `reduced` given whether any of its narrow ones is present
-(`bko.generate.reduced_hierarchy`; ADR `research/bkb-direct-generation`). With `Presence.POOLED`,
-`sample` draws as `mapped=False` does but for the units `bko.generate.pooling` pools, each copied by
-the pooled rule (ADR `research/matched-knowledge-controls`). At a spec with `donors=False`, `sample`
-reads only the training split's age range (`bko.generate.knowledge_draw`).
+(`bko.generate.reduced_hierarchy`; ADR `research/bkb-direct-generation`). At a spec with
+`exclusive`, a field whose concepts exclude each other is one category (`bko.generate.exclusive`).
+With `Presence.POOLED`, `sample` draws as `mapped=False` does but for the units
+`bko.generate.pooling` pools, each copied by the pooled rule (ADR
+`research/matched-knowledge-controls`). At a spec with `donors=False`, `sample` reads only the
+training split's age range (`bko.generate.knowledge_draw`).
 """
 
 from __future__ import annotations
@@ -58,6 +60,7 @@ from bko.generate.draws import (
     draw_line,  # ruff: ignore[unused-import]  (re-exported)
 )
 from bko.generate.errors import SamplingError
+from bko.generate.exclusive import Exclusive
 from bko.generate.fields import (
     FieldGroup,
     field_groups,
@@ -65,12 +68,19 @@ from bko.generate.fields import (
 )
 from bko.generate.hierarchy import Hierarchy, PairPart, log_pairs
 from bko.generate.knowledge_draw import kb_sample
-from bko.generate.logic import Component, components, logic_assignment
+from bko.generate.logic import Component, components, implied, logic_assignment
 from bko.generate.micro import MeanError, averaged_fields, fill_limits
 from bko.generate.patterns import Sources, Widened, log_fallback, matching, showing, swap, widen
 from bko.generate.pooling import pooled_for
 from bko.generate.presence import Presence
-from bko.generate.reduced_hierarchy import ReducedHierarchy, draw_present, hierarchy_for, unions
+from bko.generate.reduced_hierarchy import (
+    ReducedHierarchy,
+    draw_present,
+    groups_for,
+    hierarchy_for,
+    share_present,
+    unions,
+)
 from bko.generate.tree import column_trees
 from bko.generate.tree_draw import TreeDraw, log_trees
 from bko.ontology.schema import FieldMapping
@@ -145,10 +155,12 @@ def sample(  # ruff: ignore[too-many-arguments]  (a draw's inputs beside its log
             takes its uniform in the order above, and presence is decided narrow before broad,
             a broad concept at its part's chance (`bko.generate.reduced_hierarchy.Part`); a
             `hier` line per cell, or at `reduced` a `pairs` line, counts the pairs and clamps. At
-            `Presence.POOLED`, the draw reads `rows` only for `bko.generate.pooling.pooled_for`.
-            At `microaggregate`, a unit holding a numeric field but a banded first axis's is
-            averaged over that many donors (`bko.generate.micro.Means.pick`), and a `micro-field`
-            line per cell and averaged field follows the `limits` line.
+            `exclusive`, each of a group's concepts takes its uniform too, and the first's places
+            the category (`bko.generate.exclusive`). At `Presence.POOLED`, the draw reads `rows`
+            only for `bko.generate.pooling.pooled_for`. At `microaggregate`, a unit holding a
+            numeric field but a banded first axis's is averaged over that many donors
+            (`bko.generate.micro.Means.pick`), and a `micro-field` line per cell and averaged field
+            follows the `limits` line.
         steps: When given, counts per widening step the draws reading a pool of that step, each
             as it is taken, so a call that raises keeps its counts so far.
         arm: The arm the draw serves, which its `pairs` lines name; `-` where none is given.
@@ -269,6 +281,16 @@ def plan_hierarchy(
     return _Plan(tuple(rows) if spec.mapped else (), ontologies, frame, spec).hierarchy
 
 
+def plan_exclusive(
+    rows: Sequence[FieldMapping],
+    ontologies: Mapping[str, Ontology],
+    frame: FrameSpec,
+    spec: DrawSpec,
+) -> Exclusive:
+    """The groups a draw of `rows` at `spec` draws as one category, refused as `plan_hierarchy`."""
+    return _Plan(tuple(rows) if spec.mapped else (), ontologies, frame, spec).exclusive
+
+
 class _Plan:
     """What every draw reads: the concept order, the nesting, the groups and the free fields."""
 
@@ -308,6 +330,9 @@ class _Plan:
         self.hierarchy = hierarchy_for(
             self._order, self._inner_of, ontologies, rows=rows, spec=spec
         )
+        self.exclusive: Exclusive = groups_for(
+            self.hierarchy, self._order, self._inner_of, rows=rows, spec=spec
+        )
         self.pairs = () if self.hierarchy is None else self.hierarchy.pairs
         self.several = unions(self.hierarchy)
         if spec.presence is Presence.LOGIC:
@@ -342,6 +367,7 @@ class _Plan:
             ],
             trees=self.tree_draw.at(cell, own, group.records),
             everyone=everyone,
+            categories=self.exclusive.categories(share),
         )
 
     def draw(self, sources: Sources, rng: np.random.Generator) -> Draw:
@@ -446,7 +472,7 @@ class _Plan:
     def _concepts(self, sources: Sources, rng: np.random.Generator) -> set[str]:
         """The concepts drawn present: label-only ones by the label, each other at its share.
 
-        By logic, each other comes from its component's draw, then `_implied` adds what the drawn
+        By logic, each other comes from its component's draw, then `implied` adds what the drawn
         and label-only concepts imply.
         """
         label = {self._frame.label: int(sources.cell[2])}
@@ -458,39 +484,16 @@ class _Plan:
         if self.components is not None:
             for component in self.components:
                 present |= logic_assignment(component, rng)
-            return self._implied(present)
+            return implied(present, self._drawn, self._inner_of, self._ontologies)
         share = sources.share
         if self.hierarchy is not None and self.hierarchy.draws:
             uniforms = [rng.random() for _ in self._order]
-            return draw_present(self.hierarchy, present, uniforms, share, sources.pairs)
-        for concept in self._order:
-            inner = self._inner_of.get(concept)
-            if inner is None:
-                chance = share[concept]
-            elif inner in present or share[inner] == 1:
-                present.add(concept)
-                continue
-            else:
-                chance = (share[concept] - share[inner]) / (1 - share[inner])
-            if rng.random() < chance:
-                present.add(concept)
-        return present
-
-    def _implied(self, present: set[str]) -> set[str]:
-        """`present` with every drawn concept its `is_a` closure and nested pairs imply.
-
-        Repeated until nothing joins, so a label-only concept whose ancestor is a nested inner
-        brings that inner's outer too.
-        """
-        while True:
-            grown = (
-                present
-                | (closure(frozenset(present), self._ontologies) & self._drawn)
-                | {outer for outer, inner in self._inner_of.items() if inner in present}
+            return draw_present(
+                self.hierarchy, present, uniforms, share, sources.pairs, sources.categories
             )
-            if grown == present:
-                return present
-            present = grown
+        return share_present(
+            self._order, self._inner_of, present, share, sources.categories, rng.random
+        )
 
     def _value(self, field: str, record: Mapping[str, float]) -> int | float:
         value = record[field]

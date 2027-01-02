@@ -5,9 +5,11 @@
 rows byte for byte when the code and the data are the run's. `Shares` holds each asked cell's
 records and its label group's, from which `concept_facts` reads one concept's share, its parts,
 its S-nodes and its label, and, given the hierarchy the draw reads
-(`bko.generate.reduced_hierarchy.hierarchy_for`), each broad concept's part. `TreeShares` reads a
-`bko-tree` draw's tree fields instead, through the draw's own `bko.generate.tree_draw.TreeDraw`:
-each drawn leaf's parts at every level of its tree (ADR `research/ancestor-shrunk-shares`).
+(`bko.generate.reduced_hierarchy.hierarchy_for`), each broad concept's part, and given the groups it
+draws as one category (`bko.generate.exclusive`), each of their concepts' chance. `TreeShares` reads
+a `bko-tree` draw's tree fields instead, through the draw's own
+`bko.generate.tree_draw.TreeDraw`: each drawn leaf's parts at every level of its tree (ADR
+`research/ancestor-shrunk-shares`).
 `bko.evaluate.trace_direct` and `bko.evaluate.trace_perturb` read them (ADR
 `research/record-explainability`).
 """
@@ -32,6 +34,7 @@ from bko.gaps.shares import GROUP_WEIGHT, SharePart, share_parts
 from bko.generate.direct import Draw, label_group, sample
 from bko.generate.donors import _records, cell_records, members
 from bko.generate.draw_spec import DEFAULT_SPEC, DrawSpec
+from bko.generate.exclusive import NO_GROUPS, Exclusive
 from bko.generate.hierarchy import Hierarchy
 from bko.generate.reduced_hierarchy import ReducedHierarchy, unions
 from bko.generate.tree import TOP, column_trees, leaf_concept
@@ -106,6 +109,7 @@ class Shares:
         data: Data,
         ontologies: Mapping[str, Ontology],
         hierarchy: Hierarchy | ReducedHierarchy | None = None,
+        exclusive: Exclusive = NO_GROUPS,
     ) -> None:
         """Observe `train`'s cells and the label groups of `cells`, counting what `hierarchy` reads.
 
@@ -126,22 +130,21 @@ class Shares:
         }
         self._ontologies = ontologies
         self._hierarchy = hierarchy
+        self._exclusive = exclusive
 
     def concepts(self, draw: Draw) -> tuple[Json, ...]:
         """`concept_facts` of every mapped concept at `draw`'s cell, in sorted order.
 
         Given a hierarchy, a broad concept's facts add `hierarchy`, its part at the cell as the
-        draw reads it (`bko.generate.reduced_hierarchy.Part`).
+        draw reads it (`bko.generate.reduced_hierarchy.Part`), and a concept drawn in a category
+        adds `exclusive` (`bko.generate.exclusive.Exclusive.facts`).
         """
         records, group = self._cells[draw.cell], self._groups[int(draw.cell[2])]
         parts = share_parts(records, group)
-        pairs = (
-            {}
-            if self._hierarchy is None
-            else self._hierarchy.at(
-                records.observed, group, {concept: part.share for concept, part in parts.items()}
-            )
-        )
+        share = {concept: part.share for concept, part in parts.items()}
+        hierarchy = self._hierarchy
+        pairs = {} if hierarchy is None else hierarchy.at(records.observed, group, share)
+        categories = self._exclusive.facts(share)
         facts = []
         for concept, part in parts.items():
             fact = concept_facts(
@@ -149,6 +152,8 @@ class Shares:
             )
             if concept in pairs:
                 fact = {**fact, "hierarchy": dataclasses.asdict(pairs[concept])}
+            if concept in categories:
+                fact = {**fact, "exclusive": categories[concept]}
             facts.append(fact)
         return tuple(facts)
 

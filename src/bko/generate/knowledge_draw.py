@@ -32,7 +32,7 @@ from bko.gaps.shares import label_only, nested
 from bko.generate.draws import Draw
 from bko.generate.errors import SamplingError
 from bko.generate.fields import FieldGroup, field_groups, free_fields
-from bko.generate.logic import components, logic_assignment
+from bko.generate.logic import components, implied, logic_assignment
 from bko.ontology.schema import AtLeast, FieldMapping
 from bko.ontology.terms import Ontology, closure
 
@@ -152,7 +152,7 @@ class _Knowledge:
         for k, component in enumerate(self._components):
             rng = np.random.default_rng([*stream, COMPONENT_WORD, k])
             present |= logic_assignment(component, rng)
-        present = self._implied(present)
+        present = implied(present, self._drawn, self._inner_of, self._ontologies)
         record: dict[str, int | float] = {}
         for index, column in enumerate(self._frame.columns):
             if column not in self._first and column not in {"age", "sex", self._frame.label}:
@@ -212,15 +212,3 @@ class _Knowledge:
             for concept in group.concepts
             if any(row.applies(record) for row in self._by_concept[concept])
         )
-
-    def _implied(self, present: set[str]) -> set[str]:
-        """`present` with what its `is_a` closure and nested pairs imply, until nothing joins."""
-        while True:
-            grown = (
-                present
-                | (closure(frozenset(present), self._ontologies) & self._drawn)
-                | {outer for outer, inner in self._inner_of.items() if inner in present}
-            )
-            if grown == present:
-                return present
-            present = grown

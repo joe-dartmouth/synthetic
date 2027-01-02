@@ -26,6 +26,7 @@ from bko.evaluate.direct_arms import (
     DIRECT_ARMS,
     DRAW_ARM,
     DRAW_FLOOR,
+    DRAW_NOEXCLUSIVE_ARM,
     DRAW_NOFLOOR_ARM,
 )
 from bko.gaps.observe import Cell
@@ -150,7 +151,7 @@ class _Calls:
 
 def test_the_redraw_floor_is_the_floor_of_a_spec_with_no_cap() -> None:
     floored = {name for name in COHERENT_ARMS if redraw_floor(DIRECT_ARMS[name]) > 1}
-    assert floored == set(FLOORED) & set(COHERENT_ARMS)
+    assert floored == {*FLOORED, DRAW_NOEXCLUSIVE_ARM} & set(COHERENT_ARMS)
     assert all(redraw_floor(DIRECT_ARMS[name]) == DRAW_FLOOR for name in floored)
     for name in (COHERENT_ARM, DIRECT_2_ARM, DRAW_NOFLOOR_ARM, CAPPED_ARM):
         assert redraw_floor(DIRECT_ARMS[name]) == 1

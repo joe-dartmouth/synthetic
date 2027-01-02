@@ -35,7 +35,7 @@ from bko.evaluate.redraw import Redrawn, Shares, TreeShares, redraw
 from bko.evaluate.run_folder import fields
 from bko.evaluate.trace_lines import Fill, Trace, drawn_trace, kept_lines, log_arm, ordered
 from bko.gaps.observe import Cell
-from bko.generate.direct import Draw, logic_components, plan_hierarchy
+from bko.generate.direct import Draw, logic_components, plan_exclusive, plan_hierarchy
 from bko.generate.draw_spec import DEFAULT_SPEC, DrawSpec
 from bko.generate.knowledge_draw import kb_check
 from bko.generate.presence import Presence
@@ -58,7 +58,8 @@ def trace_direct(
     concepts are its share facts (`bko.evaluate.redraw.Shares`); a `Presence.LOGIC` record's are
     its closed draw (`closed_facts`), since a logic-only draw reads no share; a tree draw's are
     `TreeShares`'; a conditional `is_a` draw's are its share facts with each broad concept's
-    part (`bko.generate.reduced_hierarchy.Part`); a record drawn without the mapping table, or
+    part (`bko.generate.reduced_hierarchy.Part`); a concept drawn in a category adds its chance
+    there (`bko.generate.exclusive`); a record drawn without the mapping table, or
     at `Presence.POOLED`, has none.
 
     Raises:
@@ -241,8 +242,15 @@ def spec_facts(
     if spec.tree:
         return TreeShares(train, cells, data=data, ontologies=ontologies).concepts
     if spec.presence is Presence.SHARES:
-        hierarchy = plan_hierarchy(data.field_rows, ontologies, data.frame, spec)
-        return Shares(train, cells, data=data, ontologies=ontologies, hierarchy=hierarchy).concepts
+        read = (data.field_rows, ontologies, data.frame, spec)
+        return Shares(
+            train,
+            cells,
+            data=data,
+            ontologies=ontologies,
+            hierarchy=plan_hierarchy(*read),
+            exclusive=plan_exclusive(*read),
+        ).concepts
     return partial(closed_facts, ontologies=ontologies)
 
 

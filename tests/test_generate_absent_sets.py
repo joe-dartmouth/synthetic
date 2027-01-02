@@ -256,7 +256,9 @@ def test_a_nested_record_takes_one_uniform_per_concept(inner_share):
     assert isinstance(hierarchy, ReducedHierarchy)
     (inner,) = hierarchy.graph.inner.values()
     share = {**dict.fromkeys(hierarchy.order, 0.5), inner: inner_share}
-    sources: Any = SimpleNamespace(cell=YW1, share=share, pairs=_parts(hierarchy, share, {}))
+    sources: Any = SimpleNamespace(
+        cell=YW1, share=share, pairs=_parts(hierarchy, share, {}), categories={}
+    )
     taken, counted = np.random.default_rng(5), np.random.default_rng(5)
     present = plan._concepts(sources, taken)
     assert (OUTER in present) or not inner_share
@@ -449,7 +451,7 @@ def test_the_pairs_line_lists_each_concept_sorted(caplog):
     assert caplog.messages == [
         (
             "pairs arm=bko-draw holdout=0 fill=gap key=<55/female/1 kept=7 dropped=0 implied=4"
-            " several=2 nested=0 shared=2 no_pair=false capped=2"
+            " several=2 nested=0 shared=2 no_pair=false capped=2 exclusive=0"
             " several_concepts=HP:A,HP:Z capped_concepts=HP:A,HP:Z"
         )
     ]
