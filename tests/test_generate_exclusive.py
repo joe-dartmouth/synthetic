@@ -515,6 +515,25 @@ def test_independent_narrow_concepts_near_one_keep_their_p(rows, spec):
     )
 
 
+def test_a_filled_group_further_from_one_than_rounding_keeps_its_p():
+    """The shares sum to `1 - 2**-49`, twice `ROUNDING` below 1, so the part is capped as elsewhere.
+
+    The cap is `s_B / P`, at complement 0.
+    """
+    hierarchy = _plan((row(E1, "d", 1), row(E2, "d", 2), row(B, "b", 1)), PAIRED)
+    part = _parts(hierarchy, {E1: 0.5, E2: 0.5 - 2**-49, B: 0.5})[B]
+    assert part == SeveralPart(
+        given=(E1, E2),
+        both=14.0,
+        narrow=28.0,
+        any_share=0.9999999999999982,
+        pseudo=20.0,
+        conditional=0.5000000000000009,
+        complement=0.0,
+        capped=True,
+    )
+
+
 def test_a_filled_group_beside_an_independent_concept_leaves_p_at_one():
     """One narrow concept of a category is enough for its sum's rounding to reach `P`."""
     hierarchy = _plan(ROWS, _releases((E1, B), (E2, B), (OTHER, B)))
@@ -522,6 +541,31 @@ def test_a_filled_group_beside_an_independent_concept_leaves_p_at_one():
     part = _parts(hierarchy, share)[B]
     assert isinstance(part, SeveralPart)
     assert (part.any_share, part.complement, part.capped) == (1.0, None, False)
+
+
+def filled(hierarchy: ReducedHierarchy) -> set[tuple[str, str]]:
+    """Each broad concept that reaches every concept of a category, with the category's field."""
+    return {
+        (broad, group.field)
+        for broad in hierarchy.graph.narrow
+        for group in hierarchy.exclusive.drawn
+        if hierarchy.graph.reach[broad].issuperset(group.concepts)
+    }
+
+
+def test_a_category_is_filled_through_intermediate_concepts():
+    """`TOP` reaches `E1` through `SIDE` and `E2` through `B`; neither of its narrow ones is either.
+
+    With a third concept of `d` under none of them, no broad concept fills the category.
+    """
+    rows = (row(E1, "d", 1), row(E2, "d", 2), row(SIDE, "a", 1), row(B, "b", 1), row(TOP, "c", 1))
+    releases = _releases((E1, SIDE), (E2, B), (SIDE, TOP), (B, TOP))
+    hierarchy = _plan(rows, releases)
+    assert hierarchy.graph.narrow[TOP] == (B, SIDE)
+    assert filled(hierarchy) == {(TOP, "d")}
+    assert filled(_plan((*rows, row(E3, "d", 3)), releases)) == set()
+    direct = _plan((row(E1, "d", 1), row(E2, "d", 2), row(B, "b", 1)), PAIRED)
+    assert filled(direct) == {(B, "d")}
 
 
 def test_p_over_two_groups_is_read_apart():

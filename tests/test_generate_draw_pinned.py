@@ -41,6 +41,7 @@ from bko.generate.absent_sets import absent, count_sets
 from bko.generate.direct import plan_exclusive, plan_hierarchy
 from bko.generate.reduced_hierarchy import ReducedHierarchy, SeveralPart
 from bko.ontology.terms import Ontology
+from tests.test_generate_exclusive import filled
 
 
 pytestmark = [pytest.mark.releases, pytest.mark.integration]
@@ -198,12 +199,9 @@ def test_support2s_broad_concept_is_over_two():
 
 
 @pytest.mark.parametrize("dataset", list(Dataset))
-def test_no_broad_concepts_narrow_ones_fill_a_category(dataset: Dataset):
-    """So no category's shares put `P` at 1, where a broad concept is drawn at its conditional."""
-    hierarchy = _planned(dataset)
-    for group in hierarchy.exclusive.drawn:
-        for narrow in hierarchy.graph.narrow.values():
-            assert not frozenset(group.concepts) <= frozenset(narrow)
+def test_no_broad_concept_reaches_a_whole_category(dataset: Dataset):
+    """Directly or through other broad ones, so no category's shares alone put `P` at 1."""
+    assert filled(_planned(dataset)) == set()
 
 
 def test_ucis_nested_pair():
