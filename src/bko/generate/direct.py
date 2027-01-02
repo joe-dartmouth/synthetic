@@ -61,11 +61,7 @@ from bko.generate.draws import (
 )
 from bko.generate.errors import SamplingError
 from bko.generate.exclusive import Exclusive
-from bko.generate.fields import (
-    FieldGroup,
-    field_groups,
-    free_fields,
-)
+from bko.generate.fields import FieldGroup, field_groups, free_fields
 from bko.generate.hierarchy import Hierarchy, PairPart, log_pairs
 from bko.generate.knowledge_draw import kb_sample
 from bko.generate.logic import Component, components, implied, logic_assignment
@@ -156,14 +152,15 @@ def sample(  # ruff: ignore[too-many-arguments]  (a draw's inputs beside its log
             a broad concept at its part's chance (`bko.generate.reduced_hierarchy.Part`); a
             `hier` line per cell, or at `reduced` a `pairs` line, counts the pairs and clamps. At
             `exclusive`, each of a group's concepts takes its uniform too, and the first's places
-            the category (`bko.generate.exclusive`). At `Presence.POOLED`, the draw reads `rows`
+            the category (`bko.generate.exclusive`); an `exclusive` line per cell names the
+            fields drawn so and the ones left out. At `Presence.POOLED`, the draw reads `rows`
             only for `bko.generate.pooling.pooled_for`. At `microaggregate`, a unit holding a
             numeric field but a banded first axis's is averaged over that many donors
             (`bko.generate.micro.Means.pick`), and a `micro-field` line per cell and averaged field
             follows the `limits` line.
         steps: When given, counts per widening step the draws reading a pool of that step, each
             as it is taken, so a call that raises keeps its counts so far.
-        arm: The arm the draw serves, which its `pairs` lines name; `-` where none is given.
+        arm: The arm its `pairs` and `exclusive` lines name; `-` where none is given.
 
     Returns:
         Each cell's draws, in quota order.
@@ -241,6 +238,8 @@ def sample(  # ruff: ignore[too-many-arguments]  (a draw's inputs beside its log
         elif plan.hierarchy is not None:
             # A plain `Hierarchy`'s `at` yields `PairPart`s alone.
             log_pairs(holdout, fill, cell, cast("Mapping[str, PairPart]", sources.pairs))
+        if spec.exclusive:
+            plan.exclusive.log(arm, holdout, fill, cell, sources.share)
         try:
             draws = tuple(plan.draw(sources, rng) for _ in range(count))
         except MeanError as exc:
@@ -330,9 +329,7 @@ class _Plan:
         self.hierarchy = hierarchy_for(
             self._order, self._inner_of, ontologies, rows=rows, spec=spec
         )
-        self.exclusive: Exclusive = groups_for(
-            self.hierarchy, self._order, self._inner_of, rows=rows, spec=spec
-        )
+        self.exclusive: Exclusive = groups_for(self.hierarchy, self._order, rows=rows, spec=spec)
         self.pairs = () if self.hierarchy is None else self.hierarchy.pairs
         self.several = unions(self.hierarchy)
         if spec.presence is Presence.LOGIC:

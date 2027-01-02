@@ -35,11 +35,13 @@ from bko.evaluate.direct_arms import (
 )
 from bko.evaluate.perturb import unmapped
 from bko.gaps.observe import AnyNarrow, Cell, Observed
-from bko.generate.absent_sets import absent, count_sets
+from bko.gaps.shares import SharePart
+from bko.generate.absent_sets import ROUNDING, absent, count_sets
 from bko.generate.direct import _Plan, plan_exclusive, plan_hierarchy, sample
 from bko.generate.draw_spec import DEFAULT_SPEC, DrawSpec
 from bko.generate.draws import Draw
-from bko.generate.exclusive import NO_GROUPS, Group, exclusive_groups
+from bko.generate.exclusive import NO_GROUPS, Exclusive, Group, exclusive_groups
+from bko.generate.patterns import Sources
 from bko.generate.presence import Presence
 from bko.generate.reduced_hierarchy import Part, ReducedHierarchy, SeveralPart
 from bko.ontology.schema import AtLeast, Codes, FieldMapping
@@ -168,16 +170,20 @@ def _concepts(
     releases: Mapping[str, Ontology],
     rows: Sequence[FieldMapping] = ROWS,
     count: int = 300,
+    read: list[Sources] | None = None,
 ) -> tuple[list[set[str]], list[list[float]]]:
     """Each record's drawn concepts before any field is read, with the uniforms it took.
 
-    Record `k` draws from its own generator, seeded by `k`, at every spec.
+    Record `k` draws from its own generator, seeded by `k`, at every spec. `read`, when given, takes
+    the one cell's `Sources`.
     """
     drawn: list[set[str]] = []
     taken: list[list[float]] = []
     real: Any = _Plan._concepts
 
-    def recorded(self: _Plan, sources: object, _rng: object) -> set[str]:
+    def recorded(self: _Plan, sources: Sources, _rng: object) -> set[str]:
+        if read is not None and not read:
+            read.append(sources)
         stream = _Recorded(len(drawn))
         present = real(self, sources, stream)
         drawn.append(set(present))
@@ -198,17 +204,18 @@ def _threshold(concept: str, value: float) -> FieldMapping:
 
 
 @pytest.mark.parametrize(
-    ("rows", "drawn"),
+    ("rows", "drawn", "overlap"),
     [
-        ((row(E1, "d", 1), row(E2, "d", 2, 3)), (Group("d", (E1, E2)),)),
-        ((row(E1, "d", 1), row(E1, "d", 4), row(E2, "d", 2)), (Group("d", (E1, E2)),)),
-        ((row(E1, "d", 1, 2), row(E2, "d", 2, 3)), ()),
-        ((row(E1, "d", 1), row(E2, "d", 1)), ()),
-        ((row(E1, "d", 1), row(E2, "d", 1, 2)), ()),
-        ((row(E1, "d", 1), row(E2, "d", 2), row(E2, "a", 1)), ()),
+        ((row(E1, "d", 1), row(E2, "d", 2, 3)), (Group("d", (E1, E2)),), ()),
+        ((row(E1, "d", 1), row(E1, "d", 4), row(E2, "d", 2)), (Group("d", (E1, E2)),), ()),
+        ((row(E1, "d", 1, 2), row(E2, "d", 2, 3)), (), ("d",)),
+        ((row(E1, "d", 1), row(E2, "d", 1)), (), ("d",)),
+        ((row(E1, "d", 1), row(E2, "d", 1, 2)), (), ("d",)),
+        ((row(E1, "d", 1), row(E2, "d", 2), row(E2, "a", 1)), (), ()),
         (
             (row(E1, "d", 1), row(E2, "d", 2), row(E3, "d", 3), row(E3, "a", 1)),
             (Group("d", (E1, E2)),),
+            (),
         ),
         (
             (
@@ -218,28 +225,38 @@ def _threshold(concept: str, value: float) -> FieldMapping:
                 ),
             ),
             (),
+            (),
         ),
-        ((_threshold(E1, 5.0), _threshold(E2, 2.0)), ()),
-        ((row(E1, "d", 1), row(E2, "a", 1)), ()),
+        ((_threshold(E1, 5.0), _threshold(E2, 2.0)), (), ()),
+        ((row(E1, "d", 6), _threshold(E2, 5.0)), (), ()),
+        ((row(E1, "d", 6), row(E2, "d", 2), _threshold(E2, 5.0)), (), ()),
+        (
+            (row(E1, "d", 1), row(E2, "d", 2), _threshold(E3, 5.0)),
+            (Group("d", (E1, E2)),),
+            (),
+        ),
+        ((row(E1, "d", 1), row(E2, "a", 1)), (), ()),
         (
             (row(E1, "d", 1), row(OTHER, "a", 1), row(E2, "d", 2), row(B, "a", 0)),
             (Group("a", (B, OTHER)), Group("d", (E1, E2))),
+            (),
         ),
     ],
     ids=[
         *("disjoint", "two-rows", "overlapping", "equal", "nested", "second-field"),
-        *("third-reads-a-second-field", "two-clauses", "thresholds", "two-fields", "two-groups"),
+        *("third-reads-a-second-field", "two-clauses", "thresholds", "code-beside-a-threshold"),
+        *("code-or-a-threshold", "codes-beside-a-threshold", "two-fields", "two-groups"),
     ],
 )
-def test_the_groups_rows_hold(rows, drawn):
+def test_the_groups_rows_hold(rows, drawn, overlap):
     order = sorted({one.concept for one in rows})
-    assert exclusive_groups(order, rows) == (drawn, ())
+    assert exclusive_groups(order, rows) == Exclusive(drawn, overlap=overlap)
 
 
 def test_an_overlap_leaves_the_whole_field_ungrouped():
     """`E3` and `E4` share a code, so a draw of `E1` and `E2` alone would still collide."""
     rows = (row(E1, "d", 1), row(E2, "d", 2), row(E3, "d", 3, 4), row(E4, "d", 4, 5))
-    assert exclusive_groups((E1, E2, E3, E4), rows) == NO_GROUPS
+    assert exclusive_groups((E1, E2, E3, E4), rows) == Exclusive(overlap=("d",))
 
 
 def _plan(
@@ -257,20 +274,15 @@ def test_a_kept_pairs_broad_side_leaves_its_group(caplog):
     assert (found.drawn, found.left) == ((), (Group("d", SIX),))
     caplog.set_level(logging.INFO)
     ours = _draws(ON, releases, count=50)
-    (line,) = [m for m in caplog.messages if m.startswith("pairs ")]
-    assert " exclusive=0 " in line
-    assert line.endswith(" left_fields=d")
+    (pairs,) = [m for m in caplog.messages if m.startswith("pairs ")]
+    assert " exclusive=0 " in pairs
+    assert "left_fields" not in pairs
+    (line,) = _exclusive_lines(caplog)
+    assert line.endswith(" drawn_fields=- left_fields=d overlap_fields=-")
     assert ours == _draws(OFF, releases, count=50)
     # The draw with no hierarchy reads no pair, so `d` is a category there.
     nohier = plan_exclusive(ROWS, releases, FRAME, DIRECT_ARMS[DRAW_NOHIER_ARM])
     assert (nohier.drawn, nohier.left) == ((Group("d", SIX),), ())
-
-
-@pytest.mark.parametrize("inner_of", [{E1: OTHER}, {OTHER: E1}], ids=["outer", "inner"])
-def test_a_nested_concept_leaves_its_group(inner_of):
-    order = (*SIX, OTHER)
-    hierarchy = ReducedHierarchy(order, inner_of, FLAT, rows=ROWS, pseudo=20.0, exclusive=True)
-    assert (hierarchy.exclusive.drawn, hierarchy.exclusive.left) == ((), (Group("d", SIX),))
 
 
 def test_a_dropped_pairs_broad_side_keeps_its_group():
@@ -287,6 +299,7 @@ def test_a_spec_without_exclusive_plans_no_group():
 
 
 # The one draw.
+
 
 EVEN: Final = {**dict.fromkeys(SIX, 0.125), B: 0.25, OTHER: 0.5}
 
@@ -313,6 +326,20 @@ def test_shares_summing_above_one_are_normalised():
     assert groups.kept(EVEN) is EVEN, "a group within 1 keeps every share as it is"
 
 
+def test_every_group_above_one_is_normalised():
+    groups = Exclusive((Group("a", (OTHER, SIDE)), Group("d", (E1, E2))))
+    share = dict.fromkeys((OTHER, SIDE, E1, E2), 0.75)
+    assert groups.kept(share) == dict.fromkeys(share, F(1, 2))
+
+
+def test_a_traced_chance_is_the_normalised_one():
+    facts = Exclusive((Group("d", (E1, E2, E3)),)).facts({E1: 0.75, E2: 0.5, E3: 0.25})
+    assert facts == {
+        one: {"field": "d", "placed_by": E1, "chance": chance}
+        for one, chance in ((E1, 1 / 2), (E2, 1 / 3), (E3, 1 / 6))
+    }
+
+
 @pytest.mark.parametrize("name", [DRAW_ARM, DRAW_NOHIER_ARM, DRAW_NOFLOOR_ARM, DRAW_NOCOHERENT_ARM])
 @pytest.mark.parametrize("releases", [FLAT, PAIRED], ids=["plain-loop", "hierarchy"])
 def test_no_row_draws_two_and_each_keeps_its_share(name, releases):
@@ -333,12 +360,12 @@ def test_each_path_draws_collisions_without_exclusive(releases):
 
 
 @pytest.mark.parametrize("pairs", [(), ((SIDE, TOP),)], ids=["plain-loop", "hierarchy"])
-def test_a_concept_outside_the_group_reads_the_uniform_it_read_before(pairs):
+def test_a_concept_outside_the_group_reads_its_uniform_without_exclusive(pairs):
     """One uniform per concept in the one order, and the first of the group's places the group."""
     rows = (*ROWS, row(SIDE, "a", 1), row(TOP, "c", 1))
     order = sorted({one.concept for one in rows})
-    (on, taken), (off, before) = (_concepts(spec, _releases(*pairs), rows) for spec in (ON, OFF))
-    assert taken == before
+    (on, taken), (off, alone) = (_concepts(spec, _releases(*pairs), rows) for spec in (ON, OFF))
+    assert taken == alone
     assert {len(one) for one in taken} == {len(order)}
     outside = set(order) - set(SIX)
     assert [one & outside for one in on] == [one & outside for one in off]
@@ -409,6 +436,66 @@ def test_p_over_one_group_is_the_sum():
     joint = _joint(hierarchy, share, parts)
     assert _any(joint, {E1, E2}) == F(3, 8)
     assert float(_any(joint, {B})) == pytest.approx(0.25, rel=1e-12), "the cap keeps B's share"
+
+
+def test_the_sampler_draws_the_enumerated_joint():
+    """A record drawing `E1` or `E2` draws `B` given it: 2/7 of records, where the data hold `B`."""
+    hierarchy, read = _plan(ROWS, PAIRED), list[Sources]()
+    drawn, _ = _concepts(ON, PAIRED, count=7000, read=read)
+    (sources,) = read
+    part = sources.pairs[B]
+    assert isinstance(part, SeveralPart)
+    assert (part.conditional, part.complement) == (1.0, pytest.approx(0, abs=1e-12))
+    joint = _joint(hierarchy, sources.share, sources.pairs)
+    counts = Counter(frozenset(one) for one in drawn)
+    assert counts.keys() <= joint.keys()
+    for state, weight in joint.items():
+        assert counts[state] / 7000 == pytest.approx(float(weight), abs=0.015), sorted(state)
+    given = [B in one for one in drawn if one & {E1, E2}]
+    neither = [B in one for one in drawn if not one & {E1, E2}]
+    assert sum(B in one for one in drawn) / 7000 == pytest.approx(2 / 7, abs=0.02)
+    assert sum(given) / len(given) == part.conditional
+    assert sum(neither) / len(neither) == pytest.approx(part.complement, abs=1e-12)
+
+
+@pytest.mark.parametrize("second", [30, 31], ids=["at-one", "rounded-below-one"])
+def test_narrow_concepts_that_fill_a_group_leave_p_at_one(second):
+    """`E1` and `E2` hold every code of `d`, so some narrow concept is present in every record.
+
+    `B` is then drawn at its conditional and never capped. With 31 records of `E2` the float shares
+    sum to just under 1, which is read as 1 all the same; with 30 they sum to no less than 1.
+    """
+    rows = (row(E1, "d", 1), row(E2, "d", 2), row(B, "b", 1))
+    hierarchy = _plan(rows, PAIRED)
+    records = (20 + second, 340)
+    share = {
+        one: SharePart(records[0], mine / records[0], theirs / records[1]).share
+        for one, mine, theirs in ((E1, 20, 147), (E2, second, 193), (B, 0, 0))
+    }
+    total = F(share[E1]) + F(share[E2])
+    assert (total < 1) == (second == 31)
+    assert abs(1 - total) <= ROUNDING
+    given = ((E1, E2), B)
+    cell, group = (
+        Observed(name, held, {E1: first, E2: held - first, B: 0}, {}, {given: AnyNarrow(0, held)})
+        for name, held, first in (("cell", records[0], 20), ("group", records[1], 147))
+    )
+    part = hierarchy.at(cell, group, share)[B]
+    assert isinstance(part, SeveralPart)
+    assert (part.any_share, part.complement, part.capped) == (1.0, None, False)
+    assert F(part.conditional) == F(float(F(20, records[0] + 40)))
+
+
+def test_p_over_two_groups_is_read_apart():
+    """`1 - (1 - 3/8)(1 - 1/2)`: the two categories read a uniform each."""
+    rows = (*SIX_ROWS, row(OTHER, "a", 0), row(SIDE, "a", 1), row(B, "b", 1))
+    hierarchy = _plan(rows, _releases(*((one, B) for one in (E1, E2, OTHER, SIDE))))
+    assert [group.field for group in hierarchy.exclusive.drawn] == ["a", "d"]
+    share = {**dict.fromkeys(SIX, 0.125), E2: 0.25, OTHER: 0.25, SIDE: 0.25, B: 0.75}
+    parts = _parts(hierarchy, share)
+    part = parts[B]
+    assert isinstance(part, SeveralPart)
+    assert F(part.any_share) == F(11, 16) == _any(_joint(hierarchy, share, parts), part.given)
 
 
 def test_p_composes_a_group_with_an_independent_concept():
@@ -487,9 +574,32 @@ def test_noexclusive_differs_on_a_group_alone():
         assert _added(DRAW_ARM, releases, bare) == _added(DRAW_NOEXCLUSIVE_ARM, releases, bare)
 
 
-def test_bko_draw_base_keeps_bko_directs_bytes_on_a_group():
+DIRECT_DIGEST: Final = "915957733a2fa9edb0e4dbe1aa37a79ff22565fda48ae0f1381ad79a291396c8"
+"""`bko-direct`'s added rows on `PAIRED` at `e1aef6088`, whose spec has no `exclusive`."""
+
+APART_DIGESTS: Final = {
+    "flat": "27bc147a46ce6755cf2a88b1ad42474c77dde778e2415ce1e08fbb966e51895a",
+    "paired": "be5ffbd5c143c2044aa47a151438d5425f8514e51cb085912bdb700b81e70e59",
+}
+"""`bko-draw`'s added rows at `e1aef6088`, whose draw holds no category."""
+
+EXCLUSIVE_DIGESTS: Final = {
+    "flat": "9ebd8577467dcfb2698787b851606b2eee8d25f2764f0d251d3c561a570a4120",
+    "paired": "f14c7b2b5c12f6da63bfe74960dcebe85871ccfb96754ea34a9489de3d216161",
+}
+"""`bko-draw`'s added rows, `d` drawn as one category."""
+
+
+def test_bko_direct_and_base_keep_their_bytes_on_a_group():
     assert DIRECT_ARMS[DRAW_BASE_ARM] == DEFAULT_SPEC
-    assert _added(DRAW_BASE_ARM, PAIRED, ROWS) == _added(DIRECT_ARM, PAIRED, ROWS)
+    assert _added(DIRECT_ARM, PAIRED, ROWS) == DIRECT_DIGEST
+    assert _added(DRAW_BASE_ARM, PAIRED, ROWS) == DIRECT_DIGEST
+
+
+@pytest.mark.parametrize(("name", "releases"), [("flat", FLAT), ("paired", PAIRED)])
+def test_the_draws_bytes_on_a_group_are_pinned(name, releases):
+    assert _added(DRAW_NOEXCLUSIVE_ARM, releases, ROWS) == APART_DIGESTS[name]
+    assert _added(DRAW_ARM, releases, ROWS) == EXCLUSIVE_DIGESTS[name]
 
 
 def test_the_pairs_line_counts_the_groups(caplog):
@@ -500,6 +610,84 @@ def test_the_pairs_line_counts_the_groups(caplog):
     assert on.startswith("pairs arm=- holdout=-1 fill=none key=<50/female/1 kept=2 dropped=0 ")
     assert " capped=0 exclusive=1 several_concepts=" in on
     assert " capped=0 exclusive=0 several_concepts=" in off
+
+
+def _exclusive_lines(caplog: pytest.LogCaptureFixture) -> list[str]:
+    return [m for m in caplog.messages if m.startswith("exclusive ")]
+
+
+OVERLAPPING: Final = (*ROWS, row(SIDE, "c", 1), row(TOP, "c", 1, 2))
+"""`ROWS` with two concepts of `c` that share a code."""
+
+
+@pytest.mark.parametrize("name", [DRAW_ARM, DRAW_NOHIER_ARM, DRAW_NOFLOOR_ARM, DRAW_NOCOHERENT_ARM])
+@pytest.mark.parametrize("releases", [FLAT, PAIRED], ids=["no-pair", "pair"])
+def test_each_exclusive_arm_logs_its_fields_once_per_cell(name, releases, caplog):
+    caplog.set_level(logging.INFO)
+    drawn = sample(
+        TRAIN,
+        {WOMEN: 1, MEN: 1},
+        rows=OVERLAPPING,
+        ontologies=releases,
+        name="toy",
+        seed=0,
+        frame=FRAME,
+        tag=(3, "gap"),
+        spec=DIRECT_ARMS[name],
+        arm=name,
+    )
+    assert len(drawn) == 2
+    assert [
+        (one.name, one.levelname, one.getMessage())
+        for one in caplog.records
+        if one.getMessage().startswith("exclusive")
+    ] == [
+        (
+            "bko.generate.exclusive",
+            "INFO",
+            (
+                f"exclusive arm={name} holdout=3 fill=gap key=<50/{sex}/1 drawn_fields=d"
+                " left_fields=- overlap_fields=c"
+            ),
+        )
+        for sex in ("female", "male")
+    ]
+
+
+def test_an_arm_with_no_group_logs_the_line_and_one_without_exclusive_none(caplog):
+    caplog.set_level(logging.INFO)
+    bare = (row(E1, "d", 1), row(OTHER, "a", 1), row(B, "b", 1))
+    _draws(DIRECT_ARMS[DRAW_NOHIER_ARM], rows=bare, count=1)
+    (line,) = _exclusive_lines(caplog)
+    assert line == (
+        "exclusive arm=- holdout=-1 fill=none key=<50/female/1 drawn_fields=- left_fields=-"
+        " overlap_fields=-"
+    )
+    caplog.clear()
+    for name in (DRAW_NOEXCLUSIVE_ARM, DRAW_BASE_ARM, DIRECT_ARM):
+        _draws(DIRECT_ARMS[name], PAIRED, count=1)
+    assert not _exclusive_lines(caplog)
+
+
+def test_a_group_summing_above_one_by_more_than_rounding_warns(caplog):
+    """Disjoint codes counted over the same records sum to 1 at most but for rounding."""
+    groups = Exclusive((Group("a", (OTHER, SIDE)), Group("d", (E1, E2))))
+    at_bound = {E1: 0.5, E2: 0.5 + float(ROUNDING)}
+    share = {OTHER: 0.5, SIDE: 0.5, **at_bound}
+    caplog.set_level(logging.WARNING)
+    groups.log(DRAW_ARM, 3, "gap", WOMEN, share)
+    assert groups.kept(share)[E1] < F(1, 2), "normalised with no warning"
+    assert not caplog.messages
+    share |= {E1: 0.75, E2: 0.5}
+    groups.log(DRAW_ARM, 3, "gap", WOMEN, share)
+    assert [(one.name, one.levelname, one.getMessage()) for one in caplog.records] == [
+        (
+            "bko.generate.exclusive",
+            "WARNING",
+            "exclusive_sum arm=bko-draw holdout=3 fill=gap key=<50/female/1 field=d sum=1.25",
+        )
+    ]
+    assert groups.kept(share) == {OTHER: 0.5, SIDE: 0.5, E1: F(3, 5), E2: F(2, 5)}
 
 
 # The spec field.

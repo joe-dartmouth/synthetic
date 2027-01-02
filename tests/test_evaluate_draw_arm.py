@@ -802,13 +802,12 @@ CP_ROWS: Final = (ANGINA, STENOSIS, SECOND_CP, THIRD_CP)
 """Three concepts on disjoint codes of `cp` alone, so `bko-draw` draws `cp` as one category."""
 
 
-@pytest.mark.parametrize("name", [DRAW_ARM, DRAW_NOCOHERENT_ARM, DRAW_NOHIER_ARM])
-def test_a_category_traces(name, tmp_path, caplog):
-    """Each concept of `cp` says the draw placed it in one category, at its share."""
+def _toy_trace(
+    name: str, rows: Sequence[FieldMapping], tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> list[dict[str, Any]]:
+    """Every traced record of arm `name`'s gap fill over `rows`, whose re-draw matches the run's."""
     experiment = dataclasses.replace(SMALL_G2, arms=("none", name), candidate=name, replica_arms=())
-    ctx = dataclasses.replace(
-        g2_context()[0], runs={"toy": NamedRun(experiment)}, field_rows=CP_ROWS
-    )
+    ctx = dataclasses.replace(g2_context()[0], runs={"toy": NamedRun(experiment)}, field_rows=rows)
     folder, data = tmp_path / "run", ["--data-dir", str(tmp_path / "data")]
     argv = ["score", "toy", "--candidates", str(folder / "holdout-candidates.jsonl"), *data]
     _scored(folder, ctx, argv)
@@ -819,8 +818,15 @@ def test_a_category_traces(name, tmp_path, caplog):
     (line,) = _lines(caplog, "trace arm")
     assert line.endswith(" matches=true")
     records = [json.loads(line) for line in out.getvalue().splitlines()]
-    placed = {one.concept for one in (ANGINA, SECOND_CP, THIRD_CP)}
     assert records
+    return records
+
+
+@pytest.mark.parametrize("name", [DRAW_ARM, DRAW_NOCOHERENT_ARM, DRAW_NOHIER_ARM])
+def test_a_category_traces(name, tmp_path, caplog):
+    """Each concept of `cp` says the draw placed it in one category, at its share."""
+    records = _toy_trace(name, CP_ROWS, tmp_path, caplog)
+    placed = {one.concept for one in (ANGINA, SECOND_CP, THIRD_CP)}
     for record in records:
         facts = {fact["concept"]: fact for fact in record["concepts"]}
         assert {one for one, fact in facts.items() if "exclusive" in fact} == placed
@@ -856,22 +862,7 @@ def test_a_nested_part_traces(tmp_path, caplog):
     """The cell keeps 4 records and its label group 64: 15 show `NESTED_IN`, 47 `ISCHEMIA` and 21
     of those `HEART`. The inner concept's absence scales `HEART`'s share, and the cap binds.
     """
-    experiment = dataclasses.replace(
-        SMALL_G2, arms=("none", DRAW_ARM), candidate=DRAW_ARM, replica_arms=()
-    )
-    ctx = dataclasses.replace(
-        g2_context()[0], runs={"toy": NamedRun(experiment)}, field_rows=NESTED_UCI_ROWS
-    )
-    folder, data = tmp_path / "run", ["--data-dir", str(tmp_path / "data")]
-    argv = ["score", "toy", "--candidates", str(folder / "holdout-candidates.jsonl"), *data]
-    _scored(folder, ctx, argv)
-    caplog.set_level(logging.INFO)
-    out = io.StringIO()
-    argv = ["trace", "toy", "--folder", str(folder), "--holdout", "0", "--arm", DRAW_ARM, *data]
-    assert main(argv, context=ctx, out=out) == 0
-    (line,) = _lines(caplog, "trace arm")
-    assert line.endswith(" matches=true")
-    records = [json.loads(line) for line in out.getvalue().splitlines()]
+    records = _toy_trace(DRAW_ARM, NESTED_UCI_ROWS, tmp_path, caplog)
     facts = {
         fact["concept"]: fact
         for record in records
@@ -894,3 +885,54 @@ def test_a_nested_part_traces(tmp_path, caplog):
         "inner_share": 0.1953125,
         "shared": False,
     }
+
+
+PAIRED_CP_ROWS: Final = (
+    ANGINA,
+    row(ISCHEMIA, "cp", 2),
+    row(STENOSIS.concept, "cp", 3),
+    row(HEART, "exang", 1),
+)
+"""Three concepts on `cp` alone, two of them under `HEART`, which reads another field: the shape of
+SUPPORT2's pairs."""
+
+
+def test_kept_pairs_over_a_category_trace(tmp_path, caplog):
+    """`HEART` is drawn given any of the two, which `cp`'s one draw decides, so `P` is their sum."""
+    under = sorted((ISCHEMIA, STENOSIS.concept))
+    for record in _toy_trace(DRAW_ARM, PAIRED_CP_ROWS, tmp_path, caplog):
+        facts = {fact["concept"]: fact for fact in record["concepts"]}
+        for one in (ANGINA.concept, *under):
+            assert facts[one]["exclusive"] == {
+                "field": "cp",
+                "placed_by": ANGINA.concept,
+                "chance": facts[one]["share"],
+            }
+        assert "exclusive" not in facts[HEART]
+        assert {one for one, fact in facts.items() if "hierarchy" in fact} == {HEART}
+        part = facts[HEART]["hierarchy"]
+        assert part["given"] == under
+        chance = sum(facts[one]["share"] for one in under)
+        assert part["any_share"] == pytest.approx(chance, rel=1e-12)
+        kept = chance * part["conditional"] + (1 - chance) * part["complement"]
+        assert kept == pytest.approx(facts[HEART]["share"], rel=1e-12)
+
+
+LEFT_CP_ROWS: Final = (
+    ANGINA,
+    STENOSIS,
+    row(HEART, "cp", 2),
+    FieldMapping((AtLeast("chol", 230.0),), ISCHEMIA, "myocardial ischemia", "test", "test"),
+)
+"""Two concepts on `cp` alone, `HEART` the broad one of a kept pair, so each is drawn on its own."""
+
+
+def test_a_group_left_out_traces_no_category(tmp_path, caplog):
+    records = _toy_trace(DRAW_ARM, LEFT_CP_ROWS, tmp_path, caplog)
+    lines = _lines(caplog, "exclusive")
+    assert lines
+    assert all(line.endswith(" drawn_fields=- left_fields=cp overlap_fields=-") for line in lines)
+    for record in records:
+        facts = {fact["concept"]: fact for fact in record["concepts"]}
+        assert {ANGINA.concept, HEART} <= facts.keys()
+        assert not [one for one, fact in facts.items() if "exclusive" in fact]

@@ -87,9 +87,8 @@ Each field whose concepts exclude each other is drawn as one category (`bko.gene
 
 DRAW_BASE_ARM: Final = "bko-draw-base"
 """`DRAW_ARM` without its hierarchy draw, its coherent free fields, its donor floor and its one
-category per exclusive field:
-`DIRECT_ARM`'s bytes. Each `bko-draw-` arm is a core ablation, `DRAW_ARM` with the part its name
-says off (ADR `research/bko-direct-candidate`)."""
+category per exclusive field: `DIRECT_ARM`'s bytes. Each `bko-draw-` arm is a core ablation,
+`DRAW_ARM` with the part its name says off (ADR `research/bko-direct-candidate`)."""
 
 DRAW_NOHIER_ARM: Final = "bko-draw-nohier"
 """`DRAW_ARM` without its hierarchy draw: `COHERENT_ARM`'s draw under the donor floor with each

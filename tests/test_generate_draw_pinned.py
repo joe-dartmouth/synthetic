@@ -123,6 +123,12 @@ EXCLUSIVE: Final[Mapping[Dataset, Mapping[str, int]]] = {
 """Each dataset's fields drawn as one category, with how many concepts each holds. No dataset a
 development run reads holds one, so `bko-draw` keeps its bytes there."""
 
+OVERLAP: Final[Mapping[Dataset, tuple[str, ...]]] = {
+    **dict.fromkeys(Dataset, ()),
+    Dataset.UCI: ("restecg",),
+}
+"""Each dataset's fields two concepts read alone by codes they share, which hold no category."""
+
 SEVERAL: Final[Mapping[Dataset, tuple[str, ...]]] = {
     Dataset.SUPPORT2: ("MONDO:0004992",),
     Dataset.NHAMCS: (
@@ -171,11 +177,12 @@ def test_each_plan_holds_its_counts(dataset: Dataset):
 
 @pytest.mark.parametrize("dataset", list(Dataset))
 def test_the_fields_drawn_as_one_category(dataset: Dataset):
-    """On both paths alike, and no group is left for a concept a kept or nested pair reads."""
+    """On both paths alike, and no group is left for a kept pair's broad concept."""
     rows, releases = field_rows(dataset, CONTEXT), _ontologies(dataset)
     found = _planned(dataset).exclusive
     assert {group.field: len(group.concepts) for group in found.drawn} == EXCLUSIVE[dataset]
     assert found.left == ()
+    assert found.overlap == OVERLAP[dataset]
     nohier = DIRECT_ARMS[DRAW_NOHIER_ARM]
     assert plan_exclusive(rows, releases, _frame(dataset), nohier) == found
 
@@ -188,6 +195,15 @@ def test_the_broad_concepts_over_several_narrow_ones(dataset: Dataset):
 def test_support2s_broad_concept_is_over_two():
     ((narrow, _),) = _planned(Dataset.SUPPORT2).several
     assert len(narrow) == 2
+
+
+@pytest.mark.parametrize("dataset", list(Dataset))
+def test_no_broad_concepts_narrow_ones_fill_a_category(dataset: Dataset):
+    """So no category's shares put `P` at 1, where a broad concept is drawn at its conditional."""
+    hierarchy = _planned(dataset)
+    for group in hierarchy.exclusive.drawn:
+        for narrow in hierarchy.graph.narrow.values():
+            assert not frozenset(group.concepts) <= frozenset(narrow)
 
 
 def test_ucis_nested_pair():
