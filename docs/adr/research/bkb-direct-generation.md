@@ -504,10 +504,9 @@ change (Decision 14); no donor's reuse is bounded.
 **`bko-direct` reads closure into fields if the ontology fragments gain priors** (ADR
 `research/bko-fragment-encoding`, Decision). **`bko-draw`'s exact chance needs another method if a
 mapped frame's set count passes `2**14`**: planning its draw then raises. **Decision 15 is reopened
-if a mapping change leaves a group out**, as where two concepts of one field come to share a code;
-the release test of each dataset's exclusive fields (Enforcement) then fails. It is reopened too if
-the registered contrasts of `bko-draw` minus `bko-draw-noexclusive` read `below` on both SUPPORT2
-and ACS.
+if a mapping change leaves a group out or a field with none**, as where a concept of a group becomes
+the broad concept of a kept pair or two concepts of one field come to share a code; the release
+test of each dataset's exclusive fields (Enforcement) then fails.
 
 ## Related
 

@@ -659,7 +659,9 @@ exclusive arm=%s holdout=%d fill=%s key=%s drawn_fields=%s left_fields=%s overla
   since one of them is the broad concept of a kept pair. `bko-draw-nohier` reads no pair, so its
   list is always empty.
 - `overlap_fields` are the fields two or more concepts each read alone by codes that hold no
-  category, since two of those concepts share a code. UCI's `restecg` is the one such field.
+  category, since two of those concepts share a code (ADR
+  [`research/bkb-direct-generation`](adr/research/bkb-direct-generation.md), Decision 15, names the
+  frame that holds one).
 
 Where the fused shares of a field drawn as one category sum above 1 by more than
 `bko.generate.absent_sets.ROUNDING`, a WARNING follows, one per such field. The draw still divides
@@ -2237,8 +2239,9 @@ ablations `bko-draw-base`, `bko-draw-nohier`, `bko-draw-nocoherent`, `bko-draw-n
 `bko-draw-noexclusive`, `bko-draw-nomap`, `bko-draw-logic` and `bko-draw-kb`) re-draws at its `arm`
 line's seed with that arm's draw spec and no extra random draw. It refuses a folder whose `arm` line
 names another spec than the arm's, as does `privacy`, which checks the line the same way, so a
-folder is traced with the code of its own `versions commit=` line, and a coherent arm's fill on the
-platform that drew it ([Platforms](#platforms)). The concepts of a record drawn at logic
+folder is traced with the code of its own `versions commit=` line, which the tag its
+[`EVIDENCE.md`](EVIDENCE.md) entry names keeps, such as `run/floor-1`, `run/e24-1` or `run/e25-1`,
+and a coherent arm's fill on the platform that drew it ([Platforms](#platforms)). The concepts of a record drawn at logic
 (`bko-logic`, `bko-kb`, `bko-draw-logic`, `bko-draw-kb`) are its closed draw, not share priors; a
 `bko-nomap` or `bko-draw-nomap` record names no concept, nor does a pooled direct arm's; and a
 `bko-tree` record's concepts end in one entry per tree field: its `field`, `leaf`, `concept` and
@@ -2295,10 +2298,6 @@ the named run, `<h>` the holdout and `<arm>` the arm:
   `unperturbed=`. For a Messages arm, the `trace partial` WARNING counts the records left
   `untraced`, names the calls the log lacks (`missing=`) and each reason; and `trace rows=` closes
   with the output's sha256, the record written (`record=`) and the untraced count.
-- **Folders of another spec**: a `bko-draw`, `bko-draw-nohier`, `bko-draw-nocoherent` or
-  `bko-draw-nofloor` folder whose `arm` line names no `exclusive` is refused, here and by `privacy`,
-  and is read with the code of its own tag, such as `run/floor-1`, `run/e24-1` or `run/e25-1`, which
-  its [`EVIDENCE.md`](EVIDENCE.md) entry names.
 - **Exit codes**: 0 the trace is written; 1 an unexpected error, with its traceback; 2 a holdout,
   arm or record the folder does not hold, or a `calls.jsonl` line that is not one the call log
   writes, named by path and line number; 3 a folder that fails its identity checks: a holdout's
