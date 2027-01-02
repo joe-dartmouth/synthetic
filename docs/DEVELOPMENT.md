@@ -607,54 +607,64 @@ may itself hold fewer than 20 records, since the floor counts the cell's matchin
 the pool's. A pair no record can show both concepts of is dropped, the rest are reduced to their
 transitive reduction, and each broad concept is drawn given whether any of its narrow ones is
 present, its conditional capped where the complement would clamp (ADR
-[`research/bkb-direct-generation`](adr/research/bkb-direct-generation.md), Decision 13); the E24
-runs hold it. It draws the frames `bko-direct-2` refuses: one with no pair draws `bko-draw-nohier`'s
-bytes, and one with a nested pair keeps the outer concept wherever the inner is drawn. It refuses,
-before any draw, chained or multiple nesting, pairs that hold a cycle and a mapping whose dependent
-narrow concepts need more than `bko.generate.absent_sets.MAX_SETS` sets. Its `direct` and `fallback`
-lines read ` min_donors=20 hierarchy=20.0 reduced=true presence=shares`, its `arm` line's params add
-`"min_donors": 20`, `"hierarchy": 20.0`, `"reduced": true` and `"perturb": "coherent"`, its
-`direct arm=` line ends in `fallback_draws=%d`, it writes the floor's `limits` line per cell, and it
-logs `bko-coherent`'s `perturb` lines under its own name. In place of the `hier` line the sampler
-writes one line per asked cell per draw attempt, as that line is written, so a retried attempt
-writes its lines again:
+[`research/bkb-direct-generation`](adr/research/bkb-direct-generation.md), Decision 13). A field
+whose concepts exclude each other by their mapping rows is drawn as one category, each concept at
+its share and none at what the shares leave (the same ADR, Decision 15); SUPPORT2 and ACS hold such
+fields. The E24 runs hold the arm. It draws the frames `bko-direct-2` refuses: one with no pair
+draws `bko-draw-nohier`'s bytes, and one with a nested pair keeps the outer concept wherever the
+inner is drawn. It refuses, before any draw, chained or multiple nesting, pairs that hold a cycle
+and a mapping whose dependent narrow concepts need more than `bko.generate.absent_sets.MAX_SETS`
+sets. Its `direct` and `fallback` lines read
+` min_donors=20 hierarchy=20.0 reduced=true exclusive=true presence=shares`, its `arm` line's params
+add `"min_donors": 20`, `"hierarchy": 20.0`, `"reduced": true`, `"exclusive": true` and
+`"perturb": "coherent"`, its `direct arm=` line ends in `fallback_draws=%d`, it writes the floor's
+`limits` line per cell, and it logs `bko-coherent`'s `perturb` lines under its own name. In place of
+the `hier` line the sampler writes one line per asked cell per draw attempt, as that line is
+written, so a retried attempt writes its lines again:
 
 ```
-pairs arm=%s holdout=%d fill=%s key=%s kept=%d dropped=%d implied=%d several=%d nested=%d shared=%d no_pair=%s capped=%d
+pairs arm=%s holdout=%d fill=%s key=%s kept=%d dropped=%d implied=%d several=%d nested=%d shared=%d no_pair=%s capped=%d exclusive=%d
 ```
 
-- `arm` is the arm the draw serves, `bko-draw`, `bko-draw-nocoherent` or `bko-draw-nofloor`.
+- `arm` is the arm the draw serves, `bko-draw`, `bko-draw-nocoherent`, `bko-draw-nofloor` or
+  `bko-draw-noexclusive`.
 - `kept`, `dropped` and `implied` sum to the drawn concepts' `is_a` pairs; a kept pair that is also
   nested counts in both `kept` and `nested`.
 - `several` counts the broad concepts over several narrow ones, `nested` the nested pairs, and
   `shared` the broad concepts two of whose narrow ones share a descendant.
 - `no_pair` is `true` where no pair is kept and none nested, so the cell draws each concept at its
   share, else `false`.
+- `exclusive` counts the fields drawn as one category, 0 in `bko-draw-noexclusive`.
 - `capped` counts the parts whose complement would have clamped, so their conditional was capped.
   `capped=0` does not say that every broad concept kept its fused share: ADR
   [`research/bkb-direct-generation`](adr/research/bkb-direct-generation.md), Decision 13, holds the
   cases where one does not. Whether one kept it is read from the drawn rows, by the share reading of
   [E24](EVIDENCE.md#e24-reduced-hierarchy-draw-on-the-diabetes-130-and-uci-removals).
 - The line ends in ` several_concepts=%s` where `several` is above 0, then ` capped_concepts=%s`
-  where `capped` is, each the broad concepts sorted and comma-separated.
+  where `capped` is, each the broad concepts sorted and comma-separated, then ` left_fields=%s`
+  where a field's concepts exclude each other and are still drawn one by one, since one of them is
+  in a nested pair or is the broad concept of a kept pair: those fields, sorted and
+  comma-separated.
 
 The core ablations of `bko-draw` each draw as it does with the part their name says off, and
 whatever cannot be drawn without it; `bko-draw-base` has the hierarchy draw, the coherent free
-fields and the donor floor off (ADR
+fields, the donor floor and the exclusive draw off (ADR
 [`research/bko-direct-candidate`](adr/research/bko-direct-candidate.md), Core ablations). The E25
-runs hold them. Each logs the lines of the arm whose spec it draws at. The `arm`, `direct arm=`,
-`widened arm=`, `pairs arm=` and `perturb` lines carry its own name. The per-cell `direct`,
-`fallback` and `widen` lines name no arm, so arms that draw at one spec write the same ones:
-`bko-direct` and `bko-draw-base`, and `bko-draw` and `bko-draw-nocoherent`. The `limits` lines name
-no arm either. Position alone attributes them: an attempt's per-cell lines come before its arm's
-`direct arm=` line, and attempts run in parallel are replayed in attempt order.
+runs hold them, all but `bko-draw-noexclusive`, which draws `bko-draw`'s bytes on their frames. Each
+logs the lines of the arm whose spec it draws at. The `arm`, `direct arm=`, `widened arm=`,
+`pairs arm=` and `perturb` lines carry its own name. The per-cell `direct`, `fallback` and `widen`
+lines name no arm, so arms that draw at one spec write the same ones: `bko-direct` and
+`bko-draw-base`, and `bko-draw` and `bko-draw-nocoherent`. The `limits` lines name no arm either.
+Position alone attributes them: an attempt's per-cell lines come before its arm's `direct arm=`
+line, and attempts run in parallel are replayed in attempt order.
 
 | Arm | Its `direct`, `fallback`, `direct arm=` and per-cell lines | Its `arm` line's params add |
 |---|---|---|
 | `bko-draw-base` | `bko-direct`'s | nothing |
-| `bko-draw-nohier` | `bko-direct`'s under the floor | `"min_donors": 20` and `"perturb": "coherent"` |
-| `bko-draw-nocoherent` | `bko-draw`'s, the `pairs` line among them | `"min_donors": 20`, `"hierarchy": 20.0` and `"reduced": true` |
-| `bko-draw-nofloor` | `bko-draw`'s without `min_donors=20` and the `limits` line | `"hierarchy": 20.0`, `"reduced": true` and `"perturb": "coherent"` |
+| `bko-draw-nohier` | `bko-direct`'s under the floor, with ` exclusive=true` | `"min_donors": 20`, `"exclusive": true` and `"perturb": "coherent"` |
+| `bko-draw-nocoherent` | `bko-draw`'s, the `pairs` line among them | `"min_donors": 20`, `"hierarchy": 20.0`, `"reduced": true` and `"exclusive": true` |
+| `bko-draw-nofloor` | `bko-draw`'s without `min_donors=20` and the `limits` line | `"hierarchy": 20.0`, `"reduced": true`, `"exclusive": true` and `"perturb": "coherent"` |
+| `bko-draw-noexclusive` | `bko-draw`'s without ` exclusive=true`, its `pairs` line at `exclusive=0` | `"min_donors": 20`, `"hierarchy": 20.0`, `"reduced": true` and `"perturb": "coherent"` |
 | `bko-draw-nomap` | `bko-nomap`'s under the floor | `"mapped": false`, `"min_donors": 20` and `"perturb": "coherent"` |
 | `bko-draw-logic` | `bko-logic`'s under the floor | `"presence": "logic"`, `"min_donors": 20` and `"perturb": "coherent"` |
 | `bko-draw-kb` | `bko-kb`'s | `"presence": "logic"` and `"donors": false` |
@@ -664,16 +674,17 @@ A line under the floor carries ` min_donors=20` among its ` name=value` tokens, 
 
 The arms that redraw the free fields are the coherent arms, `COHERENT_ARMS` of
 `bko.evaluate.direct_arms`: `bko-coherent`, `bko-direct-2`, `bko-draw`, `bko-draw-nohier`,
-`bko-draw-nomap`, `bko-draw-logic` and `bko-draw-nofloor`. Each logs `bko-coherent`'s `perturb`
-lines under its own name, and its candidates lines' `perturb` is `changed` or `unchanged`. In
-`bko-draw`, `bko-draw-nohier`, `bko-draw-nomap` and `bko-draw-logic`, the free fields of a cell of 1
-to 19 training records are redrawn without its records, where another training record holds the
-cell's label (ADR [`research/free-field-synthesis`](adr/research/free-field-synthesis.md), Decision
-7). Their `perturb coherent` line ends ` redraw_floor=%d apart_rows=%d`, with `apart_rows=0` where
-no cell is redrawn apart or the frame has no free field. The `stream=2` of
-`perturb arm=%s fields=%s stream=2` names the first redraw's stream; a cell redrawn apart reads
-`[seed, 2, position + 1]`. A core ablation refuses, before any draw, what the arm whose spec it
-draws at refuses: `bko-draw-nocoherent` and `bko-draw-nofloor` what `bko-draw` does,
+`bko-draw-nomap`, `bko-draw-logic`, `bko-draw-nofloor` and `bko-draw-noexclusive`. Each logs
+`bko-coherent`'s `perturb` lines under its own name, and its candidates lines' `perturb` is
+`changed` or `unchanged`. In `bko-draw`, `bko-draw-nohier`, `bko-draw-noexclusive`, `bko-draw-nomap`
+and `bko-draw-logic`, the free fields of a cell of 1 to 19 training records are redrawn without its
+records, where another training record holds the cell's label (ADR
+[`research/free-field-synthesis`](adr/research/free-field-synthesis.md), Decision 7). Their
+`perturb coherent` line ends ` redraw_floor=%d apart_rows=%d`, with `apart_rows=0` where no cell is
+redrawn apart or the frame has no free field. The `stream=2` of `perturb arm=%s fields=%s stream=2`
+names the first redraw's stream; a cell redrawn apart reads `[seed, 2, position + 1]`. A core
+ablation refuses, before any draw, what the arm whose spec it draws at refuses:
+`bko-draw-nocoherent`, `bko-draw-nofloor` and `bko-draw-noexclusive` what `bko-draw` does,
 `bko-draw-logic` what `bko-logic` does, and `bko-draw-kb` what `bko-kb` does.
 
 The pooled direct arms `bko-donor`, `bko-pool-random` and `bko-pool-all` draw `bko-nomap`'s
@@ -2199,47 +2210,50 @@ Every arm of `DIRECT_ARMS` (`bko-direct`, `bko-logic`, `bko-direct-pram`, `bko-n
 `bko-micro`, `bko-tree`, `bko-hier-0`, `bko-hier-w`, `bko-hier-closed`, `bko-coherent`,
 `bko-direct-2`, `bko-draw`, `bko-donor`, `bko-pool-random`, `bko-pool-all`, `bko-kb` and the core
 ablations `bko-draw-base`, `bko-draw-nohier`, `bko-draw-nocoherent`, `bko-draw-nofloor`,
-`bko-draw-nomap`, `bko-draw-logic` and `bko-draw-kb`) re-draws at its `arm` line's seed with that
-arm's draw spec and no extra random draw. It refuses a folder whose `arm` line names another spec
-than the arm's, as does `privacy`, which checks the line the same way, so a folder is traced with
-the code of its own `versions commit=` line, and a coherent arm's fill on the platform that drew it
-([Platforms](#platforms)). The concepts of a record drawn at logic (`bko-logic`,
-`bko-kb`, `bko-draw-logic`, `bko-draw-kb`) are its closed draw, not share priors; a `bko-nomap` or
-`bko-draw-nomap` record names no concept, nor does a pooled direct arm's; and a `bko-tree` record's
-concepts end in one entry per tree field: its `field`, `leaf`, `concept` and `label`, and `parts`,
-each level's node from the top's child down to the leaf with both counts at the node and its parent,
-the weight, the conditional and the share. A `bko-hier` record's broad concepts add `hierarchy`
-beside their share facts: the narrow concept `given`, the weighted counts `both` and `narrow`, the
-`pseudo`-count (null when closed), the `conditional`, the `complement` (null when the narrow
-concept's share is within one float of 1) and whether it was `clamped`. A `bko-micro` record adds
-`averaged`, each averaged field's three donor training record ids, the primary's first, its
-`sources` entry the primary's; a record with no averaged field writes no `averaged` key.
-`bko-direct-pram`, `bko-direct-perturbed` and the coherent arms (`COHERENT_ARMS`,
+`bko-draw-noexclusive`, `bko-draw-nomap`, `bko-draw-logic` and `bko-draw-kb`) re-draws at its `arm`
+line's seed with that arm's draw spec and no extra random draw. It refuses a folder whose `arm` line
+names another spec than the arm's, as does `privacy`, which checks the line the same way, so a
+folder is traced with the code of its own `versions commit=` line, and a coherent arm's fill on the
+platform that drew it ([Platforms](#platforms)). The concepts of a record drawn at logic
+(`bko-logic`, `bko-kb`, `bko-draw-logic`, `bko-draw-kb`) are its closed draw, not share priors; a
+`bko-nomap` or `bko-draw-nomap` record names no concept, nor does a pooled direct arm's; and a
+`bko-tree` record's concepts end in one entry per tree field: its `field`, `leaf`, `concept` and
+`label`, and `parts`, each level's node from the top's child down to the leaf with both counts at
+the node and its parent, the weight, the conditional and the share. A `bko-hier` record's broad
+concepts add `hierarchy` beside their share facts: the narrow concept `given`, the weighted counts
+`both` and `narrow`, the `pseudo`-count (null when closed), the `conditional`, the `complement`
+(null when the narrow concept's share is within one float of 1) and whether it was `clamped`. A
+`bko-micro` record adds `averaged`, each averaged field's three donor training record ids, the
+primary's first, its `sources` entry the primary's; a record with no averaged field writes no
+`averaged` key. `bko-direct-pram`, `bko-direct-perturbed` and the coherent arms (`COHERENT_ARMS`,
 `bko.evaluate.direct_arms`) rebuild their rows from their candidate lines and re-draw underneath,
 `bko-direct-perturbed` at `bko-direct`'s spec and every other at its own. `bko-direct-2`'s is
-`bko-hier-w`'s, so its records add the `bko-hier` broad concepts' `hierarchy`. A `bko-draw` or
-`bko-draw-nocoherent` broad concept with one narrow concept, no nested inner one and no cap adds
-that same `hierarchy`. Any other adds one whose `given` is the list of narrow concepts, with `both`
-and `narrow` counted over records showing any of them, `any_share` the draw's chance that any is
-present, `pseudo`, `conditional`, `complement` (null when the union, or the nested inner concept, is
-always present), `capped`, `inner` and `inner_share` (null where none is nested) and `shared`,
-whether two of `given` share a descendant. With an `inner`, `any_share`, `conditional` and
-`complement` are the values where it is absent, and `any_share` is 0 where no narrow concept can
-then be present or `inner` is always present. A perturbation arm whose spec draws a tree or at
-pooled presence is refused, since no perturbation arm draws at either and so no scored fill exists
-to check the trace against. Each of their records gets a `perturb` object: `result`, the line's
-schema-4 `perturb` value (on a schema-3 line, `perturbed` or `unchanged` by comparison with the draw
-when the line names a call, `kept` when it names none, and PRAM's `changed` or `unchanged`);
-`fields`, the fields that differ from the draw; and `drawn`, the draw's values for them. A coherent
-arm then re-runs its change at the fill's seed, which reads its own stream, is refused unless the
-changed rows are the lines' records, and names each free field's leaf donor in `sources`. The other
-arm kinds read their facts from the run folder, a Messages arm's from its `calls.jsonl`. A baseline
-is never re-drawn: its one line names its method and seed, and for a replica filled partially
-(`Experiment.partial_replica`) its `arm` line's `short` params too, logging a WARNING `trace
-replica-short holdout=%d arm=<arm>-replica cells=%s`, the params as compact sorted JSON. It writes
-`trace.jsonl`, one sorted-key JSON line per record (one per fill for a baseline), which holds source
-training record ids; keep the file in its run folder. `<run-id>` is the folder read, `<run>` the
-named run, `<h>` the holdout and `<arm>` the arm:
+`bko-hier-w`'s, so its records add the `bko-hier` broad concepts' `hierarchy`. A `bko-draw`,
+`bko-draw-nocoherent`, `bko-draw-nofloor` or `bko-draw-noexclusive` broad concept with one narrow
+concept, no nested inner one and no cap adds that same `hierarchy`. Any other adds one whose `given`
+is the list of narrow concepts, with `both` and `narrow` counted over records showing any of them,
+`any_share` the draw's chance that any is present, `pseudo`, `conditional`, `complement` (null when
+the union, or the nested inner concept, is always present), `capped`, `inner` and `inner_share`
+(null where none is nested) and `shared`, whether two of `given` share a descendant. With an
+`inner`, `any_share`, `conditional` and `complement` are the values where it is absent, and
+`any_share` is 0 where no narrow concept can then be present or `inner` is always present. In an arm
+that sets `exclusive`, each concept of a field drawn as one category adds `exclusive` beside its
+share facts, whether or not it was drawn: the `field`; `placed_by`, the concept whose uniform places
+the category; and `chance`, the chance the concept is drawn at, its share unless the field's shares
+sum above 1. A perturbation arm whose spec draws a tree or at pooled presence is refused, since no
+perturbation arm draws at either and so no scored fill exists to check the trace against. Each of
+their records gets a `perturb` object: `result`, the line's schema-4 `perturb` value (on a schema-3
+line, `perturbed` or `unchanged` by comparison with the draw when the line names a call, `kept` when
+it names none, and PRAM's `changed` or `unchanged`); `fields`, the fields that differ from the draw;
+and `drawn`, the draw's values for them. A coherent arm then re-runs its change at the fill's seed,
+which reads its own stream, is refused unless the changed rows are the lines' records, and names
+each free field's leaf donor in `sources`. The other arm kinds read their facts from the run folder,
+a Messages arm's from its `calls.jsonl`. A baseline is never re-drawn: its one line names its method
+and seed, and for a replica filled partially (`Experiment.partial_replica`) its `arm` line's `short`
+params too, logging a WARNING
+`trace replica-short holdout=%d arm=<arm>-replica cells=%s`, the params as compact sorted JSON. It writes `trace.jsonl`, one sorted-key JSON line per record (one per fill
+for a baseline), which holds source training record ids; keep the file in its run folder. `<run-id>`
+is the folder read, `<run>` the named run, `<h>` the holdout and `<arm>` the arm:
 
     mkdir -p runs/<run-id>-trace && test ! -e runs/<run-id>-trace/trace.jsonl && test ! -e runs/<run-id>-trace/trace.log && uv run --no-sync python -m bko.evaluate trace <run> --folder runs/<run-id> --holdout <h> --arm <arm> > runs/<run-id>-trace/trace.jsonl 2> runs/<run-id>-trace/trace.log </dev/null
 
@@ -2262,11 +2276,11 @@ named run, `<h>` the holdout and `<arm>` the arm:
   `arm` line's sha256, or whose kept records are not the candidates file's kept lines, a direct
   fill whose `arm` line's params are not a JSON object or whose logged spec fields (`presence`,
   `mapped`, `min_donors`, `reuse_cap`, `tree`, `hierarchy`, `closed`, `pool`, `donors`,
-  `microaggregate`, `reduced`) differ from its arm's, and a perturbation fill whose rebuilt rows
-  miss its `arm` sha256, whose returned attempt is not one line per draw, or whose unperturbed
-  columns differ from the re-draw, or a coherent arm's fill whose change re-run does not give its
-  lines' records. A trace of an arm that draws at logic over an ontology whose logic components
-  cannot be enumerated, a `bko-kb` or `bko-draw-kb` trace over a frame the arm refuses, a
+  `microaggregate`, `reduced`, `exclusive`) differ from its arm's, and a perturbation fill whose
+  rebuilt rows miss its `arm` sha256, whose returned attempt is not one line per draw, or whose
+  unperturbed columns differ from the re-draw, or a coherent arm's fill whose change re-run does not
+  give its lines' records. A trace of an arm that draws at logic over an ontology whose logic
+  components cannot be enumerated, a `bko-kb` or `bko-draw-kb` trace over a frame the arm refuses, a
   perturbation trace over a frame whose unmapped fields are not its pinned ones, and a perturbation
   trace whose arm's spec draws a tree or at pooled presence, exit 2.
 
@@ -2607,11 +2621,12 @@ inside `.venv`:
   converted OccO, CWE and the VERIS labels from the data root and asserts that every row agrees and
   that the [fusion reproduction](#fusion-reproduction) differs nowhere.
   `tests/test_ontology_groups_pinned.py` asserts the `diabetes-groups` rows and their `is_a` pairs
-  over MONDO. `tests/test_generate_draw_pinned.py` plans `bko-draw` on every dataset and holds which
-  arms of `DIRECT_ARMS` refuse SUPPORT2, PhysioNet 2012, NHAMCS and ACS, each with no draw. It draws
-  one fill, `bko-draw-logic`'s gap fill of `e25-synthea`'s holdout 8, with no fit and no score. It
-  also reads the archive of each frame built from its records and the UCI split `e24-uci`'s settings
-  come from. The gate skips them, and no `-m` expression runs them; `--releases` does:
+  over MONDO. `tests/test_generate_draw_pinned.py` plans `bko-draw` on every dataset, holds the
+  fields it draws there as one category, and holds which arms of `DIRECT_ARMS` refuse SUPPORT2,
+  PhysioNet 2012, NHAMCS and ACS, each with no draw. It draws one fill, `bko-draw-logic`'s gap fill
+  of `e25-synthea`'s holdout 8, with no fit and no score. It also reads the archive of each frame
+  built from its records and the UCI split `e24-uci`'s settings come from. The gate skips them, and
+  no `-m` expression runs them; `--releases` does:
 
       uv run --no-sync pytest tests/test_ontology_pinned_releases.py tests/test_ontology_groups_pinned.py tests/test_generate_draw_pinned.py --releases -q -p no:cacheprovider --no-cov </dev/null
 
@@ -2630,8 +2645,8 @@ inside `.venv`:
 
   Run them after a re-pin, a change to `bko.ontology.obo`, a change to pronto or fastobo in
   `uv.lock`, a change to a mapping row, a new direct arm, or a change to how `bko-draw` plans its
-  pairs (`bko.generate.reduced_hierarchy`, `bko.generate.absent_sets`), from the checkout
-  whose `data/` holds the releases and the archives.
+  pairs or its exclusive fields (`bko.generate.reduced_hierarchy`, `bko.generate.absent_sets`,
+  `bko.generate.exclusive`), from the checkout whose `data/` holds the releases and the archives.
 - **OWL-only releases**: a release pinned as OWL, a `Source` whose `filename` ends `.owl`, is
   converted to OBO when a command first loads it: the pinned ROBOT jar's `convert`, run with no
   reasoning, writes a hidden partial file beside the OWL in its snapshot directory, renamed to

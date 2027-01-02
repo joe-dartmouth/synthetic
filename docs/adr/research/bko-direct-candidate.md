@@ -31,9 +31,12 @@ judges, on the rule that
 [E24](../../EVIDENCE.md#e24-reduced-hierarchy-draw-on-the-diabetes-130-and-uci-removals)'s
 Configuration fixes before its first run. E24's Result holds the rule's readings and its outcome.
 `bko-draw` is `bko-direct-2` with the hierarchy draw of ADR
-[`research/bkb-direct-generation`](bkb-direct-generation.md), Decision 13, and the donor floor of
-its Decision 14. `bko-direct-2` refuses to draw every confirmatory frame, so no confirmatory run can
-start with it.
+[`research/bkb-direct-generation`](bkb-direct-generation.md), Decision 13, the donor floor of its
+Decision 14 and the exclusive draw of its Decision 15, which draws a field whose concepts exclude
+each other as one category. `bko-direct-2` refuses to draw every confirmatory frame, so no
+confirmatory run can start with it. The rule stands on E24's recorded fills, which were drawn before
+the exclusive draw joined the arm: no frame E24 runs on holds a field it changes, so `bko-draw`
+draws those fills' bytes with it or without it.
 
 **`bko-direct-2` is the development candidate of the direct-method study only**, as
 [`docs/RESEARCH.md` section 11](../../RESEARCH.md#11-direct-method-study) states it, with
@@ -62,7 +65,8 @@ that says what is off. ADR [`research/bkb-direct-generation`](bkb-direct-generat
 [RESEARCH section 11](../../RESEARCH.md#ablations-and-comparators) lists them beside the development
 names. The hierarchy draw and the coherent free fields can each be switched off alone, as
 `bko-draw-nohier` and `bko-draw-nocoherent` do, and so can the donor floor, as `bko-draw-nofloor`
-does. `bko-draw-base` switches off all three. The other parts cannot:
+does, and the exclusive draw, as `bko-draw-noexclusive` does. `bko-draw-base` switches off all four.
+The other parts cannot:
 
 | Arm | Part | Why it does not go alone | What the arm does |
 |---|---|---|---|
@@ -71,21 +75,27 @@ does. `bko-draw-base` switches off all three. The other parts cannot:
 | `bko-draw-kb` | the donor records | A draw with no donor needs presence from logic, and the coherent free fields are copied from training records (ADR [`research/free-field-synthesis`](free-field-synthesis.md)) | Draws at `bko-kb`'s spec, which refuses a frame with a free field |
 
 So a contrast of `bko-draw` with one of these three reads the named part and the `is_a` draw
-together, and with `bko-draw-kb` the data prior and the donor floor too, which needs a donor.
+together, and with `bko-draw-kb` the data prior and the donor floor too, which needs a donor. On a
+frame with an exclusive field each reads the exclusive draw with them, since it places a category at
+the concepts' shares and none of the three reads a share.
 
-`bko-draw-nohier`, `bko-draw-nocoherent`, `bko-draw-nomap` and `bko-draw-logic` carry the floor, so
-a contrast with one of them holds it fixed. `bko-draw-base` and `bko-draw-kb` do not. These are the
-arms' byte equalities, one seed against another at equal requests:
+`bko-draw-nohier`, `bko-draw-nocoherent`, `bko-draw-noexclusive`, `bko-draw-nomap` and
+`bko-draw-logic` carry the floor, so a contrast with one of them holds it fixed. `bko-draw-base` and
+`bko-draw-kb` do not. `bko-draw-nohier`, `bko-draw-nocoherent` and `bko-draw-nofloor` carry the
+exclusive draw, so a contrast with one of them holds that fixed too. These are the arms' byte
+equalities, one seed against another at equal requests. An exclusive field is one `bko-draw` draws
+as one category:
 
 | Arm | Equals | Where |
 |---|---|---|
 | `bko-draw-base` | `bko-direct` | everywhere |
 | `bko-draw-kb` | `bko-kb` | everywhere |
 | `bko-draw` | `bko-draw-nofloor` | the floor changes no pick and no cell is redrawn apart |
-| `bko-draw-nohier` | `bko-coherent` | the floor changes no pick and no cell is redrawn apart |
-| `bko-draw-nocoherent` | `bko-hier-w` | unclamped fills where the reduced selection keeps every pair and the floor changes no pick |
-| `bko-draw` | `bko-direct-2` | unclamped fills where the reduced selection keeps every pair, the floor changes no pick and no cell is redrawn apart |
-| `bko-draw-nofloor` | `bko-direct-2` | unclamped fills where the reduced selection keeps every pair |
+| `bko-draw` | `bko-draw-noexclusive` | frames with no exclusive field |
+| `bko-draw-nohier` | `bko-coherent` | the floor changes no pick, no cell is redrawn apart and the frame has no exclusive field |
+| `bko-draw-nocoherent` | `bko-hier-w` | unclamped fills where the reduced selection keeps every pair, the floor changes no pick and the frame has no exclusive field |
+| `bko-draw` | `bko-direct-2` | unclamped fills where the reduced selection keeps every pair, the floor changes no pick, no cell is redrawn apart and the frame has no exclusive field |
+| `bko-draw-nofloor` | `bko-direct-2` | unclamped fills where the reduced selection keeps every pair and the frame has no exclusive field |
 
 The floor changes a pick only where 1 to 19 of the cell's records show the drawn pattern. In an arm
 that redraws the free fields, it also redraws apart a cell of 1 to 19 training records (ADR
@@ -111,6 +121,9 @@ differs where a free field is redrawn.
   draw-only check in which every `bko-draw-logic` fill of that run drew at its spec without the
   floor, four of them by widening.
 - The ablations do not run on `diabetes-codes-auto-local`, whose role is the cap's reading in E24.
+- `bko-draw-noexclusive` is in no run of E24 or E25. Their frames hold no exclusive field, so its
+  contrast there is 0 by construction. SUPPORT2 and ACS are the frames on which it differs (ADR
+  [`research/bkb-direct-generation`](bkb-direct-generation.md), Decision 15).
 
 [E25](../../EVIDENCE.md#e25-core-ablations-of-bko-draw-on-the-diabetes-130-and-synthea-removals)'s
 Configuration holds the runs and the readings. It does not enter the candidate rule.
@@ -160,7 +173,7 @@ reading has the draw short of its targets on `diabetes-codes-auto-local`.
 counts were read, and before any score on them; its cap was added after
 `diabetes-codes-auto-local`'s counts were read. What had been read of the E24 rule's frames before
 the rule was fixed, scores included, is disclosed in [RESEARCH](../../RESEARCH.md#disclosure), and
-so is what had been read before the donor floor joined the arm.
+so is what had been read before the donor floor and the exclusive draw joined the arm.
 
 ## Ruled Out
 
@@ -194,9 +207,10 @@ so is what had been read before the donor floor joined the arm.
   `tests/test_evaluate_draw_runs.py` (E24's runs)
 - Also pinned by: `tests/test_evaluate_draw_ablations.py` (each core ablation's bytes beside its
   development arm's and `bko-draw`'s, the fields `bko-draw-nomap` redraws, and `bko-draw-kb`'s
-  refusal of a free field), `tests/test_evaluate_draw_ablation_runs.py` (E25's runs) and, with
-  `--releases`, `tests/test_generate_draw_pinned.py` (`bko-draw-logic` draws the Synthea holdout
-  E13's `bko-logic` refused)
+  refusal of a free field), `tests/test_generate_exclusive.py` (`bko-draw-noexclusive` differs from
+  `bko-draw` on an exclusive field alone), `tests/test_evaluate_draw_ablation_runs.py` (E25's runs)
+  and, with `--releases`, `tests/test_generate_draw_pinned.py` (`bko-draw-logic` draws the Synthea
+  holdout E13's `bko-logic` refused)
 
 ## Reversal Conditions
 

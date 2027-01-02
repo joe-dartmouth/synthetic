@@ -31,8 +31,9 @@ fixed, and train every method only on retained rows.
   `bko-pool-random` and the permuted mapping on development frames alone), oversampling, no
   augmentation, the full-data reference, `arf` and the classifier `tabpfn`.
 - Every level, in runs of their own beside `none`, `real` and `bko-draw`: the core ablations of
-  [RESEARCH section 11](../docs/RESEARCH.md#ablations-and-comparators), so an ablation's refusal
-  cannot stop `bko-draw`.
+  [RESEARCH section 11](../docs/RESEARCH.md#ablations-and-comparators) less `bko-draw-noexclusive`,
+  whose fill is `bko-draw`'s on every development frame, so an ablation's refusal cannot stop
+  `bko-draw`.
 - Every level, in further runs, descriptive: the appendix variants the same section lists. A refusal
   ends that run alone.
 - Two levels alone, zero support and one scarce level, on one cell per dataset: the slow generators
