@@ -486,6 +486,44 @@ def test_narrow_concepts_that_fill_a_group_leave_p_at_one(second):
     assert F(part.conditional) == F(float(F(20, records[0] + 40)))
 
 
+@pytest.mark.parametrize(
+    ("rows", "spec"),
+    [
+        ((row(E1, "d", 1), row(OTHER, "a", 1), row(B, "b", 1)), ON),
+        ((row(E1, "d", 1), row(E2, "d", 2), row(B, "b", 1)), OFF),
+    ],
+    ids=["no-group", "group-without-exclusive"],
+)
+def test_independent_narrow_concepts_near_one_keep_their_p(rows, spec):
+    """Two shares of `1 - 2**-26` leave `P` at `1 - 2**-52`, a product and no sum of rounded shares.
+
+    The part is the one `e1aef6088` computes for `bko-draw`, whose spec had no `exclusive`.
+    """
+    other = rows[1].concept
+    hierarchy = _plan(rows, _releases((E1, B), (other, B)), spec)
+    assert hierarchy.exclusive.drawn == ()
+    part = _parts(hierarchy, {E1: 1 - 2**-26, other: 1 - 2**-26, B: 0.5})[B]
+    assert part == SeveralPart(
+        given=(E1, other),
+        both=14.0,
+        narrow=28.0,
+        any_share=0.9999999999999998,
+        pseudo=20.0,
+        conditional=0.5000000000000001,
+        complement=0.0,
+        capped=True,
+    )
+
+
+def test_a_filled_group_beside_an_independent_concept_leaves_p_at_one():
+    """One narrow concept of a category is enough for its sum's rounding to reach `P`."""
+    hierarchy = _plan(ROWS, _releases((E1, B), (E2, B), (OTHER, B)))
+    share = {**dict.fromkeys(SIX, 0.0), E1: 0.5, E2: 0.5 - 2**-52, OTHER: 0.25, B: 0.5}
+    part = _parts(hierarchy, share)[B]
+    assert isinstance(part, SeveralPart)
+    assert (part.any_share, part.complement, part.capped) == (1.0, None, False)
+
+
 def test_p_over_two_groups_is_read_apart():
     """`1 - (1 - 3/8)(1 - 1/2)`: the two categories read a uniform each."""
     rows = (*SIX_ROWS, row(OTHER, "a", 0), row(SIDE, "a", 1), row(B, "b", 1))

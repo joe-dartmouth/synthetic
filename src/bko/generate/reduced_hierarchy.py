@@ -10,8 +10,9 @@ present, computed exactly (`bko.generate.absent_sets`), whether or not two of th
 descendant or are drawn as one category (`bko.generate.exclusive`). Where that complement would
 clamp, `c` is capped in its place, so `B` keeps `s_B`:
 `s_B / P` with complement 0, or `1 - (1 - s_B) / P` with complement 1. Where the union is
-`always_present`, or `P` is within `ROUNDING` of 1, as where the narrow concepts fill an exclusive
-group and their float shares sum to just under 1, `B` is drawn at `c` alone and does not keep `s_B`.
+`always_present`, `B` is drawn at `c` alone and does not keep `s_B`. Where any narrow concept is
+drawn in a category, a `P` within `ROUNDING` of 1 is read as 1, for the float shares of concepts
+that fill a group can sum to just under 1.
 
 A nested pair's outer concept is present wherever its inner one is, and the inner one is not among
 its narrow ones. Where the inner one is absent, the outer one's part is read the same way, with `P`
@@ -276,8 +277,8 @@ class ReducedHierarchy:
 
         `lacking` is the chance that every concept it is given is absent. For an outer concept the
         arithmetic is read where its inner one is absent, and a chance within `ROUNDING` of 0 that a
-        narrow one is present there is 0. For every concept, a chance within `ROUNDING` of 0 that
-        no narrow one is present is 0.
+        narrow one is present there, or that none is, is 0. Elsewhere a chance within `ROUNDING` of
+        0 that no narrow one is present is 0 only where one of them is drawn in a category.
         """
         given, inner = self.graph.narrow.get(broad, ()), self.graph.inner.get(broad)
         both, held = weights
@@ -313,7 +314,7 @@ class ReducedHierarchy:
             missed = (1 - Fraction(chance)) * any_share / alone
             chance = float(max(Fraction(0), 1 - missed))
             any_share = Fraction(1) if neither <= ROUNDING else alone / without
-        elif 1 - any_share <= ROUNDING:
+        elif 1 - any_share <= ROUNDING and not self.graph.category.keys().isdisjoint(given):
             any_share = Fraction(1)
         if always_present(any_share):
             complement, capped = None, False
