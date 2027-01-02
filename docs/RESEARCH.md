@@ -918,14 +918,16 @@ mapping rows and training counts had been read. It joined before the registratio
 score on a confirmatory dataset. No run is rescored for it: no frame of
 [E24](EVIDENCE.md#e24-reduced-hierarchy-draw-on-the-diabetes-130-and-uci-removals) or
 [E25](EVIDENCE.md#e25-core-ablations-of-bko-draw-on-the-diabetes-130-and-synthea-removals) holds a
-field it changes, so it leaves their fills unchanged, which the redraws in those entries' Runs check
-fill by fill. No development run exercises it, then, and no development `privacy` reading covers it
-either. The donor floor does not bound what it copies: `min_donors` counts the cell's records alone,
-so a code few records hold, such as a rare occupation code of ACS, can be copied from few donors.
-Its evidence is planted tests and the plan of the real frames' mapping rows, which finds such fields
-on the frames Decision 15 names and on no other. It reaches only a field whose concepts exclude each
-other. Where concepts are read from several columns, as on `diabetes-codes-auto-local` and NHAMCS,
-the draw can still ask for a set no record shows, and the widening then overwrites it.
+field it changes, so it leaves their fills unchanged. The redraw of every fill of the four arms in
+those entries' folders of record found each equal to its recorded sha256 (`runs/e24-123`, the same
+files as `runs/e25-304`). No development run exercises it, then, and no development `privacy`
+reading covers it either. The donor floor does not bound what it copies: `min_donors` counts the
+cell's records alone, so a code few records hold, such as a rare occupation code of ACS, can be
+copied from few donors. Its evidence is planted tests and the plan of the real frames' mapping rows,
+which finds such fields on the frames Decision 15 names and on no other. It reaches only a field
+whose concepts exclude each other. Where concepts are read from several columns, as on
+`diabetes-codes-auto-local` and NHAMCS, the draw can still ask for a set no record shows, and the
+widening then overwrites it.
 
 The rule that makes `bko-draw` the confirmatory candidate
 ([E24](EVIDENCE.md#e24-reduced-hierarchy-draw-on-the-diabetes-130-and-uci-removals),

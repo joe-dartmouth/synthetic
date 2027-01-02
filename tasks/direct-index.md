@@ -140,10 +140,11 @@ flowchart LR
   study's flagship arm, so an improvement changes it and not a copy under a new name. Such a change,
   to their specs and the `RUNS` entries that hold them, lands before the registration tag, is
   disclosed in RESEARCH's [Disclosure](../docs/RESEARCH.md#disclosure), and every folder it affects
-  is rescored or proven byte-equal before the arm's results are recorded (for the donor floor and
-  for the exclusive draw, the Runs of
+  is rescored or proven byte-equal before the arm's results are recorded (the Runs of
   [E24](../docs/EVIDENCE.md#e24-reduced-hierarchy-draw-on-the-diabetes-130-and-uci-removals) and
-  [E25](../docs/EVIDENCE.md#e25-core-ablations-of-bko-draw-on-the-diabetes-130-and-synthea-removals)).
+  [E25](../docs/EVIDENCE.md#e25-core-ablations-of-bko-draw-on-the-diabetes-130-and-synthea-removals)
+  hold this for the donor floor, and for the exclusive draw in `e24-123` and `e25-304`, where every
+  fill is equal).
   Every other arm keeps the rule above and the one below.
 - **A new arm, run or kind of removal leaves every recorded run readable.** Queue tags, merges and
   readings look arms and runs up by name, those of a run in flight included. The unit's pull

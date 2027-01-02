@@ -2,7 +2,7 @@
 status: accepted
 topic: research
 created: 2026-11-22
-updated: 2027-01-01
+updated: 2027-01-02
 ---
 # `bko-draw` is the confirmatory candidate of the direct-method study, and E1's candidate stays `bko`
 
@@ -36,7 +36,8 @@ Decision 14 and the exclusive draw of its Decision 15, which draws a field whose
 each other as one category. `bko-direct-2` refuses to draw every confirmatory frame, so no
 confirmatory run can start with it. The rule stands on E24's recorded fills, which were drawn before
 the exclusive draw joined the arm: no frame E24 runs on holds a field it changes, so `bko-draw`
-draws those fills' bytes with it or without it, which the redraw in E24's Runs checks fill by fill.
+draws those fills' bytes with it or without it. The redraw `e24-123` of E24's Runs found every
+`bko-draw` fill equal to its recorded sha256.
 
 **`bko-direct-2` is the development candidate of the direct-method study only**, as
 [`docs/RESEARCH.md` section 11](../../RESEARCH.md#11-direct-method-study) states it, with
