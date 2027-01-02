@@ -32,7 +32,10 @@ fixed, and train every method only on retained rows.
   augmentation, the full-data reference, `arf` and the classifier `tabpfn`.
 - Every level, in runs of their own beside `none`, `real` and `bko-draw`: the core ablations of
   [RESEARCH section 11](../docs/RESEARCH.md#ablations-and-comparators), so an ablation's refusal
-  cannot stop `bko-draw`.
+  cannot stop `bko-draw`. `bko-draw-noexclusive` is left out on a frame with no exclusive field,
+  where its fill is `bko-draw`'s, and runs on the others, which ADR
+  [`research/bkb-direct-generation`](../docs/adr/research/bkb-direct-generation.md), Decision 15,
+  names.
 - Every level, in further runs, descriptive: the appendix variants the same section lists. A refusal
   ends that run alone.
 - Two levels alone, zero support and one scarce level, on one cell per dataset: the slow generators
@@ -72,11 +75,12 @@ Include zero external information and measure the amount retained.
   [E20](../docs/EVIDENCE.md#e20-microaggregated-count-fields-on-the-diabetes-130-removal), which is
   why the ablations run apart.
 - `bko-draw-nohier`, `bko-draw-nocoherent` and `bko-draw-nofloor` each read one part of the method
-  at each level of support; at zero support, in a run that flags the emptied cell alone,
-  `bko-draw-nofloor` draws `bko-draw`'s bytes. `bko-draw-nomap`, `bko-draw-logic` and `bko-draw-kb`
-  each lose more than the part they name, so the contrast of each reads together all the parts that
-  ADR [`research/bko-direct-candidate`](../docs/adr/research/bko-direct-candidate.md), Core
-  ablations, gives it.
+  at each level of support, and so does `bko-draw-noexclusive` on a frame with an exclusive field;
+  at zero support, in a run that flags the emptied cell alone, `bko-draw-nofloor` draws `bko-draw`'s
+  bytes. `bko-draw-nomap`, `bko-draw-logic` and `bko-draw-kb` each lose more than the part they
+  name, so the contrast of each reads together all the parts that ADR
+  [`research/bko-direct-candidate`](../docs/adr/research/bko-direct-candidate.md), Core ablations,
+  gives it.
 - The mapping perturbation reuses the hand rows' permutation
   `bko.ontology.automatic.permuted` (ADR `research/automatic-mapping`, Decision 8).
 - "P3 masks" means P3's registered removals (`bko.evaluate.runs_published.P3`), not its results.
@@ -89,8 +93,9 @@ Include zero external information and measure the amount retained.
 ## Acceptance
 
 Register the full-data reference, no augmentation, oversampling, matched controls, `bko-draw`, the
-core ablations, the appendix variants in their own runs, and, at the levels Scope gives each, the
-arms `great` and `realtabformer` (ADR
+core ablations, `bko-draw-noexclusive` among them only on a frame with an exclusive field, the
+appendix variants in their own runs, and, at the levels Scope gives each, the arms `great` and
+`realtabformer` (ADR
 [`research/language-model-comparators`](../docs/adr/research/language-model-comparators.md)), the
 arms `tabsyn` and `cuts` and the classifier `tabpfn` (ADR
 [`research/modern-comparators`](../docs/adr/research/modern-comparators.md)), the tree-ensemble arms

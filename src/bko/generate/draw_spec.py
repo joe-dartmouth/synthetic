@@ -65,6 +65,8 @@ class DrawSpec:
         reduced: Whether the conditional draw reads the transitive reduction of the pairs some
             record can show, each broad concept drawn given whether any of its narrow ones is
             present (`bko.generate.reduced_hierarchy`); it needs `hierarchy`.
+        exclusive: Whether a field whose concepts hold disjoint codes of it alone is drawn as one
+            category, each concept at its share and none at the rest (`bko.generate.exclusive`).
     """
 
     presence: Presence = Presence.SHARES
@@ -78,6 +80,7 @@ class DrawSpec:
     donors: bool = True
     microaggregate: int | None = None
     reduced: bool = False
+    exclusive: bool = False
 
     def __post_init__(self) -> None:
         """Refuse a field combination the draw cannot read.
@@ -90,6 +93,8 @@ class DrawSpec:
                 averaged unit does not read;
                 if `hierarchy` is not a finite non-negative float, or is set beside `closed`;
                 if `reduced` is set without `hierarchy`;
+                if `exclusive` is set beside `tree`, or beside `hierarchy` or `closed` without
+                `reduced`;
                 if `tree` is set beside `hierarchy` or `closed`; if a field of `_VARIANTS` is off
                 its default without the mapping table or at a presence other than shares; if
                 `min_donors` is off its default at presence pooled or without donors; if
@@ -121,6 +126,12 @@ class DrawSpec:
             raise ValueError(msg)
         if self.tree and self.conditional:
             msg = "tree draws each tree field as one leaf, so it takes no conditional is_a draw"
+            raise ValueError(msg)
+        if self.exclusive and self.tree:
+            msg = "tree draws each tree field as one leaf, so it takes no exclusive draw"
+            raise ValueError(msg)
+        if self.exclusive and self.conditional and not self.reduced:
+            msg = "exclusive beside a conditional is_a draw needs reduced"
             raise ValueError(msg)
         defaults = {field.name: field.default for field in dataclasses.fields(self)}
         changed = [name for name in _VARIANTS if getattr(self, name) != defaults[name]]
@@ -200,6 +211,7 @@ _VARIANTS: Final = (
     "closed",
     "microaggregate",
     "reduced",
+    "exclusive",
 )
 """The fields that need `mapped=True` and `Presence.SHARES` off their defaults."""
 

@@ -771,12 +771,15 @@ on). `bko-direct` is an ablation arm beside it. E1's registered `candidate` stay
 The arms around `bko-draw` ([Composite arm](#composite-arm)) fall in three tiers:
 
 - **Core ablations**: `bko-draw-base`, `bko-draw-nohier`, `bko-draw-nocoherent`,
-  `bko-draw-nofloor`, `bko-draw-nomap`, `bko-draw-logic` and `bko-draw-kb`. Each is `bko-draw` with
-  what the table below names switched off. ADR
+  `bko-draw-nofloor`, `bko-draw-noexclusive`, `bko-draw-nomap`, `bko-draw-logic` and `bko-draw-kb`.
+  Each is `bko-draw` with what the table below names switched off. `bko-draw-nohier`,
+  `bko-draw-nocoherent` and `bko-draw-nofloor` keep the exclusive draw. `bko-draw-nomap`,
+  `bko-draw-logic` and `bko-draw-kb` read no concept share, so they cannot hold it. ADR
   [`research/bko-direct-candidate`](adr/research/bko-direct-candidate.md), Core ablations, says
   which parts cannot be switched off alone and what else goes with each, and
   [E25](EVIDENCE.md#e25-core-ablations-of-bko-draw-on-the-diabetes-130-and-synthea-removals)
-  registers the runs and their readings.
+  registers the runs and their readings, for every one but `bko-draw-noexclusive`, which draws
+  `bko-draw`'s bytes on each of its frames.
 - **Matched controls**: `bko-pool-random`, the permuted mapping (ADR
   [`research/automatic-mapping`](adr/research/automatic-mapping.md)), `label-bootstrap`,
   `prior-shift`, `eb-marginals`, which pools at one weight per cell fitted by empirical Bayes
@@ -793,11 +796,12 @@ its core ablations with those names, for a reader of an entry that holds the old
 
 | Name | Part switched off | Development name | Their records at one seed, drawn on one platform |
 |---|---|---|---|
-| `bko-draw` | none | `bko-direct-2` | Equal where no complement clamps, `bko-draw` drops no pair, the floor changes no pick and no cell is redrawn apart; `bko-draw` also draws the mappings `bko-direct-2` refuses |
-| `bko-draw-base` | the hierarchy draw, the coherent free fields and the donor floor | `bko-direct` | Equal |
-| `bko-draw-nohier` | the hierarchy draw | `bko-coherent` | Equal where the floor changes no pick and no cell is redrawn apart |
-| `bko-draw-nocoherent` | the coherent free fields | `bko-hier-w` | Equal where no complement clamps, `bko-draw-nocoherent` drops no pair and the floor changes no pick; `bko-draw-nocoherent` also draws the mappings `bko-hier-w` refuses |
-| `bko-draw-nofloor` | the donor floor | `bko-direct-2` | Equal where no complement clamps and `bko-draw-nofloor` drops no pair; `bko-draw-nofloor` also draws the mappings `bko-direct-2` refuses |
+| `bko-draw` | none | `bko-direct-2` | Equal where no complement clamps, `bko-draw` drops no pair, the floor changes no pick, no cell is redrawn apart and the frame has no exclusive field; `bko-draw` also draws the mappings `bko-direct-2` refuses |
+| `bko-draw-base` | the hierarchy draw, the coherent free fields, the donor floor and the exclusive draw | `bko-direct` | Equal |
+| `bko-draw-nohier` | the hierarchy draw | `bko-coherent` | Equal where the floor changes no pick, no cell is redrawn apart and the frame has no exclusive field |
+| `bko-draw-nocoherent` | the coherent free fields | `bko-hier-w` | Equal where no complement clamps, `bko-draw-nocoherent` drops no pair, the floor changes no pick and the frame has no exclusive field; `bko-draw-nocoherent` also draws the mappings `bko-hier-w` refuses |
+| `bko-draw-nofloor` | the donor floor | `bko-direct-2` | Equal where no complement clamps, `bko-draw-nofloor` drops no pair and the frame has no exclusive field; `bko-draw-nofloor` also draws the mappings `bko-direct-2` refuses |
+| `bko-draw-noexclusive` | the exclusive draw | none | No development arm draws at its spec; equal to `bko-draw`'s where the frame has no exclusive field |
 | `bko-draw-nomap` | the mapping table | `bko-nomap` | Not equal on a frame with a free field, which `bko-draw-nomap` then redraws, or where the floor changes a pick |
 | `bko-draw-logic` | the data prior on presence | `bko-logic` | Not equal on a frame with a free field, which `bko-draw-logic` then redraws, or where the floor changes a pick |
 | `bko-draw-kb` | the donor records | `bko-kb` | Equal |
@@ -806,6 +810,10 @@ The floor changes a pick only where 1 to 19 of the cell's records show the drawn
 that redraws the free fields, it also redraws apart a cell of 1 to 19 training records (ADR
 [`research/free-field-synthesis`](adr/research/free-field-synthesis.md), Decision 7). It does
 neither in an emptied cell, and it redraws no cell apart whose label no other training record holds.
+An exclusive field is one whose concepts exclude each other by their mapping rows, which the
+exclusive draw draws as one category (ADR
+[`research/bkb-direct-generation`](adr/research/bkb-direct-generation.md), Decision 15, which names
+the frames that hold one). No development frame does.
 
 Of the development arms, `bko-nomap`, `bko-logic` and `bko-kb` are appendix variants. The other four
 are in no tier: `bko-direct-2` is the development candidate, `bko-direct` is the ablation arm beside
@@ -900,6 +908,26 @@ rescores, under the rule of [`direct-index`](../tasks/direct-index.md). For the 
 `e24-groups-thin`, `e24-uci`, `e24-auto-thin`, `e25-groups-thin`, `e25-thin`, `e25-synthea` and
 `e25-supported-thin`. The candidate rule keeps the words fixed before its first run, so on a thinned
 cell condition 2, against `bko-coherent`, reads the hierarchy draw and the floor together.
+
+The exclusive draw (ADR [`research/bkb-direct-generation`](adr/research/bkb-direct-generation.md),
+Decision 15) joined `bko-draw`, `bko-draw-nohier`, `bko-draw-nocoherent` and `bko-draw-nofloor` on
+2027-01-01, on the user's decision to change `bko-draw` in place and leave `bko-direct` and
+`bko-draw-base` as they were. It was chosen from mapping rows and planted records, after development
+scores of the arm had been read, E24's share reading among them, and after the confirmatory frames'
+mapping rows and training counts had been read. It joined before the registration tag and before any
+score on a confirmatory dataset. No run is rescored for it: no frame of
+[E24](EVIDENCE.md#e24-reduced-hierarchy-draw-on-the-diabetes-130-and-uci-removals) or
+[E25](EVIDENCE.md#e25-core-ablations-of-bko-draw-on-the-diabetes-130-and-synthea-removals) holds a
+field it changes, so it leaves their fills unchanged. The redraw of every fill of the four arms in
+those entries' folders of record found each equal to its recorded sha256 (`runs/e24-123`, the same
+files as `runs/e25-304`). Since no frame of theirs holds such a field, no development run exercises
+it, and no development `privacy` reading covers it either. The donor floor does not bound what it copies: `min_donors` counts the
+cell's records alone, so a code few records hold, such as a rare occupation code of ACS, can be
+copied from few donors. Its evidence is planted tests and the plan of the real frames' mapping rows,
+which finds such fields on the frames Decision 15 names and on no other. It reaches only a field
+whose concepts exclude each other. Where concepts are read from several columns, as on
+`diabetes-codes-auto-local` and NHAMCS, the draw can still ask for a set no record shows, and the
+widening then overwrites it.
 
 The rule that makes `bko-draw` the confirmatory candidate
 ([E24](EVIDENCE.md#e24-reduced-hierarchy-draw-on-the-diabetes-130-and-uci-removals),
@@ -1169,10 +1197,11 @@ complement would clamp (ADR
 donor floor: a unit whose cell holds fewer than 20 records showing the drawn pattern is copied from
 the label group's records that show it, the cell's among them (Decision 14;
 [Disclosure](#disclosure)), and the free fields of the rows of a cell of 1 to 19 training records
-are redrawn without the cell's records, where another training record holds the cell's label. A pool
-may itself hold fewer than 20 records, since the floor counts the cell's matching records and not
-the pool's. It draws on the confirmatory frames, which `bko-direct-2` refuses. The added draw
-improves no target measure, so the variant inclusion rule does not read it.
+are redrawn without the cell's records, where another training record holds the cell's label. A
+donor pool may itself hold fewer than 20 records, since the floor counts the cell's matching records
+and not the pool's. A field whose concepts exclude each other is drawn as one category, each concept
+at its share (Decision 15). `bko-draw` draws on the confirmatory frames, which `bko-direct-2`
+refuses. The added draw improves no target measure, so the variant inclusion rule does not read it.
 [E24](EVIDENCE.md#e24-reduced-hierarchy-draw-on-the-diabetes-130-and-uci-removals)'s Configuration
 holds the rule that reads it and the runs, and is a development reading too.
 

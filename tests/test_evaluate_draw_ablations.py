@@ -32,6 +32,7 @@ from bko.evaluate.direct_arms import (
     DRAW_KB_ARM,
     DRAW_LOGIC_ARM,
     DRAW_NOCOHERENT_ARM,
+    DRAW_NOEXCLUSIVE_ARM,
     DRAW_NOFLOOR_ARM,
     DRAW_NOHIER_ARM,
     DRAW_NOMAP_ARM,
@@ -111,6 +112,7 @@ def _kb_added(name: str, wrapped: bool = True, train: pd.DataFrame = KB_TRAIN) -
         ("bko-draw-nohier", DRAW_NOHIER_ARM, True),
         ("bko-draw-nocoherent", DRAW_NOCOHERENT_ARM, False),
         ("bko-draw-nofloor", DRAW_NOFLOOR_ARM, True),
+        ("bko-draw-noexclusive", DRAW_NOEXCLUSIVE_ARM, True),
         ("bko-draw-nomap", DRAW_NOMAP_ARM, True),
         ("bko-draw-logic", DRAW_LOGIC_ARM, True),
         ("bko-draw-kb", DRAW_KB_ARM, False),
@@ -169,6 +171,14 @@ def test_nofloor_is_bko_draw_where_the_floor_redirects_no_pick() -> None:
         _added(DRAW_ARM, train=TENFOLD)
     )
     assert digest(_added(DRAW_NOFLOOR_ARM)) != digest(_added(DRAW_ARM))
+
+
+def test_noexclusive_is_bko_draw_on_rows_with_no_exclusive_field() -> None:
+    """`tests/test_generate_exclusive.py` holds the rows on which the two differ."""
+    for train in (PLANTED, TENFOLD):
+        assert digest(_added(DRAW_NOEXCLUSIVE_ARM, train=train)) == digest(
+            _added(DRAW_ARM, train=train)
+        )
 
 
 def test_the_coherent_change_moves_nothing_on_a_frame_with_no_free_field():

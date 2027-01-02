@@ -7,9 +7,12 @@ each broad concept `B`'s part at a cell: `pair_weights`' two counts with "any na
 present" in place of the narrow one, their shrunk ratio as the conditional `c`, and the complement
 that follows from `c`, `B`'s share `s_B` and `P`, the draw's own chance that any narrow concept is
 present, computed exactly (`bko.generate.absent_sets`), whether or not two of them share a
-descendant. Where that complement would clamp, `c` is capped in its place, so `B` keeps `s_B`:
+descendant or are drawn as one category (`bko.generate.exclusive`). Where that complement would
+clamp, `c` is capped in its place, so `B` keeps `s_B`:
 `s_B / P` with complement 0, or `1 - (1 - s_B) / P` with complement 1. Where the union is
-`always_present`, `B` is drawn at `c` alone and does not keep `s_B`.
+`always_present`, `B` is drawn at `c` alone and does not keep `s_B`. Where any narrow concept is
+drawn in a category, a `P` within `ROUNDING` of 1 is read as 1, for the float shares of concepts
+that fill a group can sum to just under 1.
 
 A nested pair's outer concept is present wherever its inner one is, and the inner one is not among
 its narrow ones. Where the inner one is absent, the outer one's part is read the same way, with `P`
@@ -17,7 +20,8 @@ given that absence, the `residual` chance that keeps `s_B` in place of `s_B`, an
 the chance that makes `c` hold over every record showing a narrow concept. A frame left with no
 pair and no nested pair draws each concept at its share (ADR `research/bkb-direct-generation`).
 
-`hierarchy_for` builds what a `DrawSpec` reads and `draw_present` decides presence through it.
+`hierarchy_for` builds what a `DrawSpec` reads and `draw_present` decides presence through it;
+`share_present` decides it where a draw reads no pair.
 """
 
 from __future__ import annotations
@@ -26,13 +30,21 @@ import logging
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from fractions import Fraction
-from typing import NamedTuple, cast
+from types import MappingProxyType
+from typing import Final, NamedTuple, cast
 
 from bko.gaps.contradictions import is_a_pairs
 from bko.gaps.observe import Cell, Observed, Several, by_concept, cell_key
 from bko.gaps.shares import draw_order
 from bko.generate.absent_sets import ROUNDING, Graph, absent, count_sets, graph_of, residual
 from bko.generate.draw_spec import DrawSpec
+from bko.generate.exclusive import (
+    NO_GROUPS,
+    Category,
+    Exclusive,
+    exclusive_groups,
+    one_field,
+)
 from bko.generate.hierarchy import (
     Hierarchy,
     PairPart,
@@ -42,12 +54,15 @@ from bko.generate.hierarchy import (
     fused_counts,
     pair_weights,
 )
-from bko.ontology.schema import Codes, FieldMapping
+from bko.ontology.schema import FieldMapping
 from bko.ontology.terms import Ontology
 
 
 # `bko.generate.hierarchy`'s logger, so a run log keeps the `pairs` and `hier` lines under one name.
 logger = logging.getLogger("bko.generate.hierarchy")
+
+NO_CATEGORIES: Final[Mapping[str, Category]] = MappingProxyType({})
+"""The categories of a draw with no exclusive group."""
 
 
 class Selection(NamedTuple):
@@ -70,19 +85,10 @@ def one_field_disjoint(narrow: str, broad: str, rows: Sequence[FieldMapping]) ->
     Every row of either concept must hold one `Codes` clause, all on one field: a second field, a
     second clause or a threshold keeps the pair.
     """
-    read = [_one_field([row for row in rows if row.concept == name]) for name in (narrow, broad)]
+    read = [one_field([row for row in rows if row.concept == name]) for name in (narrow, broad)]
     if read[0] is None or read[1] is None:
         return False
     return read[0].field == read[1].field and read[0].codes.isdisjoint(read[1].codes)
-
-
-def _one_field(rows: Sequence[FieldMapping]) -> Codes | None:
-    """The one field every row of a concept reads by codes, with all its codes; else None."""
-    clauses = [row.when[0] for row in rows if len(row.when) == 1]
-    codes = [clause for clause in clauses if isinstance(clause, Codes)]
-    if len(codes) != len(rows) or len({clause.field for clause in codes}) != 1:
-        return None
-    return Codes(codes[0].field, frozenset[int]().union(*(clause.codes for clause in codes)))
 
 
 def transitive_reduction(pairs: Iterable[tuple[str, str]]) -> tuple[tuple[str, str], ...]:
@@ -182,6 +188,9 @@ class ReducedHierarchy:
         decided: `order` with each narrow or inner concept before its broad or outer one.
         shared: The broad concepts two of whose narrow ones share a descendant, sorted.
         pseudo: The pseudo-count.
+        exclusive: The groups of concepts drawn as one category, and those left to a draw of each
+            concept: a group with a kept pair's broad concept. A nested pair's two share a code, so
+            their field holds no group.
         draws: Whether any pair is kept or nested; else each concept is drawn at its share alone.
     """
 
@@ -193,8 +202,11 @@ class ReducedHierarchy:
         *,
         rows: Sequence[FieldMapping],
         pseudo: float,
+        exclusive: bool = False,
     ) -> None:
         """`order` and `inner_of` are `Hierarchy`'s; `rows` are the mapping rows of the concepts.
+
+        `exclusive` draws the concepts of each of `exclusive_groups` as one category.
 
         Raises:
             ValueError: If the kept and nested pairs form a cycle, as where an outer concept is
@@ -207,14 +219,19 @@ class ReducedHierarchy:
         inner = {outer: one for outer, one in inner_of.items() if {outer, one} <= drawn}
         edges = {*self.pairs, *((one, outer) for outer, one in inner.items())}
         self.decided = draw_order(order, edges)
-        self.graph: Graph = graph_of(self.decided, self.pairs, inner)
+        barred = {broad for _, broad in self.pairs}
+        self.exclusive: Exclusive = (
+            exclusive_groups(order, rows, barred=barred) if exclusive else NO_GROUPS
+        )
+        categories = (group.concepts for group in self.exclusive.drawn)
+        self.graph: Graph = graph_of(self.decided, self.pairs, inner, categories)
         count_sets(self.graph)
         given = self.graph.narrow
         self.several: tuple[Several, ...] = tuple(
             (given[broad], broad) for broad in sorted(given) if len(given[broad]) > 1
         )
         self.shared: tuple[str, ...] = tuple(
-            broad for narrow, broad in self.several if len(self.graph.groups(narrow)) < len(narrow)
+            broad for narrow, broad in self.several if self.graph.shares_descendant(narrow)
         )
         self.pseudo = pseudo
         self.draws = bool(edges)
@@ -226,9 +243,10 @@ class ReducedHierarchy:
         """
         parts: dict[str, Part] = {}
         memo: dict[frozenset[str], Fraction] = {}
+        kept = self.exclusive.kept(share)
 
         def lacking(concepts: Iterable[str]) -> Fraction:
-            return absent(frozenset(concepts), self.graph, parts, share, memo)
+            return absent(frozenset(concepts), self.graph, parts, kept, memo)
 
         for broad in self.decided:
             if broad in self.graph.narrow or broad in self.graph.inner:
@@ -258,8 +276,9 @@ class ReducedHierarchy:
         """`broad`'s part: `Hierarchy.at`'s arithmetic on the union, capped where it would clamp.
 
         `lacking` is the chance that every concept it is given is absent. For an outer concept the
-        arithmetic is read where its inner one is absent; a chance within `ROUNDING` of 0 that a
-        narrow one is present there, or that none is, is 0.
+        arithmetic is read where its inner one is absent, and a chance within `ROUNDING` of 0 that a
+        narrow one is present there, or that none is, is 0. Elsewhere a chance within `ROUNDING` of
+        0 that no narrow one is present is 0 only where one of them is drawn in a category.
         """
         given, inner = self.graph.narrow.get(broad, ()), self.graph.inner.get(broad)
         both, held = weights
@@ -295,6 +314,8 @@ class ReducedHierarchy:
             missed = (1 - Fraction(chance)) * any_share / alone
             chance = float(max(Fraction(0), 1 - missed))
             any_share = Fraction(1) if neither <= ROUNDING else alone / without
+        elif 1 - any_share <= ROUNDING and not self.graph.category.keys().isdisjoint(given):
+            any_share = Fraction(1)
         if always_present(any_share):
             complement, capped = None, False
         else:
@@ -314,13 +335,18 @@ class ReducedHierarchy:
         uniforms: Sequence[float],
         share: Mapping[str, float],
         parts: Mapping[str, Part],
+        categories: Mapping[str, Category] = NO_CATEGORIES,
     ) -> set[str]:
         """`Hierarchy.present`, a `SeveralPart` read by whether any of its `given` is present.
 
-        An outer concept is present wherever its `inner` is, whatever its own uniform.
+        An outer concept is present wherever its `inner` is, whatever its own uniform. `categories`
+        are `exclusive`'s at `share`: each of their concepts is drawn through its `Category`.
         """
         drawn = dict(zip(self.order, uniforms, strict=True))
         for concept in self.decided:
+            if concept in categories:
+                present |= categories[concept].drawn(concept, drawn[concept])
+                continue
             if self.graph.inner.get(concept) in present:
                 present.add(concept)
                 continue
@@ -338,15 +364,16 @@ class ReducedHierarchy:
     def log(self, arm: str, holdout: int, fill: str, cell: Cell, parts: Mapping[str, Part]) -> None:
         """Log the pairs `arm` draws `cell` through and how many of their parts were capped.
 
-        The line ends in the broad concepts over several narrow ones, then in the capped ones,
-        each list sorted and written only when it holds one. `nested` counts the nested pairs and
-        `shared` the broad concepts two of whose narrow ones share a descendant.
+        The line ends in the broad concepts over several narrow ones, then in the capped ones, each
+        list sorted and written only when it holds one. `nested` counts the nested pairs, `shared`
+        the broad concepts two of whose narrow ones share a descendant and `exclusive` the groups
+        drawn as one category, whose fields `Exclusive.log` names.
         """
         several = [broad for _, broad in self.several]
         capped = sorted(b for b, p in parts.items() if isinstance(p, SeveralPart) and p.capped)
         logger.info(
             "pairs arm=%s holdout=%d fill=%s key=%s kept=%d dropped=%d implied=%d several=%d"
-            " nested=%d shared=%d no_pair=%s capped=%d%s%s",
+            " nested=%d shared=%d no_pair=%s capped=%d exclusive=%d%s%s",
             arm,
             holdout,
             fill,
@@ -357,6 +384,7 @@ class ReducedHierarchy:
             len(self.shared),
             str(not self.draws).lower(),
             len(capped),
+            len(self.exclusive.drawn),
             f" several_concepts={','.join(several)}" if several else "",
             f" capped_concepts={','.join(capped)}" if capped else "",
         )
@@ -384,7 +412,14 @@ def hierarchy_for(
     if not spec.conditional:
         return None
     if spec.reduced and spec.hierarchy is not None:
-        return ReducedHierarchy(order, inner_of, ontologies, rows=rows, pseudo=spec.hierarchy)
+        return ReducedHierarchy(
+            order,
+            inner_of,
+            ontologies,
+            rows=rows,
+            pseudo=spec.hierarchy,
+            exclusive=spec.exclusive,
+        )
     return Hierarchy(order, inner_of, ontologies, pseudo=spec.hierarchy)
 
 
@@ -393,15 +428,65 @@ def unions(hierarchy: Hierarchy | ReducedHierarchy | None) -> tuple[Several, ...
     return hierarchy.several if isinstance(hierarchy, ReducedHierarchy) else ()
 
 
+def groups_for(
+    hierarchy: Hierarchy | ReducedHierarchy | None,
+    order: Sequence[str],
+    *,
+    rows: Sequence[FieldMapping],
+    spec: DrawSpec,
+) -> Exclusive:
+    """The groups a draw at `spec` draws as one category, `hierarchy` being its `hierarchy_for`.
+
+    Without a hierarchy no `is_a` pair is read, so no group is left to a draw of each concept.
+    """
+    if isinstance(hierarchy, ReducedHierarchy):
+        return hierarchy.exclusive
+    if not spec.exclusive:
+        return NO_GROUPS
+    return exclusive_groups(order, rows)
+
+
+def share_present(
+    order: Sequence[str],
+    inner_of: Mapping[str, str],
+    present: set[str],
+    share: Mapping[str, float],
+    categories: Mapping[str, Category],
+    uniform: Callable[[], float],
+) -> set[str]:
+    """`present` with the concepts of `order` a draw that reads no `is_a` pair draws.
+
+    Each concept is present where `uniform`'s next falls below its share, and a concept of
+    `categories` where its `Category` says. An outer concept is present, and takes no uniform,
+    wherever its inner one is present or has share 1, and elsewhere keeps its share.
+    """
+    for concept in order:
+        if concept in categories:
+            present |= categories[concept].drawn(concept, uniform())
+            continue
+        inner = inner_of.get(concept)
+        if inner is None:
+            chance = share[concept]
+        elif inner in present or share[inner] == 1:
+            present.add(concept)
+            continue
+        else:
+            chance = (share[concept] - share[inner]) / (1 - share[inner])
+        if uniform() < chance:
+            present.add(concept)
+    return present
+
+
 def draw_present(
     hierarchy: Hierarchy | ReducedHierarchy,
     present: set[str],
     uniforms: Sequence[float],
     share: Mapping[str, float],
     parts: Mapping[str, Part],
+    categories: Mapping[str, Category] = NO_CATEGORIES,
 ) -> set[str]:
-    """`hierarchy.present` over `parts`, its own `at`'s."""
+    """`hierarchy.present` over `parts`, its own `at`'s, and its groups' `categories`."""
     if isinstance(hierarchy, ReducedHierarchy):
-        return hierarchy.present(present, uniforms, share, parts)
+        return hierarchy.present(present, uniforms, share, parts, categories)
     # A plain `Hierarchy`'s `at` yields `PairPart`s alone.
     return hierarchy.present(present, uniforms, share, cast("Mapping[str, PairPart]", parts))

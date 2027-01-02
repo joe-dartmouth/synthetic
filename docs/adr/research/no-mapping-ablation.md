@@ -2,7 +2,7 @@
 status: accepted
 topic: research
 created: 2026-11-24
-updated: 2026-12-31
+updated: 2027-01-01
 ---
 # The no-mapping ablation draws bko-direct's records with an empty mapping table
 
@@ -71,18 +71,18 @@ non-default fields keeps every existing line, params object and digest as its ru
 **Gained**: a free, seeded arm whose contrast with `bko-direct` on the same holdouts measures what
 the mapping table adds to pooling; a spec type a later sampler option joins without a new
 parameter on every caller.
-**Accepted**: free fields drawn one by one break the within-record combinations a field group
-keeps, which is the point of the ablation; the arm's concepts are empty, so its trace explains a
-record by its source ids alone. At a cell of no record, on a frame whose mapping groups are
-single fields with no nesting, `bko-direct` and `bko-nomap` draw one distribution: every share is
-the label group's (`src/bko/gaps/shares.py`, `SharePart.share`); `age` falls back to the label
+**Accepted**: free fields drawn one by one break the within-record combinations a field group keeps,
+which is the point of the ablation; the arm's concepts are empty, so its trace explains a record by
+its source ids alone. At a cell of no record, on a frame whose mapping groups are single fields with
+no nesting and one concept a field, `bko-direct` and `bko-nomap` draw one distribution: every share
+is the label group's (`src/bko/gaps/shares.py`, `SharePart.share`); `age` falls back to the label
 group's records in the cell's age band and every other unit to the whole label group
-(`src/bko/generate/donors.py`, with the pools of `src/bko/generate/direct.py`, `_Sources.banded`
-and `draw`), and both arms run that one code. A
-contrast between the two at full removal so reads no mapping effect. E6's frame is such a frame, and
-so is `diabetes-groups`, whose added rows are single-field groups too. There `bko-draw-nohier` and
-`bko-draw-nomap`, which apply one change to those two draws, also draw one distribution. `bko-draw`
-minus `bko-draw-nomap` at full removal therefore reads the `is_a` draw alone.
+(`src/bko/generate/donors.py`, with the pools of `src/bko/generate/direct.py`, `_Sources.banded` and
+`draw`), and both arms run that one code. A contrast between the two at full removal so reads no
+mapping effect. E6's frame is such a frame, and so is `diabetes-groups`, whose added rows are
+single-field groups too. There `bko-draw-nohier` and `bko-draw-nomap`, which apply one change to
+those two draws, also draw one distribution. `bko-draw` minus `bko-draw-nomap` at full removal
+therefore reads the `is_a` draw alone.
 
 ## Ruled Out
 

@@ -13,11 +13,13 @@ from __future__ import annotations
 
 import functools
 import itertools
-from collections.abc import Iterable
+from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass
 from typing import Final
 
 import numpy as np
+
+from bko.ontology.terms import Ontology, closure
 
 
 MAX_COMPONENT: Final = 12
@@ -96,3 +98,25 @@ def _consistent(component: Component) -> tuple[frozenset[str], ...]:
         if all(implied in present for a, implied in component.implies if a in present):
             allowed.append(present)
     return tuple(allowed)
+
+
+def implied(
+    present: set[str],
+    drawn: Collection[str],
+    inner_of: Mapping[str, str],
+    ontologies: Mapping[str, Ontology],
+) -> set[str]:
+    """`present` with every `drawn` concept its `is_a` closure and nested pairs imply.
+
+    `inner_of` maps each nested pair's outer concept to its inner one. Repeated until nothing
+    joins, so a label-only concept whose ancestor is a nested inner brings that inner's outer too.
+    """
+    while True:
+        grown = (
+            present
+            | (closure(frozenset(present), ontologies) & frozenset(drawn))
+            | {outer for outer, inner in inner_of.items() if inner in present}
+        )
+        if grown == present:
+            return present
+        present = grown

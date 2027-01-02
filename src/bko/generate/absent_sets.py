@@ -4,7 +4,10 @@ A `Graph` holds what presence is decided through: each broad concept's narrow on
 outer concept's inner one, and the order they are decided in. Two concepts whose descendant sets,
 each holding the concept itself, are disjoint read disjoint uniforms, so they are independent;
 `Graph.groups` splits a set where that holds. `absent` multiplies the groups' chances. A
-one-concept group's is 1 less the concept's `marginal`. A larger group is opened at `X`, its last
+one-concept group's is 1 less the concept's `marginal`. Concepts drawn as one category
+(`bko.generate.exclusive`) read one uniform and no two are present together, so they, and the
+concepts over them, stay in one group, and where all of a group are of one category it is absent
+at 1 less the sum of their shares. Any other larger group is opened at `X`, its last
 concept decided: with `R` the rest and `X`'s inner concept, `X` is absent at 1 less its complement
 where its narrow concepts are absent with `R`, and at 1 less its conditional where `R` is absent
 and one of them is not.
@@ -15,8 +18,8 @@ subtracted from; each difference is held at 0 (ADR `research/bkb-direct-generati
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from collections.abc import Collection, Iterable, Mapping, Sequence
+from dataclasses import dataclass, field
 from fractions import Fraction
 from math import prod
 from types import MappingProxyType
@@ -71,25 +74,45 @@ class Graph:
         inner: Each nested outer concept's inner one.
         place: Each concept's position in the order decided, after every one it is drawn given.
         reach: Each concept's descendants through `narrow` and `inner`, itself among them.
+        category: Each concept drawn in a category, to that category's first concept. None of them
+            is broad or nested.
+        linked: `reach` with the first concept of each category it touches: two concepts read a
+            uniform in common where their sets meet.
     """
 
     narrow: Mapping[str, tuple[str, ...]]
     inner: Mapping[str, str]
     place: Mapping[str, int]
     reach: Mapping[str, frozenset[str]]
+    category: Mapping[str, str] = field(default_factory=dict)
+    linked: Mapping[str, frozenset[str]] = field(init=False)
 
     def __post_init__(self) -> None:
-        for name in ("narrow", "inner", "place", "reach"):
+        linked = {
+            concept: under | {self.category[one] for one in under if one in self.category}
+            for concept, under in self.reach.items()
+        }
+        object.__setattr__(self, "linked", linked)
+        for name in ("narrow", "inner", "place", "reach", "category", "linked"):
             object.__setattr__(self, name, MappingProxyType(dict(getattr(self, name))))
 
+    def shares_descendant(self, concepts: Collection[str]) -> bool:
+        """Whether two of `concepts` share a descendant."""
+        reached = [self.reach[concept] for concept in concepts]
+        return sum(map(len, reached)) > len(frozenset[str]().union(*reached))
+
+    def one_category(self, group: frozenset[str]) -> bool:
+        """Whether every concept of `group`, one of `groups`', is drawn in its one category."""
+        return group <= self.category.keys()
+
     def groups(self, concepts: Iterable[str]) -> tuple[frozenset[str], ...]:
-        """`concepts` split into groups no two of which share a descendant."""
+        """`concepts` split into groups no two of which read a uniform in common (`linked`)."""
         found: list[tuple[frozenset[str], frozenset[str]]] = []
         for concept in concepts:
-            group, reach = frozenset({concept}), self.reach[concept]
+            group, reach = frozenset({concept}), self.linked[concept]
             apart = []
             for other, held in found:
-                if held.isdisjoint(self.reach[concept]):
+                if held.isdisjoint(self.linked[concept]):
                     apart.append((other, held))
                 else:
                     group, reach = group | other, reach | held
@@ -105,12 +128,16 @@ class Graph:
 
 
 def graph_of(
-    decided: Sequence[str], pairs: Iterable[tuple[str, str]], inner_of: Mapping[str, str]
+    decided: Sequence[str],
+    pairs: Iterable[tuple[str, str]],
+    inner_of: Mapping[str, str],
+    categories: Iterable[Sequence[str]] = (),
 ) -> Graph:
     """The graph over `decided` of the `(narrow, broad)` `pairs` and the nested `inner_of`.
 
     `inner_of` maps each outer concept to its inner one, and `decided` holds each concept after
-    every one a pair or `inner_of` puts below it.
+    every one a pair or `inner_of` puts below it. Each of `categories` holds the concepts drawn as
+    one, none of them broad or nested.
     """
     below: dict[str, list[str]] = {}
     for narrow, broad in sorted(pairs):
@@ -127,6 +154,7 @@ def graph_of(
         inner=inner_of,
         place={concept: position for position, concept in enumerate(decided)},
         reach=reach,
+        category={one: concepts[0] for concepts in categories for one in concepts},
     )
 
 
@@ -159,7 +187,7 @@ def count_sets(graph: Graph) -> int:
                 msg += f" {MAX_SETS} sets of concepts, for too many narrow concepts share"
                 msg += " descendants"
                 raise ValueError(msg)
-            if len(group) > 1:
+            if len(group) > 1 and not graph.one_category(group):
                 _, rest, below = graph.opened(group)
                 waiting += (*graph.groups(rest), *graph.groups(below))
     return len(seen)
@@ -169,13 +197,14 @@ def absent(
     concepts: frozenset[str],
     graph: Graph,
     parts: Mapping[str, Chances],
-    share: Mapping[str, float],
+    share: Mapping[str, float | Fraction],
     memo: dict[frozenset[str], Fraction],
 ) -> Fraction:
     """The chance that every one of `concepts` is absent; 1 for none.
 
     `parts` holds the chances of each broad or outer concept among `concepts` and their
-    descendants, `share` every concept's, and `memo`, one per cell, each group's chance once read.
+    descendants, `share` every concept's, a category's summing to 1 at most, and `memo`, one per
+    cell, each group's chance once read.
     """
     asked = graph.groups(concepts)
     # A stack and not recursion: a group opens once per concept it can reach, past Python's limit.
@@ -188,6 +217,9 @@ def absent(
         if len(group) == 1:
             (concept,) = group
             memo[group] = 1 - marginal(concept, graph, parts, share, memo)
+            continue
+        if graph.one_category(group):
+            memo[group] = 1 - sum((Fraction(share[one]) for one in group), Fraction(0))
             continue
         concept, rest, below = graph.opened(group)
         apart, under = graph.groups(rest), graph.groups(below)
@@ -206,7 +238,7 @@ def marginal(
     concept: str,
     graph: Graph,
     parts: Mapping[str, Chances],
-    share: Mapping[str, float],
+    share: Mapping[str, float | Fraction],
     memo: dict[frozenset[str], Fraction],
 ) -> Fraction:
     """The chance `concept` is drawn present, its arguments as `absent`'s.
@@ -227,7 +259,7 @@ def marginal(
     return 1 - lacking * (1 - alone)
 
 
-def residual(share: float, lacking: Fraction) -> Fraction:
+def residual(share: float | Fraction, lacking: Fraction) -> Fraction:
     """An outer concept's chance where its inner one is absent, which `lacking` is the chance of.
 
     It keeps the outer concept at `share`, unless the inner one is present more often than that:

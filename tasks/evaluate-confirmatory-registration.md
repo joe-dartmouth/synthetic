@@ -69,13 +69,17 @@ readings are fixed before any score exists on the new datasets.
       - `bko-logic` and `bko-draw-logic` on ACS, for a component of 13 concepts, above 12;
     - `hb-marginals` and `cuts` on ACS and `tabsyn` on NHAMCS, whose limits
       [`confirmatory-arm-limits`](confirmatory-arm-limits.md) holds;
-  - - ablations the core ablations of [RESEARCH section
+  - ablations: the core ablations of [RESEARCH section
     11](../docs/RESEARCH.md#ablations-and-comparators), and the paid `bko` on SUPPORT2 and PhysioNet
     2012 alone, at both fractions, in a run of its own per dataset and fraction, since the queue
     refuses a run with a paid arm. The core arms run in a family of their own per dataset, with
     `none`, `real` and `bko-draw`, so an ablation's refusal cannot stop the candidate's run. One
-    that cannot plan on a frame is left out there. `bko-draw-nofloor` runs at the thin fraction
-    alone, since at 1.0, in a run that flags the emptied cell alone, its fill is `bko-draw`'s bytes;
+    that cannot plan on a frame is left out there. `bko-draw-noexclusive` runs on SUPPORT2 and ACS,
+    the frames with an exclusive field (ADR
+    [`research/bkb-direct-generation`](../docs/adr/research/bkb-direct-generation.md), Decision 15),
+    and is left out on NHAMCS and PhysioNet 2012, where its fill is `bko-draw`'s bytes.
+    `bko-draw-nofloor` runs at the thin fraction alone, since at 1.0, in a run that flags the
+    emptied cell alone, its fill is `bko-draw`'s bytes;
   - the quota rule `expected-size`, named in each Configuration, as E24's and E25's runs draw. E12's
     and E13's draw at `fill-to`;
   - what a run that stops after the tag means. A free run stopped by a cause outside the code
@@ -176,27 +180,37 @@ removed one is reported with its scope named and makes no `above` reading.
 | Comparators, health, 1.0 | `bko-draw` minus each of `none`, `class-weight`, `smote`, `adasyn`, `ctgan`, `tvae`, `bayes-net`, `tabddpm`, `label-bootstrap`, `prior-shift`, `hb-marginals`, `eb-marginals`, `arf`, `forest-diffusion`, `tabsyn`, `cuts`, `great`, `realtabformer`: 18 on SUPPORT2, 18 on PhysioNet 2012, 17 on NHAMCS, which has no `tabsyn` | 53 | Holm |
 | Comparators, health, thin | `bko-draw` minus each of the first 12 above, per dataset | 36 | Holm |
 | TabPFN, health, 1.0 | `bko-draw` minus `none` on `recall-tabpfn`, per dataset | 3 | Holm |
-| Core ablations, per dataset, 1.0 | `bko-draw` minus each of `bko-draw-base`, `bko-draw-nohier`, `bko-draw-nocoherent`, `bko-draw-nomap` and `bko-draw-logic` on SUPPORT2 and NHAMCS; minus `bko-draw-base`, `bko-draw-nomap` and `bko-draw-logic` on PhysioNet 2012 | 5, 5, 3 | Holm |
-| Core ablations, per dataset, thin | on SUPPORT2 and NHAMCS the five above and `bko-draw-nofloor`; on PhysioNet 2012 `bko-draw-base`, `bko-draw-nocoherent`, `bko-draw-nomap`, `bko-draw-logic` and `bko-draw-nofloor` | 6, 6, 5 | Holm |
+| Core ablations, per dataset, 1.0 | `bko-draw` minus each of `bko-draw-base`, `bko-draw-nohier`, `bko-draw-nocoherent`, `bko-draw-nomap` and `bko-draw-logic` on SUPPORT2 and NHAMCS, and on SUPPORT2 `bko-draw-noexclusive` too; minus `bko-draw-base`, `bko-draw-nomap` and `bko-draw-logic` on PhysioNet 2012 | 6 on SUPPORT2, 5 on NHAMCS, 3 on PhysioNet 2012 | Holm |
+| Core ablations, per dataset, thin | on SUPPORT2 and NHAMCS the dataset's contrasts above and `bko-draw-nofloor`; on PhysioNet 2012 `bko-draw-base`, `bko-draw-nocoherent`, `bko-draw-nomap`, `bko-draw-logic` and `bko-draw-nofloor` | 7 on SUPPORT2, 6 on NHAMCS, 5 on PhysioNet 2012 | Holm |
 | Paid, per fraction | `bko-draw` minus `bko` on SUPPORT2 and PhysioNet 2012 | 2 | Holm; a run not launched counts at p = 1 here and nowhere else |
 | ACS, 1.0 | `bko-draw` minus each of the 18 less `hb-marginals` and `cuts` | 16 | Holm, exploratory |
 | ACS, thin | `bko-draw` minus each of the 12 less `hb-marginals` | 11 | Holm, exploratory |
-| ACS core ablations, 1.0 | `bko-draw` minus `bko-draw-base` and `bko-draw-nomap` | 2 | Holm, exploratory |
-| ACS core ablations, thin | `bko-draw` minus `bko-draw-base`, `bko-draw-nocoherent`, `bko-draw-nomap` and `bko-draw-nofloor` | 4 | Holm, exploratory |
+| ACS core ablations, 1.0 | `bko-draw` minus `bko-draw-base`, `bko-draw-nocoherent`, `bko-draw-nomap` and `bko-draw-noexclusive` | 4 | Holm, exploratory |
+| ACS core ablations, thin | `bko-draw` minus the four above and `bko-draw-nofloor` | 5 | Holm, exploratory |
 | Outside every family | `bko-draw` minus `real`; `bko-draw-base` minus each appendix variant; ACS's TabPFN contrast; every boosting, AUC-PR and Brier contrast | none | none, descriptive |
 
 `none` is a comparator; `real` is the oracle and is not. On PhysioNet 2012 and ACS no pair is kept,
-so `bko-draw` draws `bko-draw-nohier`'s bytes there, both under the donor floor: `bko-draw` minus
-`bko-draw-nohier` is 0 by construction and enters no family. `bko-draw-nocoherent` there is the
-floored draw with no free field redrawn. At 1.0, in a run that flags the emptied cell alone, the
-floor changes no pick, and it draws `bko-draw-base`'s bytes, so its contrast repeats
-`bko-draw-base`'s and enters no family. At the thin fraction the thinned cell keeps 5 to 19 training
-records by construction of the `cell` command's count filter (ADR
+so `bko-draw` draws `bko-draw-nohier`'s bytes there, both under the donor floor and both with the
+exclusive draw: `bko-draw` minus `bko-draw-nohier` is 0 by construction and enters no family. On
+NHAMCS and PhysioNet 2012 no field is exclusive, so `bko-draw` minus `bko-draw-noexclusive` is 0 by
+construction and enters no family.
+
+On PhysioNet 2012 `bko-draw-nocoherent` is the floored draw with no free field redrawn. At 1.0, in a
+run that flags the emptied cell alone, the floor changes no pick, and it draws `bko-draw-base`'s
+bytes, so its contrast repeats `bko-draw-base`'s and enters no family. At the thin fraction the
+thinned cell keeps 5 to 19 training records by construction of the `cell` command's count filter
+(ADR
 [`research/confirmatory-dataset-selection`](../docs/adr/research/confirmatory-dataset-selection.md)),
 under the floor of 20 both for the matching records a pick reads and for the total the redraw
 counts, so it differs from `bko-draw-base` by the floor and both contrasts enter: the one with
 `bko-draw-nocoherent` reads the coherent free fields alone, their redraw floor among them, and the
 one with `bko-draw-base` reads them and the floor together.
+
+On ACS `bko-draw-nocoherent` also draws `OCCP` as one category, which `bko-draw-base` does not, so
+the two differ at both fractions and both contrasts enter both families. The one with
+`bko-draw-nocoherent` reads the coherent free fields alone, as above. The one with `bko-draw-base`
+reads them and the exclusive draw together at 1.0, and the floor too at the thin fraction. The one
+with `bko-draw-noexclusive` reads the exclusive draw alone.
 
 **How a family's `p_holm` is read.** In two passes:
 
@@ -331,9 +345,10 @@ Beside them, with no claim:
 - No thin run holds a tool outside the lock, and no family's arms hold an arm recorded not runnable
   on that dataset. A test holds the registered arms and the not-runnable mapping together equal to
   the full set, per dataset:
-  - the full set is the comparators, the core ablations, the appendix variants and, on SUPPORT2 and
-    PhysioNet 2012, the paid `bko`, plus `bko-direct-2` and `bko-hier-w`. Those two are recorded not
-    runnable because ADR `research/bko-direct-candidate` and E23 name them;
+  - the full set is the comparators, the core ablations, `bko-draw-noexclusive` among them on
+    SUPPORT2 and ACS alone, the appendix variants and, on SUPPORT2 and PhysioNet 2012, the paid
+    `bko`, plus `bko-direct-2` and `bko-hier-w`. Those two are recorded not runnable because ADR
+    `research/bko-direct-candidate` and E23 name them;
   - `bko-direct`, `bko-coherent` and `bko-pool-random` are in no confirmatory list and outside the
     set. So are `gaussian-copula`, `cart` and the paid `bko` on NHAMCS and ACS.
 - A test holds each Holm family's contrasts to a literal list and to the size above, each contrast's

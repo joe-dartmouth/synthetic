@@ -35,6 +35,7 @@ from bko.evaluate.direct_arms import (
     DIRECT_2_ARM,
     DRAW_ARM,
     DRAW_LOGIC_ARM,
+    DRAW_NOEXCLUSIVE_ARM,
     DRAW_NOFLOOR_ARM,
     DRAW_NOHIER_ARM,
     DRAW_NOMAP_ARM,
@@ -158,6 +159,7 @@ def test_the_composite_spec_is_hier_w_at_20_with_the_coherent_change():
         DRAW_NOMAP_ARM,
         DRAW_LOGIC_ARM,
         DRAW_NOFLOOR_ARM,
+        DRAW_NOEXCLUSIVE_ARM,
     )
     assert isinstance(_composite(), CoherentArm)
     assert _composite().inner.name == DIRECT_2_ARM

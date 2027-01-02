@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import functools
 import logging
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from fractions import Fraction
 from math import prod
 from typing import BinaryIO, Final, NamedTuple
@@ -28,7 +28,7 @@ from bko.evaluate.context import Context
 from bko.evaluate.data import Dataset, field_rows, held_split, load
 from bko.evaluate.data_reach import RecordBuiltFrameError, dataset_releases, frame
 from bko.evaluate.direct import WRAPPERS, _check_draw, direct_arm
-from bko.evaluate.direct_arms import DIRECT_ARMS, DRAW_ARM, DRAW_LOGIC_ARM
+from bko.evaluate.direct_arms import DIRECT_ARMS, DRAW_ARM, DRAW_LOGIC_ARM, DRAW_NOHIER_ARM
 from bko.evaluate.experiment import gap_request
 from bko.evaluate.guided import Knowledge
 from bko.evaluate.named_runs import RUNS
@@ -38,9 +38,10 @@ from bko.evaluate.runs_draw import E24, E25
 from bko.gaps.observe import AnyNarrow, Observed
 from bko.gaps.scope import load_scope
 from bko.generate.absent_sets import absent, count_sets
-from bko.generate.direct import plan_hierarchy
+from bko.generate.direct import plan_exclusive, plan_hierarchy
 from bko.generate.reduced_hierarchy import ReducedHierarchy, SeveralPart
 from bko.ontology.terms import Ontology
+from tests.test_generate_exclusive import filled
 
 
 pytestmark = [pytest.mark.releases, pytest.mark.integration]
@@ -115,6 +116,20 @@ PLANS: Final[Mapping[Dataset, Plan]] = {
 """Each dataset's plan with every count fixed; E22's other variants, which no draw arm runs on,
 are read by `test_every_dataset_plans` alone."""
 
+EXCLUSIVE: Final[Mapping[Dataset, Mapping[str, int]]] = {
+    **{dataset: {} for dataset in Dataset},
+    Dataset.SUPPORT2: {"dzgroup": 6, "temp": 2, "wblc": 2},
+    Dataset.ACS: {"OCCP": 511},
+}
+"""Each dataset's fields drawn as one category, with how many concepts each holds. No dataset a
+development run reads holds one, so `bko-draw` keeps its bytes there."""
+
+OVERLAP: Final[Mapping[Dataset, tuple[str, ...]]] = {
+    **dict.fromkeys(Dataset, ()),
+    Dataset.UCI: ("restecg",),
+}
+"""Each dataset's fields two concepts read alone by codes they share, which hold no category."""
+
 SEVERAL: Final[Mapping[Dataset, tuple[str, ...]]] = {
     Dataset.SUPPORT2: ("MONDO:0004992",),
     Dataset.NHAMCS: (
@@ -161,6 +176,18 @@ def test_each_plan_holds_its_counts(dataset: Dataset):
     assert hierarchy.draws == (expected.kept > 0)
 
 
+@pytest.mark.parametrize("dataset", list(Dataset))
+def test_the_fields_drawn_as_one_category(dataset: Dataset):
+    """On both paths alike, and no group is left for a kept pair's broad concept."""
+    rows, releases = field_rows(dataset, CONTEXT), _ontologies(dataset)
+    found = _planned(dataset).exclusive
+    assert {group.field: len(group.concepts) for group in found.drawn} == EXCLUSIVE[dataset]
+    assert found.left == ()
+    assert found.overlap == OVERLAP[dataset]
+    nohier = DIRECT_ARMS[DRAW_NOHIER_ARM]
+    assert plan_exclusive(rows, releases, _frame(dataset), nohier) == found
+
+
 @pytest.mark.parametrize("dataset", list(SEVERAL))
 def test_the_broad_concepts_over_several_narrow_ones(dataset: Dataset):
     assert tuple(broad for _, broad in _planned(dataset).several) == SEVERAL[dataset]
@@ -169,6 +196,12 @@ def test_the_broad_concepts_over_several_narrow_ones(dataset: Dataset):
 def test_support2s_broad_concept_is_over_two():
     ((narrow, _),) = _planned(Dataset.SUPPORT2).several
     assert len(narrow) == 2
+
+
+@pytest.mark.parametrize("dataset", list(Dataset))
+def test_no_broad_concept_reaches_a_whole_category(dataset: Dataset):
+    """Directly or through other broad ones, so no category's shares alone put `P` at 1."""
+    assert filled(_planned(dataset)) == set()
 
 
 def test_ucis_nested_pair():
@@ -206,15 +239,26 @@ def _product(share: Mapping[str, float], narrow: Iterable[str]) -> Fraction:
     return 1 - prod((1 - Fraction(share[one]) for one in narrow), start=Fraction(1))
 
 
-@pytest.mark.parametrize("dataset", [Dataset.SUPPORT2, Dataset.NHAMCS])
-def test_p_is_the_product_on_support2_and_nhamcs(dataset: Dataset):
-    """At planted shares, no record's, each union's `P` is exactly the independent product."""
+def _sum(share: Mapping[str, float], narrow: Iterable[str]) -> Fraction:
+    return sum((Fraction(share[one]) for one in narrow), Fraction(0))
+
+
+@pytest.mark.parametrize(
+    ("dataset", "chance"), [(Dataset.SUPPORT2, _sum), (Dataset.NHAMCS, _product)]
+)
+def test_p_is_the_sum_on_support2_and_the_product_on_nhamcs(
+    dataset: Dataset, chance: Callable[[Mapping[str, float], Iterable[str]], Fraction]
+):
+    """At planted shares, no record's, each union's `P` is exact.
+
+    SUPPORT2's two narrow concepts are codes of `dzgroup`, one category; NHAMCS's are independent.
+    """
     hierarchy = _planned(dataset)
     cell, group, share = _planted(hierarchy)
     parts = hierarchy.at(cell, group, share)
     assert hierarchy.several
     for narrow, broad in hierarchy.several:
-        part, expected = parts[broad], _product(share, narrow)
+        part, expected = parts[broad], chance(share, narrow)
         assert isinstance(part, SeveralPart)
         assert part.given == narrow
         assert not part.shared

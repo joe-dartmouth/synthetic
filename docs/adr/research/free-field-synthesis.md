@@ -37,10 +37,10 @@ structure without a joint copy.
    fields are then redrawn by sequential CART, a `Change` passed through
    `DirectArm.fill(change=...)` (`bko.evaluate.direct`), as `bko-direct-pram`'s PRAM is. The same
    change follows the draw of every arm of `COHERENT_ARMS` (`bko.evaluate.direct_arms`), each at its
-   own spec: `bko-direct-2`, `bko-draw`, `bko-draw-nohier`, `bko-draw-nomap`, `bko-draw-logic`
-   and `bko-draw-nofloor` beside `bko-coherent`. Decisions 2 to 7 hold for each. The fields it
-   redraws are those no mapping row of the frame reads, whatever the arm's spec, so
-   `bko-draw-nomap`, whose draw reads no mapping, redraws the fields `bko-draw` does.
+   own spec: `bko-direct-2`, `bko-draw`, `bko-draw-nohier`, `bko-draw-nomap`, `bko-draw-logic`,
+   `bko-draw-nofloor` and `bko-draw-noexclusive` beside `bko-coherent`. Decisions 2 to 7 hold for
+   each. The fields it redraws are those no mapping row of the frame reads, whatever the arm's spec,
+   so `bko-draw-nomap`, whose draw reads no mapping, redraws the fields `bko-draw` does.
 2. **Trees.** The trees are fit once per fill on the holdout's whole training split, and once more
    for each cell Decision 7 redraws apart, with `bko.baselines.classical.cart`'s settings and
    predictors. The fixed predictors are `age`, `sex`, the label and the mapped fields, in frame
@@ -62,18 +62,19 @@ structure without a joint copy.
 7. **Redraw floor.** The change reads the donor floor of its arm's spec (ADR
    `research/bkb-direct-generation`, Decision 14). `bko.evaluate.coherent.redraw_floor` is
    `min_donors` where the spec sets no reuse cap, and 1 otherwise, so of the coherent arms
-   `bko-draw`, `bko-draw-nohier`, `bko-draw-nomap` and `bko-draw-logic` carry it, at 20, and
-   `bko-coherent`, `bko-direct-2` and `bko-draw-nofloor` do not. The change first redraws the whole
-   fill as Decisions 2 to 4 say. Then, for each quota cell holding at least one and fewer than 20
-   training records, it fits the trees on the training split less that cell's records, redraws the
-   cell's rows from `numpy.random.default_rng([request.seed, COHERENT_STREAM, position + 1])`,
-   `position` being the cell's place in the request's quota, and overwrites those rows. The third
-   word is never 0, since NumPy seeds `[seed, 2, 0]` as `[seed, 2]`, the first redraw's stream. So
-   no free field of such a row names a record of its own cell. The count is every training record of
-   the cell, not those showing a drawn pattern. An emptied cell, and a cell of 20 records or more,
-   keeps the first redraw's bytes. A cell whose label no other training record holds is not redrawn
-   apart, for the rows left would all hold the other label, or be none. The arm's `perturb coherent`
-   line ends with the floor and the rows it redrew apart.
+   `bko-draw`, `bko-draw-nohier`, `bko-draw-noexclusive`, `bko-draw-nomap` and `bko-draw-logic`
+   carry it, at 20, and `bko-coherent`, `bko-direct-2` and `bko-draw-nofloor` do not. The change
+   first redraws the whole fill as Decisions 2 to 4 say. Then, for each quota cell holding at least
+   one and fewer than 20 training records, it fits the trees on the training split less that cell's
+   records, redraws the cell's rows from
+   `numpy.random.default_rng([request.seed, COHERENT_STREAM, position + 1])`, `position` being the
+   cell's place in the request's quota, and overwrites those rows. The third word is never 0, since
+   NumPy seeds `[seed, 2, 0]` as `[seed, 2]`, the first redraw's stream. So no free field of such a
+   row names a record of its own cell. The count is every training record of the cell, not those
+   showing a drawn pattern. An emptied cell, and a cell of 20 records or more, keeps the first
+   redraw's bytes. A cell whose label no other training record holds is not redrawn apart, for the
+   rows left would all hold the other label, or be none. The arm's `perturb coherent` line ends with
+   the floor and the rows it redrew apart.
 
 ## Rationale
 

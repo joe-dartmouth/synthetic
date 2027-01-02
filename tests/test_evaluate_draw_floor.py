@@ -31,6 +31,7 @@ from bko.evaluate.direct_arms import (
     DRAW_FLOOR,
     DRAW_LOGIC_ARM,
     DRAW_NOCOHERENT_ARM,
+    DRAW_NOEXCLUSIVE_ARM,
     DRAW_NOFLOOR_ARM,
     DRAW_NOHIER_ARM,
     DRAW_NOMAP_ARM,
@@ -253,12 +254,17 @@ def test_floored_thin_bytes_are_pinned() -> None:
         assert FLOORED_THIN[name] != PRE_FLOOR[name]["thin"]
 
 
+def test_noexclusive_holds_bko_draws_pinned_bytes() -> None:
+    """The planted rows hold no field whose concepts exclude each other."""
+    assert digest(_added(DRAW_NOEXCLUSIVE_ARM, THIN)) == FLOORED_THIN[DRAW_ARM]
+
+
 def test_draw_floor_is_the_gap_threshold() -> None:
     assert DRAW_FLOOR is UNDERREPRESENTED_BELOW
     assert DRAW_FLOOR == 20
     assert RUNS["e25-thin"].experiment.threshold == DRAW_FLOOR
     floored = {name for name, spec in DIRECT_ARMS.items() if spec.min_donors == DRAW_FLOOR}
-    assert floored == set(FLOORED)
+    assert floored == {*FLOORED, DRAW_NOEXCLUSIVE_ARM}
     assert all(DIRECT_ARMS[name].reuse_cap is None for name in FLOORED)
     assert DIRECT_ARMS[DRAW_NOFLOOR_ARM].min_donors == 1
 

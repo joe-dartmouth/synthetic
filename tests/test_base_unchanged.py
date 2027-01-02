@@ -8,7 +8,8 @@ edits no earlier value but for the one family changed in place, `bko-draw` and i
 `ADDED_DIGESTS`' E25 value and `DRAW_ARMS_DIGEST` hold the donor floor and `bko-draw-nofloor`, and
 `UNFLOORED_E25_DIGEST` and `UNFLOORED_ARMS_DIGEST` hold the same code read with the floor at 1 and
 that arm left out, the digests their units landed. `DRAW_ARMS` and `DRAW_FIELDS` hold the arms and
-spec fields at the later base commit that has `bko-draw`.
+spec fields at the later base commit that has `bko-draw`. `EXCLUSIVE_ARMS` holds the arms that set
+`exclusive`, the one spec field added since, which no digest here reads.
 """
 
 from __future__ import annotations
@@ -21,7 +22,13 @@ from types import FunctionType
 from typing import Final
 
 from bko.evaluate.direct import WRAPPERS
-from bko.evaluate.direct_arms import COHERENT_ARMS, DIRECT_ARMS, DRAW_FLOOR, DRAW_NOFLOOR_ARM
+from bko.evaluate.direct_arms import (
+    COHERENT_ARMS,
+    DIRECT_ARMS,
+    DRAW_FLOOR,
+    DRAW_NOEXCLUSIVE_ARM,
+    DRAW_NOFLOOR_ARM,
+)
 from bko.evaluate.named_runs import RUNS
 from bko.ontology.frames import DIABETES_FIELD_ROWS, DIABETES_FRAME, DIABETES_INDICATORS
 from bko.ontology.icd9 import LAB_MAPPINGS
@@ -87,9 +94,17 @@ DRAW_ARMS: Final = (*BASE_ARMS, "bko-draw")
 DRAW_FIELDS: Final = (*BASE_FIELDS, "reduced")
 """Every field of `DrawSpec` at `6912d4a00`, in its order."""
 
+EXCLUSIVE_ARMS: Final = (
+    *("bko-draw", "bko-draw-nohier", "bko-draw-nocoherent", "bko-draw-nofloor"),
+)
+"""The arms whose spec sets `exclusive`. A frame on which no field's concepts exclude each other
+gives them the bytes they have without it, and no run of `LATER` or of the base commit reads
+another frame with one of them (`tests/test_generate_draw_pinned.py`)."""
+
 DRAW_ARMS_DIGEST: Final = "6ca72ca69674145a9739af6b39e39afade198c055e29f715ef22446b65aed9b4"
 """`_arms_digest` of `DRAW_ARMS` over `DRAW_FIELDS`: the code at `6912d4a00` but for `bko-draw`'s
-`min_donors`, which is its donor floor, `bko.evaluate.direct_arms.DRAW_FLOOR`."""
+`min_donors`, which is its donor floor, `bko.evaluate.direct_arms.DRAW_FLOOR`, and `exclusive`,
+which `DRAW_FIELDS` leaves out."""
 
 UNFLOORED_ARMS_DIGEST: Final = "3da42717ba6c08f6962eabf4a4280edb7925b2a55982e6ae3d603382acc5676a"
 """`_arms_digest` of `DRAW_ARMS` over `DRAW_FIELDS` with each floor of `DRAW_FLOOR` read as 1: the
@@ -183,6 +198,13 @@ def test_the_floor_and_nofloor_are_all_that_moved_the_draw_units_digests() -> No
     assert DRAW_NOFLOOR_ARM not in DRAW_ARMS
     floored = [name for name in DRAW_ARMS if DIRECT_ARMS[name].min_donors == DRAW_FLOOR]
     assert floored == ["bko-draw"], "no arm of the base commit sits at the floor"
+
+
+def test_exclusive_is_the_one_field_added_and_its_arms_alone_set_it() -> None:
+    fields = tuple(DIRECT_ARMS["bko-direct"].values())
+    assert fields == (*DRAW_FIELDS, "exclusive")
+    assert tuple(name for name, spec in DIRECT_ARMS.items() if spec.exclusive) == EXCLUSIVE_ARMS
+    assert DRAW_NOEXCLUSIVE_ARM not in {arm for run in RUNS.values() for arm in run.experiment.arms}
 
 
 def test_the_diabetes_frame_and_rows_are_unchanged() -> None:
